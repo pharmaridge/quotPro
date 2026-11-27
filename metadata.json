@@ -1,0 +1,6 @@
+{
+  "name": "NaijaQuote",
+  "description": "Offline-first Nigerian artisan and site engineer quotation builder for aluminum, welding, blockwork, and wood roofing with branded PDF estimates and Supabase subscription management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

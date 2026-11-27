@@ -1,0 +1,103 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "naijaquote_session")
+
+data class UserSession(
+    val userId: String,
+    val email: String,
+    val fullName: String,
+    val businessName: String,
+    val businessPhone: String,
+    val businessAddress: String,
+    val role: String, // "ADMIN" or "ARTISAN"
+    val subscriptionStartEpoch: Long,
+    val subscriptionEndEpoch: Long,
+    val isActive: Boolean,
+    val sessionToken: String,
+    val authSource: String, // "SUPABASE" or "LOCAL_OFFLINE"
+    val lastSyncedEpoch: Long
+) {
+    val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
+
+    fun isSubscriptionValid(nowEpoch: Long = System.currentTimeMillis()): Boolean {
+        if (!isActive) return false
+        if (isAdmin) return true
+        return subscriptionEndEpoch > nowEpoch
+    }
+
+    fun daysRemaining(nowEpoch: Long = System.currentTimeMillis()): Long {
+        val diff = subscriptionEndEpoch - nowEpoch
+        return if (diff <= 0L) 0L else (diff / (1000L * 60L * 60L * 24L)) + 1L
+    }
+}
+
+class SessionPreferences(private val context: Context) {
+
+    private object Keys {
+        val USER_ID = stringPreferencesKey("user_id")
+        val EMAIL = stringPreferencesKey("email")
+        val FULL_NAME = stringPreferencesKey("full_name")
+        val BUSINESS_NAME = stringPreferencesKey("business_name")
+        val BUSINESS_PHONE = stringPreferencesKey("business_phone")
+        val BUSINESS_ADDRESS = stringPreferencesKey("business_address")
+        val ROLE = stringPreferencesKey("role")
+        val SUB_START = longPreferencesKey("sub_start")
+        val SUB_END = longPreferencesKey("sub_end")
+        val IS_ACTIVE = booleanPreferencesKey("is_active")
+        val SESSION_TOKEN = stringPreferencesKey("session_token")
+        val AUTH_SOURCE = stringPreferencesKey("auth_source")
+        val LAST_SYNCED = longPreferencesKey("last_synced")
+    }
+
+    val sessionFlow: Flow<UserSession?> = context.sessionDataStore.data.map { prefs ->
+        val id = prefs[Keys.USER_ID] ?: return@map null
+        UserSession(
+            userId = id,
+            email = prefs[Keys.EMAIL].orEmpty(),
+            fullName = prefs[Keys.FULL_NAME].orEmpty(),
+            businessName = prefs[Keys.BUSINESS_NAME].orEmpty(),
+            businessPhone = prefs[Keys.BUSINESS_PHONE].orEmpty(),
+            businessAddress = prefs[Keys.BUSINESS_ADDRESS].orEmpty(),
+            role = prefs[Keys.ROLE] ?: "ARTISAN",
+            subscriptionStartEpoch = prefs[Keys.SUB_START] ?: 0L,
+            subscriptionEndEpoch = prefs[Keys.SUB_END] ?: 0L,
+            isActive = prefs[Keys.IS_ACTIVE] ?: true,
+            sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
+            authSource = prefs[Keys.AUTH_SOURCE] ?: "LOCAL_OFFLINE",
+            lastSyncedEpoch = prefs[Keys.LAST_SYNCED] ?: 0L
+        )
+    }
+
+    suspend fun saveSession(session: UserSession) {
+        context.sessionDataStore.edit { prefs ->
+            prefs[Keys.USER_ID] = session.userId
+            prefs[Keys.EMAIL] = session.email
+            prefs[Keys.FULL_NAME] = session.fullName
+            prefs[Keys.BUSINESS_NAME] = session.businessName
+            prefs[Keys.BUSINESS_PHONE] = session.businessPhone
+            prefs[Keys.BUSINESS_ADDRESS] = session.businessAddress
+            prefs[Keys.ROLE] = session.role
+            prefs[Keys.SUB_START] = session.subscriptionStartEpoch
+            prefs[Keys.SUB_END] = session.subscriptionEndEpoch
+            prefs[Keys.IS_ACTIVE] = session.isActive
+            prefs[Keys.SESSION_TOKEN] = session.sessionToken
+            prefs[Keys.AUTH_SOURCE] = session.authSource
+            prefs[Keys.LAST_SYNCED] = session.lastSyncedEpoch
+        }
+    }
+
+    suspend fun clearSession() {
+        context.sessionDataStore.edit { it.clear() }
+    }
+}

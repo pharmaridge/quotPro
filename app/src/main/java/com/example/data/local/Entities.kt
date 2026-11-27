@@ -1,0 +1,171 @@
+package com.example.data.local
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+
+@Entity(
+    tableName = "customer_profiles",
+    indices = [
+        Index(value = ["ownerUserId"]),
+        Index(value = ["ownerUserId", "fullName", "phone"])
+    ]
+)
+data class CustomerProfileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerUserId: String,
+    val fullName: String,
+    val phone: String = "",
+    val email: String = "",
+    val siteAddress: String = "",
+    val companyOrLabel: String = "",
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "quotations",
+    foreignKeys = [
+        ForeignKey(
+            entity = CustomerProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["customerId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("ownerUserId"), Index("customerId")]
+)
+data class QuotationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerUserId: String,
+    val customerId: Long? = null,
+    val quoteNumber: String,
+    val tradeType: String,
+    val title: String,
+    val scopeSummary: String,
+    val dimensionSummary: String,
+    val clientName: String,
+    val clientPhone: String,
+    val clientAddress: String,
+    val preparedByName: String,
+    val businessName: String,
+    val businessPhone: String,
+    val businessAddress: String,
+    val projectStartDateEpoch: Long,
+    val workerCount: Int,
+    val materialsSubtotal: Double,
+    val damagesPlusTotal: Double,
+    val damagesMinusTotal: Double,
+    val laborFee: Double,
+    val logisticsFee: Double,
+    val grandTotal: Double,
+    val blockSummaryJson: String? = null,
+    val notes: String = "",
+    val status: String = "DRAFT",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "quotation_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = QuotationEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["quotationId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("quotationId")]
+)
+data class QuotationItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val quotationId: Long,
+    val category: String,
+    val name: String,
+    val specification: String,
+    val quantity: Double,
+    val unit: String,
+    val unitPrice: Double,
+    val totalPrice: Double
+)
+
+@Entity(
+    tableName = "project_stages",
+    foreignKeys = [
+        ForeignKey(
+            entity = QuotationEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["quotationId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("quotationId")]
+)
+data class ProjectStageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val quotationId: Long,
+    val stageOrder: Int,
+    val stageName: String,
+    val durationDays: Int,
+    val milestonePercent: Int,
+    val estimatedCompletionEpoch: Long
+)
+
+@Entity(tableName = "material_rates")
+data class MaterialRateEntity(
+    @PrimaryKey val rateKey: String,
+    val label: String,
+    val category: String,
+    val unitPriceNgn: Double,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "local_accounts", indices = [Index(value = ["email"], unique = true)])
+data class LocalAccountEntity(
+    @PrimaryKey val id: String,
+    val email: String,
+    val passwordHash: String,
+    val passwordSalt: String,
+    val fullName: String,
+    val businessName: String,
+    val businessPhone: String,
+    val businessAddress: String,
+    val role: String, // "ADMIN" or "ARTISAN"
+    val subscriptionStartEpoch: Long,
+    val subscriptionEndEpoch: Long,
+    val isActive: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class QuotationWithDetails(
+    @Embedded val quotation: QuotationEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "quotationId"
+    )
+    val items: List<QuotationItemEntity>,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "quotationId"
+    )
+    val stages: List<ProjectStageEntity>,
+    @Relation(
+        parentColumn = "customerId",
+        entityColumn = "id"
+    )
+    val customerProfile: CustomerProfileEntity? = null
+)
+
+data class CustomerWithQuotations(
+    @Embedded val customer: CustomerProfileEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "customerId"
+    )
+    val quotations: List<QuotationEntity>
+)

@@ -1,0 +1,513 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.example.data.local.QuotationWithDetails
+import com.example.data.local.UserSession
+import com.example.domain.model.BlockDamageSummary
+import com.example.domain.model.LineItemCategory
+import com.example.domain.model.TradeType
+import com.example.pdf.QuotePdfGenerator
+import com.example.ui.components.StatusPill
+import com.example.ui.theme.BrassGold
+import com.example.util.Formatters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuoteDetailScreen(
+    details: QuotationWithDetails?,
+    session: UserSession,
+    generatedPdf: File?,
+    blockSummary: BlockDamageSummary?,
+    onBack: () -> Unit,
+    onUpdateStatus: (Long, String) -> Unit,
+    onGeneratePdf: () -> Unit,
+    onPrintPdf: () -> Unit
+) {
+    val context = LocalContext.current
+    var showPdfPreview by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(details?.quotation?.quoteNumber ?: "Quotation Detail") },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_btn")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            if (details != null) {
+                Surface(tonalElevation = 6.dp, shadowElevation = 8.dp) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onGeneratePdf()
+                                    showPdfPreview = true
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("generate_pdf_btn")
+                            ) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Preview")
+                            }
+                            FilledTonalButton(
+                                onClick = onPrintPdf,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("print_pdf_btn")
+                            ) {
+                                Icon(Icons.Default.Print, contentDescription = "Print or Save PDF")
+                                Spacer(Modifier.width(6.dp))
+                                Text("Print / PDF")
+                            }
+                            if (generatedPdf != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val shareIntent = QuotePdfGenerator.createShareIntent(
+                                            context,
+                                            generatedPdf,
+                                            details.quotation.title
+                                        )
+                                        context.startActivity(
+                                            android.content.Intent.createChooser(shareIntent, "Share Branded PDF")
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("share_pdf_btn")
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = "Share PDF")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { innerPadding ->
+        if (details == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            val q = details.quotation
+            val tradeTitle = TradeType.entries.find { it.name == q.tradeType }?.title ?: q.tradeType
+            val activeBrandBiz = session.businessName.ifBlank { q.businessName }
+            val activeBrandName = session.fullName.ifBlank { q.preparedByName }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Consistent Branding Header
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = activeBrandBiz.uppercase(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = BrassGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = q.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Prepared by: $activeBrandName • $tradeTitle",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.88f)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("DRAFT", "SENT", "APPROVED").forEach { statusOpt ->
+                                        FilterChip(
+                                            selected = q.status == statusOpt,
+                                            onClick = { onUpdateStatus(q.id, statusOpt) },
+                                            label = { Text(statusOpt) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = BrassGold,
+                                                selectedLabelColor = Color(0xFF211600),
+                                                labelColor = Color.White
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Client & Scope Card
+                    item {
+                        Card(shape = RoundedCornerShape(16.dp)) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Client & Dimensions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Client: ${q.clientName}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                if (q.clientPhone.isNotBlank()) Text("Phone: ${q.clientPhone}", style = MaterialTheme.typography.bodySmall)
+                                if (q.clientAddress.isNotBlank()) Text("Site: ${q.clientAddress}", style = MaterialTheme.typography.bodySmall)
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                Text("Scope: ${q.scopeSummary}", style = MaterialTheme.typography.bodySmall)
+                                Text("Dimensions: ${q.dimensionSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Team: ${q.workerCount} worker(s) • Start: ${Formatters.formatDate(q.projectStartDateEpoch)}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+
+                    // Blockwork (+/-) Damages Summary
+                    if (blockSummary != null) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("Block Count & (+/-) Damages Breakdown", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text("Net Wall Blocks", style = MaterialTheme.typography.labelSmall)
+                                            Text("${blockSummary.netBlocksRequired}", fontWeight = FontWeight.Bold)
+                                            Text("Fdn ${blockSummary.foundationBlocks} / Sup ${blockSummary.superstructureBlocks}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Column {
+                                            Text("+Damages Buffer", style = MaterialTheme.typography.labelSmall)
+                                            Text("+${blockSummary.plusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text("Gross: ${blockSummary.grossRecommendedPurchase}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Column {
+                                            Text("-Est. Breakage", style = MaterialTheme.typography.labelSmall)
+                                            Text("-${blockSummary.minusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                            Text("Usable: ${blockSummary.netUsableAfterDamage}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Materials Breakdown
+                    item {
+                        Text("Itemized Bill of Materials", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    items(details.items) { item ->
+                        val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    if (item.specification.isNotBlank()) {
+                                        Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(
+                                        text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Text(
+                                    text = (if (isMinus) "-" else "") + Formatters.formatNaira(item.totalPrice),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isMinus) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    // Stages Timeline
+                    item {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Work Schedule & Conclusion Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    items(details.stages.sortedBy { it.stageOrder }) { stage ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${stage.stageOrder}. ${stage.stageName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("${stage.durationDays} day(s) • ${stage.milestonePercent}% milestone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                StatusPill(
+                                    text = Formatters.formatDate(stage.estimatedCompletionEpoch),
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    // Financial Totals
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Financial Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                SummaryRow("Materials Subtotal", Formatters.formatNaira(q.materialsSubtotal))
+                                if (q.damagesPlusTotal > 0 || q.damagesMinusTotal > 0) {
+                                    val net = q.damagesPlusTotal - q.damagesMinusTotal
+                                    SummaryRow("Damages (+/-) Adjustment", (if (net >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(net)))
+                                }
+                                SummaryRow("Workmanship (${q.workerCount} workers)", Formatters.formatNaira(q.laborFee))
+                                SummaryRow("Transport & Logistics", Formatters.formatNaira(q.logisticsFee))
+                                HorizontalDivider()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("GRAND TOTAL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = Formatters.formatNaira(q.grandTotal),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPdfPreview && generatedPdf != null) {
+        PdfPreviewDialog(
+            pdfFile = generatedPdf,
+            onDismiss = { showPdfPreview = false },
+            onShare = {
+                val shareIntent = QuotePdfGenerator.createShareIntent(
+                    context,
+                    generatedPdf,
+                    details?.quotation?.title ?: "Quotation"
+                )
+                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Branded PDF"))
+            },
+            onOpenExternal = {
+                val viewIntent = QuotePdfGenerator.createViewIntent(context, generatedPdf)
+                try {
+                    context.startActivity(viewIntent)
+                } catch (_: Exception) {
+                    val shareIntent = QuotePdfGenerator.createShareIntent(context, generatedPdf, "Quotation")
+                    context.startActivity(android.content.Intent.createChooser(shareIntent, "Open PDF With"))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun PdfPreviewDialog(
+    pdfFile: File,
+    onDismiss: () -> Unit,
+    onShare: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    var pages by remember(pdfFile) { mutableStateOf<List<Bitmap>>(emptyList()) }
+
+    LaunchedEffect(pdfFile) {
+        pages = withContext(Dispatchers.IO) {
+            val bitmaps = mutableListOf<Bitmap>()
+            try {
+                ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        for (i in 0 until renderer.pageCount) {
+                            renderer.openPage(i).use { page ->
+                                val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+                                bmp.eraseColor(android.graphics.Color.WHITE)
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bitmaps.add(bmp)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            bitmaps
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Branded PDF Preview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close preview")
+                    }
+                }
+                HorizontalDivider()
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(Color(0xFFE2E0D8)),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (pages.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(260.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else {
+                        items(pages) { bmp ->
+                            Card(elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "PDF page",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(onClick = onOpenExternal, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Open")
+                    }
+                    Button(onClick = onShare, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share PDF")
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,29 @@
+package com.example.data.remote
+
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.POST
+
+interface SupabaseApi {
+
+    @POST("rest/v1/rpc/has_any_admin")
+    suspend fun hasAnyAdmin(@Body emptyBody: Map<String, String> = emptyMap()): Response<Boolean>
+
+    @POST("rest/v1/rpc/bootstrap_first_admin")
+    suspend fun bootstrapFirstAdmin(@Body request: BootstrapAdminRpcRequest): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/login_user")
+    suspend fun loginUser(@Body request: LoginRpcRequest): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/refresh_my_profile")
+    suspend fun refreshMyProfile(@Body request: RefreshProfileRpcRequest): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/admin_list_users")
+    suspend fun adminListUsers(@Body request: AdminListUsersRpcRequest): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/admin_create_user")
+    suspend fun adminCreateUser(@Body request: AdminCreateUserRpcRequest): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/admin_update_subscription")
+    suspend fun adminUpdateSubscription(@Body request: AdminUpdateSubscriptionRpcRequest): Response<List<SupabaseUserDto>>
+}

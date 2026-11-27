@@ -1,0 +1,116 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface QuotationDao {
+
+    @Transaction
+    @Query("SELECT * FROM quotations WHERE ownerUserId = :ownerUserId ORDER BY updatedAt DESC")
+    fun observeQuotationsForUser(ownerUserId: String): Flow<List<QuotationWithDetails>>
+
+    @Transaction
+    @Query("SELECT * FROM quotations WHERE customerId = :customerId ORDER BY updatedAt DESC")
+    fun observeQuotationsByCustomer(customerId: Long): Flow<List<QuotationWithDetails>>
+
+    @Transaction
+    @Query("SELECT * FROM quotations WHERE id = :quotationId LIMIT 1")
+    fun observeQuotationById(quotationId: Long): Flow<QuotationWithDetails?>
+
+    @Transaction
+    @Query("SELECT * FROM quotations WHERE id = :quotationId LIMIT 1")
+    suspend fun getQuotationByIdOnce(quotationId: Long): QuotationWithDetails?
+
+    @Query("SELECT * FROM quotation_items WHERE quotationId = :quotationId ORDER BY id ASC")
+    fun observeItemsForQuotation(quotationId: Long): Flow<List<QuotationItemEntity>>
+
+    @Query("SELECT * FROM project_stages WHERE quotationId = :quotationId ORDER BY stageOrder ASC")
+    fun observeStagesForQuotation(quotationId: Long): Flow<List<ProjectStageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQuotation(quotation: QuotationEntity): Long
+
+    @Update
+    suspend fun updateQuotation(quotation: QuotationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertItem(item: QuotationItemEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertItems(items: List<QuotationItemEntity>)
+
+    @Update
+    suspend fun updateItem(item: QuotationItemEntity)
+
+    @Query("DELETE FROM quotation_items WHERE id = :itemId")
+    suspend fun deleteItemById(itemId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStages(stages: List<ProjectStageEntity>)
+
+    @Query("DELETE FROM quotation_items WHERE quotationId = :quotationId")
+    suspend fun deleteItemsByQuotation(quotationId: Long)
+
+    @Query("DELETE FROM project_stages WHERE quotationId = :quotationId")
+    suspend fun deleteStagesByQuotation(quotationId: Long)
+
+    @Query("DELETE FROM quotations WHERE id = :quotationId")
+    suspend fun deleteQuotationById(quotationId: Long)
+
+    @Query("UPDATE quotations SET status = :status, updatedAt = :updatedAt WHERE id = :quotationId")
+    suspend fun updateQuotationStatus(quotationId: Long, status: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Transaction
+    suspend fun saveFullQuotation(
+        quotation: QuotationEntity,
+        items: List<QuotationItemEntity>,
+        stages: List<ProjectStageEntity>
+    ): Long {
+        val quoteId = if (quotation.id == 0L) {
+            insertQuotation(quotation)
+        } else {
+            updateQuotation(quotation)
+            deleteItemsByQuotation(quotation.id)
+            deleteStagesByQuotation(quotation.id)
+            quotation.id
+        }
+        insertItems(items.map { it.copy(quotationId = quoteId) })
+        insertStages(stages.map { it.copy(quotationId = quoteId) })
+        return quoteId
+    }
+
+    // --- Local Nigerian Market Rates ---
+    @Query("SELECT * FROM material_rates ORDER BY category ASC, label ASC")
+    fun observeAllRates(): Flow<List<MaterialRateEntity>>
+
+    @Query("SELECT * FROM material_rates")
+    suspend fun getAllRatesOnce(): List<MaterialRateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRates(rates: List<MaterialRateEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRate(rate: MaterialRateEntity)
+
+    // --- Local Offline Accounts (Used for offline verification & first-run local admin setup) ---
+    @Query("SELECT * FROM local_accounts ORDER BY createdAt DESC")
+    fun observeLocalAccounts(): Flow<List<LocalAccountEntity>>
+
+    @Query("SELECT * FROM local_accounts WHERE LOWER(email) = LOWER(:email) LIMIT 1")
+    suspend fun getLocalAccountByEmail(email: String): LocalAccountEntity?
+
+    @Query("SELECT COUNT(*) FROM local_accounts WHERE role = 'ADMIN'")
+    suspend fun countLocalAdmins(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLocalAccount(account: LocalAccountEntity)
+
+    @Query("UPDATE local_accounts SET subscriptionEndEpoch = :newEndEpoch, isActive = :isActive WHERE id = :userId")
+    suspend fun updateLocalSubscription(userId: String, newEndEpoch: Long, isActive: Boolean)
+}

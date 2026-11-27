@@ -1,0 +1,235 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.domain.model.DimensionUnit
+import com.example.domain.model.TradeType
+import com.example.ui.theme.*
+import com.example.util.Formatters
+import java.util.Locale
+
+@Composable
+fun DimensionFieldWithUnit(
+    label: String,
+    value: Double,
+    unit: DimensionUnit,
+    onValueChange: (Double) -> Unit,
+    onUnitChange: (DimensionUnit) -> Unit,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String = "dim"
+) {
+    var textValue by remember(value) {
+        mutableStateOf(
+            if (value == 0.0) "" else if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
+        )
+    }
+    var unitMenuOpen by remember { mutableStateOf(false) }
+    val meters = unit.toMeters(value)
+
+    Column(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedTextField(
+                value = textValue,
+                onValueChange = { raw ->
+                    textValue = raw
+                    raw.toDoubleOrNull()?.let { parsed ->
+                        if (parsed >= 0.0) onValueChange(parsed)
+                    } ?: run {
+                        if (raw.isEmpty()) onValueChange(0.0)
+                    }
+                },
+                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${testTagPrefix}_input")
+            )
+
+            Box {
+                OutlinedButton(
+                    onClick = { unitMenuOpen = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTagPrefix}_unit_btn")
+                ) {
+                    Text(
+                        text = unit.shortLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = "Select dimension unit"
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = unitMenuOpen,
+                    onDismissRequest = { unitMenuOpen = false }
+                ) {
+                    DimensionUnit.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text("${option.shortLabel} (${option.label})") },
+                            onClick = {
+                                onUnitChange(option)
+                                unitMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            text = "Metric: ${String.format(Locale.US, "%.2f", meters)} m (${String.format(Locale.US, "%.0f", meters * 1000)} mm)",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+        )
+    }
+}
+
+@Composable
+fun TradeAccentColor(tradeType: TradeType): Color = when (tradeType) {
+    TradeType.ALUMINUM -> TradeAluminumColor
+    TradeType.WELDING -> TradeWeldingColor
+    TradeType.BLOCKWORK -> TradeBlockworkColor
+    TradeType.ROOFING_WOOD -> TradeRoofingColor
+}
+
+@Composable
+fun StatusPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(50),
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+fun OfflineStorageBanner(
+    isSupabaseConfigured: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = if (isSupabaseConfigured) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                contentDescription = "Storage status",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = if (isSupabaseConfigured) {
+                    "Offline-first: Quotes stay strictly on this device. Account & subscription sync via Supabase."
+                } else {
+                    "Offline Local Mode: Quotes & accounts stored locally. Add Supabase keys in Secrets for team sync."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatePickerField(
+    label: String,
+    dateEpoch: Long,
+    onDateSelected: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "date_picker_field"
+) {
+    var showDialog by remember { mutableStateOf(false) }
+
+    OutlinedButton(
+        onClick = { showDialog = true },
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = Icons.Default.CalendarMonth,
+            contentDescription = label,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "$label: ${Formatters.formatDate(dateEpoch)}",
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
+
+    if (showDialog) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateEpoch)
+        DatePickerDialog(
+            onDismissRequest = { showDialog = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let(onDateSelected)
+                        showDialog = false
+                    }
+                ) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}

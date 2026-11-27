@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">NaijaQuote</string>
+    <string name="app_tagline">Artisan &amp; Site Engineering Quotations</string>
+    <string name="offline_privacy_note">Work data stays strictly on your device. Only account access syncs with Supabase.</string>
+</resources>

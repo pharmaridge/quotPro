@@ -1,0 +1,223 @@
+package com.example.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.UserSession
+import com.example.data.repository.AuthRepository
+import com.example.data.repository.ManagedUserAccount
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class AuthUiState(
+    val isLoading: Boolean = false,
+    val needsFirstRunSetup: Boolean = false,
+    val isSupabaseConfigured: Boolean = false,
+    val errorMessage: String? = null,
+    val successMessage: String? = null,
+    val managedUsers: List<ManagedUserAccount> = emptyList(),
+    val isAdminBusy: Boolean = false
+)
+
+class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
+
+    val sessionState: StateFlow<UserSession?> = authRepository.sessionFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
+
+    private val _uiState = MutableStateFlow(
+        AuthUiState(isSupabaseConfigured = authRepository.isSupabaseConfigured())
+    )
+    val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    init {
+        checkInitialSetupAndSync()
+    }
+
+    fun checkInitialSetupAndSync() {
+        viewModelScope.launch {
+            val needsSetup = authRepository.needsFirstRunAdminSetup()
+            _uiState.update {
+                it.copy(
+                    needsFirstRunSetup = needsSetup,
+                    isSupabaseConfigured = authRepository.isSupabaseConfigured()
+                )
+            }
+            authRepository.refreshCurrentSession()
+        }
+    }
+
+    fun clearMessages() {
+        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+    }
+
+    fun login(email: String, password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            val result = authRepository.login(email, password)
+            result.fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isLoading = false, needsFirstRunSetup = false) }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = err.message ?: "Login failed") }
+                }
+            )
+        }
+    }
+
+    fun bootstrapFirstAdmin(
+        email: String,
+        password: String,
+        fullName: String,
+        businessName: String,
+        businessPhone: String,
+        businessAddress: String
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            val result = authRepository.bootstrapFirstAdmin(
+                email = email,
+                password = password,
+                fullName = fullName,
+                businessName = businessName,
+                businessPhone = businessPhone,
+                businessAddress = businessAddress
+            )
+            result.fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            needsFirstRunSetup = false,
+                            successMessage = "Admin account ready."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = err.message ?: "Failed to create admin account"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun refreshProfile() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val res = authRepository.refreshCurrentSession()
+            res.fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isLoading = false, successMessage = "Account & subscription synced.") }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            authRepository.logout()
+            checkInitialSetupAndSync()
+        }
+    }
+
+    // --- Admin Actions ---
+    fun loadManagedUsers() {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminBusy = true, errorMessage = null) }
+            authRepository.listManagedUsers(current).fold(
+                onSuccess = { list ->
+                    _uiState.update { it.copy(isAdminBusy = false, managedUsers = list) }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isAdminBusy = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun createManagedUser(
+        email: String,
+        password: String,
+        fullName: String,
+        businessName: String,
+        businessPhone: String,
+        businessAddress: String,
+        role: String,
+        subscriptionEndEpoch: Long
+    ) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
+            authRepository.createManagedUser(
+                currentSession = current,
+                email = email,
+                password = password,
+                fullName = fullName,
+                businessName = businessName,
+                businessPhone = businessPhone,
+                businessAddress = businessAddress,
+                role = role,
+                subscriptionEndEpoch = subscriptionEndEpoch
+            ).fold(
+                onSuccess = { created ->
+                    _uiState.update {
+                        it.copy(
+                            isAdminBusy = false,
+                            successMessage = "Created user ${created.fullName} (${created.businessName})"
+                        )
+                    }
+                    loadManagedUsers()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isAdminBusy = false, errorMessage = err.message ?: "Could not create user")
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateSubscription(targetUserId: String, newEndEpoch: Long, isActive: Boolean) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
+            authRepository.updateUserSubscription(current, targetUserId, newEndEpoch, isActive).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(isAdminBusy = false, successMessage = "Subscription updated.")
+                    }
+                    loadManagedUsers()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isAdminBusy = false, errorMessage = err.message ?: "Update failed")
+                    }
+                }
+            )
+        }
+    }
+
+    class Factory(private val authRepository: AuthRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return AuthViewModel(authRepository) as T
+        }
+    }
+}
