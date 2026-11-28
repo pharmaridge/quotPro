@@ -200,6 +200,7 @@ data class RoofingWoodConfig(
 // --- Shared Quote Output Draft ---
 enum class LineItemCategory(val label: String) {
     MATERIAL("Materials"),
+    SERVICE("Artisan Services"),
     DAMAGES_PLUS("Damages / Breakage Buffer (+)"),
     DAMAGES_MINUS("Damage Allowance / Deduction (-)"),
     LABOR("Labor & Workmanship"),
@@ -250,6 +251,8 @@ data class CalculatedQuoteDraft(
 ) {
     val materialsSubtotal: Double
         get() = lineItems.filter { it.category == LineItemCategory.MATERIAL }.sumOf { it.totalPrice }
+    val servicesSubtotal: Double
+        get() = lineItems.filter { it.category == LineItemCategory.SERVICE }.sumOf { it.totalPrice }
     val damagesPlusTotal: Double
         get() = lineItems.filter { it.category == LineItemCategory.DAMAGES_PLUS }.sumOf { it.totalPrice }
     val damagesMinusTotal: Double
@@ -257,5 +260,5 @@ data class CalculatedQuoteDraft(
     val damagesNetAdjustment: Double
         get() = damagesPlusTotal - damagesMinusTotal
     val grandTotal: Double
-        get() = (materialsSubtotal + damagesNetAdjustment + laborFee + logisticsFee).coerceAtLeast(0.0)
+        get() = (materialsSubtotal + servicesSubtotal + damagesNetAdjustment + laborFee + logisticsFee).coerceAtLeast(0.0)
 }

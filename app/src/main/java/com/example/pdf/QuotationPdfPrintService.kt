@@ -44,7 +44,7 @@ object QuotationPdfPrintService {
         context: Context,
         quotationId: Long,
         activeSession: UserSession?,
-        fallbackTitle: String = "NaijaQuote Estimate"
+        fallbackTitle: String = "Quote Ridge Estimate"
     ): Boolean {
         val activity = context.findActivity() ?: return false
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return false

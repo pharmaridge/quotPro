@@ -1,11 +1,16 @@
 package com.example.data.repository
 
 import com.example.data.local.AppDatabase
+import com.example.data.local.ArtisanServiceDao
+import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.CustomerProfileDao
 import com.example.data.local.CustomerProfileEntity
 import com.example.data.local.CustomerWithQuotations
 import com.example.data.local.MaterialRateEntity
+import com.example.data.local.ProjectDao
+import com.example.data.local.ProjectEntity
 import com.example.data.local.ProjectStageEntity
+import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.QuotationDao
 import com.example.data.local.QuotationEntity
 import com.example.data.local.QuotationItemEntity
@@ -19,10 +24,13 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 class QuotationRepository(
     private val dao: QuotationDao,
-    private val customerDao: CustomerProfileDao
+    private val customerDao: CustomerProfileDao,
+    private val projectDao: ProjectDao,
+    private val artisanServiceDao: ArtisanServiceDao
 ) {
 
     fun observeQuotationsForUser(userId: String): Flow<List<QuotationWithDetails>> {
@@ -33,12 +41,38 @@ class QuotationRepository(
         return dao.observeQuotationById(quotationId)
     }
 
+    fun observeProjectsForUser(userId: String): Flow<List<ProjectWithQuotations>> {
+        return projectDao.observeProjectsForUser(userId)
+    }
+
     fun observeCustomersForUser(userId: String): Flow<List<CustomerProfileEntity>> {
         return customerDao.observeCustomersForUser(userId)
     }
 
     fun observeCustomersWithQuotations(userId: String): Flow<List<CustomerWithQuotations>> {
         return customerDao.observeCustomersWithQuotations(userId)
+    }
+
+    fun observeAllMarketRates(): Flow<List<MaterialRateEntity>> {
+        return dao.observeAllRates()
+    }
+
+    fun observeMarketRatesForUser(userId: String): Flow<List<MaterialRateEntity>> {
+        return dao.observeRatesForUser(userId)
+    }
+
+    fun observeMarketRatesMap(): Flow<Map<String, Double>> {
+        return dao.observeAllRates().map { list ->
+            list.associate { it.rateKey to it.unitPriceNgn }
+        }
+    }
+
+    fun observeArtisanServicesForUser(userId: String): Flow<List<ArtisanServiceEntity>> {
+        return artisanServiceDao.observeServicesForUser(userId)
+    }
+
+    suspend fun ensureCatalogSeeded() {
+        AppDatabase.ensureSeededCatalog(dao, artisanServiceDao)
     }
 
     suspend fun upsertCustomerProfile(customer: CustomerProfileEntity): Long {
@@ -55,22 +89,88 @@ class QuotationRepository(
         customerDao.deleteCustomerById(customerId)
     }
 
-    fun observeAllMarketRates(): Flow<List<MaterialRateEntity>> {
-        return dao.observeAllRates()
-    }
-
-    fun observeMarketRatesMap(): Flow<Map<String, Double>> {
-        return dao.observeAllRates().map { list ->
-            list.associate { it.rateKey to it.unitPriceNgn }
+    suspend fun upsertProject(project: ProjectEntity): Long {
+        val now = System.currentTimeMillis()
+        return if (project.id == 0L) {
+            projectDao.insertProject(project.copy(createdAt = now, updatedAt = now))
+        } else {
+            projectDao.updateProject(project.copy(updatedAt = now))
+            project.id
         }
     }
 
-    suspend fun ensureRatesSeeded() {
-        AppDatabase.ensureSeededRates(dao)
+    suspend fun deleteProject(projectId: Long) {
+        projectDao.deleteProjectById(projectId)
     }
 
     suspend fun updateMarketRate(rate: MaterialRateEntity) {
         dao.upsertRate(rate.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun addCustomMaterial(
+        ownerUserId: String,
+        label: String,
+        category: String,
+        unit: String,
+        unitPriceNgn: Double
+    ) {
+        val key = "custom_mat_${UUID.randomUUID().toString().take(8)}"
+        dao.upsertRate(
+            MaterialRateEntity(
+                rateKey = key,
+                label = label.trim(),
+                category = category,
+                unitPriceNgn = unitPriceNgn.coerceAtLeast(0.0),
+                unit = unit.trim().ifBlank { "unit" },
+                isCustom = true,
+                ownerUserId = ownerUserId,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteCustomMaterial(rateKey: String) {
+        dao.deleteCustomRate(rateKey)
+    }
+
+    suspend fun saveArtisanService(service: ArtisanServiceEntity): Long {
+        val updated = service.copy(updatedAt = System.currentTimeMillis())
+        return if (updated.id == 0L) {
+            artisanServiceDao.insertService(updated)
+        } else {
+            artisanServiceDao.updateService(updated)
+            updated.id
+        }
+    }
+
+    suspend fun addCustomArtisanService(
+        ownerUserId: String,
+        name: String,
+        tradeCategory: String,
+        description: String,
+        unitLabel: String,
+        unitPriceNgn: Double,
+        estimatedDays: Int
+    ): Long {
+        val code = "svc_custom_${UUID.randomUUID().toString().take(8)}"
+        return artisanServiceDao.insertService(
+            ArtisanServiceEntity(
+                ownerUserId = ownerUserId,
+                serviceCode = code,
+                name = name.trim(),
+                tradeCategory = tradeCategory,
+                description = description.trim(),
+                unitLabel = unitLabel.trim().ifBlank { "service" },
+                unitPriceNgn = unitPriceNgn.coerceAtLeast(0.0),
+                estimatedDays = estimatedDays.coerceAtLeast(1),
+                isCustom = true,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteCustomArtisanService(serviceId: Long) {
+        artisanServiceDao.deleteCustomServiceById(serviceId)
     }
 
     suspend fun saveQuoteFromDraft(
@@ -80,11 +180,21 @@ class QuotationRepository(
         clientPhone: String,
         clientAddress: String,
         selectedCustomerId: Long? = null,
+        selectedProjectId: Long? = null,
         projectStartDateEpoch: Long,
         notes: String,
         draft: CalculatedQuoteDraft,
         existingQuoteId: Long = 0L
-    ): Long {
+    ): Result<Long> {
+        if (existingQuoteId == 0L && !session.isAdmin && session.maxQuotes > 0) {
+            val existingCount = dao.countQuotationsForUser(session.userId)
+            if (existingCount >= session.maxQuotes) {
+                return Result.failure(
+                    IllegalStateException("Subscription limit of ${session.maxQuotes} quotation(s) reached. Contact Quote Ridge Admin to increase your limit.")
+                )
+            }
+        }
+
         val existing = if (existingQuoteId > 0L) dao.getQuotationByIdOnce(existingQuoteId) else null
         val quoteNumber = existing?.quotation?.quoteNumber ?: generateQuoteNumber(draft.tradeType.shortTitle)
         val cleanName = clientName.trim()
@@ -92,7 +202,7 @@ class QuotationRepository(
         val cleanAddress = clientAddress.trim()
         val now = System.currentTimeMillis()
 
-        // Ensure a normalized CustomerProfileEntity exists and link it to this quotation
+        // Ensure a normalized CustomerProfileEntity exists and link it
         val resolvedCustomerId: Long = when {
             selectedCustomerId != null && selectedCustomerId > 0L -> {
                 val existingCustomer = customerDao.getCustomerById(selectedCustomerId)
@@ -133,6 +243,46 @@ class QuotationRepository(
             }
         }
 
+        val resolvedTitle = title.trim().ifBlank { "${draft.tradeType.shortTitle} Estimate for $cleanName" }
+
+        // Ensure a local ProjectEntity exists in Room and link this quotation to it
+        val resolvedProjectId: Long = when {
+            selectedProjectId != null && selectedProjectId > 0L -> {
+                val existingProject = projectDao.getProjectByIdOnce(selectedProjectId)
+                if (existingProject != null) {
+                    projectDao.updateProject(
+                        existingProject.copy(
+                            siteAddress = cleanAddress.ifBlank { existingProject.siteAddress },
+                            updatedAt = now
+                        )
+                    )
+                }
+                selectedProjectId
+            }
+            else -> {
+                val matchedProj = projectDao.findProjectByTitle(session.userId, resolvedTitle)
+                if (matchedProj != null) {
+                    projectDao.updateProject(matchedProj.copy(updatedAt = now))
+                    matchedProj.id
+                } else {
+                    projectDao.insertProject(
+                        ProjectEntity(
+                            ownerUserId = session.userId,
+                            customerId = resolvedCustomerId,
+                            title = resolvedTitle,
+                            siteAddress = cleanAddress,
+                            tradeCategory = draft.tradeType.name,
+                            description = draft.scopeSummary,
+                            status = "PLANNING",
+                            startDateEpoch = projectStartDateEpoch,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            }
+        }
+
         val blockJson = draft.blockDamageSummary?.let { b ->
             JSONObject().apply {
                 put("netBlocksRequired", b.netBlocksRequired)
@@ -149,9 +299,10 @@ class QuotationRepository(
             id = existingQuoteId,
             ownerUserId = session.userId,
             customerId = resolvedCustomerId,
+            projectId = resolvedProjectId,
             quoteNumber = quoteNumber,
             tradeType = draft.tradeType.name,
-            title = title.ifBlank { "${draft.tradeType.shortTitle} Estimate for $cleanName" },
+            title = resolvedTitle,
             scopeSummary = draft.scopeSummary,
             dimensionSummary = draft.dimensionSummary,
             clientName = cleanName,
@@ -164,6 +315,7 @@ class QuotationRepository(
             projectStartDateEpoch = projectStartDateEpoch,
             workerCount = draft.workerCount,
             materialsSubtotal = draft.materialsSubtotal,
+            servicesSubtotal = draft.servicesSubtotal,
             damagesPlusTotal = draft.damagesPlusTotal,
             damagesMinusTotal = draft.damagesMinusTotal,
             laborFee = draft.laborFee,
@@ -200,7 +352,7 @@ class QuotationRepository(
             )
         }
 
-        return dao.saveFullQuotation(quotationEntity, items, stages)
+        return Result.success(dao.saveFullQuotation(quotationEntity, items, stages))
     }
 
     suspend fun updateStatus(quotationId: Long, status: String) {
@@ -232,6 +384,6 @@ class QuotationRepository(
     private fun generateQuoteNumber(tradeShort: String): String {
         val prefix = tradeShort.take(3).uppercase(Locale.US)
         val dateStr = SimpleDateFormat("yyMMdd-HHmm", Locale.US).format(Date())
-        return "NQ-$prefix-$dateStr"
+        return "QR-$prefix-$dateStr"
     }
 }

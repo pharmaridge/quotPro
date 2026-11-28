@@ -45,9 +45,9 @@ fun AuthGateScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
-    // First-run admin fields
+    // First-run App Owner (Admin) fields
     var fullName by remember { mutableStateOf("") }
-    var businessName by remember { mutableStateOf("") }
+    var businessName by remember { mutableStateOf("Quote Ridge") }
     var businessPhone by remember { mutableStateOf("") }
     var businessAddress by remember { mutableStateOf("") }
 
@@ -78,7 +78,7 @@ fun AuthGateScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_artisan_hero),
-                        contentDescription = "NaijaQuote engineering and artisan blueprints",
+                        contentDescription = "Quote Ridge engineering and artisan blueprints",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -113,7 +113,7 @@ fun AuthGateScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "NaijaQuote",
+                            text = "Quote Ridge",
                             style = MaterialTheme.typography.headlineMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
@@ -171,13 +171,13 @@ fun AuthGateScreen(
                                 FilterChip(
                                     selected = forceSetupTab,
                                     onClick = { forceSetupTab = true },
-                                    label = { Text("Setup First Admin") },
+                                    label = { Text("Setup App Owner") },
                                     modifier = Modifier.testTag("tab_setup_admin")
                                 )
                                 FilterChip(
                                     selected = !forceSetupTab,
                                     onClick = { forceSetupTab = false },
-                                    label = { Text("User Sign In") },
+                                    label = { Text("Artisan / Engineer Sign In") },
                                     modifier = Modifier.testTag("tab_sign_in")
                                 )
                             }
@@ -185,12 +185,12 @@ fun AuthGateScreen(
 
                         if (forceSetupTab && uiState.needsFirstRunSetup) {
                             Text(
-                                text = "Claim First Admin Account",
+                                text = "Claim App Owner (Admin) Account",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Create the primary Administrator profile. Your Name & Business Name will appear on all your generated PDFs, and you can create & manage artisan subscriptions.",
+                                text = "This Admin account belongs to the owner of Quote Ridge. It only creates Artisan & Site Engineer accounts and sets their subscription limits. Each Artisan or Site Engineer gets their own business branding on their printed PDFs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -198,7 +198,7 @@ fun AuthGateScreen(
                             OutlinedTextField(
                                 value = fullName,
                                 onValueChange = { fullName = it },
-                                label = { Text("Your Full Name *") },
+                                label = { Text("App Owner Full Name *") },
                                 leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier
@@ -208,8 +208,8 @@ fun AuthGateScreen(
                             OutlinedTextField(
                                 value = businessName,
                                 onValueChange = { businessName = it },
-                                label = { Text("Business / Company Name *") },
-                                leadingIcon = { Icon(Icons.Default.Business, contentDescription = null) },
+                                label = { Text("Platform / Owner Organization") },
+                                leadingIcon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -218,7 +218,7 @@ fun AuthGateScreen(
                             OutlinedTextField(
                                 value = businessPhone,
                                 onValueChange = { businessPhone = it },
-                                label = { Text("Business Phone (for PDF Header)") },
+                                label = { Text("Owner Support Phone (Optional)") },
                                 leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 singleLine = true,
@@ -229,7 +229,7 @@ fun AuthGateScreen(
                             OutlinedTextField(
                                 value = businessAddress,
                                 onValueChange = { businessAddress = it },
-                                label = { Text("Workshop / Office Address") },
+                                label = { Text("Owner Office Address (Optional)") },
                                 leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier
@@ -239,7 +239,7 @@ fun AuthGateScreen(
                             OutlinedTextField(
                                 value = email,
                                 onValueChange = { email = it },
-                                label = { Text("Admin Email *") },
+                                label = { Text("Owner Admin Email *") },
                                 leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 singleLine = true,
@@ -280,17 +280,17 @@ fun AuthGateScreen(
                                 if (uiState.isLoading) {
                                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Text("Create Admin Account & Continue")
+                                    Text("Create Owner Admin Account")
                                 }
                             }
                         } else {
                             Text(
-                                text = "Sign In to Your Workshop",
+                                text = "Sign In to Quote Ridge",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Log in with the credentials created by your Admin. Your Name & Business Name are automatically stamped on every client PDF.",
+                                text = "Log in with the credentials set up by the Quote Ridge Admin. Artisans & Site Engineers print PDFs with their own personal business branding and \"Powered by Quote Ridge\".",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -392,9 +392,9 @@ fun SubscriptionExpiredScreen(
                     )
                     Text(
                         text = if (!session.isActive) {
-                            "Your account access has been paused by your Administrator."
+                            "Your account access has been paused by the Quote Ridge Administrator."
                         } else {
-                            "Your subscription ended on ${Formatters.formatDate(session.subscriptionEndEpoch)}. Contact your Administrator to renew your subscription date, then tap Refresh Status."
+                            "Your subscription ended on ${Formatters.formatDate(session.subscriptionEndEpoch)}. Contact the Quote Ridge Administrator to renew your subscription limits, then tap Refresh Status."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

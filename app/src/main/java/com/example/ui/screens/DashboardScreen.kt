@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.ProjectEntity
+import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.UserSession
 import com.example.domain.model.TradeType
@@ -38,24 +40,30 @@ import com.example.util.Formatters
 fun DashboardScreen(
     session: UserSession,
     quotations: List<QuotationWithDetails>,
+    projects: List<ProjectWithQuotations>,
     isSupabaseConfigured: Boolean,
-    onCreateQuote: (TradeType) -> Unit,
+    onCreateQuote: (TradeType, ProjectEntity?) -> Unit,
+    onCreateProject: (title: String, siteAddress: String, trade: TradeType, description: String) -> Unit,
+    onDeleteProject: (Long) -> Unit,
     onOpenQuote: (Long) -> Unit,
     onDeleteQuote: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<TradeType?>(null) }
+    var selectedProjectId by remember { mutableStateOf<Long?>(null) }
+    var showCreateProjectDialog by remember { mutableStateOf(false) }
 
-    val filteredQuotes = remember(quotations, searchQuery, selectedFilter) {
+    val filteredQuotes = remember(quotations, searchQuery, selectedFilter, selectedProjectId) {
         quotations.filter { item ->
             val matchesTrade = selectedFilter == null || item.quotation.tradeType == selectedFilter?.name
+            val matchesProject = selectedProjectId == null || item.quotation.projectId == selectedProjectId
             val q = searchQuery.trim()
             val matchesQuery = q.isEmpty() ||
                 item.quotation.clientName.contains(q, ignoreCase = true) ||
                 item.quotation.title.contains(q, ignoreCase = true) ||
                 item.quotation.quoteNumber.contains(q, ignoreCase = true)
-            matchesTrade && matchesQuery
+            matchesTrade && matchesProject && matchesQuery
         }
     }
 
@@ -70,7 +78,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Branded Business Header Card
+            // Artisan / Site Engineer Personal Branded Business Header Card
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
@@ -102,14 +110,19 @@ fun DashboardScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
+                            val subBadge = if (session.maxQuotes > 0) {
+                                "${quotations.size}/${session.maxQuotes} • ${session.daysRemaining()}d"
+                            } else {
+                                "${session.daysRemaining()}d left"
+                            }
                             StatusPill(
-                                text = if (session.isAdmin) "ADMIN" else "${session.daysRemaining()}d left",
+                                text = subBadge,
                                 containerColor = BrassSoft,
                                 contentColor = Color(0xFF3E2A00)
                             )
                         }
                         Text(
-                            text = "Every generated PDF automatically carries your Name & Business Name for consistent client branding.",
+                            text = "Your personal business branding is stamped on every PDF you print, with \"Powered by Quote Ridge\" in the footer.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.86f)
                         )
@@ -117,6 +130,15 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier.padding(top = 4.dp)
                         ) {
+                            Column {
+                                Text("PROJECTS", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                                Text(
+                                    text = "${projects.size}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Column {
                                 Text("SAVED QUOTES", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
                                 Text(
@@ -144,6 +166,105 @@ fun DashboardScreen(
                 OfflineStorageBanner(isSupabaseConfigured = isSupabaseConfigured)
             }
 
+            // Local Projects (Room) Section
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Local Projects (Room)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(
+                        onClick = { showCreateProjectDialog = true },
+                        modifier = Modifier.testTag("add_project_btn")
+                    ) {
+                        Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New Project")
+                    }
+                }
+
+                if (projects.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No projects yet. Tap \"New Project\" or save any quotation to create a local project automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(projects, key = { it.project.id }) { pwq ->
+                            val proj = pwq.project
+                            val trade = TradeType.entries.find { it.name == proj.tradeCategory } ?: TradeType.ALUMINUM
+                            val isSelected = selectedProjectId == proj.id
+                            Card(
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                                ),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier
+                                    .width(230.dp)
+                                    .clickable {
+                                        selectedProjectId = if (isSelected) null else proj.id
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        StatusPill(
+                                            text = trade.shortTitle,
+                                            containerColor = TradeAccentColor(trade).copy(alpha = 0.14f),
+                                            contentColor = TradeAccentColor(trade)
+                                        )
+                                        IconButton(
+                                            onClick = { onCreateQuote(trade, proj) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                    Text(
+                                        text = proj.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${pwq.quotations.size} quote(s) • ${proj.siteAddress.ifBlank { "On-site" }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Trade Quick Launch Section
             item {
                 Text(
@@ -162,13 +283,13 @@ fun DashboardScreen(
                         TradeQuickCard(
                             trade = TradeType.ALUMINUM,
                             icon = Icons.Default.Window,
-                            onClick = { onCreateQuote(TradeType.ALUMINUM) },
+                            onClick = { onCreateQuote(TradeType.ALUMINUM, null) },
                             modifier = Modifier.weight(1f)
                         )
                         TradeQuickCard(
                             trade = TradeType.WELDING,
                             icon = Icons.Default.Hardware,
-                            onClick = { onCreateQuote(TradeType.WELDING) },
+                            onClick = { onCreateQuote(TradeType.WELDING, null) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -179,13 +300,13 @@ fun DashboardScreen(
                         TradeQuickCard(
                             trade = TradeType.BLOCKWORK,
                             icon = Icons.Default.Foundation,
-                            onClick = { onCreateQuote(TradeType.BLOCKWORK) },
+                            onClick = { onCreateQuote(TradeType.BLOCKWORK, null) },
                             modifier = Modifier.weight(1f)
                         )
                         TradeQuickCard(
                             trade = TradeType.ROOFING_WOOD,
                             icon = Icons.Default.Roofing,
-                            onClick = { onCreateQuote(TradeType.ROOFING_WOOD) },
+                            onClick = { onCreateQuote(TradeType.ROOFING_WOOD, null) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -195,11 +316,22 @@ fun DashboardScreen(
             // Search & Filter Saved Quotes
             item {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Saved Quotations (On-Device)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (selectedProjectId != null) "Project Quotations" else "Saved Quotations (On-Device)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (selectedProjectId != null) {
+                        TextButton(onClick = { selectedProjectId = null }) {
+                            Text("Show All")
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = searchQuery,
@@ -269,7 +401,7 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Tap any trade card above to enter dimensions in mm, cm, m, ft, or inches and generate an itemized Naira quote & PDF.",
+                                text = "Tap any trade card above to enter dimensions in mm, cm, m, ft, or inches and generate an itemized Naira quote & branded PDF.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -287,6 +419,74 @@ fun DashboardScreen(
             }
         }
     }
+
+    if (showCreateProjectDialog) {
+        CreateProjectDialog(
+            onDismiss = { showCreateProjectDialog = false },
+            onCreate = { title, addr, trade, desc ->
+                onCreateProject(title, addr, trade, desc)
+                showCreateProjectDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun CreateProjectDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, String, TradeType, String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var siteAddress by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var selectedTrade by remember { mutableStateOf(TradeType.ALUMINUM) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create Local Project") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Project Title *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = siteAddress,
+                    onValueChange = { siteAddress = it },
+                    label = { Text("Site Address") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Scope Notes") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(TradeType.entries) { trade ->
+                        FilterChip(
+                            selected = selectedTrade == trade,
+                            onClick = { selectedTrade = trade },
+                            label = { Text(trade.shortTitle) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onCreate(title, siteAddress, selectedTrade, description) }) {
+                Text("Save Project")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

@@ -142,8 +142,9 @@ fun QuoteDetailScreen(
         } else {
             val q = details.quotation
             val tradeTitle = TradeType.entries.find { it.name == q.tradeType }?.title ?: q.tradeType
-            val activeBrandBiz = session.businessName.ifBlank { q.businessName }
-            val activeBrandName = session.fullName.ifBlank { q.preparedByName }
+            val useSessionBrand = !session.isAdmin
+            val activeBrandBiz = if (useSessionBrand) session.businessName.ifBlank { q.businessName } else q.businessName
+            val activeBrandName = if (useSessionBrand) session.fullName.ifBlank { q.preparedByName } else q.preparedByName
 
             Box(
                 modifier = Modifier
@@ -158,7 +159,7 @@ fun QuoteDetailScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Consistent Branding Header
+                    // Consistent Artisan / Engineer Personal Branding Header
                     item {
                         Card(
                             shape = RoundedCornerShape(18.dp),
@@ -183,7 +184,7 @@ fun QuoteDetailScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Prepared by: $activeBrandName • $tradeTitle",
+                                    text = "Prepared by: $activeBrandName • $tradeTitle • Powered by Quote Ridge",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.88f)
                                 )
@@ -214,6 +215,14 @@ fun QuoteDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text("Client & Dimensions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                details.project?.let { proj ->
+                                    Text(
+                                        "Project: ${proj.title} (${proj.status.replace('_', ' ')})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 Text("Client: ${q.clientName}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 if (q.clientPhone.isNotBlank()) Text("Phone: ${q.clientPhone}", style = MaterialTheme.typography.bodySmall)
                                 if (q.clientAddress.isNotBlank()) Text("Site: ${q.clientAddress}", style = MaterialTheme.typography.bodySmall)
@@ -263,16 +272,21 @@ fun QuoteDetailScreen(
                         }
                     }
 
-                    // Materials Breakdown
+                    // Materials & Services Breakdown
                     item {
-                        Text("Itemized Bill of Materials", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Itemized Bill of Materials & Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     items(details.items) { item ->
                         val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
+                        val isService = item.category == LineItemCategory.SERVICE.name
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isService) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -280,7 +294,19 @@ fun QuoteDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        if (isService) {
+                                            StatusPill(
+                                                text = "Service",
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                        }
+                                    }
                                     if (item.specification.isNotBlank()) {
                                         Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -342,6 +368,9 @@ fun QuoteDetailScreen(
                             ) {
                                 Text("Financial Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 SummaryRow("Materials Subtotal", Formatters.formatNaira(q.materialsSubtotal))
+                                if (q.servicesSubtotal > 0) {
+                                    SummaryRow("Artisan Services", Formatters.formatNaira(q.servicesSubtotal))
+                                }
                                 if (q.damagesPlusTotal > 0 || q.damagesMinusTotal > 0) {
                                     val net = q.damagesPlusTotal - q.damagesMinusTotal
                                     SummaryRow("Damages (+/-) Adjustment", (if (net >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(net)))

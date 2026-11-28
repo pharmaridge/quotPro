@@ -3,18 +3,22 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.local.UserSession
@@ -25,12 +29,16 @@ import com.example.util.Formatters
 @Composable
 fun ProfileSettingsScreen(
     session: UserSession,
+    quoteCount: Int,
     isSupabaseConfigured: Boolean,
     isSyncing: Boolean,
     onSyncProfile: () -> Unit,
+    onUpdateBranding: (fullName: String, businessName: String, businessPhone: String, businessAddress: String) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showBrandingDialog by remember { mutableStateOf(false) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -59,7 +67,11 @@ fun ProfileSettingsScreen(
                             modifier = Modifier.size(52.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Business, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(
+                                    imageVector = if (session.isAdmin) Icons.Default.AdminPanelSettings else Icons.Default.Business,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -68,7 +80,7 @@ fun ProfileSettingsScreen(
                             Text(session.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         StatusPill(
-                            text = session.role,
+                            text = session.roleDisplayLabel(),
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -76,21 +88,48 @@ fun ProfileSettingsScreen(
 
                     HorizontalDivider()
 
-                    Text(
-                        text = "PDF Branding Identity",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Every quotation PDF generated for your clients automatically stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (session.businessPhone.isNotBlank()) {
-                        Text("Phone: ${session.businessPhone}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (session.businessAddress.isNotBlank()) {
-                        Text("Address: ${session.businessAddress}", style = MaterialTheme.typography.bodySmall)
+                    if (session.isAdmin) {
+                        Text(
+                            text = "App Owner Administration",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "You are signed in as the Quote Ridge App Owner. You create Artisan and Site Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Site Engineers use their own business branding on printed PDFs.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Personal PDF Business Branding",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(
+                                onClick = { showBrandingDialog = true },
+                                modifier = Modifier.testTag("edit_branding_btn")
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Edit Branding")
+                            }
+                        }
+                        Text(
+                            text = "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by Quote Ridge\" in the footer.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (session.businessPhone.isNotBlank()) {
+                            Text("Phone: ${session.businessPhone}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (session.businessAddress.isNotBlank()) {
+                            Text("Address: ${session.businessAddress}", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -107,14 +146,25 @@ fun ProfileSettingsScreen(
                         Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text("Subscription & Build Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
-                    Text(
-                        text = if (session.isAdmin) {
-                            "Admin Plan: Unlimited"
+                    if (session.isAdmin) {
+                        Text("App Owner Plan: Unlimited Administration", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text(
+                            text = "Subscription Valid Until: ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining()} day(s) remaining)",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        val quotaLine = if (session.maxQuotes < 0) {
+                            "Quote Allowance: $quoteCount created (Unlimited)"
                         } else {
-                            "Subscription Valid Until: ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining()} day(s) remaining)"
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                            "Quote Allowance: $quoteCount / ${session.maxQuotes} quotes used"
+                        }
+                        Text(
+                            text = quotaLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     Text(
                         text = "Auth Source: ${session.authSource}  •  Build: ${BuildConfig.BUILD_ENV} v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall,
@@ -152,4 +202,78 @@ fun ProfileSettingsScreen(
             }
         }
     }
+
+    if (showBrandingDialog && !session.isAdmin) {
+        EditBrandingDialog(
+            session = session,
+            onDismiss = { showBrandingDialog = false },
+            onSave = { name, biz, phone, addr ->
+                onUpdateBranding(name, biz, phone, addr)
+                showBrandingDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun EditBrandingDialog(
+    session: UserSession,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit
+) {
+    var fullName by remember(session.userId) { mutableStateOf(session.fullName) }
+    var businessName by remember(session.userId) { mutableStateOf(session.businessName) }
+    var businessPhone by remember(session.userId) { mutableStateOf(session.businessPhone) }
+    var businessAddress by remember(session.userId) { mutableStateOf(session.businessAddress) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Your PDF Branding") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Only your personal business details appear on client PDFs (never the app owner's details).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Your Full Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = businessName,
+                    onValueChange = { businessName = it },
+                    label = { Text("Your Business Name (PDF Header) *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = businessPhone,
+                    onValueChange = { businessPhone = it },
+                    label = { Text("Business Phone") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = businessAddress,
+                    onValueChange = { businessAddress = it },
+                    label = { Text("Workshop / Office Address") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(fullName, businessName, businessPhone, businessAddress) }) {
+                Text("Save Branding")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

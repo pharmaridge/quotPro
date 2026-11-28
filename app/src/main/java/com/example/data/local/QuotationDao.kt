@@ -20,12 +20,19 @@ interface QuotationDao {
     fun observeQuotationsByCustomer(customerId: Long): Flow<List<QuotationWithDetails>>
 
     @Transaction
+    @Query("SELECT * FROM quotations WHERE projectId = :projectId ORDER BY updatedAt DESC")
+    fun observeQuotationsByProject(projectId: Long): Flow<List<QuotationWithDetails>>
+
+    @Transaction
     @Query("SELECT * FROM quotations WHERE id = :quotationId LIMIT 1")
     fun observeQuotationById(quotationId: Long): Flow<QuotationWithDetails?>
 
     @Transaction
     @Query("SELECT * FROM quotations WHERE id = :quotationId LIMIT 1")
     suspend fun getQuotationByIdOnce(quotationId: Long): QuotationWithDetails?
+
+    @Query("SELECT COUNT(*) FROM quotations WHERE ownerUserId = :ownerUserId")
+    suspend fun countQuotationsForUser(ownerUserId: String): Int
 
     @Query("SELECT * FROM quotation_items WHERE quotationId = :quotationId ORDER BY id ASC")
     fun observeItemsForQuotation(quotationId: Long): Flow<List<QuotationItemEntity>>
@@ -85,9 +92,18 @@ interface QuotationDao {
         return quoteId
     }
 
-    // --- Local Nigerian Market Rates ---
+    // --- Local Materials & Market Rates ---
     @Query("SELECT * FROM material_rates ORDER BY category ASC, label ASC")
     fun observeAllRates(): Flow<List<MaterialRateEntity>>
+
+    @Query(
+        """
+        SELECT * FROM material_rates
+        WHERE ownerUserId = 'SYSTEM' OR ownerUserId = :ownerUserId
+        ORDER BY category ASC, label ASC
+        """
+    )
+    fun observeRatesForUser(ownerUserId: String): Flow<List<MaterialRateEntity>>
 
     @Query("SELECT * FROM material_rates")
     suspend fun getAllRatesOnce(): List<MaterialRateEntity>
@@ -98,6 +114,9 @@ interface QuotationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRate(rate: MaterialRateEntity)
 
+    @Query("DELETE FROM material_rates WHERE rateKey = :rateKey AND isCustom = 1")
+    suspend fun deleteCustomRate(rateKey: String)
+
     // --- Local Offline Accounts (Used for offline verification & first-run local admin setup) ---
     @Query("SELECT * FROM local_accounts ORDER BY createdAt DESC")
     fun observeLocalAccounts(): Flow<List<LocalAccountEntity>>
@@ -105,12 +124,41 @@ interface QuotationDao {
     @Query("SELECT * FROM local_accounts WHERE LOWER(email) = LOWER(:email) LIMIT 1")
     suspend fun getLocalAccountByEmail(email: String): LocalAccountEntity?
 
+    @Query("SELECT * FROM local_accounts WHERE id = :userId LIMIT 1")
+    suspend fun getLocalAccountById(userId: String): LocalAccountEntity?
+
     @Query("SELECT COUNT(*) FROM local_accounts WHERE role = 'ADMIN'")
     suspend fun countLocalAdmins(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLocalAccount(account: LocalAccountEntity)
 
-    @Query("UPDATE local_accounts SET subscriptionEndEpoch = :newEndEpoch, isActive = :isActive WHERE id = :userId")
-    suspend fun updateLocalSubscription(userId: String, newEndEpoch: Long, isActive: Boolean)
+    @Query(
+        """
+        UPDATE local_accounts
+        SET subscriptionEndEpoch = :newEndEpoch,
+            maxQuotes = :maxQuotes,
+            isActive = :isActive
+        WHERE id = :userId
+        """
+    )
+    suspend fun updateLocalSubscription(userId: String, newEndEpoch: Long, maxQuotes: Int, isActive: Boolean)
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET fullName = :fullName,
+            businessName = :businessName,
+            businessPhone = :businessPhone,
+            businessAddress = :businessAddress
+        WHERE id = :userId
+        """
+    )
+    suspend fun updateLocalBranding(
+        userId: String,
+        fullName: String,
+        businessName: String,
+        businessPhone: String,
+        businessAddress: String
+    )
 }

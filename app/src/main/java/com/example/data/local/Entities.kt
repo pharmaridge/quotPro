@@ -28,7 +28,7 @@ data class CustomerProfileEntity(
 )
 
 @Entity(
-    tableName = "quotations",
+    tableName = "projects",
     foreignKeys = [
         ForeignKey(
             entity = CustomerProfileEntity::class,
@@ -39,10 +39,43 @@ data class CustomerProfileEntity(
     ],
     indices = [Index("ownerUserId"), Index("customerId")]
 )
+data class ProjectEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerUserId: String,
+    val customerId: Long? = null,
+    val title: String,
+    val siteAddress: String = "",
+    val tradeCategory: String,
+    val description: String = "",
+    val status: String = "PLANNING", // PLANNING, IN_PROGRESS, COMPLETED, ON_HOLD
+    val startDateEpoch: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "quotations",
+    foreignKeys = [
+        ForeignKey(
+            entity = CustomerProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["customerId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = ProjectEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["projectId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("ownerUserId"), Index("customerId"), Index("projectId")]
+)
 data class QuotationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val ownerUserId: String,
     val customerId: Long? = null,
+    val projectId: Long? = null,
     val quoteNumber: String,
     val tradeType: String,
     val title: String,
@@ -58,6 +91,7 @@ data class QuotationEntity(
     val projectStartDateEpoch: Long,
     val workerCount: Int,
     val materialsSubtotal: Double,
+    val servicesSubtotal: Double = 0.0,
     val damagesPlusTotal: Double,
     val damagesMinusTotal: Double,
     val laborFee: Double,
@@ -116,12 +150,36 @@ data class ProjectStageEntity(
     val estimatedCompletionEpoch: Long
 )
 
-@Entity(tableName = "material_rates")
+@Entity(
+    tableName = "material_rates",
+    indices = [Index("category"), Index("ownerUserId")]
+)
 data class MaterialRateEntity(
     @PrimaryKey val rateKey: String,
     val label: String,
     val category: String,
     val unitPriceNgn: Double,
+    val unit: String = "unit",
+    val isCustom: Boolean = false,
+    val ownerUserId: String = "SYSTEM",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "artisan_services",
+    indices = [Index("ownerUserId"), Index("tradeCategory")]
+)
+data class ArtisanServiceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerUserId: String = "SYSTEM",
+    val serviceCode: String,
+    val name: String,
+    val tradeCategory: String,
+    val description: String = "",
+    val unitLabel: String = "service",
+    val unitPriceNgn: Double,
+    val estimatedDays: Int = 1,
+    val isCustom: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -135,9 +193,10 @@ data class LocalAccountEntity(
     val businessName: String,
     val businessPhone: String,
     val businessAddress: String,
-    val role: String, // "ADMIN" or "ARTISAN"
+    val role: String, // "ADMIN", "ARTISAN", or "SITE_ENGINEER"
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
+    val maxQuotes: Int = -1,
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -158,7 +217,12 @@ data class QuotationWithDetails(
         parentColumn = "customerId",
         entityColumn = "id"
     )
-    val customerProfile: CustomerProfileEntity? = null
+    val customerProfile: CustomerProfileEntity? = null,
+    @Relation(
+        parentColumn = "projectId",
+        entityColumn = "id"
+    )
+    val project: ProjectEntity? = null
 )
 
 data class CustomerWithQuotations(
@@ -168,4 +232,18 @@ data class CustomerWithQuotations(
         entityColumn = "customerId"
     )
     val quotations: List<QuotationEntity>
+)
+
+data class ProjectWithQuotations(
+    @Embedded val project: ProjectEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "projectId"
+    )
+    val quotations: List<QuotationEntity>,
+    @Relation(
+        parentColumn = "customerId",
+        entityColumn = "id"
+    )
+    val customerProfile: CustomerProfileEntity? = null
 )

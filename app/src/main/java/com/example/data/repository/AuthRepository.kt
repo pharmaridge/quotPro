@@ -13,8 +13,10 @@ import com.example.data.remote.LoginRpcRequest
 import com.example.data.remote.RefreshProfileRpcRequest
 import com.example.data.remote.SupabaseClient
 import com.example.data.remote.SupabaseUserDto
+import com.example.data.remote.UpdateBrandingRpcRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
@@ -35,9 +37,18 @@ data class ManagedUserAccount(
     val role: String,
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
+    val maxQuotes: Int = -1,
     val isActive: Boolean
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
+    val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
+
+    fun roleDisplayLabel(): String = when {
+        isAdmin -> "App Owner (Admin)"
+        isSiteEngineer -> "Site Engineer"
+        else -> "Artisan"
+    }
+
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = !isAdmin && subscriptionEndEpoch <= now
 }
 
@@ -73,8 +84,9 @@ class AuthRepository(
         businessAddress: String
     ): Result<UserSession> {
         val cleanEmail = email.trim().lowercase(Locale.US)
-        if (cleanEmail.isBlank() || password.length < 6 || fullName.isBlank() || businessName.isBlank()) {
-            return Result.failure(IllegalArgumentException("Provide valid email, name, business name, and password (min 6 chars)."))
+        val ownerOrg = businessName.trim().ifBlank { "Quote Ridge Administration" }
+        if (cleanEmail.isBlank() || password.length < 6 || fullName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Provide valid email, owner name, and password (min 6 chars)."))
         }
 
         val api = SupabaseClient.api
@@ -85,7 +97,7 @@ class AuthRepository(
                         email = cleanEmail,
                         password = password,
                         fullName = fullName.trim(),
-                        businessName = businessName.trim(),
+                        businessName = ownerOrg,
                         businessPhone = businessPhone.trim(),
                         businessAddress = businessAddress.trim()
                     )
@@ -97,16 +109,15 @@ class AuthRepository(
                     sessionPrefs.saveSession(session)
                     return Result.success(session)
                 }
-                val errMsg = resp.errorBody()?.string()?.take(200) ?: "Admin bootstrap failed (${resp.code()})"
+                val errMsg = parseSupabaseError(resp.errorBody()?.string()) ?: "Admin bootstrap failed (${resp.code()})"
                 return Result.failure(IllegalStateException(errMsg))
             } catch (e: Exception) {
-                return Result.failure(IllegalStateException("Network unavailable to register Supabase admin: ${e.message}"))
+                return Result.failure(IllegalStateException("Network unavailable to register Supabase owner admin: ${e.message}"))
             }
         }
 
-        // Local Offline Admin Setup when Supabase is not yet configured
         if (dao.countLocalAdmins() > 0) {
-            return Result.failure(IllegalStateException("An admin account is already configured."))
+            return Result.failure(IllegalStateException("An App Owner (Admin) account is already configured."))
         }
         val now = System.currentTimeMillis()
         val tenYears = now + 3650L * 24L * 60L * 60L * 1000L
@@ -118,12 +129,13 @@ class AuthRepository(
             passwordHash = hash,
             passwordSalt = salt,
             fullName = fullName.trim(),
-            businessName = businessName.trim(),
+            businessName = ownerOrg,
             businessPhone = businessPhone.trim(),
             businessAddress = businessAddress.trim(),
             role = "ADMIN",
             subscriptionStartEpoch = now,
             subscriptionEndEpoch = tenYears,
+            maxQuotes = -1,
             isActive = true
         )
         dao.upsertLocalAccount(local)
@@ -149,7 +161,8 @@ class AuthRepository(
                     sessionPrefs.saveSession(session)
                     return Result.success(session)
                 } else if (resp.code() in 400..499) {
-                    return Result.failure(IllegalArgumentException("Invalid email or password, or account disabled."))
+                    val serverMsg = parseSupabaseError(resp.errorBody()?.string())
+                    return Result.failure(IllegalArgumentException(serverMsg ?: "Invalid email or password, or account suspended."))
                 }
             } catch (_: Exception) {
                 // Fall through to offline cached credential verification
@@ -161,7 +174,7 @@ class AuthRepository(
             ?: return Result.failure(
                 IllegalStateException(
                     if (api != null) "Cannot reach Supabase and no offline login cache exists for this email."
-                    else "Account not found. Check your email or ask your Admin to create your account."
+                    else "Account not found. Check your email or ask the Quote Ridge Admin to create your account."
                 )
             )
 
@@ -169,10 +182,10 @@ class AuthRepository(
             return Result.failure(IllegalArgumentException("Incorrect password."))
         }
         if (!cached.isActive) {
-            return Result.failure(IllegalStateException("Your account has been deactivated by the Admin."))
+            return Result.failure(IllegalStateException("Your account has been suspended by the Admin."))
         }
         val session = cached.toSession(
-            authSource = if (api != null) "SUPABASE" else "LOCAL_OFFLINE",
+            authSource = "LOCAL_OFFLINE",
             token = UUID.randomUUID().toString()
         )
         sessionPrefs.saveSession(session)
@@ -183,35 +196,95 @@ class AuthRepository(
         val current = sessionPrefs.sessionFlow.first()
             ?: return Result.failure(IllegalStateException("No active session"))
         val api = SupabaseClient.api ?: return Result.success(current)
-        if (current.sessionToken.isBlank()) return Result.success(current)
+        if (current.authSource != "SUPABASE" || current.sessionToken.isBlank()) {
+            return Result.success(current)
+        }
 
         return try {
             val resp = api.refreshMyProfile(RefreshProfileRpcRequest(current.userId, current.sessionToken))
             val dto = resp.body()?.firstOrNull()
             if (resp.isSuccessful && dto != null) {
                 val updated = dto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
+                syncCachedAccountMetadata(updated)
                 sessionPrefs.saveSession(updated)
                 Result.success(updated)
             } else {
                 Result.success(current)
             }
         } catch (_: Exception) {
-            // Offline-first: keep working seamlessly using cached session
             Result.success(current)
         }
+    }
+
+    suspend fun updateMyBranding(
+        currentSession: UserSession,
+        fullName: String,
+        businessName: String,
+        businessPhone: String,
+        businessAddress: String
+    ): Result<UserSession> {
+        val cleanName = fullName.trim()
+        val cleanBiz = businessName.trim()
+        if (cleanName.isBlank() || cleanBiz.isBlank()) {
+            return Result.failure(IllegalArgumentException("Full Name and Business Name are required for PDF branding."))
+        }
+
+        val api = SupabaseClient.api
+        if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.updateMyBranding(
+                    UpdateBrandingRpcRequest(
+                        userId = currentSession.userId,
+                        sessionToken = currentSession.sessionToken,
+                        fullName = cleanName,
+                        businessName = cleanBiz,
+                        businessPhone = businessPhone.trim(),
+                        businessAddress = businessAddress.trim()
+                    )
+                )
+                val dto = resp.body()?.firstOrNull()
+                if (resp.isSuccessful && dto != null) {
+                    val updated = dto.toSession("SUPABASE").copy(sessionToken = currentSession.sessionToken)
+                    syncCachedAccountMetadata(updated)
+                    sessionPrefs.saveSession(updated)
+                    return Result.success(updated)
+                }
+                val errMsg = parseSupabaseError(resp.errorBody()?.string()) ?: "Branding update failed (${resp.code()})"
+                return Result.failure(IllegalStateException(errMsg))
+            } catch (e: Exception) {
+                return Result.failure(IllegalStateException("Network error updating branding: ${e.message}"))
+            }
+        }
+
+        dao.updateLocalBranding(
+            userId = currentSession.userId,
+            fullName = cleanName,
+            businessName = cleanBiz,
+            businessPhone = businessPhone.trim(),
+            businessAddress = businessAddress.trim()
+        )
+        val updated = currentSession.copy(
+            fullName = cleanName,
+            businessName = cleanBiz,
+            businessPhone = businessPhone.trim(),
+            businessAddress = businessAddress.trim(),
+            lastSyncedEpoch = System.currentTimeMillis()
+        )
+        sessionPrefs.saveSession(updated)
+        return Result.success(updated)
     }
 
     suspend fun logout() {
         sessionPrefs.clearSession()
     }
 
-    // --- Admin User & Subscription Management ---
+    // --- Admin (App Owner) User & Subscription Limit Management ---
     suspend fun listManagedUsers(currentSession: UserSession): Result<List<ManagedUserAccount>> {
         if (!currentSession.isAdmin) {
-            return Result.failure(SecurityException("Admin privileges required."))
+            return Result.failure(SecurityException("App Owner (Admin) privileges required."))
         }
         val api = SupabaseClient.api
-        if (api != null && currentSession.authSource == "SUPABASE") {
+        if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
                 val resp = api.adminListUsers(AdminListUsersRpcRequest(currentSession.userId, currentSession.sessionToken))
                 val users = resp.body()
@@ -235,18 +308,20 @@ class AuthRepository(
         businessPhone: String,
         businessAddress: String,
         role: String,
-        subscriptionEndEpoch: Long
+        subscriptionEndEpoch: Long,
+        maxQuotes: Int
     ): Result<ManagedUserAccount> {
         if (!currentSession.isAdmin) {
-            return Result.failure(SecurityException("Only Admins can create users."))
+            return Result.failure(SecurityException("Only the App Owner (Admin) can create accounts."))
         }
         val cleanEmail = email.trim().lowercase(Locale.US)
         if (cleanEmail.isBlank() || password.length < 6 || fullName.isBlank() || businessName.isBlank()) {
-            return Result.failure(IllegalArgumentException("All required user & business fields and password (min 6 chars) must be provided."))
+            return Result.failure(IllegalArgumentException("Provide full name, personal business name (for PDFs), email, and password (min 6 chars)."))
         }
+        val safeRole = if (role.equals("SITE_ENGINEER", ignoreCase = true)) "SITE_ENGINEER" else "ARTISAN"
 
         val api = SupabaseClient.api
-        if (api != null && currentSession.authSource == "SUPABASE") {
+        if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
                 val resp = api.adminCreateUser(
                     AdminCreateUserRpcRequest(
@@ -258,8 +333,9 @@ class AuthRepository(
                         businessName = businessName.trim(),
                         businessPhone = businessPhone.trim(),
                         businessAddress = businessAddress.trim(),
-                        role = role.uppercase(Locale.US),
-                        subscriptionEndIso = formatIsoUtc(subscriptionEndEpoch)
+                        role = safeRole,
+                        subscriptionEndIso = formatIsoUtc(subscriptionEndEpoch),
+                        maxQuotes = maxQuotes
                     )
                 )
                 val created = resp.body()?.firstOrNull()
@@ -268,7 +344,7 @@ class AuthRepository(
                     cacheLocalPasswordAccount(sessionSnap, password)
                     return Result.success(created.toManagedAccount())
                 }
-                val err = resp.errorBody()?.string()?.take(200) ?: "Failed to create user (${resp.code()})"
+                val err = parseSupabaseError(resp.errorBody()?.string()) ?: "Failed to create user (${resp.code()})"
                 return Result.failure(IllegalStateException(err))
             } catch (e: Exception) {
                 return Result.failure(IllegalStateException("Internet required to register new user in Supabase: ${e.message}"))
@@ -289,9 +365,10 @@ class AuthRepository(
             businessName = businessName.trim(),
             businessPhone = businessPhone.trim(),
             businessAddress = businessAddress.trim(),
-            role = role.uppercase(Locale.US),
+            role = safeRole,
             subscriptionStartEpoch = now,
             subscriptionEndEpoch = subscriptionEndEpoch,
+            maxQuotes = maxQuotes,
             isActive = true
         )
         dao.upsertLocalAccount(entity)
@@ -302,13 +379,14 @@ class AuthRepository(
         currentSession: UserSession,
         targetUserId: String,
         newSubscriptionEndEpoch: Long,
+        maxQuotes: Int,
         isActive: Boolean
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
-            return Result.failure(SecurityException("Only Admins can update subscriptions."))
+            return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
         }
         val api = SupabaseClient.api
-        if (api != null && currentSession.authSource == "SUPABASE") {
+        if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
                 val resp = api.adminUpdateSubscription(
                     AdminUpdateSubscriptionRpcRequest(
@@ -316,18 +394,41 @@ class AuthRepository(
                         sessionToken = currentSession.sessionToken,
                         targetUserId = targetUserId,
                         subscriptionEndIso = formatIsoUtc(newSubscriptionEndEpoch),
+                        maxQuotes = maxQuotes,
                         isActive = isActive
                     )
                 )
                 if (!resp.isSuccessful) {
-                    return Result.failure(IllegalStateException("Supabase update failed (${resp.code()})"))
+                    val err = parseSupabaseError(resp.errorBody()?.string()) ?: "Supabase update failed (${resp.code()})"
+                    return Result.failure(IllegalStateException(err))
+                }
+                if (resp.body().isNullOrEmpty()) {
+                    return Result.failure(IllegalStateException("Account not found or cannot modify Owner Admin account."))
                 }
             } catch (e: Exception) {
                 return Result.failure(IllegalStateException("Network error updating subscription: ${e.message}"))
             }
         }
-        dao.updateLocalSubscription(targetUserId, newSubscriptionEndEpoch, isActive)
+        dao.updateLocalSubscription(targetUserId, newSubscriptionEndEpoch, maxQuotes, isActive)
         return Result.success(Unit)
+    }
+
+    private suspend fun syncCachedAccountMetadata(session: UserSession) {
+        val existing = dao.getLocalAccountById(session.userId) ?: return
+        dao.upsertLocalAccount(
+            existing.copy(
+                email = session.email,
+                fullName = session.fullName,
+                businessName = session.businessName,
+                businessPhone = session.businessPhone,
+                businessAddress = session.businessAddress,
+                role = session.role,
+                subscriptionStartEpoch = session.subscriptionStartEpoch,
+                subscriptionEndEpoch = session.subscriptionEndEpoch,
+                maxQuotes = session.maxQuotes,
+                isActive = session.isActive
+            )
+        )
     }
 
     private suspend fun cacheLocalPasswordAccount(session: UserSession, rawPassword: String) {
@@ -345,9 +446,21 @@ class AuthRepository(
                 role = session.role,
                 subscriptionStartEpoch = session.subscriptionStartEpoch,
                 subscriptionEndEpoch = session.subscriptionEndEpoch,
+                maxQuotes = session.maxQuotes,
                 isActive = session.isActive
             )
         )
+    }
+
+    private fun parseSupabaseError(rawBody: String?): String? {
+        if (rawBody.isNullOrBlank()) return null
+        return try {
+            val obj = JSONObject(rawBody)
+            obj.optString("message").takeIf { it.isNotBlank() }
+                ?: obj.optString("error_description").takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            rawBody.take(180)
+        }
     }
 
     private fun hashPassword(password: String): Pair<String, String> {
@@ -384,6 +497,7 @@ class AuthRepository(
             role = role,
             subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
+            maxQuotes = maxQuotes,
             isActive = isActive,
             sessionToken = sessionToken.orEmpty(),
             authSource = authSource,
@@ -403,6 +517,7 @@ class AuthRepository(
             role = role,
             subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
+            maxQuotes = maxQuotes,
             isActive = isActive
         )
     }
@@ -418,6 +533,7 @@ class AuthRepository(
             role = role,
             subscriptionStartEpoch = subscriptionStartEpoch,
             subscriptionEndEpoch = subscriptionEndEpoch,
+            maxQuotes = maxQuotes,
             isActive = isActive,
             sessionToken = token,
             authSource = authSource,
@@ -436,6 +552,7 @@ class AuthRepository(
             role = role,
             subscriptionStartEpoch = subscriptionStartEpoch,
             subscriptionEndEpoch = subscriptionEndEpoch,
+            maxQuotes = maxQuotes,
             isActive = isActive
         )
     }

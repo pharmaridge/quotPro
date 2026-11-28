@@ -26,6 +26,16 @@ data class RefreshProfileRpcRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class UpdateBrandingRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_full_name") val fullName: String,
+    @Json(name = "p_business_name") val businessName: String,
+    @Json(name = "p_business_phone") val businessPhone: String,
+    @Json(name = "p_business_address") val businessAddress: String
+)
+
+@JsonClass(generateAdapter = true)
 data class AdminListUsersRpcRequest(
     @Json(name = "p_admin_id") val adminId: String,
     @Json(name = "p_session_token") val sessionToken: String
@@ -42,7 +52,8 @@ data class AdminCreateUserRpcRequest(
     @Json(name = "p_business_phone") val businessPhone: String,
     @Json(name = "p_business_address") val businessAddress: String,
     @Json(name = "p_role") val role: String,
-    @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String
+    @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
+    @Json(name = "p_max_quotes") val maxQuotes: Int = -1
 )
 
 @JsonClass(generateAdapter = true)
@@ -51,6 +62,7 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_session_token") val sessionToken: String,
     @Json(name = "p_target_user_id") val targetUserId: String,
     @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
+    @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
     @Json(name = "p_is_active") val isActive: Boolean
 )
 
@@ -65,6 +77,7 @@ data class SupabaseUserDto(
     @Json(name = "role") val role: String,
     @Json(name = "subscription_start") val subscriptionStartIso: String? = null,
     @Json(name = "subscription_end") val subscriptionEndIso: String? = null,
+    @Json(name = "max_quotes") val maxQuotes: Int = -1,
     @Json(name = "is_active") val isActive: Boolean = true,
     @Json(name = "session_token") val sessionToken: String? = null
 )

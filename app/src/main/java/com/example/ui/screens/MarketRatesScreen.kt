@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,23 +20,42 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.MaterialRateEntity
 import com.example.util.Formatters
 
 @Composable
 fun MarketRatesScreen(
     rates: List<MaterialRateEntity>,
+    services: List<ArtisanServiceEntity>,
     onUpdateRate: (MaterialRateEntity, Double) -> Unit,
+    onAddCustomMaterial: (label: String, category: String, unit: String, price: Double) -> Unit,
+    onDeleteCustomMaterial: (String) -> Unit,
+    onUpdateServicePrice: (ArtisanServiceEntity, Double) -> Unit,
+    onAddCustomService: (name: String, tradeCategory: String, description: String, unitLabel: String, price: Double, estimatedDays: Int) -> Unit,
+    onDeleteCustomService: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var activeTab by remember { mutableStateOf(0) } // 0 = Materials, 1 = Artisan Services
     var selectedCategory by remember { mutableStateOf("All") }
     var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
+    var editingService by remember { mutableStateOf<ArtisanServiceEntity?>(null) }
+    var showAddMaterialDialog by remember { mutableStateOf(false) }
+    var showAddServiceDialog by remember { mutableStateOf(false) }
 
-    val categories = remember(rates) {
-        listOf("All") + rates.map { it.category }.distinct()
+    val categories = remember(rates, services, activeTab) {
+        val list = if (activeTab == 0) rates.map { it.category } else services.map { it.tradeCategory }
+        listOf("All") + list.distinct()
     }
-    val filtered = remember(rates, selectedCategory) {
+    LaunchedEffect(activeTab) {
+        selectedCategory = "All"
+    }
+
+    val filteredRates = remember(rates, selectedCategory) {
         if (selectedCategory == "All") rates else rates.filter { it.category == selectedCategory }
+    }
+    val filteredServices = remember(services, selectedCategory) {
+        if (selectedCategory == "All") services else services.filter { it.tradeCategory == selectedCategory }
     }
 
     Box(
@@ -49,16 +70,51 @@ fun MarketRatesScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Text(
-                    text = "Local Market Prices (₦)",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Stored offline on your device. Tap any material or labor unit rate to match your current city market prices.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Materials & Services Catalog",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Stored locally in Room on your device for instant offline quotations.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            if (activeTab == 0) showAddMaterialDialog = true else showAddServiceDialog = true
+                        },
+                        modifier = Modifier.testTag("catalog_add_btn")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (activeTab == 0) "Material" else "Service")
+                    }
+                }
+            }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0 },
+                        label = { Text("Materials (${rates.size})") },
+                        modifier = Modifier.testTag("tab_materials_catalog")
+                    )
+                    FilterChip(
+                        selected = activeTab == 1,
+                        onClick = { activeTab = 1 },
+                        label = { Text("Artisan Services (${services.size})") },
+                        modifier = Modifier.testTag("tab_services_catalog")
+                    )
+                }
             }
 
             item {
@@ -73,35 +129,88 @@ fun MarketRatesScreen(
                 }
             }
 
-            items(filtered, key = { it.rateKey }) { rate ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { editingRate = rate }
-                        .testTag("rate_item_${rate.rateKey}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            if (activeTab == 0) {
+                items(filteredRates, key = { it.rateKey }) { rate ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { editingRate = rate }
+                            .testTag("rate_item_${rate.rateKey}")
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(rate.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(rate.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        }
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = Formatters.formatNaira(rate.unitPriceNgn),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Icon(Icons.Default.Edit, contentDescription = "Edit rate", modifier = Modifier.size(18.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${rate.category} • per ${rate.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(rate.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = Formatters.formatNaira(rate.unitPriceNgn),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(Icons.Default.Edit, contentDescription = "Edit rate", modifier = Modifier.size(18.dp))
+                                if (rate.isCustom) {
+                                    IconButton(onClick = { onDeleteCustomMaterial(rate.rateKey) }) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom material", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(filteredServices, key = { it.id }) { svc ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { editingService = svc }
+                            .testTag("service_item_${svc.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${svc.tradeCategory} • per ${svc.unitLabel} • ${svc.estimatedDays}d",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                if (svc.description.isNotBlank()) {
+                                    Text(svc.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = Formatters.formatNaira(svc.unitPriceNgn),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(Icons.Default.Edit, contentDescription = "Edit service price", modifier = Modifier.size(18.dp))
+                                if (svc.isCustom) {
+                                    IconButton(onClick = { onDeleteCustomService(svc.id) }) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom service", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -113,14 +222,14 @@ fun MarketRatesScreen(
         var priceText by remember(rate.rateKey) { mutableStateOf(rate.unitPriceNgn.toLong().toString()) }
         AlertDialog(
             onDismissRequest = { editingRate = null },
-            title = { Text("Update Market Rate") },
+            title = { Text("Update Material Rate") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(rate.label, style = MaterialTheme.typography.bodyMedium)
                     OutlinedTextField(
                         value = priceText,
                         onValueChange = { priceText = it },
-                        label = { Text("Unit Price (₦)") },
+                        label = { Text("Unit Price (₦ per ${rate.unit})") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -142,4 +251,200 @@ fun MarketRatesScreen(
             }
         )
     }
+
+    editingService?.let { svc ->
+        var priceText by remember(svc.id) { mutableStateOf(svc.unitPriceNgn.toLong().toString()) }
+        AlertDialog(
+            onDismissRequest = { editingService = null },
+            title = { Text("Update Service Rate") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(svc.name, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("Service Fee (₦ per ${svc.unitLabel})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        priceText.toDoubleOrNull()?.let { p -> onUpdateServicePrice(svc, p) }
+                        editingService = null
+                    }
+                ) {
+                    Text("Save Fee")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingService = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showAddMaterialDialog) {
+        AddCustomMaterialDialog(
+            onDismiss = { showAddMaterialDialog = false },
+            onAdd = { label, cat, unit, price ->
+                onAddCustomMaterial(label, cat, unit, price)
+                showAddMaterialDialog = false
+            }
+        )
+    }
+
+    if (showAddServiceDialog) {
+        AddCustomServiceDialog(
+            onDismiss = { showAddServiceDialog = false },
+            onAdd = { name, cat, desc, unit, price, days ->
+                onAddCustomService(name, cat, desc, unit, price, days)
+                showAddServiceDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun AddCustomMaterialDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, String, Double) -> Unit
+) {
+    var label by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Aluminum") }
+    var unit by remember { mutableStateOf("unit") }
+    var priceText by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Custom Material") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text("Material Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("Aluminum", "Welding", "Blockwork & Masonry", "Woodwork & Roofing")) { cat ->
+                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = unit,
+                        onValueChange = { unit = it },
+                        label = { Text("Unit") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("Price (₦) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1.2f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val p = priceText.toDoubleOrNull() ?: 0.0
+                    if (label.isNotBlank()) onAdd(label, category, unit, p)
+                }
+            ) {
+                Text("Add")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun AddCustomServiceDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, String, String, Double, Int) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var tradeCat by remember { mutableStateOf("Site Engineering") }
+    var desc by remember { mutableStateOf("") }
+    var unitLabel by remember { mutableStateOf("service") }
+    var priceText by remember { mutableStateOf("") }
+    var daysText by remember { mutableStateOf("1") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Artisan / Engineer Service") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Service Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("Aluminum", "Welding", "Blockwork & Masonry", "Woodwork & Roofing", "Site Engineering")) { cat ->
+                        FilterChip(selected = tradeCat == cat, onClick = { tradeCat = cat }, label = { Text(cat) })
+                    }
+                }
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it },
+                    label = { Text("Description") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = unitLabel,
+                        onValueChange = { unitLabel = it },
+                        label = { Text("Unit") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("Fee (₦) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1.2f)
+                    )
+                    OutlinedTextField(
+                        value = daysText,
+                        onValueChange = { daysText = it },
+                        label = { Text("Days") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val p = priceText.toDoubleOrNull() ?: 0.0
+                    val d = daysText.toIntOrNull() ?: 1
+                    if (name.isNotBlank()) onAdd(name, tradeCat, desc, unitLabel, p, d)
+                }
+            ) {
+                Text("Add Service")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

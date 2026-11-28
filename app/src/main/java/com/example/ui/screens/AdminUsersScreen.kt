@@ -38,9 +38,10 @@ fun AdminUsersScreen(
         businessPhone: String,
         businessAddress: String,
         role: String,
-        subscriptionEndEpoch: Long
+        subscriptionEndEpoch: Long,
+        maxQuotes: Int
     ) -> Unit,
-    onUpdateSubscription: (targetUserId: String, newEndEpoch: Long, isActive: Boolean) -> Unit,
+    onUpdateSubscription: (targetUserId: String, newEndEpoch: Long, maxQuotes: Int, isActive: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(session.userId) {
@@ -64,7 +65,7 @@ fun AdminUsersScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -76,12 +77,16 @@ fun AdminUsersScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Admin User & Subscription Control", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Quote Ridge Owner Console",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 Text(
                                     text = if (authUiState.isSupabaseConfigured) {
-                                        "Synced with Supabase user accounts only. Client quotations never leave users' devices."
+                                        "Provision Artisan & Site Engineer accounts and set their subscription limits. Each artisan's own business branding appears on their PDFs."
                                     } else {
-                                        "Local Offline Admin Mode. Add Supabase secrets to sync user accounts across devices."
+                                        "Local Offline Owner Mode. Add Supabase keys in Secrets to sync artisan accounts & subscription limits across devices."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -100,7 +105,7 @@ fun AdminUsersScreen(
                         ) {
                             Icon(Icons.Default.PersonAdd, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Create New Artisan / Engineer User")
+                            Text("Create Artisan / Site Engineer Account")
                         }
                     }
                 }
@@ -130,14 +135,31 @@ fun AdminUsersScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(user.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(user.businessName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(user.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    StatusPill(
+                                        text = user.roleDisplayLabel(),
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (!user.isAdmin) {
+                                    Text(
+                                        text = "PDF Brand: ${user.businessName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 Text(user.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             StatusPill(
                                 text = when {
                                     !user.isActive -> "SUSPENDED"
-                                    user.isAdmin -> "ADMIN"
+                                    user.isAdmin -> "OWNER"
                                     expired -> "EXPIRED"
                                     else -> "ACTIVE"
                                 },
@@ -159,19 +181,31 @@ fun AdminUsersScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (user.isAdmin) "Unlimited Admin Access" else "Sub Ends: ${Formatters.formatDate(user.subscriptionEndEpoch)}",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            OutlinedButton(
-                                onClick = { editingSubUser = user },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("manage_sub_${user.id}")
-                            ) {
-                                Icon(Icons.Default.EditCalendar, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Manage Sub")
+                            Column {
+                                Text(
+                                    text = if (user.isAdmin) "App Owner Account (No client PDFs)" else "Sub Ends: ${Formatters.formatDate(user.subscriptionEndEpoch)}",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                if (!user.isAdmin) {
+                                    val limitText = if (user.maxQuotes < 0) "Unlimited quotes" else "Quote limit: ${user.maxQuotes} quotes"
+                                    Text(
+                                        text = limitText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (!user.isAdmin) {
+                                OutlinedButton(
+                                    onClick = { editingSubUser = user },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("manage_sub_${user.id}")
+                                ) {
+                                    Icon(Icons.Default.EditCalendar, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Set Limits")
+                                }
                             }
                         }
                     }
@@ -183,8 +217,8 @@ fun AdminUsersScreen(
     if (showCreateDialog) {
         CreateUserDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch ->
-                onCreateUser(email, password, fullName, bizName, phone, addr, role, endEpoch)
+            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes ->
+                onCreateUser(email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes)
                 showCreateDialog = false
             }
         )
@@ -194,8 +228,8 @@ fun AdminUsersScreen(
         ManageSubscriptionDialog(
             user = target,
             onDismiss = { editingSubUser = null },
-            onSave = { newEnd, active ->
-                onUpdateSubscription(target.id, newEnd, active)
+            onSave = { newEnd, maxQuotes, active ->
+                onUpdateSubscription(target.id, newEnd, maxQuotes, active)
                 editingSubUser = null
             }
         )
@@ -205,7 +239,7 @@ fun AdminUsersScreen(
 @Composable
 private fun CreateUserDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String, String, String, String, Long) -> Unit
+    onCreate: (String, String, String, String, String, String, String, Long, Int) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var businessName by remember { mutableStateOf("") }
@@ -215,14 +249,15 @@ private fun CreateUserDialog(
     var password by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("ARTISAN") }
     var subEndEpoch by remember { mutableStateOf(System.currentTimeMillis() + TimeUnit.DAYS.toMillis(30)) }
+    var maxQuotes by remember { mutableStateOf(25) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create User Account") },
+        title = { Text("Create Artisan / Engineer") },
         text = {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.heightIn(max = 460.dp)
+                modifier = Modifier.heightIn(max = 470.dp)
             ) {
                 item {
                     OutlinedTextField(
@@ -237,7 +272,7 @@ private fun CreateUserDialog(
                     OutlinedTextField(
                         value = businessName,
                         onValueChange = { businessName = it },
-                        label = { Text("Business Name (on PDFs) *") },
+                        label = { Text("Personal Business Name (on PDFs) *") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("new_user_business")
                     )
@@ -246,7 +281,7 @@ private fun CreateUserDialog(
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("Business Phone") },
+                        label = { Text("Business Phone (on PDFs)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -256,7 +291,7 @@ private fun CreateUserDialog(
                     OutlinedTextField(
                         value = address,
                         onValueChange = { address = it },
-                        label = { Text("Workshop / Business Address") },
+                        label = { Text("Workshop / Office Address (on PDFs)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -282,17 +317,30 @@ private fun CreateUserDialog(
                     )
                 }
                 item {
+                    Text("Account Role", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = role == "ARTISAN",
                             onClick = { role = "ARTISAN" },
-                            label = { Text("Artisan / Engineer") }
+                            label = { Text("Artisan") }
                         )
                         FilterChip(
-                            selected = role == "ADMIN",
-                            onClick = { role = "ADMIN" },
-                            label = { Text("Admin") }
+                            selected = role == "SITE_ENGINEER",
+                            onClick = { role = "SITE_ENGINEER" },
+                            label = { Text("Site Engineer") }
                         )
+                    }
+                }
+                item {
+                    Text("Subscription Quote Limit", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(10 to "10", 25 to "25", 50 to "50", -1 to "Unlimited").forEach { (limit, lbl) ->
+                            FilterChip(
+                                selected = maxQuotes == limit,
+                                onClick = { maxQuotes = limit },
+                                label = { Text(lbl) }
+                            )
+                        }
                     }
                 }
                 item {
@@ -316,7 +364,7 @@ private fun CreateUserDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onCreate(email, password, fullName, businessName, phone, address, role, subEndEpoch)
+                    onCreate(email, password, fullName, businessName, phone, address, role, subEndEpoch, maxQuotes)
                 },
                 modifier = Modifier.testTag("confirm_create_user_btn")
             ) {
@@ -333,14 +381,16 @@ private fun CreateUserDialog(
 private fun ManageSubscriptionDialog(
     user: ManagedUserAccount,
     onDismiss: () -> Unit,
-    onSave: (Long, Boolean) -> Unit
+    onSave: (Long, Int, Boolean) -> Unit
 ) {
     var selectedEnd by remember(user.id) { mutableStateOf(user.subscriptionEndEpoch) }
+    var maxQuotes by remember(user.id) { mutableStateOf(user.maxQuotes) }
+    var customLimitText by remember(user.id) { mutableStateOf(if (user.maxQuotes > 0) user.maxQuotes.toString() else "") }
     var isActive by remember(user.id) { mutableStateOf(user.isActive) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Manage Subscription") },
+        title = { Text("Manage Subscription Limits") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${user.fullName} — ${user.businessName}", fontWeight = FontWeight.Bold)
@@ -352,6 +402,31 @@ private fun ManageSubscriptionDialog(
                     Text("Account Active")
                     Switch(checked = isActive, onCheckedChange = { isActive = it })
                 }
+                Text("Quote Limit", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(10 to "10", 25 to "25", 100 to "100", -1 to "Unlimited").forEach { (limit, lbl) ->
+                        FilterChip(
+                            selected = maxQuotes == limit,
+                            onClick = {
+                                maxQuotes = limit
+                                customLimitText = if (limit > 0) limit.toString() else ""
+                            },
+                            label = { Text(lbl) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customLimitText,
+                    onValueChange = { raw ->
+                        customLimitText = raw
+                        val parsed = raw.toIntOrNull()
+                        maxQuotes = if (parsed != null && parsed > 0) parsed else -1
+                    },
+                    label = { Text("Custom Max Quotes (blank = Unlimited)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Text("Quick Extend from Today", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(30 to "+30d", 90 to "+90d", 180 to "+6M", 365 to "+1Yr").forEach { (d, lbl) ->
@@ -369,8 +444,8 @@ private fun ManageSubscriptionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(selectedEnd, isActive) }) {
-                Text("Update")
+            Button(onClick = { onSave(selectedEnd, maxQuotes, isActive) }) {
+                Text("Save Limits")
             }
         },
         dismissButton = {

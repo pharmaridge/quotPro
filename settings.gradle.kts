@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "NaijaQuote"
+rootProject.name = "Quote Ridge"
 
 include(":app")

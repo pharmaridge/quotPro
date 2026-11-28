@@ -46,10 +46,28 @@ object QuotePdfGenerator {
         activeSession: UserSession?
     ): File {
         val quote = details.quotation
-        val brandBusiness = activeSession?.businessName?.takeIf { it.isNotBlank() } ?: quote.businessName
-        val brandName = activeSession?.fullName?.takeIf { it.isNotBlank() } ?: quote.preparedByName
-        val brandPhone = activeSession?.businessPhone?.takeIf { it.isNotBlank() } ?: quote.businessPhone
-        val brandAddress = activeSession?.businessAddress?.takeIf { it.isNotBlank() } ?: quote.businessAddress
+        // Always stamp the Artisan / Site Engineer's personal business branding — never the App Owner (Admin) branding.
+        val useSessionBranding = activeSession != null && !activeSession.isAdmin
+        val brandBusiness = if (useSessionBranding) {
+            activeSession!!.businessName.takeIf { it.isNotBlank() } ?: quote.businessName
+        } else {
+            quote.businessName
+        }
+        val brandName = if (useSessionBranding) {
+            activeSession!!.fullName.takeIf { it.isNotBlank() } ?: quote.preparedByName
+        } else {
+            quote.preparedByName
+        }
+        val brandPhone = if (useSessionBranding) {
+            activeSession!!.businessPhone.takeIf { it.isNotBlank() } ?: quote.businessPhone
+        } else {
+            quote.businessPhone
+        }
+        val brandAddress = if (useSessionBranding) {
+            activeSession!!.businessAddress.takeIf { it.isNotBlank() } ?: quote.businessAddress
+        } else {
+            quote.businessAddress
+        }
 
         val document = PdfDocument()
         var pageNumber = 1
@@ -71,11 +89,12 @@ object QuotePdfGenerator {
         // Client & Project Summary Box
         val tradeTitle = TradeType.entries.find { it.name == quote.tradeType }?.title ?: quote.tradeType
         val customer = details.customerProfile
+        val projectTitle = details.project?.title?.takeIf { it.isNotBlank() } ?: quote.title
         y = drawClientAndScopeCard(
             canvas = canvas,
             startY = y,
             tradeTitle = tradeTitle,
-            title = quote.title,
+            title = projectTitle,
             scopeSummary = quote.scopeSummary,
             dimensionSummary = quote.dimensionSummary,
             clientName = customer?.fullName?.takeIf { it.isNotBlank() } ?: quote.clientName,
@@ -92,9 +111,9 @@ object QuotePdfGenerator {
             y = drawBlockDamagesCard(canvas, y, blockSummary)
         }
 
-        // Bill of Materials & Quantities Table
+        // Bill of Materials, Services & Quantities Table
         ensureSpace(70f)
-        y = drawSectionHeading(canvas, y, "BILL OF MATERIALS & COST BREAKDOWN")
+        y = drawSectionHeading(canvas, y, "BILL OF MATERIALS, SERVICES & COST BREAKDOWN")
         y = drawTableHeader(canvas, y)
 
         details.items.forEachIndexed { idx, item ->
@@ -103,7 +122,7 @@ object QuotePdfGenerator {
             val rowHeight = maxOf(26f, nameLines + specLines + 10f)
             ensureSpace(rowHeight + 10f)
 
-            if (y < 90f) { // New page started -> redraw table header
+            if (y < 90f) {
                 y = drawTableHeader(canvas, y)
             }
 
@@ -115,11 +134,12 @@ object QuotePdfGenerator {
 
             val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
             val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
+            val isService = item.category == LineItemCategory.SERVICE.name
 
             val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = when {
                     isMinus -> COLOR_TERRACOTTA
-                    isPlus -> COLOR_EMERALD
+                    isPlus || isService -> COLOR_EMERALD
                     else -> COLOR_INK
                 }
                 textSize = 9f
@@ -136,7 +156,8 @@ object QuotePdfGenerator {
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             }
 
-            drawWrappedText(canvas, item.name, MARGIN_X + 6f, y + 5f, 225f, namePaint)
+            val displayTitle = if (isService) "[Service] ${item.name}" else item.name
+            drawWrappedText(canvas, displayTitle, MARGIN_X + 6f, y + 5f, 225f, namePaint)
             if (item.specification.isNotBlank()) {
                 drawWrappedText(canvas, item.specification, MARGIN_X + 6f, y + 5f + nameLines + 1f, 225f, specPaint)
             }
@@ -167,7 +188,7 @@ object QuotePdfGenerator {
         }
 
         // Financial Summary Box
-        ensureSpace(140f)
+        ensureSpace(155f)
         y = drawFinancialSummary(canvas, y, details)
 
         // Notes & Signature Block
@@ -222,11 +243,9 @@ object QuotePdfGenerator {
         businessPhone: String,
         businessAddress: String
     ): Float {
-        // Emerald top header band
         val headerPaint = Paint().apply { color = COLOR_EMERALD }
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 106f, headerPaint)
 
-        // Gold accent stripe
         val goldPaint = Paint().apply { color = COLOR_BRASS }
         canvas.drawRect(0f, 106f, PAGE_WIDTH.toFloat(), 111f, goldPaint)
 
@@ -251,7 +270,7 @@ object QuotePdfGenerator {
             textAlign = Paint.Align.RIGHT
         }
 
-        drawWrappedText(canvas, businessName.uppercase(), MARGIN_X, 20f, 330f, bizPaint)
+        drawWrappedText(canvas, businessName.ifBlank { "ARTISAN WORKSHOP" }.uppercase(), MARGIN_X, 20f, 330f, bizPaint)
         canvas.drawText("Prepared by: $artisanName", MARGIN_X, 54f, subPaint)
         val contactLine = listOf(businessPhone, businessAddress).filter { it.isNotBlank() }.joinToString("  |  ")
         if (contactLine.isNotBlank()) {
@@ -281,7 +300,7 @@ object QuotePdfGenerator {
             textSize = 9.5f
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText(businessName.uppercase(), MARGIN_X, 26f, titlePaint)
+        canvas.drawText(businessName.ifBlank { "ARTISAN WORKSHOP" }.uppercase(), MARGIN_X, 26f, titlePaint)
         canvas.drawText("Quotation Ref: $quoteNumber (Cont.)", PAGE_WIDTH - MARGIN_X, 26f, refPaint)
         return 60f
     }
@@ -328,7 +347,6 @@ object QuotePdfGenerator {
             textSize = 8.5f
         }
 
-        // Left column: Client Info
         canvas.drawText("CLIENT DETAILS", MARGIN_X + 12f, startY + 18f, labelPaint)
         canvas.drawText(clientName.ifBlank { "Valued Client" }, MARGIN_X + 12f, startY + 32f, valuePaint)
         if (clientPhone.isNotBlank()) {
@@ -338,7 +356,6 @@ object QuotePdfGenerator {
             drawWrappedText(canvas, clientAddress, MARGIN_X + 12f, startY + 50f, 220f, bodyPaint)
         }
 
-        // Right column: Project Info
         val midX = MARGIN_X + 255f
         canvas.drawText("PROJECT SCOPE ($tradeTitle)".uppercase(), midX, startY + 18f, labelPaint)
         drawWrappedText(canvas, title, midX, startY + 23f, 255f, valuePaint)
@@ -350,7 +367,6 @@ object QuotePdfGenerator {
             bodyPaint
         )
 
-        // Bottom strip inside card: Dimensions
         val dimY = startY + 62f + scopeHeight
         canvas.drawText("DIMENSIONS: ", MARGIN_X + 12f, dimY + 9f, labelPaint)
         drawWrappedText(canvas, dimensionSummary, MARGIN_X + 75f, dimY, CONTENT_WIDTH - 88f, bodyPaint)
@@ -487,9 +503,23 @@ object QuotePdfGenerator {
 
     private fun drawFinancialSummary(canvas: Canvas, startY: Float, details: QuotationWithDetails): Float {
         val q = details.quotation
+        val rows = mutableListOf(
+            "Materials Subtotal" to Formatters.formatNairaPdf(q.materialsSubtotal)
+        )
+        if (q.servicesSubtotal > 0) {
+            rows.add("Artisan Services" to Formatters.formatNairaPdf(q.servicesSubtotal))
+        }
+        if (q.damagesPlusTotal > 0 || q.damagesMinusTotal > 0) {
+            val netDmg = q.damagesPlusTotal - q.damagesMinusTotal
+            val prefix = if (netDmg >= 0) "+" else "-"
+            rows.add("Damages (+/-) Net Adj." to "$prefix${Formatters.formatNairaPdf(kotlin.math.abs(netDmg))}")
+        }
+        rows.add("Workmanship (${q.workerCount} worker(s))" to Formatters.formatNairaPdf(q.laborFee))
+        rows.add("Transport & Logistics" to Formatters.formatNairaPdf(q.logisticsFee))
+
         val boxW = 250f
         val leftX = PAGE_WIDTH - MARGIN_X - boxW
-        val boxH = 122f
+        val boxH = 54f + (rows.size * 17f)
 
         val rect = RectF(leftX, startY, PAGE_WIDTH - MARGIN_X, startY + boxH)
         canvas.drawRoundRect(rect, 8f, 8f, Paint().apply { color = COLOR_BG_ALT })
@@ -511,24 +541,12 @@ object QuotePdfGenerator {
         }
 
         var rowY = startY + 20f
-        val rows = mutableListOf(
-            "Materials Subtotal" to Formatters.formatNairaPdf(q.materialsSubtotal)
-        )
-        if (q.damagesPlusTotal > 0 || q.damagesMinusTotal > 0) {
-            val netDmg = q.damagesPlusTotal - q.damagesMinusTotal
-            val prefix = if (netDmg >= 0) "+" else "-"
-            rows.add("Damages (+/-) Net Adj." to "$prefix${Formatters.formatNairaPdf(kotlin.math.abs(netDmg))}")
-        }
-        rows.add("Workmanship (${q.workerCount} worker(s))" to Formatters.formatNairaPdf(q.laborFee))
-        rows.add("Transport & Logistics" to Formatters.formatNairaPdf(q.logisticsFee))
-
         rows.forEach { (k, v) ->
             canvas.drawText(k, leftX + 12f, rowY, labelPaint)
             canvas.drawText(v, PAGE_WIDTH - MARGIN_X - 12f, rowY, valPaint)
             rowY += 17f
         }
 
-        // Grand Total Banner
         val totalRect = RectF(leftX, startY + boxH - 34f, PAGE_WIDTH - MARGIN_X, startY + boxH)
         canvas.drawRoundRect(totalRect, 6f, 6f, Paint().apply { color = COLOR_EMERALD })
         val totalLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -565,7 +583,7 @@ object QuotePdfGenerator {
             color = COLOR_MUTED
             textSize = 8f
         }
-        val defaultTerms = "1. Material prices reflect prevailing Nigerian market rates at quote date and are valid for 14 days.\n" +
+        val defaultTerms = "1. Material prices reflect prevailing market rates at quote date and are valid for 14 days.\n" +
             "2. Mobilization deposit of 70% commences procurement & stage 1 execution; balance due on completion."
         val textToDraw = if (notes.isNotBlank()) "$notes\n$defaultTerms" else defaultTerms
 
@@ -596,11 +614,18 @@ object QuotePdfGenerator {
         })
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_MUTED
-            textSize = 7.8f
+            textSize = 7.6f
         }
-        val pRight = Paint(p).apply { textAlign = Paint.Align.RIGHT }
-        canvas.drawText("$businessName  •  Prepared by $artisanName", MARGIN_X, y, p)
-        canvas.drawText("Page $pageNumber", PAGE_WIDTH - MARGIN_X, y, pRight)
+        val pPowered = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_EMERALD
+            textSize = 7.8f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val leftLabel = "$businessName  •  Prepared by $artisanName"
+        val clippedLeft = if (leftLabel.length > 52) leftLabel.take(49) + "..." else leftLabel
+        canvas.drawText(clippedLeft, MARGIN_X, y, p)
+        canvas.drawText("Powered by Quote Ridge  •  Page $pageNumber", PAGE_WIDTH - MARGIN_X, y, pPowered)
     }
 
     private fun drawWrappedText(canvas: Canvas, text: String, x: Float, y: Float, maxWidth: Float, paint: TextPaint) {

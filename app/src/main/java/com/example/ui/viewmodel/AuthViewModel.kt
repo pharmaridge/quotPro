@@ -98,7 +98,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                         it.copy(
                             isLoading = false,
                             needsFirstRunSetup = false,
-                            successMessage = "Admin account ready."
+                            successMessage = "Quote Ridge App Owner account ready."
                         )
                     }
                 },
@@ -106,7 +106,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: "Failed to create admin account"
+                            errorMessage = err.message ?: "Failed to create owner admin account"
                         )
                     }
                 }
@@ -120,10 +120,40 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
             val res = authRepository.refreshCurrentSession()
             res.fold(
                 onSuccess = {
-                    _uiState.update { it.copy(isLoading = false, successMessage = "Account & subscription synced.") }
+                    _uiState.update { it.copy(isLoading = false, successMessage = "Account & subscription limits synced.") }
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun updateMyBranding(
+        fullName: String,
+        businessName: String,
+        businessPhone: String,
+        businessAddress: String
+    ) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            authRepository.updateMyBranding(
+                currentSession = current,
+                fullName = fullName,
+                businessName = businessName,
+                businessPhone = businessPhone,
+                businessAddress = businessAddress
+            ).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(isLoading = false, successMessage = "Personal PDF business branding updated.")
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = err.message ?: "Failed to update branding")
+                    }
                 }
             )
         }
@@ -136,7 +166,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         }
     }
 
-    // --- Admin Actions ---
+    // --- Admin (App Owner) Actions ---
     fun loadManagedUsers() {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -160,7 +190,8 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         businessPhone: String,
         businessAddress: String,
         role: String,
-        subscriptionEndEpoch: Long
+        subscriptionEndEpoch: Long,
+        maxQuotes: Int
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -174,13 +205,14 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 businessPhone = businessPhone,
                 businessAddress = businessAddress,
                 role = role,
-                subscriptionEndEpoch = subscriptionEndEpoch
+                subscriptionEndEpoch = subscriptionEndEpoch,
+                maxQuotes = maxQuotes
             ).fold(
                 onSuccess = { created ->
                     _uiState.update {
                         it.copy(
                             isAdminBusy = false,
-                            successMessage = "Created user ${created.fullName} (${created.businessName})"
+                            successMessage = "Created ${created.roleDisplayLabel()}: ${created.fullName} (${created.businessName})"
                         )
                     }
                     loadManagedUsers()
@@ -194,14 +226,14 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         }
     }
 
-    fun updateSubscription(targetUserId: String, newEndEpoch: Long, isActive: Boolean) {
+    fun updateSubscription(targetUserId: String, newEndEpoch: Long, maxQuotes: Int, isActive: Boolean) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
-            authRepository.updateUserSubscription(current, targetUserId, newEndEpoch, isActive).fold(
+            authRepository.updateUserSubscription(current, targetUserId, newEndEpoch, maxQuotes, isActive).fold(
                 onSuccess = {
                     _uiState.update {
-                        it.copy(isAdminBusy = false, successMessage = "Subscription updated.")
+                        it.copy(isAdminBusy = false, successMessage = "Subscription limits updated.")
                     }
                     loadManagedUsers()
                 },

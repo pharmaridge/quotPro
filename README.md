@@ -1,11 +1,11 @@
-# NaijaQuote — Offline-First Nigerian Artisan & Site Engineer Quotations
+# Quote Ridge — Offline-First Artisan & Site Engineer Quotations
 
 ## 1. Push from AI Studio to GitHub
 1. Open the **Settings / Export menu** in Google AI Studio and choose **Push to GitHub** (or **Download ZIP** and push manually from your terminal).
 2. `.env`, `debug.keystore`, and `*.jks` / `*.keystore` are excluded in `.gitignore` so secrets never enter Git.
 
-## 2. Supabase Setup (User Accounts & Subscriptions Only)
-Run `supabase/schema.sql` once in your Supabase **SQL Editor**. Work data (quotations, customer profiles, project items, market rates) stays strictly on each user's device in Room.
+## 2. Supabase Setup (App Owner Account Provisioning & Subscriptions)
+Run `supabase/schema.sql` once in your Supabase **SQL Editor**. The Admin (App Owner) provisions Artisan and Site Engineer accounts and manages subscription limits, while projects, quotations, customer profiles, material rates, and artisan services stay offline-first on each device in Room. Printed PDFs carry the Artisan/Site Engineer's own business branding plus a `"Powered by Quote Ridge"` footer.
 
 ## 3. Pull & Build from Terminal (Debug, Staging, Release)
 ```bash

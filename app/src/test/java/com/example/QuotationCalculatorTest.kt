@@ -92,4 +92,72 @@ class QuotationCalculatorTest {
         assertEquals(4, draft.stages.size)
         assertTrue(draft.grandTotal > 0.0)
     }
+
+    @Test
+    fun artisanServiceItemsContributeToServicesSubtotalAndGrandTotal() {
+        val serviceItem = LineItemDraft(
+            category = LineItemCategory.SERVICE,
+            name = "Site Measurement & Laser Survey",
+            specification = "On-site technical inspection",
+            quantity = 2.0,
+            unit = "visit",
+            unitPrice = 15000.0
+        )
+        val materialItem = LineItemDraft(
+            category = LineItemCategory.MATERIAL,
+            name = "9-Inch Hollow Block",
+            specification = "Sandcrete block",
+            quantity = 100.0,
+            unit = "blocks",
+            unitPrice = 600.0
+        )
+        val draft = CalculatedQuoteDraft(
+            tradeType = TradeType.BLOCKWORK,
+            scopeSummary = "Test",
+            dimensionSummary = "Test",
+            lineItems = listOf(materialItem, serviceItem),
+            stages = emptyList(),
+            workerCount = 2,
+            laborFee = 20000.0,
+            logisticsFee = 5000.0
+        )
+        assertEquals(60000.0, draft.materialsSubtotal, 0.01)
+        assertEquals(30000.0, draft.servicesSubtotal, 0.01)
+        assertEquals(115000.0, draft.grandTotal, 0.01)
+    }
+
+    @Test
+    fun userSessionRolesAndSubscriptionQuoteLimitsBehaveCorrectly() {
+        val future = System.currentTimeMillis() + 86_400_000L
+        val artisan = com.example.data.local.UserSession(
+            userId = "u1",
+            email = "artisan@example.com",
+            fullName = "Chinedu Okafor",
+            businessName = "Okafor Metal & Glass",
+            businessPhone = "+2348000000001",
+            businessAddress = "Lagos",
+            role = "ARTISAN",
+            subscriptionStartEpoch = 0L,
+            subscriptionEndEpoch = future,
+            maxQuotes = 5,
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "SUPABASE",
+            lastSyncedEpoch = 0L
+        )
+        assertFalse(artisan.isAdmin)
+        assertFalse(artisan.isSiteEngineer)
+        assertEquals("Artisan", artisan.roleDisplayLabel())
+        assertTrue(artisan.hasRemainingQuoteCapacity(4))
+        assertFalse(artisan.hasRemainingQuoteCapacity(5))
+
+        val engineer = artisan.copy(role = "SITE_ENGINEER", maxQuotes = -1)
+        assertTrue(engineer.isSiteEngineer)
+        assertEquals("Site Engineer", engineer.roleDisplayLabel())
+        assertTrue(engineer.hasRemainingQuoteCapacity(500))
+
+        val owner = artisan.copy(role = "ADMIN")
+        assertTrue(owner.isAdmin)
+        assertEquals("App Owner (Admin)", owner.roleDisplayLabel())
+    }
 }

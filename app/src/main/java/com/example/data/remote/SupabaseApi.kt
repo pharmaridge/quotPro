@@ -18,6 +18,9 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/refresh_my_profile")
     suspend fun refreshMyProfile(@Body request: RefreshProfileRpcRequest): Response<List<SupabaseUserDto>>
 
+    @POST("rest/v1/rpc/update_my_branding")
+    suspend fun updateMyBranding(@Body request: UpdateBrandingRpcRequest): Response<List<SupabaseUserDto>>
+
     @POST("rest/v1/rpc/admin_list_users")
     suspend fun adminListUsers(@Body request: AdminListUsersRpcRequest): Response<List<SupabaseUserDto>>
 

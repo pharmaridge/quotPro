@@ -11,6 +11,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Save
@@ -22,7 +24,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.CustomerProfileEntity
+import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.UserSession
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.LineItemDraft
@@ -37,9 +41,14 @@ fun QuoteBuilderScreen(
     session: UserSession,
     state: QuoteBuilderState,
     savedCustomers: List<CustomerProfileEntity>,
+    savedProjects: List<ProjectWithQuotations>,
+    availableServices: List<ArtisanServiceEntity>,
     onBack: () -> Unit,
     onSelectTrade: (TradeType) -> Unit,
     onSelectCustomer: (CustomerProfileEntity) -> Unit,
+    onSelectProject: (ProjectWithQuotations?) -> Unit,
+    onToggleService: (ArtisanServiceEntity) -> Unit,
+    onUpdateServiceQty: (Long, Double) -> Unit,
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit,
     onEditLineItem: (String, Double, Double) -> Unit,
     onEditStageDays: (String, Int) -> Unit,
@@ -119,7 +128,7 @@ fun QuoteBuilderScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "PDF Branding: ${session.businessName} • Prepared by ${session.fullName}",
+                        text = "PDF Header: ${session.businessName} (${session.fullName}) • Footer: Powered by Quote Ridge",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -148,6 +157,29 @@ fun QuoteBuilderScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("1. Client & Project Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        if (savedProjects.isNotEmpty()) {
+                            Text(
+                                text = "Link to Saved Room Project",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = state.selectedProjectId == null,
+                                        onClick = { onSelectProject(null) },
+                                        label = { Text("Auto / New Project") }
+                                    )
+                                }
+                                items(savedProjects, key = { it.project.id }) { pwq ->
+                                    FilterChip(
+                                        selected = state.selectedProjectId == pwq.project.id,
+                                        onClick = { onSelectProject(pwq) },
+                                        label = { Text(pwq.project.title) }
+                                    )
+                                }
+                            }
+                        }
                         if (savedCustomers.isNotEmpty()) {
                             Text(
                                 text = "Quick-fill Saved Client Profile",
@@ -245,6 +277,80 @@ fun QuoteBuilderScreen(
                     }
                 }
 
+                // Artisan & Site Engineer Services (Room Catalog)
+                if (availableServices.isNotEmpty()) {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("3. Artisan & Site Services (Room)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = "Tap services to include in this quotation:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            availableServices.forEach { svc ->
+                                val selected = state.selectedServices.find { it.serviceId == svc.id }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onToggleService(svc) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected != null) Icons.Default.CheckCircle else Icons.Default.Build,
+                                            contentDescription = null,
+                                            tint = if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                text = "${svc.tradeCategory} • ${Formatters.formatNaira(svc.unitPriceNgn)} / ${svc.unitLabel}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        if (selected != null) {
+                                            var qtyStr by remember(selected.serviceId, selected.quantity) {
+                                                mutableStateOf(Formatters.formatQty(selected.quantity))
+                                            }
+                                            OutlinedTextField(
+                                                value = qtyStr,
+                                                onValueChange = { raw ->
+                                                    qtyStr = raw
+                                                    raw.toDoubleOrNull()?.let { q -> onUpdateServiceQty(svc.id, q) }
+                                                },
+                                                label = { Text("Qty") },
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                                singleLine = true,
+                                                modifier = Modifier.width(72.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Labor, Workers & Logistics Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
@@ -256,7 +362,7 @@ fun QuoteBuilderScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.Engineering, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("3. Labor Workers & Logistics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("4. Labor Workers & Logistics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             var workersText by remember(state.workerCount) { mutableStateOf(state.workerCount.toString()) }
@@ -336,7 +442,7 @@ fun QuoteBuilderScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "4. Estimated Conclusion by Stages",
+                                text = "5. Estimated Conclusion by Stages",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -374,7 +480,7 @@ fun QuoteBuilderScreen(
                         }
                     }
 
-                    // Calculated Bill of Materials Preview (Tap any item to adjust)
+                    // Calculated Bill of Materials & Services Preview
                     Card(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -384,7 +490,7 @@ fun QuoteBuilderScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "5. Calculated Materials (Tap to Adjust Rate/Qty)",
+                                text = "6. Materials & Services Breakdown (Tap to Adjust)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -436,7 +542,7 @@ fun QuoteBuilderScreen(
         var rateInput by remember(item.id) { mutableStateOf(item.unitPrice.toLong().toString()) }
         AlertDialog(
             onDismissRequest = { editingItem = null },
-            title = { Text("Adjust Material Line") },
+            title = { Text("Adjust Line Item") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(item.name, style = MaterialTheme.typography.titleSmall)

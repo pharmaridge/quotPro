@@ -5,13 +5,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "naijaquote_session")
+private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "quoteridge_session")
 
 data class UserSession(
     val userId: String,
@@ -20,20 +21,33 @@ data class UserSession(
     val businessName: String,
     val businessPhone: String,
     val businessAddress: String,
-    val role: String, // "ADMIN" or "ARTISAN"
+    val role: String, // "ADMIN", "ARTISAN", or "SITE_ENGINEER"
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
+    val maxQuotes: Int = -1, // -1 = unlimited quotes within subscription period
     val isActive: Boolean,
     val sessionToken: String,
     val authSource: String, // "SUPABASE" or "LOCAL_OFFLINE"
     val lastSyncedEpoch: Long
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
+    val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
+
+    fun roleDisplayLabel(): String = when {
+        isAdmin -> "App Owner (Admin)"
+        isSiteEngineer -> "Site Engineer"
+        else -> "Artisan"
+    }
 
     fun isSubscriptionValid(nowEpoch: Long = System.currentTimeMillis()): Boolean {
         if (!isActive) return false
         if (isAdmin) return true
         return subscriptionEndEpoch > nowEpoch
+    }
+
+    fun hasRemainingQuoteCapacity(currentQuoteCount: Int): Boolean {
+        if (isAdmin || maxQuotes < 0) return true
+        return currentQuoteCount < maxQuotes
     }
 
     fun daysRemaining(nowEpoch: Long = System.currentTimeMillis()): Long {
@@ -54,6 +68,7 @@ class SessionPreferences(private val context: Context) {
         val ROLE = stringPreferencesKey("role")
         val SUB_START = longPreferencesKey("sub_start")
         val SUB_END = longPreferencesKey("sub_end")
+        val MAX_QUOTES = intPreferencesKey("max_quotes")
         val IS_ACTIVE = booleanPreferencesKey("is_active")
         val SESSION_TOKEN = stringPreferencesKey("session_token")
         val AUTH_SOURCE = stringPreferencesKey("auth_source")
@@ -72,6 +87,7 @@ class SessionPreferences(private val context: Context) {
             role = prefs[Keys.ROLE] ?: "ARTISAN",
             subscriptionStartEpoch = prefs[Keys.SUB_START] ?: 0L,
             subscriptionEndEpoch = prefs[Keys.SUB_END] ?: 0L,
+            maxQuotes = prefs[Keys.MAX_QUOTES] ?: -1,
             isActive = prefs[Keys.IS_ACTIVE] ?: true,
             sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
             authSource = prefs[Keys.AUTH_SOURCE] ?: "LOCAL_OFFLINE",
@@ -90,6 +106,7 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.ROLE] = session.role
             prefs[Keys.SUB_START] = session.subscriptionStartEpoch
             prefs[Keys.SUB_END] = session.subscriptionEndEpoch
+            prefs[Keys.MAX_QUOTES] = session.maxQuotes
             prefs[Keys.IS_ACTIVE] = session.isActive
             prefs[Keys.SESSION_TOKEN] = session.sessionToken
             prefs[Keys.AUTH_SOURCE] = session.authSource

@@ -29,7 +29,7 @@ import com.example.data.repository.AuthRepository
 import com.example.data.repository.QuotationRepository
 import com.example.domain.model.TradeType
 import com.example.ui.screens.*
-import com.example.ui.theme.NaijaQuoteTheme
+import com.example.ui.theme.QuoteRidgeTheme
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.QuoteViewModel
 
@@ -50,12 +50,14 @@ class MainActivity : ComponentActivity() {
         val db = AppDatabase.getInstance(applicationContext)
         val dao = db.quotationDao()
         val customerDao = db.customerProfileDao()
+        val projectDao = db.projectDao()
+        val artisanServiceDao = db.artisanServiceDao()
         val sessionPrefs = SessionPreferences(applicationContext)
         val authRepo = AuthRepository(dao, sessionPrefs)
-        val quoteRepo = QuotationRepository(dao, customerDao)
+        val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao)
 
         setContent {
-            NaijaQuoteTheme {
+            QuoteRidgeTheme {
                 val authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory(authRepo))
                 val quoteViewModel: QuoteViewModel = viewModel(factory = QuoteViewModel.Factory(quoteRepo))
 
@@ -117,8 +119,10 @@ private fun AuthenticatedAppShell(
 
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val quotations by quoteViewModel.quotations.collectAsStateWithLifecycle()
+    val projects by quoteViewModel.projects.collectAsStateWithLifecycle()
     val savedCustomers by quoteViewModel.customers.collectAsStateWithLifecycle()
     val marketRates by quoteViewModel.marketRates.collectAsStateWithLifecycle()
+    val artisanServices by quoteViewModel.artisanServices.collectAsStateWithLifecycle()
     val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
     val selectedQuote by quoteViewModel.selectedQuote.collectAsStateWithLifecycle()
     val generatedPdf by quoteViewModel.generatedPdf.collectAsStateWithLifecycle()
@@ -149,14 +153,21 @@ private fun AuthenticatedAppShell(
         }
     }
 
+    // Admin is strictly the App Owner (manages Artisan/Site Engineer accounts & subscription limits only).
+    // Artisans & Site Engineers use Projects, Quotations, Materials/Services Catalog, and Personal PDF Branding.
+    val startDestination = if (session.isAdmin) Routes.ADMIN_USERS else Routes.DASHBOARD
     val tabs = remember(session.isAdmin) {
-        buildList {
-            add(TopTab(Routes.DASHBOARD, "Quotes", Icons.Default.Dashboard, "nav_dashboard"))
-            add(TopTab(Routes.MARKET_RATES, "Rates", Icons.Default.PriceChange, "nav_rates"))
-            if (session.isAdmin) {
-                add(TopTab(Routes.ADMIN_USERS, "Admin", Icons.Default.AdminPanelSettings, "nav_admin"))
-            }
-            add(TopTab(Routes.PROFILE, "Account", Icons.Default.ManageAccounts, "nav_profile"))
+        if (session.isAdmin) {
+            listOf(
+                TopTab(Routes.ADMIN_USERS, "Accounts", Icons.Default.AdminPanelSettings, "nav_admin"),
+                TopTab(Routes.PROFILE, "Owner", Icons.Default.ManageAccounts, "nav_profile")
+            )
+        } else {
+            listOf(
+                TopTab(Routes.DASHBOARD, "Quotes", Icons.Default.Dashboard, "nav_dashboard"),
+                TopTab(Routes.MARKET_RATES, "Catalog", Icons.Default.Inventory2, "nav_rates"),
+                TopTab(Routes.PROFILE, "Account", Icons.Default.ManageAccounts, "nav_profile")
+            )
         }
     }
 
@@ -170,7 +181,7 @@ private fun AuthenticatedAppShell(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                if (currentRoute == Routes.DASHBOARD) {
+                if (!session.isAdmin && currentRoute == Routes.DASHBOARD) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             quoteViewModel.startNewQuote(TradeType.ALUMINUM)
@@ -194,7 +205,7 @@ private fun AuthenticatedAppShell(
                                 selected = currentRoute == tab.route,
                                 onClick = {
                                     navController.navigate(tab.route) {
-                                        popUpTo(Routes.DASHBOARD) { saveState = true }
+                                        popUpTo(startDestination) { saveState = true }
                                         launchSingleTop = true
                                         restoreState = true
                                     }
@@ -222,7 +233,7 @@ private fun AuthenticatedAppShell(
                                 selected = currentRoute == tab.route,
                                 onClick = {
                                     navController.navigate(tab.route) {
-                                        popUpTo(Routes.DASHBOARD) { saveState = true }
+                                        popUpTo(startDestination) { saveState = true }
                                         launchSingleTop = true
                                         restoreState = true
                                     }
@@ -237,18 +248,23 @@ private fun AuthenticatedAppShell(
 
                 NavHost(
                     navController = navController,
-                    startDestination = Routes.DASHBOARD,
+                    startDestination = startDestination,
                     modifier = Modifier.weight(1f)
                 ) {
                     composable(Routes.DASHBOARD) {
                         DashboardScreen(
                             session = session,
                             quotations = quotations,
+                            projects = projects,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
-                            onCreateQuote = { trade ->
-                                quoteViewModel.startNewQuote(trade)
+                            onCreateQuote = { trade, project ->
+                                quoteViewModel.startNewQuote(trade, project)
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
+                            onCreateProject = { title, address, trade, desc ->
+                                quoteViewModel.createProject(session.userId, title, address, trade, desc)
+                            },
+                            onDeleteProject = quoteViewModel::deleteProject,
                             onOpenQuote = { id ->
                                 navController.navigate("${Routes.QUOTE_DETAIL}/$id")
                             },
@@ -259,7 +275,25 @@ private fun AuthenticatedAppShell(
                     composable(Routes.MARKET_RATES) {
                         MarketRatesScreen(
                             rates = marketRates,
-                            onUpdateRate = quoteViewModel::updateMarketRate
+                            services = artisanServices,
+                            onUpdateRate = quoteViewModel::updateMarketRate,
+                            onAddCustomMaterial = { label, category, unit, price ->
+                                quoteViewModel.addCustomMaterial(session.userId, label, category, unit, price)
+                            },
+                            onDeleteCustomMaterial = quoteViewModel::deleteCustomMaterial,
+                            onUpdateServicePrice = quoteViewModel::updateArtisanServicePrice,
+                            onAddCustomService = { name, tradeCat, desc, unitLabel, price, days ->
+                                quoteViewModel.addCustomArtisanService(
+                                    ownerUserId = session.userId,
+                                    name = name,
+                                    tradeCategory = tradeCat,
+                                    description = desc,
+                                    unitLabel = unitLabel,
+                                    unitPriceNgn = price,
+                                    estimatedDays = days
+                                )
+                            },
+                            onDeleteCustomService = quoteViewModel::deleteCustomArtisanService
                         )
                     }
 
@@ -278,9 +312,11 @@ private fun AuthenticatedAppShell(
                     composable(Routes.PROFILE) {
                         ProfileSettingsScreen(
                             session = session,
+                            quoteCount = quotations.size,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             isSyncing = authUiState.isLoading,
                             onSyncProfile = authViewModel::refreshProfile,
+                            onUpdateBranding = authViewModel::updateMyBranding,
                             onLogout = authViewModel::logout
                         )
                     }
@@ -290,6 +326,8 @@ private fun AuthenticatedAppShell(
                             session = session,
                             state = builderState,
                             savedCustomers = savedCustomers,
+                            savedProjects = projects,
+                            availableServices = artisanServices,
                             onBack = { navController.popBackStack() },
                             onSelectTrade = { trade ->
                                 quoteViewModel.updateBuilder {
@@ -301,6 +339,9 @@ private fun AuthenticatedAppShell(
                                 }
                             },
                             onSelectCustomer = quoteViewModel::selectSavedCustomer,
+                            onSelectProject = quoteViewModel::selectSavedProject,
+                            onToggleService = quoteViewModel::toggleArtisanService,
+                            onUpdateServiceQty = quoteViewModel::updateServiceQuantity,
                             onUpdateState = quoteViewModel::updateBuilder,
                             onEditLineItem = quoteViewModel::updateLineItemOverride,
                             onEditStageDays = quoteViewModel::updateStageDuration,

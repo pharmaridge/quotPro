@@ -4,25 +4,36 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.CustomerProfileEntity
 import com.example.data.local.MaterialRateEntity
+import com.example.data.local.ProjectEntity
+import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.UserSession
 import com.example.data.repository.QuotationRepository
 import com.example.domain.calculator.QuotationCalculator
 import com.example.domain.model.*
 import com.example.pdf.QuotationPdfPrintService
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
+
+data class SelectedArtisanService(
+    val serviceId: Long,
+    val name: String,
+    val description: String,
+    val unitLabel: String,
+    val unitPrice: Double,
+    val quantity: Double = 1.0
+)
 
 data class QuoteBuilderState(
     val selectedTrade: TradeType = TradeType.ALUMINUM,
     val selectedCustomerId: Long? = null,
+    val selectedProjectId: Long? = null,
     val title: String = "",
     val clientName: String = "",
     val clientPhone: String = "",
@@ -36,6 +47,7 @@ data class QuoteBuilderState(
     val weldingConfig: WeldingConfig = WeldingConfig(),
     val blockworkConfig: BlockworkConfig = BlockworkConfig(),
     val roofingWoodConfig: RoofingWoodConfig = RoofingWoodConfig(),
+    val selectedServices: List<SelectedArtisanService> = emptyList(),
     val editableDraft: CalculatedQuoteDraft? = null,
     val isSaving: Boolean = false,
     val savedQuoteId: Long? = null
@@ -52,13 +64,28 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val projects: StateFlow<List<ProjectWithQuotations>> = activeUserId
+        .flatMapLatest { uid ->
+            if (uid.isBlank()) flowOf(emptyList()) else repository.observeProjectsForUser(uid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val customers: StateFlow<List<CustomerProfileEntity>> = activeUserId
         .flatMapLatest { uid ->
             if (uid.isBlank()) flowOf(emptyList()) else repository.observeCustomersForUser(uid)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val marketRates: StateFlow<List<MaterialRateEntity>> = repository.observeAllMarketRates()
+    val marketRates: StateFlow<List<MaterialRateEntity>> = activeUserId
+        .flatMapLatest { uid ->
+            if (uid.isBlank()) repository.observeAllMarketRates() else repository.observeMarketRatesForUser(uid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val artisanServices: StateFlow<List<ArtisanServiceEntity>> = activeUserId
+        .flatMapLatest { uid ->
+            repository.observeArtisanServicesForUser(uid.ifBlank { "SYSTEM" })
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val ratesMapFlow: StateFlow<Map<String, Double>> = repository.observeMarketRatesMap()
@@ -78,7 +105,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     init {
         viewModelScope.launch {
-            repository.ensureRatesSeeded()
+            repository.ensureCatalogSeeded()
             recalculateDraft()
         }
         viewModelScope.launch {
@@ -102,7 +129,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         _builderState.update { it.copy(savedQuoteId = null) }
     }
 
-    fun startNewQuote(tradeType: TradeType) {
+    fun startNewQuote(tradeType: TradeType, project: ProjectEntity? = null) {
         val defaultLogistics = when (tradeType) {
             TradeType.ALUMINUM -> 25000.0
             TradeType.WELDING -> 30000.0
@@ -111,6 +138,11 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         _builderState.value = QuoteBuilderState(
             selectedTrade = tradeType,
+            selectedProjectId = project?.id,
+            selectedCustomerId = project?.customerId,
+            title = project?.title.orEmpty(),
+            clientAddress = project?.siteAddress.orEmpty(),
+            projectStartDateEpoch = project?.startDateEpoch ?: System.currentTimeMillis(),
             workerCount = tradeType.defaultWorkers,
             logisticsFee = defaultLogistics
         )
@@ -131,6 +163,59 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 clientAddress = customer.siteAddress
             )
         }
+    }
+
+    fun selectSavedProject(project: ProjectWithQuotations?) {
+        if (project == null) {
+            _builderState.update { it.copy(selectedProjectId = null) }
+            return
+        }
+        val p = project.project
+        val customer = project.customerProfile
+        val trade = TradeType.entries.find { it.name == p.tradeCategory } ?: _builderState.value.selectedTrade
+        _builderState.update {
+            it.copy(
+                selectedProjectId = p.id,
+                selectedTrade = trade,
+                title = p.title,
+                clientAddress = p.siteAddress.ifBlank { it.clientAddress },
+                selectedCustomerId = customer?.id ?: p.customerId ?: it.selectedCustomerId,
+                clientName = customer?.fullName ?: it.clientName,
+                clientPhone = customer?.phone ?: it.clientPhone,
+                projectStartDateEpoch = p.startDateEpoch
+            )
+        }
+        recalculateDraft()
+    }
+
+    fun toggleArtisanService(service: ArtisanServiceEntity) {
+        _builderState.update { state ->
+            val exists = state.selectedServices.any { it.serviceId == service.id }
+            val updated = if (exists) {
+                state.selectedServices.filterNot { it.serviceId == service.id }
+            } else {
+                state.selectedServices + SelectedArtisanService(
+                    serviceId = service.id,
+                    name = service.name,
+                    description = service.description,
+                    unitLabel = service.unitLabel,
+                    unitPrice = service.unitPriceNgn,
+                    quantity = 1.0
+                )
+            }
+            state.copy(selectedServices = updated)
+        }
+        recalculateDraft()
+    }
+
+    fun updateServiceQuantity(serviceId: Long, quantity: Double) {
+        _builderState.update { state ->
+            val updated = state.selectedServices.map {
+                if (it.serviceId == serviceId) it.copy(quantity = quantity.coerceAtLeast(0.5)) else it
+            }
+            state.copy(selectedServices = updated)
+        }
+        recalculateDraft()
     }
 
     fun updateLineItemOverride(itemId: String, newQty: Double, newUnitPrice: Double) {
@@ -164,7 +249,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     fun recalculateDraft() {
         val state = _builderState.value
         val rates = ratesMapFlow.value
-        val draft = when (state.selectedTrade) {
+        val baseDraft = when (state.selectedTrade) {
             TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
                 config = state.aluminumConfig,
                 rates = rates,
@@ -198,7 +283,19 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 logisticsFee = state.logisticsFee
             )
         }
-        _builderState.update { it.copy(editableDraft = draft) }
+        val serviceItems = state.selectedServices.map { svc ->
+            LineItemDraft(
+                id = "svc_${svc.serviceId}",
+                category = LineItemCategory.SERVICE,
+                name = svc.name,
+                specification = svc.description.ifBlank { "Artisan / Engineering Service" },
+                quantity = svc.quantity,
+                unit = svc.unitLabel,
+                unitPrice = svc.unitPrice
+            )
+        }
+        val combinedDraft = baseDraft.copy(lineItems = baseDraft.lineItems + serviceItems)
+        _builderState.update { it.copy(editableDraft = combinedDraft) }
     }
 
     fun saveCurrentQuote(session: UserSession) {
@@ -210,19 +307,60 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         viewModelScope.launch {
             _builderState.update { it.copy(isSaving = true) }
-            val newId = repository.saveQuoteFromDraft(
+            val result = repository.saveQuoteFromDraft(
                 session = session,
                 title = state.title,
                 clientName = state.clientName,
                 clientPhone = state.clientPhone,
                 clientAddress = state.clientAddress,
                 selectedCustomerId = state.selectedCustomerId,
+                selectedProjectId = state.selectedProjectId,
                 projectStartDateEpoch = state.projectStartDateEpoch,
                 notes = state.notes,
                 draft = draft
             )
-            _builderState.update { it.copy(isSaving = false, savedQuoteId = newId) }
-            _toastMessage.value = "Quotation saved offline to device."
+            result.fold(
+                onSuccess = { newId ->
+                    _builderState.update { it.copy(isSaving = false, savedQuoteId = newId) }
+                    _toastMessage.value = "Quotation & project saved locally to device."
+                },
+                onFailure = { err ->
+                    _builderState.update { it.copy(isSaving = false) }
+                    _toastMessage.value = err.message ?: "Failed to save quotation."
+                }
+            )
+        }
+    }
+
+    fun createProject(
+        ownerUserId: String,
+        title: String,
+        siteAddress: String,
+        tradeCategory: TradeType,
+        description: String
+    ) {
+        if (title.isBlank()) {
+            _toastMessage.value = "Project title is required."
+            return
+        }
+        viewModelScope.launch {
+            repository.upsertProject(
+                ProjectEntity(
+                    ownerUserId = ownerUserId,
+                    title = title.trim(),
+                    siteAddress = siteAddress.trim(),
+                    tradeCategory = tradeCategory.name,
+                    description = description.trim()
+                )
+            )
+            _toastMessage.value = "Project saved to local Room database."
+        }
+    }
+
+    fun deleteProject(projectId: Long) {
+        viewModelScope.launch {
+            repository.deleteProject(projectId)
+            _toastMessage.value = "Project deleted."
         }
     }
 
@@ -264,11 +402,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     fun printSelectedQuote(context: Context, session: UserSession?) {
         val quote = _selectedQuote.value?.quotation ?: return
+        val brandingTitle = if (session != null && !session.isAdmin) session.businessName else quote.businessName
         val started = QuotationPdfPrintService.printEstimateFromRoom(
             context = context,
             quotationId = quote.id,
             activeSession = session,
-            fallbackTitle = "${session?.businessName ?: quote.businessName} ${quote.quoteNumber}"
+            fallbackTitle = "$brandingTitle ${quote.quoteNumber}"
         )
         if (!started) {
             _toastMessage.value = "Android Print Service is unavailable on this device."
@@ -279,6 +418,65 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         viewModelScope.launch {
             repository.updateMarketRate(rate.copy(unitPriceNgn = newPrice.coerceAtLeast(0.0)))
             _toastMessage.value = "Updated ${rate.label}"
+        }
+    }
+
+    fun addCustomMaterial(
+        ownerUserId: String,
+        label: String,
+        category: String,
+        unit: String,
+        unitPriceNgn: Double
+    ) {
+        if (label.isBlank()) return
+        viewModelScope.launch {
+            repository.addCustomMaterial(ownerUserId, label, category, unit, unitPriceNgn)
+            _toastMessage.value = "Added custom material: $label"
+        }
+    }
+
+    fun deleteCustomMaterial(rateKey: String) {
+        viewModelScope.launch {
+            repository.deleteCustomMaterial(rateKey)
+            _toastMessage.value = "Removed custom material."
+        }
+    }
+
+    fun updateArtisanServicePrice(service: ArtisanServiceEntity, newPrice: Double) {
+        viewModelScope.launch {
+            repository.saveArtisanService(service.copy(unitPriceNgn = newPrice.coerceAtLeast(0.0)))
+            _toastMessage.value = "Updated service: ${service.name}"
+        }
+    }
+
+    fun addCustomArtisanService(
+        ownerUserId: String,
+        name: String,
+        tradeCategory: String,
+        description: String,
+        unitLabel: String,
+        unitPriceNgn: Double,
+        estimatedDays: Int
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repository.addCustomArtisanService(
+                ownerUserId = ownerUserId,
+                name = name,
+                tradeCategory = tradeCategory,
+                description = description,
+                unitLabel = unitLabel,
+                unitPriceNgn = unitPriceNgn,
+                estimatedDays = estimatedDays
+            )
+            _toastMessage.value = "Added service: $name"
+        }
+    }
+
+    fun deleteCustomArtisanService(serviceId: Long) {
+        viewModelScope.launch {
+            repository.deleteCustomArtisanService(serviceId)
+            _toastMessage.value = "Removed custom service."
         }
     }
 

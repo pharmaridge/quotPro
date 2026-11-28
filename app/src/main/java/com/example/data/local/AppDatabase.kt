@@ -14,18 +14,22 @@ import kotlinx.coroutines.launch
 @Database(
     entities = [
         CustomerProfileEntity::class,
+        ProjectEntity::class,
         QuotationEntity::class,
         QuotationItemEntity::class,
         ProjectStageEntity::class,
         MaterialRateEntity::class,
+        ArtisanServiceEntity::class,
         LocalAccountEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun quotationDao(): QuotationDao
     abstract fun customerProfileDao(): CustomerProfileDao
+    abstract fun projectDao(): ProjectDao
+    abstract fun artisanServiceDao(): ArtisanServiceDao
 
     companion object {
         @Volatile
@@ -57,21 +61,79 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `projects` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `ownerUserId` TEXT NOT NULL,
+                        `customerId` INTEGER DEFAULT NULL,
+                        `title` TEXT NOT NULL,
+                        `siteAddress` TEXT NOT NULL,
+                        `tradeCategory` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `startDateEpoch` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`customerId`) REFERENCES `customer_profiles`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_projects_ownerUserId` ON `projects` (`ownerUserId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_projects_customerId` ON `projects` (`customerId`)")
+
+                db.execSQL("ALTER TABLE `quotations` ADD COLUMN `projectId` INTEGER DEFAULT NULL REFERENCES `projects`(`id`) ON DELETE SET NULL")
+                db.execSQL("ALTER TABLE `quotations` ADD COLUMN `servicesSubtotal` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_quotations_projectId` ON `quotations` (`projectId`)")
+
+                db.execSQL("ALTER TABLE `material_rates` ADD COLUMN `unit` TEXT NOT NULL DEFAULT 'unit'")
+                db.execSQL("ALTER TABLE `material_rates` ADD COLUMN `isCustom` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `material_rates` ADD COLUMN `ownerUserId` TEXT NOT NULL DEFAULT 'SYSTEM'")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_material_rates_category` ON `material_rates` (`category`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_material_rates_ownerUserId` ON `material_rates` (`ownerUserId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `artisan_services` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `ownerUserId` TEXT NOT NULL,
+                        `serviceCode` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `tradeCategory` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `unitLabel` TEXT NOT NULL,
+                        `unitPriceNgn` REAL NOT NULL,
+                        `estimatedDays` INTEGER NOT NULL,
+                        `isCustom` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_artisan_services_ownerUserId` ON `artisan_services` (`ownerUserId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_artisan_services_tradeCategory` ON `artisan_services` (`tradeCategory`)")
+
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `maxQuotes` INTEGER NOT NULL DEFAULT -1")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "naijaquote_local.db"
+                    "quoteridge_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
                             CoroutineScope(Dispatchers.IO).launch {
-                                INSTANCE?.quotationDao()?.let { dao ->
-                                    seedDefaultRates(dao)
+                                INSTANCE?.let { database ->
+                                    seedDefaultRates(database.quotationDao())
+                                    seedDefaultServices(database.artisanServiceDao())
                                 }
                             }
                         }
@@ -82,9 +144,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        suspend fun ensureSeededRates(dao: QuotationDao) {
+        suspend fun ensureSeededCatalog(dao: QuotationDao, serviceDao: ArtisanServiceDao) {
             if (dao.getAllRatesOnce().isEmpty()) {
                 seedDefaultRates(dao)
+            }
+            if (serviceDao.getAllServicesOnce().isEmpty()) {
+                seedDefaultServices(serviceDao)
             }
         }
 
@@ -96,14 +161,118 @@ abstract class AppDatabase : RoomDatabase() {
                     key.startsWith("wood_") || key.startsWith("roof_") || key.startsWith("carpenter_") -> "Woodwork & Roofing"
                     else -> "Blockwork & Masonry"
                 }
+                val unit = when {
+                    key.endsWith("_6m") || key.endsWith("_12ft") || key.endsWith("_12m") -> "length"
+                    key.endsWith("_sqm") -> "m²"
+                    key.endsWith("_set") -> "set"
+                    key.endsWith("_pkt") -> "packet"
+                    key.endsWith("_tin") || key.endsWith("_4l") -> "tin"
+                    key.endsWith("_tonne") -> "tonne"
+                    key.endsWith("_50kg") -> "bag"
+                    key.endsWith("_roll") -> "roll"
+                    key.endsWith("_bag") -> "bag"
+                    key.endsWith("_4x8") -> "sheet"
+                    key.endsWith("_m") -> "meter"
+                    key.startsWith("block_") -> "block"
+                    else -> "unit"
+                }
                 MaterialRateEntity(
                     rateKey = key,
                     label = pair.first,
                     category = category,
-                    unitPriceNgn = pair.second
+                    unitPriceNgn = pair.second,
+                    unit = unit,
+                    isCustom = false,
+                    ownerUserId = "SYSTEM"
                 )
             }
             dao.upsertRates(entities)
+        }
+
+        private suspend fun seedDefaultServices(serviceDao: ArtisanServiceDao) {
+            val defaults = listOf(
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_alum_survey",
+                    name = "Aluminum Opening Laser Survey & Shop Drawing",
+                    tradeCategory = "Aluminum",
+                    description = "On-site millimeter measurement, sill/lintel check & cutting optimization",
+                    unitLabel = "visit",
+                    unitPriceNgn = 18000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_alum_silicone",
+                    name = "Exterior Weatherproof Silicone & Flashing Sealing",
+                    tradeCategory = "Aluminum",
+                    description = "Perimeter structural silicone waterproofing per window/door opening",
+                    unitLabel = "opening",
+                    unitPriceNgn = 6500.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_weld_install",
+                    name = "Heavy Gate Pillar Anchoring & Site Welding",
+                    tradeCategory = "Welding",
+                    description = "Concreting anchor plates, hinge alignment & on-site arc welding",
+                    unitLabel = "gate/unit",
+                    unitPriceNgn = 35000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_weld_finish",
+                    name = "Anti-Rust Red Oxide & Spray Gloss Finishing",
+                    tradeCategory = "Welding",
+                    description = "Wire-brushing, priming & dual-coat automotive/gloss spray finish",
+                    unitLabel = "set",
+                    unitPriceNgn = 22000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_block_setout",
+                    name = "Building Setting Out & Profile Board Alignment",
+                    tradeCategory = "Blockwork & Masonry",
+                    description = "Site pegging, squareness triangulation & foundation trench marking",
+                    unitLabel = "project",
+                    unitPriceNgn = 45000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_block_plaster",
+                    name = "Sand-Cement Wall Rendering / Plastering",
+                    tradeCategory = "Blockwork & Masonry",
+                    description = "Smooth 12mm internal/external plaster coat workmanship",
+                    unitLabel = "m²",
+                    unitPriceNgn = 2200.0,
+                    estimatedDays = 2
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_roof_treatment",
+                    name = "Timber Anti-Termite Dipping & Treatment",
+                    tradeCategory = "Woodwork & Roofing",
+                    description = "Full brush/dip preservative application prior to truss assembly",
+                    unitLabel = "bundle",
+                    unitPriceNgn = 15000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_site_supervision",
+                    name = "Site Engineer Structural Inspection & QA Sign-Off",
+                    tradeCategory = "Site Engineering",
+                    description = "Reinforcement check, concrete mix supervision & stage sign-off",
+                    unitLabel = "day",
+                    unitPriceNgn = 30000.0,
+                    estimatedDays = 1
+                )
+            )
+            serviceDao.insertServices(defaults)
         }
     }
 }

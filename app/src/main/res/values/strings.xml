@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">NaijaQuote</string>
+    <string name="app_name">Quote Ridge</string>
     <string name="app_tagline">Artisan &amp; Site Engineering Quotations</string>
-    <string name="offline_privacy_note">Work data stays strictly on your device. Only account access syncs with Supabase.</string>
+    <string name="offline_privacy_note">Projects, materials, services, and quotations stay strictly on your device. Only user accounts and subscription limits sync with Supabase.</string>
 </resources>

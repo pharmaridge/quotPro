@@ -52,12 +52,12 @@ if (-not (Test-Path "debug.keystore")) {
 if ($Variant -eq "release" -or $Variant -eq "all") {
     $KsPath = if ($env:KEYSTORE_PATH) { $env:KEYSTORE_PATH } else { Join-Path $RootDir "my-upload-key.jks" }
     if (-not (Test-Path $KsPath)) {
-        if (-not $env:STORE_PASSWORD) { $env:STORE_PASSWORD = "NaijaQuoteUpload2026!" }
+        if (-not $env:STORE_PASSWORD) { $env:STORE_PASSWORD = "QuoteRidgeUpload2026!" }
         if (-not $env:KEY_PASSWORD) { $env:KEY_PASSWORD = $env:STORE_PASSWORD }
         Write-Host "Generating local upload keystore at $KsPath..."
         keytool -genkey -v -keystore $KsPath -alias upload -keyalg RSA -keysize 2048 -validity 10000 `
             -storepass $env:STORE_PASSWORD -keypass $env:KEY_PASSWORD `
-            -dname "CN=NaijaQuote Release,O=NaijaQuote,C=NG"
+            -dname "CN=Quote Ridge Release,O=Quote Ridge,C=NG"
     }
 }
 

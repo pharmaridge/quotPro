@@ -1,11 +1,14 @@
 -- ============================================================================
--- NaijaQuote Supabase Schema (USER ACCOUNTS & SUBSCRIPTIONS ONLY)
+-- Quote Ridge Supabase Schema (USER ACCOUNTS & SUBSCRIPTIONS ONLY)
 -- ============================================================================
 -- PRIVACY & ARCHITECTURE:
--- Client quotations, measurements, material lists, and PDFs are NEVER stored
--- in Supabase. All work data stays strictly on the artisan's local device.
--- Supabase manages ONLY user profiles, business branding, roles, and
--- subscription expiration dates.
+-- Client projects, quotations, measurements, material lists, artisan services,
+-- and PDFs are NEVER stored in Supabase. All work data stays strictly on the
+-- artisan's / site engineer's local device in Room.
+-- Supabase manages ONLY:
+--   1. The single App Owner (ADMIN) account who provisions users & limits
+--   2. Artisan & Site Engineer accounts, their personal PDF business branding,
+--      and their subscription expiry dates & quote limits.
 -- ============================================================================
 
 create extension if not exists pgcrypto;
@@ -18,14 +21,20 @@ create table if not exists public.artisan_accounts (
     business_name text not null,
     business_phone text default '',
     business_address text default '',
-    role text not null default 'ARTISAN' check (role in ('ADMIN', 'ARTISAN')),
+    role text not null default 'ARTISAN' check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER')),
     subscription_start timestamptz not null default now(),
     subscription_end timestamptz not null default (now() + interval '30 days'),
+    max_quotes integer not null default -1, -- -1 = unlimited quotes within subscription period
     is_active boolean not null default true,
     session_token text,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
+
+-- Safe idempotent upgrades if upgrading an existing Quote Ridge / NaijaQuote schema
+alter table public.artisan_accounts add column if not exists max_quotes integer not null default -1;
+alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
+alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
 
 -- Lock down direct table access from anon/authenticated REST calls.
 -- All access goes exclusively through SECURITY DEFINER RPC functions below.
@@ -33,7 +42,18 @@ alter table public.artisan_accounts enable row level security;
 
 revoke all on public.artisan_accounts from anon, authenticated;
 
--- 1. Check whether any admin exists (for first-run admin claim)
+-- Drop older function signatures if upgrading from v1
+drop function if exists public.bootstrap_first_admin(text, text, text, text, text, text);
+drop function if exists public.login_user(text, text);
+drop function if exists public.refresh_my_profile(uuid, text);
+drop function if exists public.update_my_branding(uuid, text, text, text, text, text);
+drop function if exists public.admin_list_users(uuid, text);
+drop function if exists public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz);
+drop function if exists public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer);
+drop function if exists public.admin_update_subscription(uuid, text, uuid, timestamptz, boolean);
+drop function if exists public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean);
+
+-- 1. Check whether the App Owner (ADMIN) account already exists
 create or replace function public.has_any_admin()
 returns boolean
 language sql
@@ -43,7 +63,7 @@ as $$
     select exists(select 1 from public.artisan_accounts where role = 'ADMIN');
 $$;
 
--- 2. Bootstrap the very first Admin account (locks itself once an admin exists)
+-- 2. Bootstrap the App Owner (ADMIN) account (locks itself once an admin exists)
 create or replace function public.bootstrap_first_admin(
     p_email text,
     p_password text,
@@ -62,6 +82,7 @@ returns table (
     role text,
     subscription_start timestamptz,
     subscription_end timestamptz,
+    max_quotes integer,
     is_active boolean,
     session_token text
 )
@@ -85,18 +106,19 @@ begin
     insert into public.artisan_accounts (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
-        subscription_start, subscription_end, is_active, session_token
+        subscription_start, subscription_end, max_quotes, is_active, session_token
     )
     values (
         lower(trim(p_email)),
         crypt(p_password, gen_salt('bf', 10)),
         trim(p_full_name),
-        trim(p_business_name),
+        coalesce(nullif(trim(p_business_name), ''), 'Quote Ridge Owner'),
         coalesce(trim(p_business_phone), ''),
         coalesce(trim(p_business_address), ''),
         'ADMIN',
         now(),
         now() + interval '10 years',
+        -1,
         true,
         v_token
     )
@@ -105,7 +127,7 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.is_active, a.session_token
+           a.max_quotes, a.is_active, a.session_token
     from public.artisan_accounts a
     where a.id = v_id;
 end;
@@ -126,6 +148,7 @@ returns table (
     role text,
     subscription_start timestamptz,
     subscription_end timestamptz,
+    max_quotes integer,
     is_active boolean,
     session_token text
 )
@@ -162,7 +185,7 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.is_active, v_token
+           a.max_quotes, a.is_active, v_token
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
@@ -183,6 +206,7 @@ returns table (
     role text,
     subscription_start timestamptz,
     subscription_end timestamptz,
+    max_quotes integer,
     is_active boolean,
     session_token text
 )
@@ -192,13 +216,67 @@ set search_path = public
 as $$
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.is_active, a.session_token
+           a.max_quotes, a.is_active, a.session_token
     from public.artisan_accounts a
     where a.id = p_user_id
       and a.session_token = p_session_token;
 $$;
 
--- 5. Admin: List all users (never exposes password_hash or session_token)
+-- 5. Artisan / Site Engineer: Update personal PDF business branding
+create or replace function public.update_my_branding(
+    p_user_id uuid,
+    p_session_token text,
+    p_full_name text,
+    p_business_name text,
+    p_business_phone text default '',
+    p_business_address text default ''
+)
+returns table (
+    id uuid,
+    email text,
+    full_name text,
+    business_name text,
+    business_phone text,
+    business_address text,
+    role text,
+    subscription_start timestamptz,
+    subscription_end timestamptz,
+    max_quotes integer,
+    is_active boolean,
+    session_token text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_user_id
+          and a.session_token = p_session_token
+          and a.is_active = true
+    ) then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    update public.artisan_accounts
+    set full_name = coalesce(nullif(trim(p_full_name), ''), full_name),
+        business_name = coalesce(nullif(trim(p_business_name), ''), business_name),
+        business_phone = coalesce(trim(p_business_phone), ''),
+        business_address = coalesce(trim(p_business_address), ''),
+        updated_at = now()
+    where artisan_accounts.id = p_user_id;
+
+    return query
+    select a.id, a.email, a.full_name, a.business_name, a.business_phone,
+           a.business_address, a.role, a.subscription_start, a.subscription_end,
+           a.max_quotes, a.is_active, a.session_token
+    from public.artisan_accounts a
+    where a.id = p_user_id;
+end;
+$$;
+
+-- 6. Admin: List all users (never exposes password_hash or session_token)
 create or replace function public.admin_list_users(
     p_admin_id uuid,
     p_session_token text
@@ -213,6 +291,7 @@ returns table (
     role text,
     subscription_start timestamptz,
     subscription_end timestamptz,
+    max_quotes integer,
     is_active boolean
 )
 language plpgsql
@@ -227,19 +306,19 @@ begin
           and artisan_accounts.role = 'ADMIN'
           and artisan_accounts.is_active = true
     ) then
-        raise exception 'Unauthorized: Admin access required.';
+        raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.is_active
+           a.max_quotes, a.is_active
     from public.artisan_accounts a
     order by a.created_at desc;
 end;
 $$;
 
--- 6. Admin: Create new artisan/engineer user with branding & subscription expiry
+-- 7. Admin: Create new Artisan or Site Engineer user with their own PDF business branding & subscription limits
 create or replace function public.admin_create_user(
     p_admin_id uuid,
     p_session_token text,
@@ -250,7 +329,8 @@ create or replace function public.admin_create_user(
     p_business_phone text,
     p_business_address text,
     p_role text,
-    p_subscription_end_iso timestamptz
+    p_subscription_end_iso timestamptz,
+    p_max_quotes integer default -1
 )
 returns table (
     id uuid,
@@ -262,6 +342,7 @@ returns table (
     role text,
     subscription_start timestamptz,
     subscription_end timestamptz,
+    max_quotes integer,
     is_active boolean
 )
 language plpgsql
@@ -270,6 +351,7 @@ set search_path = public
 as $$
 declare
     v_new_id uuid;
+    v_clean_role text;
 begin
     if not exists(
         select 1 from public.artisan_accounts
@@ -278,17 +360,23 @@ begin
           and artisan_accounts.role = 'ADMIN'
           and artisan_accounts.is_active = true
     ) then
-        raise exception 'Unauthorized: Admin access required.';
+        raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
     if length(coalesce(p_password, '')) < 6 then
         raise exception 'Password must be at least 6 characters.';
     end if;
 
+    -- Admin is strictly the single App Owner; created accounts are ARTISAN or SITE_ENGINEER
+    v_clean_role := case
+        when upper(trim(coalesce(p_role, ''))) in ('SITE_ENGINEER', 'ENGINEER') then 'SITE_ENGINEER'
+        else 'ARTISAN'
+    end;
+
     insert into public.artisan_accounts (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
-        subscription_start, subscription_end, is_active
+        subscription_start, subscription_end, max_quotes, is_active
     )
     values (
         lower(trim(p_email)),
@@ -297,9 +385,10 @@ begin
         trim(p_business_name),
         coalesce(trim(p_business_phone), ''),
         coalesce(trim(p_business_address), ''),
-        case when upper(p_role) = 'ADMIN' then 'ADMIN' else 'ARTISAN' end,
+        v_clean_role,
         now(),
         p_subscription_end_iso,
+        coalesce(p_max_quotes, -1),
         true
     )
     returning artisan_accounts.id into v_new_id;
@@ -307,18 +396,19 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.is_active
+           a.max_quotes, a.is_active
     from public.artisan_accounts a
     where a.id = v_new_id;
 end;
 $$;
 
--- 7. Admin: Update user subscription date & active status
+-- 8. Admin: Update Artisan / Site Engineer subscription date, quote limit & active status
 create or replace function public.admin_update_subscription(
     p_admin_id uuid,
     p_session_token text,
     p_target_user_id uuid,
     p_subscription_end_iso timestamptz,
+    p_max_quotes integer,
     p_is_active boolean
 )
 returns table (
@@ -331,6 +421,7 @@ returns table (
     role text,
     subscription_start timestamptz,
     subscription_end timestamptz,
+    max_quotes integer,
     is_active boolean
 )
 language plpgsql
@@ -345,19 +436,21 @@ begin
           and artisan_accounts.role = 'ADMIN'
           and artisan_accounts.is_active = true
     ) then
-        raise exception 'Unauthorized: Admin access required.';
+        raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
     update public.artisan_accounts
     set subscription_end = p_subscription_end_iso,
+        max_quotes = coalesce(p_max_quotes, -1),
         is_active = p_is_active,
         updated_at = now()
-    where artisan_accounts.id = p_target_user_id;
+    where artisan_accounts.id = p_target_user_id
+      and artisan_accounts.role <> 'ADMIN';
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.is_active
+           a.max_quotes, a.is_active
     from public.artisan_accounts a
     where a.id = p_target_user_id;
 end;
@@ -367,6 +460,7 @@ grant execute on function public.has_any_admin() to anon, authenticated;
 grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.login_user(text, text) to anon, authenticated;
 grant execute on function public.refresh_my_profile(uuid, text) to anon, authenticated;
+grant execute on function public.update_my_branding(uuid, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
-grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, boolean) to anon, authenticated;
+grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean) to anon, authenticated;

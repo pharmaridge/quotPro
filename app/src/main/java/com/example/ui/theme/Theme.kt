@@ -68,7 +68,7 @@ val AppShapes = Shapes(
 )
 
 @Composable
-fun NaijaQuoteTheme(
+fun QuoteRidgeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
