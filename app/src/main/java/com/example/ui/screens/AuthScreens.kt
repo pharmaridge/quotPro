@@ -352,7 +352,10 @@ fun AuthGateScreen(
 fun SubscriptionExpiredScreen(
     session: UserSession,
     isLoading: Boolean,
+    errorMessage: String? = null,
+    successMessage: String? = null,
     onRefresh: () -> Unit,
+    onClearMessages: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     Scaffold(
@@ -399,6 +402,31 @@ fun SubscriptionExpiredScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val feedback = errorMessage ?: successMessage
+                    if (feedback != null) {
+                        val isErr = errorMessage != null
+                        Surface(
+                            color = if (isErr) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = feedback,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isErr) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = onClearMessages, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Button(
                         onClick = onRefresh,

@@ -9,10 +9,23 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.model.TradeType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "quoteridge_session")
+
+const val DEFAULT_VERTICALS_CSV = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD"
+
+fun parseAllowedVerticalsCsv(csv: String?): List<String> {
+    val validNames = TradeType.entries.map { it.name }.toSet()
+    val parsed = csv.orEmpty()
+        .split(',')
+        .map { it.trim().uppercase() }
+        .filter { it in validNames }
+        .distinct()
+    return parsed.ifEmpty { TradeType.entries.map { it.name } }
+}
 
 data class UserSession(
     val userId: String,
@@ -25,6 +38,7 @@ data class UserSession(
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1, // -1 = unlimited quotes within subscription period
+    val allowedVerticals: List<String> = TradeType.entries.map { it.name },
     val isActive: Boolean,
     val sessionToken: String,
     val authSource: String, // "SUPABASE" or "LOCAL_OFFLINE"
@@ -38,6 +52,15 @@ data class UserSession(
         isSiteEngineer -> "Site Engineer"
         else -> "Artisan"
     }
+
+    fun enabledTrades(): List<TradeType> {
+        if (isAdmin) return TradeType.entries
+        val set = allowedVerticals.map { it.uppercase() }.toSet()
+        val matched = TradeType.entries.filter { it.name in set }
+        return matched.ifEmpty { TradeType.entries }
+    }
+
+    fun supportsTrade(trade: TradeType): Boolean = trade in enabledTrades()
 
     fun isSubscriptionValid(nowEpoch: Long = System.currentTimeMillis()): Boolean {
         if (!isActive) return false
@@ -69,10 +92,12 @@ class SessionPreferences(private val context: Context) {
         val SUB_START = longPreferencesKey("sub_start")
         val SUB_END = longPreferencesKey("sub_end")
         val MAX_QUOTES = intPreferencesKey("max_quotes")
+        val ALLOWED_VERTICALS = stringPreferencesKey("allowed_verticals")
         val IS_ACTIVE = booleanPreferencesKey("is_active")
         val SESSION_TOKEN = stringPreferencesKey("session_token")
         val AUTH_SOURCE = stringPreferencesKey("auth_source")
         val LAST_SYNCED = longPreferencesKey("last_synced")
+        val ADMIN_SETUP_COMPLETED = booleanPreferencesKey("admin_setup_completed")
     }
 
     val sessionFlow: Flow<UserSession?> = context.sessionDataStore.data.map { prefs ->
@@ -88,11 +113,22 @@ class SessionPreferences(private val context: Context) {
             subscriptionStartEpoch = prefs[Keys.SUB_START] ?: 0L,
             subscriptionEndEpoch = prefs[Keys.SUB_END] ?: 0L,
             maxQuotes = prefs[Keys.MAX_QUOTES] ?: -1,
+            allowedVerticals = parseAllowedVerticalsCsv(prefs[Keys.ALLOWED_VERTICALS]),
             isActive = prefs[Keys.IS_ACTIVE] ?: true,
             sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
             authSource = prefs[Keys.AUTH_SOURCE] ?: "LOCAL_OFFLINE",
             lastSyncedEpoch = prefs[Keys.LAST_SYNCED] ?: 0L
         )
+    }
+
+    val adminSetupCompletedFlow: Flow<Boolean> = context.sessionDataStore.data.map { prefs ->
+        prefs[Keys.ADMIN_SETUP_COMPLETED] == true
+    }
+
+    suspend fun markAdminSetupCompleted() {
+        context.sessionDataStore.edit { prefs ->
+            prefs[Keys.ADMIN_SETUP_COMPLETED] = true
+        }
     }
 
     suspend fun saveSession(session: UserSession) {
@@ -107,14 +143,32 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.SUB_START] = session.subscriptionStartEpoch
             prefs[Keys.SUB_END] = session.subscriptionEndEpoch
             prefs[Keys.MAX_QUOTES] = session.maxQuotes
+            prefs[Keys.ALLOWED_VERTICALS] = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV }
             prefs[Keys.IS_ACTIVE] = session.isActive
             prefs[Keys.SESSION_TOKEN] = session.sessionToken
             prefs[Keys.AUTH_SOURCE] = session.authSource
             prefs[Keys.LAST_SYNCED] = session.lastSyncedEpoch
+            prefs[Keys.ADMIN_SETUP_COMPLETED] = true
         }
     }
 
     suspend fun clearSession() {
-        context.sessionDataStore.edit { it.clear() }
+        context.sessionDataStore.edit { prefs ->
+            prefs.remove(Keys.USER_ID)
+            prefs.remove(Keys.EMAIL)
+            prefs.remove(Keys.FULL_NAME)
+            prefs.remove(Keys.BUSINESS_NAME)
+            prefs.remove(Keys.BUSINESS_PHONE)
+            prefs.remove(Keys.BUSINESS_ADDRESS)
+            prefs.remove(Keys.ROLE)
+            prefs.remove(Keys.SUB_START)
+            prefs.remove(Keys.SUB_END)
+            prefs.remove(Keys.MAX_QUOTES)
+            prefs.remove(Keys.ALLOWED_VERTICALS)
+            prefs.remove(Keys.IS_ACTIVE)
+            prefs.remove(Keys.SESSION_TOKEN)
+            prefs.remove(Keys.AUTH_SOURCE)
+            prefs.remove(Keys.LAST_SYNCED)
+        }
     }
 }

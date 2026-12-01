@@ -78,7 +78,10 @@ class MainActivity : ComponentActivity() {
                         SubscriptionExpiredScreen(
                             session = session!!,
                             isLoading = authUiState.isLoading,
+                            errorMessage = authUiState.errorMessage,
+                            successMessage = authUiState.successMessage,
                             onRefresh = authViewModel::refreshProfile,
+                            onClearMessages = authViewModel::clearMessages,
                             onLogout = authViewModel::logout
                         )
                     }
@@ -184,7 +187,7 @@ private fun AuthenticatedAppShell(
                 if (!session.isAdmin && currentRoute == Routes.DASHBOARD) {
                     ExtendedFloatingActionButton(
                         onClick = {
-                            quoteViewModel.startNewQuote(TradeType.ALUMINUM)
+                            quoteViewModel.startNewQuote(session.enabledTrades().firstOrNull() ?: TradeType.ALUMINUM)
                             navController.navigate(Routes.QUOTE_BUILDER)
                         },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -264,6 +267,7 @@ private fun AuthenticatedAppShell(
                             onCreateProject = { title, address, trade, desc ->
                                 quoteViewModel.createProject(session.userId, title, address, trade, desc)
                             },
+                            onUpdateProjectStatus = quoteViewModel::updateProjectStatus,
                             onDeleteProject = quoteViewModel::deleteProject,
                             onOpenQuote = { id ->
                                 navController.navigate("${Routes.QUOTE_DETAIL}/$id")

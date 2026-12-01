@@ -68,12 +68,24 @@ object QuotePdfGenerator {
         } else {
             quote.businessAddress
         }
+        val brandRole = if (useSessionBranding) activeSession!!.roleDisplayLabel() else "Artisan / Engineer"
+        val brandEmail = if (useSessionBranding) activeSession!!.email else ""
 
         val document = PdfDocument()
         var pageNumber = 1
         var page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
         var canvas = page.canvas
-        var y = drawBrandHeader(canvas, quote.quoteNumber, quote.createdAt, brandBusiness, brandName, brandPhone, brandAddress)
+        var y = drawBrandHeader(
+            canvas = canvas,
+            quoteNumber = quote.quoteNumber,
+            createdAt = quote.createdAt,
+            businessName = brandBusiness,
+            artisanName = brandName,
+            roleLabel = brandRole,
+            businessPhone = brandPhone,
+            businessEmail = brandEmail,
+            businessAddress = brandAddress
+        )
 
         fun ensureSpace(neededHeight: Float) {
             if (y + neededHeight > FOOTER_LIMIT_Y) {
@@ -240,14 +252,16 @@ object QuotePdfGenerator {
         createdAt: Long,
         businessName: String,
         artisanName: String,
+        roleLabel: String,
         businessPhone: String,
+        businessEmail: String,
         businessAddress: String
     ): Float {
         val headerPaint = Paint().apply { color = COLOR_EMERALD }
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 106f, headerPaint)
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 112f, headerPaint)
 
         val goldPaint = Paint().apply { color = COLOR_BRASS }
-        canvas.drawRect(0f, 106f, PAGE_WIDTH.toFloat(), 111f, goldPaint)
+        canvas.drawRect(0f, 112f, PAGE_WIDTH.toFloat(), 117f, goldPaint)
 
         val bizPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -256,7 +270,7 @@ object QuotePdfGenerator {
         }
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#D6EFE4")
-            textSize = 9.5f
+            textSize = 9.2f
         }
         val badgeTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BRASS
@@ -270,18 +284,20 @@ object QuotePdfGenerator {
             textAlign = Paint.Align.RIGHT
         }
 
-        drawWrappedText(canvas, businessName.ifBlank { "ARTISAN WORKSHOP" }.uppercase(), MARGIN_X, 20f, 330f, bizPaint)
-        canvas.drawText("Prepared by: $artisanName", MARGIN_X, 54f, subPaint)
-        val contactLine = listOf(businessPhone, businessAddress).filter { it.isNotBlank() }.joinToString("  |  ")
+        drawWrappedText(canvas, businessName.ifBlank { "ARTISAN WORKSHOP" }.uppercase(), MARGIN_X, 18f, 340f, bizPaint)
+        canvas.drawText("Prepared by: $artisanName ($roleLabel)", MARGIN_X, 54f, subPaint)
+        val contactLine = listOf(businessPhone, businessEmail, businessAddress)
+            .filter { it.isNotBlank() }
+            .joinToString("  |  ")
         if (contactLine.isNotBlank()) {
-            canvas.drawText(contactLine, MARGIN_X, 70f, subPaint)
+            drawWrappedText(canvas, contactLine, MARGIN_X, 64f, 355f, subPaint)
         }
 
         canvas.drawText("OFFICIAL QUOTATION", PAGE_WIDTH - MARGIN_X, 34f, badgeTitlePaint)
         canvas.drawText("Ref: $quoteNumber", PAGE_WIDTH - MARGIN_X, 52f, refPaint)
         canvas.drawText("Date: ${Formatters.formatDate(createdAt)}", PAGE_WIDTH - MARGIN_X, 68f, refPaint)
 
-        return 126f
+        return 132f
     }
 
     private fun drawContinuationHeader(canvas: Canvas, quoteNumber: String, businessName: String): Float {

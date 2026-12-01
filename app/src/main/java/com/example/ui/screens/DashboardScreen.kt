@@ -44,6 +44,7 @@ fun DashboardScreen(
     isSupabaseConfigured: Boolean,
     onCreateQuote: (TradeType, ProjectEntity?) -> Unit,
     onCreateProject: (title: String, siteAddress: String, trade: TradeType, description: String) -> Unit,
+    onUpdateProjectStatus: (Long, String) -> Unit,
     onDeleteProject: (Long) -> Unit,
     onOpenQuote: (Long) -> Unit,
     onDeleteQuote: (Long) -> Unit,
@@ -53,6 +54,14 @@ fun DashboardScreen(
     var selectedFilter by remember { mutableStateOf<TradeType?>(null) }
     var selectedProjectId by remember { mutableStateOf<Long?>(null) }
     var showCreateProjectDialog by remember { mutableStateOf(false) }
+    var projectToDelete by remember { mutableStateOf<ProjectEntity?>(null) }
+    val enabledTrades = remember(session) { session.enabledTrades() }
+
+    LaunchedEffect(enabledTrades) {
+        if (selectedFilter != null && selectedFilter !in enabledTrades) {
+            selectedFilter = null
+        }
+    }
 
     val filteredQuotes = remember(quotations, searchQuery, selectedFilter, selectedProjectId) {
         quotations.filter { item ->
@@ -237,11 +246,26 @@ fun DashboardScreen(
                                             containerColor = TradeAccentColor(trade).copy(alpha = 0.14f),
                                             contentColor = TradeAccentColor(trade)
                                         )
-                                        IconButton(
-                                            onClick = { onCreateQuote(trade, proj) },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project", modifier = Modifier.size(18.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = { onCreateQuote(trade, proj) },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project", modifier = Modifier.size(18.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { projectToDelete = proj },
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .testTag("delete_project_${proj.id}")
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.DeleteOutline,
+                                                    contentDescription = "Delete project",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
                                     Text(
@@ -258,6 +282,23 @@ fun DashboardScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    val nextStatus = when (proj.status) {
+                                        "PLANNING" -> "IN_PROGRESS"
+                                        "IN_PROGRESS" -> "COMPLETED"
+                                        else -> "PLANNING"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.clickable { onUpdateProjectStatus(proj.id, nextStatus) }
+                                    ) {
+                                        Text(
+                                            text = "${proj.status.replace('_', ' ')} (tap to update)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -267,48 +308,41 @@ fun DashboardScreen(
 
             // Trade Quick Launch Section
             item {
-                Text(
-                    text = "New Quotation by Trade",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "New Quotation by Trade",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (enabledTrades.size < TradeType.entries.size) {
+                        Text(
+                            text = "Assigned Verticals: ${enabledTrades.joinToString(" • ") { it.shortTitle }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
 
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TradeQuickCard(
-                            trade = TradeType.ALUMINUM,
-                            icon = Icons.Default.Window,
-                            onClick = { onCreateQuote(TradeType.ALUMINUM, null) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        TradeQuickCard(
-                            trade = TradeType.WELDING,
-                            icon = Icons.Default.Hardware,
-                            onClick = { onCreateQuote(TradeType.WELDING, null) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TradeQuickCard(
-                            trade = TradeType.BLOCKWORK,
-                            icon = Icons.Default.Foundation,
-                            onClick = { onCreateQuote(TradeType.BLOCKWORK, null) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        TradeQuickCard(
-                            trade = TradeType.ROOFING_WOOD,
-                            icon = Icons.Default.Roofing,
-                            onClick = { onCreateQuote(TradeType.ROOFING_WOOD, null) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    enabledTrades.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { trade ->
+                                TradeQuickCard(
+                                    trade = trade,
+                                    icon = tradeIcon(trade),
+                                    onClick = { onCreateQuote(trade, null) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -361,7 +395,7 @@ fun DashboardScreen(
                             modifier = Modifier.testTag("filter_all")
                         )
                     }
-                    items(TradeType.entries) { trade ->
+                    items(enabledTrades) { trade ->
                         FilterChip(
                             selected = selectedFilter == trade,
                             onClick = { selectedFilter = if (selectedFilter == trade) null else trade },
@@ -422,6 +456,7 @@ fun DashboardScreen(
 
     if (showCreateProjectDialog) {
         CreateProjectDialog(
+            enabledTrades = enabledTrades,
             onDismiss = { showCreateProjectDialog = false },
             onCreate = { title, addr, trade, desc ->
                 onCreateProject(title, addr, trade, desc)
@@ -429,17 +464,40 @@ fun DashboardScreen(
             }
         )
     }
+
+    projectToDelete?.let { proj ->
+        AlertDialog(
+            onDismissRequest = { projectToDelete = null },
+            title = { Text("Delete Local Project?") },
+            text = { Text("Remove \"${proj.title}\" from your local Room project list? Existing saved quotations will remain intact.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (selectedProjectId == proj.id) selectedProjectId = null
+                        onDeleteProject(proj.id)
+                        projectToDelete = null
+                    }
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectToDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
 private fun CreateProjectDialog(
+    enabledTrades: List<TradeType>,
     onDismiss: () -> Unit,
     onCreate: (String, String, TradeType, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var siteAddress by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var selectedTrade by remember { mutableStateOf(TradeType.ALUMINUM) }
+    var selectedTrade by remember(enabledTrades) { mutableStateOf(enabledTrades.firstOrNull() ?: TradeType.ALUMINUM) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -468,7 +526,7 @@ private fun CreateProjectDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(TradeType.entries) { trade ->
+                    items(enabledTrades) { trade ->
                         FilterChip(
                             selected = selectedTrade == trade,
                             onClick = { selectedTrade = trade },
@@ -487,6 +545,13 @@ private fun CreateProjectDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+private fun tradeIcon(trade: TradeType): ImageVector = when (trade) {
+    TradeType.ALUMINUM -> Icons.Default.Window
+    TradeType.WELDING -> Icons.Default.Hardware
+    TradeType.BLOCKWORK -> Icons.Default.Foundation
+    TradeType.ROOFING_WOOD -> Icons.Default.Roofing
 }
 
 @Composable

@@ -26,6 +26,16 @@ fun AluminumConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
+            label = "Quotation / Fabrication Approach",
+            selectedLabel = config.approach.label,
+            options = AluminumApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "alum_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        EnumDropdownField(
             label = "Window / Door Type",
             selectedLabel = config.subtype.label,
             options = AluminumWorkSubtype.entries,
@@ -33,32 +43,62 @@ fun AluminumConfigSection(
             onSelect = { onChange(config.copy(subtype = it)) },
             testTag = "alum_subtype_dropdown"
         )
-        EnumDropdownField(
-            label = "Aluminum Profile Gauge",
-            selectedLabel = config.gauge.label,
-            options = AluminumGauge.entries,
-            optionLabel = { it.label },
-            onSelect = { onChange(config.copy(gauge = it)) },
-            testTag = "alum_gauge_dropdown"
-        )
-        EnumDropdownField(
-            label = "Glass Specification",
-            selectedLabel = config.glassOption.label,
-            options = GlassOption.entries,
-            optionLabel = { it.label },
-            onSelect = { onChange(config.copy(glassOption = it)) },
-            testTag = "alum_glass_dropdown"
-        )
 
-        val finishes = listOf("Powder-Coated Black", "Anodized Silver", "Champagne Gold", "Ivory White", "Wood-Grain")
-        EnumDropdownField(
-            label = "Profile Finish",
-            selectedLabel = config.profileFinish,
-            options = finishes,
-            optionLabel = { it },
-            onSelect = { onChange(config.copy(profileFinish = it)) },
-            testTag = "alum_finish_dropdown"
-        )
+        if (config.approach != AluminumApproach.LABOR_AND_ACCESSORIES_ONLY) {
+            EnumDropdownField(
+                label = "Aluminum Profile Gauge",
+                selectedLabel = config.gauge.label,
+                options = AluminumGauge.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(gauge = it)) },
+                testTag = "alum_gauge_dropdown"
+            )
+            EnumDropdownField(
+                label = "Glass Specification",
+                selectedLabel = config.glassOption.label,
+                options = GlassOption.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(glassOption = it)) },
+                testTag = "alum_glass_dropdown"
+            )
+            val finishes = listOf("Powder-Coated Black", "Anodized Silver", "Champagne Gold", "Ivory White", "Wood-Grain")
+            EnumDropdownField(
+                label = "Profile Finish",
+                selectedLabel = config.profileFinish,
+                options = finishes,
+                optionLabel = { it },
+                onSelect = { onChange(config.copy(profileFinish = it)) },
+                testTag = "alum_finish_dropdown"
+            )
+        }
+
+        if (config.approach == AluminumApproach.FULL_SUPPLY_AND_INSTALL) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Standard Stock Bar Length", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(6.4 to "6.4m (21ft Standard)", 5.8 to "5.8m (19ft Short)").forEach { (len, lbl) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(config.standardLengthMeters - len) < 0.05,
+                            onClick = { onChange(config.copy(standardLengthMeters = len)) },
+                            label = { Text(lbl) }
+                        )
+                    }
+                }
+            }
+            Column {
+                Text(
+                    text = "Profile Cut Wastage Allowance: ${config.wastagePercent.toInt()}%",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Slider(
+                    value = config.wastagePercent.toFloat(),
+                    onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                    valueRange = 4f..18f,
+                    steps = 13,
+                    modifier = Modifier.testTag("alum_wastage_slider")
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -118,6 +158,16 @@ fun WeldingConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
+            label = "Metalwork Execution Approach",
+            selectedLabel = config.approach.label,
+            options = WeldingApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "weld_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        EnumDropdownField(
             label = "Metalwork Type",
             selectedLabel = config.subtype.label,
             options = WeldingWorkSubtype.entries,
@@ -134,17 +184,63 @@ fun WeldingConfigSection(
             testTag = "weld_section_dropdown"
         )
 
-        Column {
-            Text(
-                text = "Infill Bar Spacing: ${config.barSpacingMm.toInt()} mm",
-                style = MaterialTheme.typography.titleSmall
-            )
-            Slider(
-                value = config.barSpacingMm.toFloat(),
-                onValueChange = { onChange(config.copy(barSpacingMm = it.roundToInt().toDouble())) },
-                valueRange = 80f..220f,
-                steps = 13,
-                modifier = Modifier.testTag("weld_spacing_slider")
+        val designStyles = listOf(
+            "Modern Geometric + Anti-Rust",
+            "Vertical Picket Minimalist",
+            "Laser-Cut Floral Motif",
+            "Heavy Industrial Grille"
+        )
+        EnumDropdownField(
+            label = "Design & Pattern Style",
+            selectedLabel = config.designStyle,
+            options = designStyles,
+            optionLabel = { it },
+            onSelect = { onChange(config.copy(designStyle = it)) },
+            testTag = "weld_design_dropdown"
+        )
+
+        if (config.approach != WeldingApproach.REPAIR_REHAB_REWORK) {
+            Column {
+                Text(
+                    text = "Infill Bar Spacing: ${config.barSpacingMm.toInt()} mm",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Slider(
+                    value = config.barSpacingMm.toFloat(),
+                    onValueChange = { onChange(config.copy(barSpacingMm = it.roundToInt().toDouble())) },
+                    valueRange = 80f..220f,
+                    steps = 13,
+                    modifier = Modifier.testTag("weld_spacing_slider")
+                )
+            }
+            Column {
+                Text(
+                    text = "Steel Cut Wastage Allowance: ${config.wastagePercent.toInt()}%",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Slider(
+                    value = config.wastagePercent.toFloat(),
+                    onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                    valueRange = 4f..18f,
+                    steps = 13,
+                    modifier = Modifier.testTag("weld_wastage_slider")
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Include Red Oxide Primer & Gloss Paint", style = MaterialTheme.typography.titleSmall)
+                Text("Adds anti-rust primer and topcoat spray finish", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = config.includeAntiRustAndPaint,
+                onCheckedChange = { onChange(config.copy(includeAntiRustAndPaint = it)) },
+                modifier = Modifier.testTag("weld_antirust_switch")
             )
         }
 
@@ -191,6 +287,16 @@ fun BlockworkConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
+            label = "Masonry Work Approach",
+            selectedLabel = config.approach.label,
+            options = BlockworkApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "block_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        EnumDropdownField(
             label = "Engineering Scope",
             selectedLabel = config.scope.label,
             options = BlockworkScope.entries,
@@ -205,6 +311,14 @@ fun BlockworkConfigSection(
             optionLabel = { it.label },
             onSelect = { onChange(config.copy(blockSize = it)) },
             testTag = "block_size_dropdown"
+        )
+        EnumDropdownField(
+            label = "Mortar Mix Ratio",
+            selectedLabel = config.mortarMixRatio.label,
+            options = MortarMixRatio.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(mortarMixRatio = it)) },
+            testTag = "block_mortar_dropdown"
         )
 
         if (config.scope.includesFoundation) {
@@ -247,20 +361,22 @@ fun BlockworkConfigSection(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Include Footing Concrete & Lintel", style = MaterialTheme.typography.titleSmall)
-                Text("Adds granite, cement, sharp sand & Y12 rods", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (config.approach != BlockworkApproach.MASONRY_LAYING_ONLY) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Include Footing Concrete & Lintel", style = MaterialTheme.typography.titleSmall)
+                    Text("Adds granite, cement, sharp sand & Y12 rods", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = config.includeFootingConcreteAndLintel,
+                    onCheckedChange = { onChange(config.copy(includeFootingConcreteAndLintel = it)) },
+                    modifier = Modifier.testTag("block_concrete_switch")
+                )
             }
-            Switch(
-                checked = config.includeFootingConcreteAndLintel,
-                onCheckedChange = { onChange(config.copy(includeFootingConcreteAndLintel = it)) },
-                modifier = Modifier.testTag("block_concrete_switch")
-            )
         }
 
         // + and - Damages Controls
@@ -424,6 +540,16 @@ fun RoofingWoodConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
+            label = "Carpentry & Roofing Approach",
+            selectedLabel = config.approach.label,
+            options = RoofingApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "roof_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        EnumDropdownField(
             label = "Roof / Woodwork Structure",
             selectedLabel = config.scope.label,
             options = RoofingScope.entries,
@@ -478,8 +604,42 @@ fun RoofingWoodConfigSection(
                     modifier = Modifier.testTag("roof_pitch_slider")
                 )
             }
+            if (config.approach != RoofingApproach.RE_ROOF_SHEETS_ONLY) {
+                Column {
+                    Text("Truss / Rafter Center Spacing: ${config.trussSpacingMm.toInt()} mm", style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = config.trussSpacingMm.toFloat(),
+                        onValueChange = { onChange(config.copy(trussSpacingMm = it.roundToInt().toDouble())) },
+                        valueRange = 600f..1200f,
+                        steps = 11,
+                        modifier = Modifier.testTag("roof_truss_spacing_slider")
+                    )
+                }
+                Column {
+                    Text("Purlin Center Spacing: ${config.purlinSpacingMm.toInt()} mm", style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = config.purlinSpacingMm.toFloat(),
+                        onValueChange = { onChange(config.copy(purlinSpacingMm = it.roundToInt().toDouble())) },
+                        valueRange = 600f..1000f,
+                        steps = 7,
+                        modifier = Modifier.testTag("roof_purlin_spacing_slider")
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Standard Timber Length", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(3.66 to "3.66m (12ft)", 4.88 to "4.88m (16ft)").forEach { (len, lbl) ->
+                            FilterChip(
+                                selected = kotlin.math.abs(config.standardTimberLengthMeters - len) < 0.05,
+                                onClick = { onChange(config.copy(standardTimberLengthMeters = len)) },
+                                label = { Text(lbl) }
+                            )
+                        }
+                    }
+                }
+            }
             Column {
-                Text("Timber Offcut / Wastage: ${config.wastagePercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
+                Text("Timber & Sheet Offcut Wastage: ${config.wastagePercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
                 Slider(
                     value = config.wastagePercent.toFloat(),
                     onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
@@ -489,6 +649,23 @@ fun RoofingWoodConfigSection(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ApproachHintBanner(text: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
     }
 }
 

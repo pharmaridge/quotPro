@@ -12,6 +12,9 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/bootstrap_first_admin")
     suspend fun bootstrapFirstAdmin(@Body request: BootstrapAdminRpcRequest): Response<List<SupabaseUserDto>>
 
+    @POST("rest/v1/rpc/bootstrap_first_admin")
+    suspend fun bootstrapFirstAdminWithParams(@Body params: Map<String, String>): Response<List<SupabaseUserDto>>
+
     @POST("rest/v1/rpc/login_user")
     suspend fun loginUser(@Body request: LoginRpcRequest): Response<List<SupabaseUserDto>>
 

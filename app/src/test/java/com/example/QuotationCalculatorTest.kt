@@ -160,4 +160,100 @@ class QuotationCalculatorTest {
         assertTrue(owner.isAdmin)
         assertEquals("App Owner (Admin)", owner.roleDisplayLabel())
     }
+
+    @Test
+    fun aluminumApproachesAlterBomAndPricing() {
+        val full = AluminumConfig(approach = AluminumApproach.FULL_SUPPLY_AND_INSTALL)
+        val area = full.copy(approach = AluminumApproach.PRE_CUT_BY_AREA_SQM)
+        val laborOnly = full.copy(approach = AluminumApproach.LABOR_AND_ACCESSORIES_ONLY)
+
+        val fullDraft = QuotationCalculator.calculateAluminum(full, defaultRates, startEpoch)
+        val areaDraft = QuotationCalculator.calculateAluminum(area, defaultRates, startEpoch)
+        val laborOnlyDraft = QuotationCalculator.calculateAluminum(laborOnly, defaultRates, startEpoch)
+
+        assertTrue(fullDraft.lineItems.any { it.name.contains("Outer Frame") })
+        assertTrue(areaDraft.lineItems.any { it.name.contains("Pre-Cut Glazed Package") })
+        assertFalse(laborOnlyDraft.lineItems.any { it.name.contains("Outer Frame") })
+        assertFalse(laborOnlyDraft.lineItems.any { it.name.contains("Glass") })
+        assertTrue(fullDraft.grandTotal > laborOnlyDraft.grandTotal)
+    }
+
+    @Test
+    fun weldingApproachesTailorSteelCladdingAndRehab() {
+        val clad = WeldingConfig(approach = WeldingApproach.HEAVY_CUSTOM_FULL_CLAD)
+        val open = clad.copy(approach = WeldingApproach.OPEN_GRILLE_LIGHTWEIGHT)
+        val rehab = clad.copy(approach = WeldingApproach.REPAIR_REHAB_REWORK)
+
+        val cladDraft = QuotationCalculator.calculateWelding(clad, defaultRates, startEpoch)
+        val openDraft = QuotationCalculator.calculateWelding(open, defaultRates, startEpoch)
+        val rehabDraft = QuotationCalculator.calculateWelding(rehab, defaultRates, startEpoch)
+
+        assertTrue(cladDraft.lineItems.any { it.name.contains("Mild Steel Sheet") })
+        assertFalse(openDraft.lineItems.any { it.name.contains("Mild Steel Sheet") })
+        assertTrue(rehabDraft.lineItems.any { it.name.contains("Patch") })
+        assertTrue(cladDraft.grandTotal > openDraft.grandTotal)
+        assertTrue(openDraft.grandTotal > rehabDraft.grandTotal)
+    }
+
+    @Test
+    fun blockworkApproachesIncludePlasteringOrMasonryOnly() {
+        val standard = BlockworkConfig(approach = BlockworkApproach.STANDARD_MORTAR_WITH_REBAR)
+        val masonryOnly = standard.copy(approach = BlockworkApproach.MASONRY_LAYING_ONLY)
+        val withPlaster = standard.copy(approach = BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING)
+
+        val stdDraft = QuotationCalculator.calculateBlockwork(standard, defaultRates, startEpoch)
+        val masonryDraft = QuotationCalculator.calculateBlockwork(masonryOnly, defaultRates, startEpoch)
+        val plasterDraft = QuotationCalculator.calculateBlockwork(withPlaster, defaultRates, startEpoch)
+
+        assertTrue(stdDraft.lineItems.any { it.name.contains("Y12") })
+        assertFalse(masonryDraft.lineItems.any { it.name.contains("Y12") })
+        assertTrue(plasterDraft.lineItems.any { it.name.contains("Plastering") })
+        assertTrue(plasterDraft.grandTotal > stdDraft.grandTotal)
+        assertTrue(stdDraft.grandTotal > masonryDraft.grandTotal)
+    }
+
+    @Test
+    fun roofingApproachesTailorTrussAndSheetReRoofing() {
+        val kingpost = RoofingWoodConfig(approach = RoofingApproach.TIMBER_KINGPOST_TRUSS)
+        val ridgeBeam = kingpost.copy(approach = RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM)
+        val reRoof = kingpost.copy(approach = RoofingApproach.RE_ROOF_SHEETS_ONLY)
+
+        val kpDraft = QuotationCalculator.calculateRoofingWood(kingpost, defaultRates, startEpoch)
+        val rbDraft = QuotationCalculator.calculateRoofingWood(ridgeBeam, defaultRates, startEpoch)
+        val rrDraft = QuotationCalculator.calculateRoofingWood(reRoof, defaultRates, startEpoch)
+
+        assertTrue(kpDraft.lineItems.any { it.name.contains("2×6 Rafters & Tie Beams") })
+        assertTrue(rbDraft.lineItems.any { it.name.contains("2×6 Ridge Board") })
+        assertFalse(rrDraft.lineItems.any { it.name.contains("3×4 Hardwood") })
+        assertFalse(rrDraft.lineItems.any { it.name.contains("2×6") })
+        assertTrue(rrDraft.lineItems.any { it.name.contains("Purlin Replacement Allowance") })
+        assertTrue(kpDraft.grandTotal > rbDraft.grandTotal)
+        assertTrue(rbDraft.grandTotal > rrDraft.grandTotal)
+    }
+
+    @Test
+    fun stackedBusinessVerticalsAreParsedAndEnforcedPerAccount() {
+        val future = System.currentTimeMillis() + 86_400_000L
+        val stacked = com.example.data.local.UserSession(
+            userId = "u2",
+            email = "stack@example.com",
+            fullName = "Bamidele Ade",
+            businessName = "Ade Metal & Roof",
+            businessPhone = "+2348000000002",
+            businessAddress = "Abuja",
+            role = "ARTISAN",
+            subscriptionStartEpoch = 0L,
+            subscriptionEndEpoch = future,
+            maxQuotes = 10,
+            allowedVerticals = listOf("WELDING", "ROOFING_WOOD"),
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "LOCAL_OFFLINE",
+            lastSyncedEpoch = 0L
+        )
+        assertEquals(listOf(TradeType.WELDING, TradeType.ROOFING_WOOD), stacked.enabledTrades())
+        assertTrue(stacked.supportsTrade(TradeType.WELDING))
+        assertFalse(stacked.supportsTrade(TradeType.ALUMINUM))
+        assertFalse(stacked.supportsTrade(TradeType.BLOCKWORK))
+    }
 }

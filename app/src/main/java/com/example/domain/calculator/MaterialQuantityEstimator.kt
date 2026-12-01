@@ -63,12 +63,16 @@ object MaterialQuantityEstimator {
         val grossPurchaseBlocks = netBlocks + plusDamagesCount
         val netUsableAfterBreakage = (grossPurchaseBlocks - minusDamagesCount).coerceAtLeast(0)
 
-        var cementBags = ceil(netBlocks / BLOCKS_PER_CEMENT_BAG)
+        val blocksPerBag = config.mortarMixRatio.blocksPerBag.coerceAtLeast(20.0)
+        var cementBags = ceil(netBlocks / blocksPerBag)
         var sharpSandTonnes = ceil(cementBags * 0.14).coerceAtLeast(2.0)
         var graniteTonnes = 0.0
         var rebarLengths = 0.0
 
-        if (config.includeFootingConcreteAndLintel) {
+        val includeConcreteAndRebar = config.approach != BlockworkApproach.MASONRY_LAYING_ONLY &&
+            config.includeFootingConcreteAndLintel
+
+        if (includeConcreteAndRebar) {
             if (config.scope.includesFoundation) {
                 val footingVolM3 = totalWallRunM * 0.101
                 cementBags += ceil(footingVolM3 * 6.5)
@@ -82,6 +86,14 @@ object MaterialQuantityEstimator {
                 graniteTonnes += ceil(lintelVolM3 * 1.1)
                 rebarLengths = ceil((totalWallRunM * 4.2) / 12.0).coerceAtLeast(2.0)
             }
+        }
+
+        var plasterCement = 0.0
+        var plasterSand = 0.0
+        if (config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING) {
+            val renderAreaSqM = (netSuperArea * 2.0).coerceAtLeast(foundationArea)
+            plasterCement = ceil(renderAreaSqM / 11.5).coerceAtLeast(1.0)
+            plasterSand = ceil(plasterCement * 0.16).coerceAtLeast(1.0)
         }
 
         val bindingWireRolls = if (rebarLengths > 0.0) ceil(rebarLengths / 20.0).coerceAtLeast(1.0) else 0.0
@@ -115,6 +127,8 @@ object MaterialQuantityEstimator {
             graniteTonnes = graniteTonnes,
             rebarY12Lengths12m = rebarLengths,
             bindingWireRolls = bindingWireRolls,
+            plasterCementBags50Kg = plasterCement,
+            plasterSandTonnes = plasterSand,
             damageSummary = summary
         )
     }
@@ -130,10 +144,13 @@ object MaterialQuantityEstimator {
         val perimeterM = 2.0 * (widthM + lengthM)
         val timberLen = config.standardTimberLengthMeters.coerceAtLeast(3.0)
 
-        val wallPlateLengths = fullLengthsNeeded(perimeterM, timberLen, config.wastagePercent, 2.0)
+        val isReRoofOnly = config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY
+        val isLeanCouple = config.approach == RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM
+
+        val wallPlateLengths = if (isReRoofOnly) 0.0 else fullLengthsNeeded(perimeterM, timberLen, config.wastagePercent, 2.0)
         val nogginLinearM = ((ceil(widthM / 0.6) + 1.0) * lengthM) + ((ceil(lengthM / 0.6) + 1.0) * widthM)
-        val nogginLengths = fullLengthsNeeded(nogginLinearM, timberLen, config.wastagePercent, 4.0)
-        val fasciaLengths = fullLengthsNeeded(2.0 * (effectiveW + effectiveL), timberLen, config.wastagePercent, 4.0)
+        val nogginLengths = if (isReRoofOnly) 0.0 else fullLengthsNeeded(nogginLinearM, timberLen, config.wastagePercent, 4.0)
+        val fasciaLengths = if (isReRoofOnly) 0.0 else fullLengthsNeeded(2.0 * (effectiveW + effectiveL), timberLen, config.wastagePercent, 4.0)
 
         var slopeFactor = 1.0
         var kingpostHeight = 0.0
@@ -152,25 +169,37 @@ object MaterialQuantityEstimator {
 
             val rafterRunPerTruss = effectiveW * slopeFactor
             val tieBeamPerTruss = effectiveW
-            val net2x6LinearM = trusses * (rafterRunPerTruss + tieBeamPerTruss) * config.scope.pitchMultiplierFactor
-            lengths2x6 = fullLengthsNeeded(net2x6LinearM, timberLen, config.wastagePercent, 4.0)
+            val net2x6LinearM = if (isReRoofOnly) {
+                0.0
+            } else if (isLeanCouple) {
+                (trusses * rafterRunPerTruss * config.scope.pitchMultiplierFactor) + (effectiveL * 1.15)
+            } else {
+                trusses * (rafterRunPerTruss + tieBeamPerTruss) * config.scope.pitchMultiplierFactor
+            }
+            lengths2x6 = if (isReRoofOnly) 0.0 else fullLengthsNeeded(net2x6LinearM, timberLen, config.wastagePercent, 4.0)
 
             kingpostHeight = (effectiveW / 2.0) * tan(pitchRad)
-            val net2x4LinearM = trusses * (kingpostHeight + effectiveW * 0.65)
-            lengths2x4 = fullLengthsNeeded(net2x4LinearM, timberLen, config.wastagePercent, 4.0)
+            val net2x4LinearM = if (isReRoofOnly) {
+                0.0
+            } else if (isLeanCouple) {
+                trusses * (effectiveW * 0.28)
+            } else {
+                trusses * (kingpostHeight + effectiveW * 0.65)
+            }
+            lengths2x4 = if (isReRoofOnly) 0.0 else fullLengthsNeeded(net2x4LinearM, timberLen, config.wastagePercent, 2.0)
 
             val rafterHalfSlope = (effectiveW / 2.0) * slopeFactor
             val purlinRowsPerSide = ceil(rafterHalfSlope / (config.purlinSpacingMm / 1000.0)).coerceAtLeast(3.0)
             val purlinRowsTotal = if (config.scope == RoofingScope.MONO_PITCH) purlinRowsPerSide else purlinRowsPerSide * 2.0
-            val net2x3LinearM = purlinRowsTotal * effectiveL * config.scope.pitchMultiplierFactor
-            lengths2x3 = fullLengthsNeeded(net2x3LinearM, timberLen, config.wastagePercent, 4.0)
+            val net2x3LinearM = purlinRowsTotal * effectiveL * config.scope.pitchMultiplierFactor * (if (isReRoofOnly) 0.15 else 1.0)
+            lengths2x3 = fullLengthsNeeded(net2x3LinearM, timberLen, config.wastagePercent, if (isReRoofOnly) 2.0 else 4.0)
 
             roofSlopeArea = (planAreaSqM * slopeFactor * config.scope.pitchMultiplierFactor * 1.08 * 10.0).roundToInt() / 10.0
             ridgeMeters = ceil(if (config.scope == RoofingScope.HIP_ROOF) effectiveL + effectiveW else effectiveL)
         }
 
-        val nailBags = ceil(planAreaSqM / 45.0).coerceAtLeast(1.0)
-        val solignumTins = ceil(planAreaSqM / 55.0).coerceAtLeast(1.0)
+        val nailBags = ceil(planAreaSqM / (if (isReRoofOnly) 75.0 else 45.0)).coerceAtLeast(1.0)
+        val solignumTins = if (isReRoofOnly) 0.0 else ceil(planAreaSqM / 55.0).coerceAtLeast(1.0)
 
         return RoofingWoodQuantityResult(
             buildingWidthMeters = widthM,
@@ -229,6 +258,54 @@ object MaterialQuantityEstimator {
             mosquitoMeshAreaSqM = meshArea,
             hardwareSets = totalUnits.toDouble(),
             gasketAndSiliconeSets = totalUnits.toDouble()
+        )
+    }
+
+    fun estimateWeldingQuantities(config: WeldingConfig): WeldingQuantityResult {
+        val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
+        val totalUnits = validEntries.sumOf { it.quantity }.coerceAtLeast(1)
+        val totalPerimeterM = validEntries.sumOf { 2.0 * (it.widthMeters + it.heightMeters) * it.quantity }
+        val totalAreaSqM = validEntries.sumOf { it.areaSqMeters }.coerceAtLeast(0.5)
+
+        val stdLen = config.standardLengthMeters.coerceAtLeast(4.0)
+        val spacingM = (config.barSpacingMm / 1000.0).coerceIn(0.06, 0.40)
+
+        val frameScale = when (config.approach) {
+            WeldingApproach.HEAVY_CUSTOM_FULL_CLAD -> 1.45
+            WeldingApproach.OPEN_GRILLE_LIGHTWEIGHT -> 1.20
+            WeldingApproach.REPAIR_REHAB_REWORK -> 0.35
+        }
+        val frameLengths = fullLengthsNeeded(totalPerimeterM * frameScale, stdLen, config.wastagePercent, 1.0)
+
+        val infillScale = if (config.approach == WeldingApproach.REPAIR_REHAB_REWORK) 0.40 else 1.0
+        val infillLinearM = validEntries.sumOf { entry ->
+            val vertBars = ceil(entry.widthMeters / spacingM) + 1.0
+            val horizBars = max(2.0, ceil(entry.heightMeters / 0.6))
+            ((vertBars * entry.heightMeters) + (horizBars * entry.widthMeters)) * entry.quantity
+        } * infillScale
+        val infillLengths = fullLengthsNeeded(infillLinearM, stdLen, config.wastagePercent, 1.0)
+
+        val includeSheet = config.subtype.includesSheetPanel && config.approach == WeldingApproach.HEAVY_CUSTOM_FULL_CLAD
+        val sheetPanels = if (includeSheet) {
+            val sheetArea = 2.9768
+            val factor = 1.0 + (config.wastagePercent.coerceAtLeast(0.0) / 100.0)
+            ceil((totalAreaSqM * 0.65 * factor) / sheetArea).coerceAtLeast(1.0)
+        } else 0.0
+
+        val electrodePackets = ceil((frameLengths + infillLengths) / 7.0).coerceAtLeast(1.0)
+        val discSets = ceil((totalAreaSqM / 4.0) * (if (config.approach == WeldingApproach.REPAIR_REHAB_REWORK) 1.5 else 1.0)).coerceAtLeast(1.0)
+        val paintTins = if (config.includeAntiRustAndPaint) ceil(totalAreaSqM / 6.5).coerceAtLeast(1.0) else 0.0
+
+        return WeldingQuantityResult(
+            totalUnits = totalUnits,
+            totalPerimeterMeters = totalPerimeterM,
+            totalAreaSqM = totalAreaSqM,
+            frameLengths = frameLengths,
+            infillBarLengths = infillLengths,
+            sheetPanelsCount = sheetPanels,
+            electrodePackets = electrodePackets,
+            discSets = discSets,
+            paintTins = paintTins
         )
     }
 }

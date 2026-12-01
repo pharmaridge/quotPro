@@ -99,6 +99,10 @@ class QuotationRepository(
         }
     }
 
+    suspend fun updateProjectStatus(projectId: Long, status: String) {
+        projectDao.updateProjectStatus(projectId, status)
+    }
+
     suspend fun deleteProject(projectId: Long) {
         projectDao.deleteProjectById(projectId)
     }

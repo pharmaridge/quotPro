@@ -60,6 +60,21 @@ enum class TradeType(
 }
 
 // --- Aluminum Config ---
+enum class AluminumApproach(val label: String, val summary: String) {
+    FULL_SUPPLY_AND_INSTALL(
+        "Full Supply, Cut & Install (Full Bars)",
+        "Calculates 6.4m/5.8m full aluminum lengths with cut wastage, glass sheets, hardware & installation."
+    ),
+    PRE_CUT_BY_AREA_SQM(
+        "Area-Packaged Quote (Per m² Glazed)",
+        "Commercial per-m² fabrication rate using net glazed surface area, hardware sets & sealing."
+    ),
+    LABOR_AND_ACCESSORIES_ONLY(
+        "Workmanship & Accessories Only",
+        "Client supplies aluminum profiles & glass; quotes rollers, locks, gaskets, net mesh & fabrication labor."
+    )
+}
+
 enum class AluminumWorkSubtype(val label: String, val trackMultiplier: Double) {
     SLIDING_WINDOW_2_TRACK("Sliding Window (2-Track)", 2.0),
     SLIDING_WINDOW_3_TRACK("Sliding Window (3-Track + Net)", 2.6),
@@ -84,12 +99,13 @@ enum class GlassOption(val label: String, val rateKey: String) {
 }
 
 data class AluminumConfig(
+    val approach: AluminumApproach = AluminumApproach.FULL_SUPPLY_AND_INSTALL,
     val subtype: AluminumWorkSubtype = AluminumWorkSubtype.SLIDING_WINDOW_2_TRACK,
     val gauge: AluminumGauge = AluminumGauge.HEAVY_1_2,
     val glassOption: GlassOption = GlassOption.TINTED_5MM,
     val profileFinish: String = "Powder-Coated Black",
     val includeMosquitoNet: Boolean = true,
-    val standardLengthMeters: Double = 6.4, // Standard 21ft Nigerian aluminum length
+    val standardLengthMeters: Double = 6.4, // Standard 21ft Nigerian aluminum length (or 5.8m)
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Living Room Window", width = 1800.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 2),
@@ -98,6 +114,21 @@ data class AluminumConfig(
 )
 
 // --- Welding Config ---
+enum class WeldingApproach(val label: String, val summary: String) {
+    HEAVY_CUSTOM_FULL_CLAD(
+        "Full Fabrication + Steel Sheet Cladding",
+        "Primary frame pipes, infill bars, 1.5mm mild steel panels (gates/doors), welding consumables & finishing."
+    ),
+    OPEN_GRILLE_LIGHTWEIGHT(
+        "Open Grille / Hollow Bar (No Steel Sheet)",
+        "Lightweight ventilated bar layout omitting mild steel plate cladding; reduces consumables & fabrication cost."
+    ),
+    REPAIR_REHAB_REWORK(
+        "Site Repair, Re-Welding & Repainting",
+        "Refurbishes existing metalwork using 35% patch steel, new hinges/locks, grinding discs & anti-rust spray."
+    )
+}
+
 enum class WeldingWorkSubtype(val label: String, val includesSheetPanel: Boolean) {
     DOUBLE_SWING_GATE("Double Swing Driveway Gate", true),
     SLIDING_GATE("Automated/Manual Sliding Gate", true),
@@ -115,10 +146,12 @@ enum class SteelSectionType(val label: String, val rateKey: String) {
 }
 
 data class WeldingConfig(
+    val approach: WeldingApproach = WeldingApproach.HEAVY_CUSTOM_FULL_CLAD,
     val subtype: WeldingWorkSubtype = WeldingWorkSubtype.DOUBLE_SWING_GATE,
     val steelSection: SteelSectionType = SteelSectionType.SQUARE_PIPE_50,
     val barSpacingMm: Double = 125.0,
     val designStyle: String = "Modern Geometric + Anti-Rust",
+    val includeAntiRustAndPaint: Boolean = true,
     val standardLengthMeters: Double = 6.0, // Standard 20ft steel length
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
@@ -127,6 +160,27 @@ data class WeldingConfig(
 )
 
 // --- Blockwork & Masonry Config ---
+enum class BlockworkApproach(val label: String, val summary: String) {
+    STANDARD_MORTAR_WITH_REBAR(
+        "Structural Blockwork + Footing & Lintel Concrete",
+        "Full masonry blocks (+/- damages), mortar, strip footing/lintel concrete, and Y12 reinforcement rods."
+    ),
+    MASONRY_LAYING_ONLY(
+        "Block Laying & Mortar Only (No Concrete Pour)",
+        "Excludes footing concrete & lintel rebar; computes sandcrete blocks (+/- damages), mortar cement, sand & labor."
+    ),
+    FULL_BLOCKWORK_WITH_PLASTERING(
+        "Blockwork + Two-Face Wall Plastering",
+        "Includes structural blockwork PLUS cement, plaster sand & mason labor for 12mm sand-cement rendering."
+    )
+}
+
+enum class MortarMixRatio(val label: String, val blocksPerBag: Double) {
+    STANDARD_1_6("Standard 1:6 Mortar (48 blocks/bag)", 48.0),
+    RICH_1_4("Rich 1:4 Structural (36 blocks/bag)", 36.0),
+    LEAN_1_8("Economy 1:8 Partition (56 blocks/bag)", 56.0)
+}
+
 enum class BlockworkScope(val label: String, val includesFoundation: Boolean, val includesSuperstructure: Boolean) {
     FOUNDATION_ONLY("Foundation Only (Substructure)", true, false),
     SUPERSTRUCTURE_ONLY("Superstructure Only (Walling)", false, true),
@@ -150,6 +204,8 @@ data class WallSegmentEntry(
 }
 
 data class BlockworkConfig(
+    val approach: BlockworkApproach = BlockworkApproach.STANDARD_MORTAR_WITH_REBAR,
+    val mortarMixRatio: MortarMixRatio = MortarMixRatio.STANDARD_1_6,
     val scope: BlockworkScope = BlockworkScope.WHOLE_BUILDING,
     val blockSize: BlockSize = BlockSize.NINE_INCH,
     val wallSegments: List<WallSegmentEntry> = listOf(
@@ -167,6 +223,21 @@ data class BlockworkConfig(
 )
 
 // --- Woodwork & Roofing Config ---
+enum class RoofingApproach(val label: String, val summary: String) {
+    TIMBER_KINGPOST_TRUSS(
+        "Full Kingpost Truss Carcass + Roofing Sheets",
+        "Complete hardwood roof framing (3×4, 2×6, 2×4, 2×3, 2×2, fascia), anti-termite treatment & sheets."
+    ),
+    CLOSE_COUPLE_RIDGE_BEAM(
+        "Ridge-Beam & Close-Couple Rafters (Lean Timber)",
+        "Uses continuous 2×6 ridge board & rafters with minimal 2×4 struts; reduces timber bracing & erection time."
+    ),
+    RE_ROOF_SHEETS_ONLY(
+        "Re-Roofing / Sheet Replacement Only",
+        "Existing roof trusses retained; quotes roofing sheets, ridge caps, purlin repair (15%), nails & installation."
+    )
+}
+
 enum class RoofingScope(val label: String, val pitchMultiplierFactor: Double) {
     GABLE_ROOF("Gable Roof (Double Slope)", 1.0),
     HIP_ROOF("Hip Roof (4-Slope Nigerian Standard)", 1.15),
@@ -182,6 +253,7 @@ enum class RoofingSheetType(val label: String, val rateKey: String) {
 }
 
 data class RoofingWoodConfig(
+    val approach: RoofingApproach = RoofingApproach.TIMBER_KINGPOST_TRUSS,
     val scope: RoofingScope = RoofingScope.HIP_ROOF,
     val sheetType: RoofingSheetType = RoofingSheetType.LONGSPAN_055,
     val buildingWidth: Double = 10.5,

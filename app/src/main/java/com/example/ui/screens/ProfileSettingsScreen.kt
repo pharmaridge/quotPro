@@ -24,6 +24,7 @@ import com.example.BuildConfig
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.StatusPill
+import com.example.ui.components.TradeAccentColor
 import com.example.util.Formatters
 
 @Composable
@@ -129,6 +130,26 @@ fun ProfileSettingsScreen(
                         }
                         if (session.businessAddress.isNotBlank()) {
                             Text("Address: ${session.businessAddress}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Assigned Business Verticals",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            session.enabledTrades().forEach { trade ->
+                                val accent = TradeAccentColor(trade)
+                                StatusPill(
+                                    text = trade.shortTitle,
+                                    containerColor = accent.copy(alpha = 0.14f),
+                                    contentColor = accent
+                                )
+                            }
                         }
                     }
                 }

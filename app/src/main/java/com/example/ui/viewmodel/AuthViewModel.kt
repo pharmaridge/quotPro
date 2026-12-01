@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.ManagedUserAccount
+import com.example.domain.model.TradeType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +45,8 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
     fun checkInitialSetupAndSync() {
         viewModelScope.launch {
-            val needsSetup = authRepository.needsFirstRunAdminSetup()
+            val lockedLocally = authRepository.isAdminSetupLocked()
+            val needsSetup = if (lockedLocally) false else authRepository.needsFirstRunAdminSetup()
             _uiState.update {
                 it.copy(
                     needsFirstRunSetup = needsSetup,
@@ -103,10 +105,13 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                     }
                 },
                 onFailure = { err ->
+                    val msg = err.message ?: "Failed to create owner admin account"
+                    val alreadyExists = msg.contains("already exists", ignoreCase = true)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: "Failed to create owner admin account"
+                            needsFirstRunSetup = if (alreadyExists) false else it.needsFirstRunSetup,
+                            errorMessage = msg
                         )
                     }
                 }
@@ -161,6 +166,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
     fun logout() {
         viewModelScope.launch {
+            _uiState.update { it.copy(needsFirstRunSetup = false, errorMessage = null, successMessage = null) }
             authRepository.logout()
             checkInitialSetupAndSync()
         }
@@ -191,7 +197,8 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         businessAddress: String,
         role: String,
         subscriptionEndEpoch: Long,
-        maxQuotes: Int
+        maxQuotes: Int,
+        allowedVerticals: List<TradeType>
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -206,7 +213,8 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 businessAddress = businessAddress,
                 role = role,
                 subscriptionEndEpoch = subscriptionEndEpoch,
-                maxQuotes = maxQuotes
+                maxQuotes = maxQuotes,
+                allowedVerticals = allowedVerticals
             ).fold(
                 onSuccess = { created ->
                     _uiState.update {
@@ -226,14 +234,26 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         }
     }
 
-    fun updateSubscription(targetUserId: String, newEndEpoch: Long, maxQuotes: Int, isActive: Boolean) {
+    fun updateSubscription(
+        targetUserId: String,
+        newEndEpoch: Long,
+        maxQuotes: Int,
+        isActive: Boolean,
+        allowedVerticals: List<TradeType>
+    ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
-            authRepository.updateUserSubscription(current, targetUserId, newEndEpoch, maxQuotes, isActive).fold(
+            authRepository.updateUserSubscription(current, targetUserId, newEndEpoch, maxQuotes, isActive, allowedVerticals).fold(
                 onSuccess = {
+                    val limitLabel = if (maxQuotes < 0) "Unlimited" else "$maxQuotes quotes"
+                    val statusMsg = if (!isActive) {
+                        "Account subscription suspended."
+                    } else {
+                        "Subscription active • Limit: $limitLabel."
+                    }
                     _uiState.update {
-                        it.copy(isAdminBusy = false, successMessage = "Subscription limits updated.")
+                        it.copy(isAdminBusy = false, successMessage = statusMsg)
                     }
                     loadManagedUsers()
                 },

@@ -19,3 +19,17 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Keep Retrofit & Moshi DTOs and generated adapters intact in minified builds
+-keep class com.example.data.remote.** { *; }
+-keepclasseswithmembers class * {
+    @com.squareup.moshi.Json <fields>;
+}
+-keepclassmembers class * {
+    @com.squareup.moshi.JsonClass <init>(...);
+}
+-keepclassmembers,allowobfuscation class * extends com.squareup.moshi.JsonAdapter {
+    <init>(...);
+}
+-keep interface com.example.data.remote.SupabaseApi { *; }
+

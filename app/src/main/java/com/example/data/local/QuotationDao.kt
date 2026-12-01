@@ -130,6 +130,9 @@ interface QuotationDao {
     @Query("SELECT COUNT(*) FROM local_accounts WHERE role = 'ADMIN'")
     suspend fun countLocalAdmins(): Int
 
+    @Query("SELECT COUNT(*) FROM local_accounts")
+    suspend fun countLocalAccounts(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLocalAccount(account: LocalAccountEntity)
 
@@ -138,11 +141,18 @@ interface QuotationDao {
         UPDATE local_accounts
         SET subscriptionEndEpoch = :newEndEpoch,
             maxQuotes = :maxQuotes,
-            isActive = :isActive
+            isActive = :isActive,
+            allowedVerticals = :allowedVerticals
         WHERE id = :userId
         """
     )
-    suspend fun updateLocalSubscription(userId: String, newEndEpoch: Long, maxQuotes: Int, isActive: Boolean)
+    suspend fun updateLocalSubscription(
+        userId: String,
+        newEndEpoch: Long,
+        maxQuotes: Int,
+        isActive: Boolean,
+        allowedVerticals: String
+    )
 
     @Query(
         """

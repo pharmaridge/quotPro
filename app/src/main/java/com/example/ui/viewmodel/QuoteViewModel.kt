@@ -88,7 +88,16 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val ratesMapFlow: StateFlow<Map<String, Double>> = repository.observeMarketRatesMap()
+    private val ratesMapFlow: StateFlow<Map<String, Double>> = activeUserId
+        .flatMapLatest { uid ->
+            if (uid.isBlank()) {
+                repository.observeMarketRatesMap()
+            } else {
+                repository.observeMarketRatesForUser(uid).map { list ->
+                    list.associate { it.rateKey to it.unitPriceNgn }
+                }
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val _builderState = MutableStateFlow(QuoteBuilderState())
@@ -354,6 +363,13 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 )
             )
             _toastMessage.value = "Project saved to local Room database."
+        }
+    }
+
+    fun updateProjectStatus(projectId: Long, status: String) {
+        viewModelScope.launch {
+            repository.updateProjectStatus(projectId, status)
+            _toastMessage.value = "Project marked ${status.replace('_', ' ')}"
         }
     }
 

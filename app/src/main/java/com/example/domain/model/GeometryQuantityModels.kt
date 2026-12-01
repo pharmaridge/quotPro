@@ -23,6 +23,8 @@ data class BlockworkQuantityResult(
     val graniteTonnes: Double,
     val rebarY12Lengths12m: Double,
     val bindingWireRolls: Double,
+    val plasterCementBags50Kg: Double = 0.0,
+    val plasterSandTonnes: Double = 0.0,
     val damageSummary: BlockDamageSummary
 )
 
@@ -68,4 +70,19 @@ data class AluminumFrameQuantityResult(
     val mosquitoMeshAreaSqM: Double,
     val hardwareSets: Double,
     val gasketAndSiliconeSets: Double
+)
+
+/**
+ * Pure geometric & physical material quantity output for Welding & Metal Works estimation.
+ */
+data class WeldingQuantityResult(
+    val totalUnits: Int,
+    val totalPerimeterMeters: Double,
+    val totalAreaSqM: Double,
+    val frameLengths: Double,
+    val infillBarLengths: Double,
+    val sheetPanelsCount: Double,
+    val electrodePackets: Double,
+    val discSets: Double,
+    val paintTins: Double
 )

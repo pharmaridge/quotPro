@@ -55,6 +55,13 @@ fun QuoteBuilderScreen(
     onSave: () -> Unit
 ) {
     var editingItem by remember { mutableStateOf<LineItemDraft?>(null) }
+    val enabledTrades = remember(session) { session.enabledTrades() }
+
+    LaunchedEffect(enabledTrades, state.selectedTrade) {
+        if (state.selectedTrade !in enabledTrades && enabledTrades.isNotEmpty()) {
+            onSelectTrade(enabledTrades.first())
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -135,9 +142,9 @@ fun QuoteBuilderScreen(
                     )
                 }
 
-                // Trade Selector
+                // Trade Selector (Stacked Business Verticals assigned to this account)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(TradeType.entries) { trade ->
+                    items(enabledTrades) { trade ->
                         FilterChip(
                             selected = state.selectedTrade == trade,
                             onClick = { onSelectTrade(trade) },
@@ -329,7 +336,7 @@ fun QuoteBuilderScreen(
                                             )
                                         }
                                         if (selected != null) {
-                                            var qtyStr by remember(selected.serviceId, selected.quantity) {
+                                            var qtyStr by remember(selected.serviceId) {
                                                 mutableStateOf(Formatters.formatQty(selected.quantity))
                                             }
                                             OutlinedTextField(

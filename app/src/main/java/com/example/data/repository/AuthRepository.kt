@@ -1,10 +1,13 @@
 package com.example.data.repository
 
 import android.util.Base64
+import com.example.data.local.DEFAULT_VERTICALS_CSV
 import com.example.data.local.LocalAccountEntity
 import com.example.data.local.QuotationDao
 import com.example.data.local.SessionPreferences
 import com.example.data.local.UserSession
+import com.example.data.local.parseAllowedVerticalsCsv
+import com.example.domain.model.TradeType
 import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
@@ -27,6 +30,32 @@ import java.util.UUID
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
+enum class AdminAccountStatus(val label: String) {
+    OWNER("OWNER"),
+    ACTIVE("ACTIVE"),
+    EXPIRING_SOON("EXPIRING"),
+    EXPIRED("EXPIRED"),
+    SUSPENDED("SUSPENDED")
+}
+
+enum class AdminAccountFilter(val label: String) {
+    ALL("All"),
+    ACTIVE("Active"),
+    EXPIRING_OR_EXPIRED("Expiring/Exp."),
+    SUSPENDED("Suspended"),
+    ARTISANS("Artisans"),
+    ENGINEERS("Engineers")
+}
+
+data class AdminDashboardStats(
+    val totalRegistered: Int = 0,
+    val activeCount: Int = 0,
+    val expiringOrExpiredCount: Int = 0,
+    val suspendedCount: Int = 0,
+    val artisanCount: Int = 0,
+    val engineerCount: Int = 0
+)
+
 data class ManagedUserAccount(
     val id: String,
     val email: String,
@@ -38,6 +67,7 @@ data class ManagedUserAccount(
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1,
+    val allowedVerticals: List<String> = TradeType.entries.map { it.name },
     val isActive: Boolean
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
@@ -49,7 +79,110 @@ data class ManagedUserAccount(
         else -> "Artisan"
     }
 
+    fun enabledTrades(): List<TradeType> {
+        if (isAdmin) return TradeType.entries
+        val set = allowedVerticals.map { it.uppercase() }.toSet()
+        val matched = TradeType.entries.filter { it.name in set }
+        return matched.ifEmpty { TradeType.entries }
+    }
+
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = !isAdmin && subscriptionEndEpoch <= now
+
+    fun daysRemaining(now: Long = System.currentTimeMillis()): Long {
+        if (isAdmin) return Long.MAX_VALUE
+        val diff = subscriptionEndEpoch - now
+        return if (diff <= 0L) 0L else (diff / (1000L * 60L * 60L * 24L)) + 1L
+    }
+
+    fun status(now: Long = System.currentTimeMillis()): AdminAccountStatus = when {
+        isAdmin -> AdminAccountStatus.OWNER
+        !isActive -> AdminAccountStatus.SUSPENDED
+        isExpired(now) -> AdminAccountStatus.EXPIRED
+        daysRemaining(now) <= 7L -> AdminAccountStatus.EXPIRING_SOON
+        else -> AdminAccountStatus.ACTIVE
+    }
+}
+
+fun computeAdminDashboardStats(
+    accounts: List<ManagedUserAccount>,
+    now: Long = System.currentTimeMillis()
+): AdminDashboardStats {
+    val registered = accounts.filterNot { it.isAdmin }
+    var active = 0
+    var expiringOrExpired = 0
+    var suspended = 0
+    var artisans = 0
+    var engineers = 0
+
+    registered.forEach { user ->
+        if (user.isSiteEngineer) engineers++ else artisans++
+        when (user.status(now)) {
+            AdminAccountStatus.ACTIVE -> active++
+            AdminAccountStatus.EXPIRING_SOON -> {
+                active++
+                expiringOrExpired++
+            }
+            AdminAccountStatus.EXPIRED -> expiringOrExpired++
+            AdminAccountStatus.SUSPENDED -> suspended++
+            AdminAccountStatus.OWNER -> Unit
+        }
+    }
+
+    return AdminDashboardStats(
+        totalRegistered = registered.size,
+        activeCount = active,
+        expiringOrExpiredCount = expiringOrExpired,
+        suspendedCount = suspended,
+        artisanCount = artisans,
+        engineerCount = engineers
+    )
+}
+
+fun filterManagedAccounts(
+    accounts: List<ManagedUserAccount>,
+    query: String,
+    filter: AdminAccountFilter,
+    now: Long = System.currentTimeMillis()
+): List<ManagedUserAccount> {
+    val q = query.trim()
+    return accounts
+        .asSequence()
+        .filterNot { it.isAdmin }
+        .filter { user ->
+            when (filter) {
+                AdminAccountFilter.ALL -> true
+                AdminAccountFilter.ACTIVE -> user.isActive && !user.isExpired(now)
+                AdminAccountFilter.EXPIRING_OR_EXPIRED -> {
+                    val s = user.status(now)
+                    s == AdminAccountStatus.EXPIRING_SOON || s == AdminAccountStatus.EXPIRED
+                }
+                AdminAccountFilter.SUSPENDED -> !user.isActive
+                AdminAccountFilter.ARTISANS -> !user.isSiteEngineer
+                AdminAccountFilter.ENGINEERS -> user.isSiteEngineer
+            }
+        }
+        .filter { user ->
+            q.isEmpty() ||
+                user.fullName.contains(q, ignoreCase = true) ||
+                user.businessName.contains(q, ignoreCase = true) ||
+                user.email.contains(q, ignoreCase = true) ||
+                user.businessPhone.contains(q, ignoreCase = true)
+        }
+        .sortedWith(
+            compareBy<ManagedUserAccount>(
+                {
+                    when (it.status(now)) {
+                        AdminAccountStatus.SUSPENDED -> 2
+                        AdminAccountStatus.EXPIRED -> 1
+                        AdminAccountStatus.EXPIRING_SOON -> 0
+                        AdminAccountStatus.ACTIVE -> 0
+                        AdminAccountStatus.OWNER -> 3
+                    }
+                },
+                { it.fullName.lowercase() }
+            )
+        )
+        .toList()
 }
 
 class AuthRepository(
@@ -61,18 +194,35 @@ class AuthRepository(
     fun isSupabaseConfigured(): Boolean = SupabaseClient.isConfigured()
 
     suspend fun needsFirstRunAdminSetup(): Boolean {
+        if (sessionPrefs.adminSetupCompletedFlow.first()) {
+            return false
+        }
+        if (dao.countLocalAdmins() > 0 || dao.countLocalAccounts() > 0) {
+            sessionPrefs.markAdminSetupCompleted()
+            return false
+        }
         val api = SupabaseClient.api
         if (api != null) {
             try {
                 val resp = api.hasAnyAdmin()
                 if (resp.isSuccessful && resp.body() != null) {
-                    return resp.body() == false
+                    val hasAdmin = resp.body() == true
+                    if (hasAdmin) {
+                        sessionPrefs.markAdminSetupCompleted()
+                    }
+                    return !hasAdmin
                 }
             } catch (_: Exception) {
                 // Offline fallback check below
             }
         }
         return dao.countLocalAdmins() == 0
+    }
+
+    suspend fun isAdminSetupLocked(): Boolean {
+        return sessionPrefs.adminSetupCompletedFlow.first() ||
+            dao.countLocalAdmins() > 0 ||
+            dao.countLocalAccounts() > 0
     }
 
     suspend fun bootstrapFirstAdmin(
@@ -92,7 +242,7 @@ class AuthRepository(
         val api = SupabaseClient.api
         if (api != null) {
             try {
-                val resp = api.bootstrapFirstAdmin(
+                val primaryResp = api.bootstrapFirstAdmin(
                     BootstrapAdminRpcRequest(
                         email = cleanEmail,
                         password = password,
@@ -102,14 +252,80 @@ class AuthRepository(
                         businessAddress = businessAddress.trim()
                     )
                 )
-                val user = resp.body()?.firstOrNull()
-                if (resp.isSuccessful && user != null) {
-                    val session = user.toSession("SUPABASE")
+                val primaryUser = primaryResp.body()?.firstOrNull()
+                if (primaryResp.isSuccessful && primaryUser != null) {
+                    val session = primaryUser.toSession("SUPABASE")
                     cacheLocalPasswordAccount(session, password)
                     sessionPrefs.saveSession(session)
                     return Result.success(session)
                 }
-                val errMsg = parseSupabaseError(resp.errorBody()?.string()) ?: "Admin bootstrap failed (${resp.code()})"
+
+                var rawErr = primaryResp.errorBody()?.string()
+                var errCode = primaryResp.code()
+
+                // Compatibility fallback if remote Supabase still hosts a 4-parameter v1 RPC signature
+                if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                    val legacyCandidates = listOf(
+                        mapOf(
+                            "p_email" to cleanEmail,
+                            "p_password" to password,
+                            "p_full_name" to fullName.trim(),
+                            "p_business_name" to ownerOrg
+                        ),
+                        mapOf(
+                            "p_email" to cleanEmail,
+                            "p_password" to password,
+                            "p_full_name" to fullName.trim(),
+                            "p_business_phone" to businessPhone.trim()
+                        )
+                    )
+                    for (candidate in legacyCandidates) {
+                        val fallbackResp = api.bootstrapFirstAdminWithParams(candidate)
+                        val fallbackUser = fallbackResp.body()?.firstOrNull()
+                        if (fallbackResp.isSuccessful && fallbackUser != null) {
+                            var session = fallbackUser.toSession("SUPABASE")
+                            if (session.sessionToken.isNotBlank()) {
+                                try {
+                                    val brandResp = api.updateMyBranding(
+                                        UpdateBrandingRpcRequest(
+                                            userId = session.userId,
+                                            sessionToken = session.sessionToken,
+                                            fullName = fullName.trim(),
+                                            businessName = ownerOrg,
+                                            businessPhone = businessPhone.trim(),
+                                            businessAddress = businessAddress.trim()
+                                        )
+                                    )
+                                    brandResp.body()?.firstOrNull()?.let { updated ->
+                                        session = updated.toSession("SUPABASE").copy(sessionToken = session.sessionToken)
+                                    }
+                                } catch (_: Exception) {
+                                }
+                            }
+                            cacheLocalPasswordAccount(session, password)
+                            sessionPrefs.saveSession(session)
+                            return Result.success(session)
+                        }
+                        rawErr = fallbackResp.errorBody()?.string()
+                        errCode = fallbackResp.code()
+                        if (!isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                            break
+                        }
+                    }
+                }
+
+                if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "Supabase database setup is incomplete: function bootstrap_first_admin was not found in the API schema cache. Run supabase/schema.sql in your Supabase SQL Editor."
+                        )
+                    )
+                }
+
+                val errMsg = parseSupabaseError(rawErr) ?: "Admin bootstrap failed ($errCode)"
+                if (errMsg.contains("already exists", ignoreCase = true)) {
+                    sessionPrefs.markAdminSetupCompleted()
+                }
                 return Result.failure(IllegalStateException(errMsg))
             } catch (e: Exception) {
                 return Result.failure(IllegalStateException("Network unavailable to register Supabase owner admin: ${e.message}"))
@@ -117,7 +333,8 @@ class AuthRepository(
         }
 
         if (dao.countLocalAdmins() > 0) {
-            return Result.failure(IllegalStateException("An App Owner (Admin) account is already configured."))
+            sessionPrefs.markAdminSetupCompleted()
+            return Result.failure(IllegalStateException("An App Owner (Admin) account already exists. Please sign in."))
         }
         val now = System.currentTimeMillis()
         val tenYears = now + 3650L * 24L * 60L * 60L * 1000L
@@ -136,12 +353,21 @@ class AuthRepository(
             subscriptionStartEpoch = now,
             subscriptionEndEpoch = tenYears,
             maxQuotes = -1,
+            allowedVerticals = DEFAULT_VERTICALS_CSV,
             isActive = true
         )
         dao.upsertLocalAccount(local)
         val session = local.toSession("LOCAL_OFFLINE", UUID.randomUUID().toString())
         sessionPrefs.saveSession(session)
         return Result.success(session)
+    }
+
+    private fun isSchemaCacheFunctionMissing(httpCode: Int, rawErrorBody: String?): Boolean {
+        val text = rawErrorBody.orEmpty()
+        return httpCode == 404 ||
+            text.contains("PGRST202", ignoreCase = true) ||
+            text.contains("schema cache", ignoreCase = true) ||
+            text.contains("Could not find the function", ignoreCase = true)
     }
 
     suspend fun login(email: String, password: String): Result<UserSession> {
@@ -195,25 +421,34 @@ class AuthRepository(
     suspend fun refreshCurrentSession(): Result<UserSession> {
         val current = sessionPrefs.sessionFlow.first()
             ?: return Result.failure(IllegalStateException("No active session"))
-        val api = SupabaseClient.api ?: return Result.success(current)
-        if (current.authSource != "SUPABASE" || current.sessionToken.isBlank()) {
-            return Result.success(current)
+        val api = SupabaseClient.api
+        if (api != null && current.authSource == "SUPABASE" && current.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.refreshMyProfile(RefreshProfileRpcRequest(current.userId, current.sessionToken))
+                val dto = resp.body()?.firstOrNull()
+                if (resp.isSuccessful && dto != null) {
+                    val updated = dto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
+                    syncCachedAccountMetadata(updated)
+                    sessionPrefs.saveSession(updated)
+                    return Result.success(updated)
+                } else if (resp.isSuccessful && dto == null) {
+                    return Result.failure(IllegalStateException("Session token expired. Please sign out and sign in again."))
+                } else if (resp.code() in 400..499) {
+                    val err = parseSupabaseError(resp.errorBody()?.string())
+                    return Result.failure(IllegalStateException(err ?: "Session verification failed (${resp.code()})."))
+                }
+            } catch (_: Exception) {
+                // Offline fallback to cached Room account below
+            }
         }
 
-        return try {
-            val resp = api.refreshMyProfile(RefreshProfileRpcRequest(current.userId, current.sessionToken))
-            val dto = resp.body()?.firstOrNull()
-            if (resp.isSuccessful && dto != null) {
-                val updated = dto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
-                syncCachedAccountMetadata(updated)
-                sessionPrefs.saveSession(updated)
-                Result.success(updated)
-            } else {
-                Result.success(current)
-            }
-        } catch (_: Exception) {
-            Result.success(current)
+        val cached = dao.getLocalAccountById(current.userId)
+        if (cached != null) {
+            val synced = cached.toSession(current.authSource, current.sessionToken)
+            sessionPrefs.saveSession(synced)
+            return Result.success(synced)
         }
+        return Result.success(current)
     }
 
     suspend fun updateMyBranding(
@@ -290,6 +525,9 @@ class AuthRepository(
                 val users = resp.body()
                 if (resp.isSuccessful && users != null) {
                     return Result.success(users.map { it.toManagedAccount() })
+                } else if (resp.code() in 400..499) {
+                    val err = parseSupabaseError(resp.errorBody()?.string())
+                    return Result.failure(IllegalStateException(err ?: "Unable to verify Admin session (${resp.code()})."))
                 }
             } catch (_: Exception) {
                 // Fall back to local cache if offline
@@ -309,7 +547,8 @@ class AuthRepository(
         businessAddress: String,
         role: String,
         subscriptionEndEpoch: Long,
-        maxQuotes: Int
+        maxQuotes: Int,
+        allowedVerticals: List<TradeType> = TradeType.entries
     ): Result<ManagedUserAccount> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can create accounts."))
@@ -319,6 +558,7 @@ class AuthRepository(
             return Result.failure(IllegalArgumentException("Provide full name, personal business name (for PDFs), email, and password (min 6 chars)."))
         }
         val safeRole = if (role.equals("SITE_ENGINEER", ignoreCase = true)) "SITE_ENGINEER" else "ARTISAN"
+        val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
 
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
@@ -335,7 +575,8 @@ class AuthRepository(
                         businessAddress = businessAddress.trim(),
                         role = safeRole,
                         subscriptionEndIso = formatIsoUtc(subscriptionEndEpoch),
-                        maxQuotes = maxQuotes
+                        maxQuotes = maxQuotes,
+                        allowedVerticals = cleanVerticalsCsv
                     )
                 )
                 val created = resp.body()?.firstOrNull()
@@ -369,6 +610,7 @@ class AuthRepository(
             subscriptionStartEpoch = now,
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
+            allowedVerticals = cleanVerticalsCsv,
             isActive = true
         )
         dao.upsertLocalAccount(entity)
@@ -380,11 +622,13 @@ class AuthRepository(
         targetUserId: String,
         newSubscriptionEndEpoch: Long,
         maxQuotes: Int,
-        isActive: Boolean
+        isActive: Boolean,
+        allowedVerticals: List<TradeType> = TradeType.entries
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
         }
+        val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
@@ -395,7 +639,8 @@ class AuthRepository(
                         targetUserId = targetUserId,
                         subscriptionEndIso = formatIsoUtc(newSubscriptionEndEpoch),
                         maxQuotes = maxQuotes,
-                        isActive = isActive
+                        isActive = isActive,
+                        allowedVerticals = cleanVerticalsCsv
                     )
                 )
                 if (!resp.isSuccessful) {
@@ -409,7 +654,7 @@ class AuthRepository(
                 return Result.failure(IllegalStateException("Network error updating subscription: ${e.message}"))
             }
         }
-        dao.updateLocalSubscription(targetUserId, newSubscriptionEndEpoch, maxQuotes, isActive)
+        dao.updateLocalSubscription(targetUserId, newSubscriptionEndEpoch, maxQuotes, isActive, cleanVerticalsCsv)
         return Result.success(Unit)
     }
 
@@ -426,6 +671,7 @@ class AuthRepository(
                 subscriptionStartEpoch = session.subscriptionStartEpoch,
                 subscriptionEndEpoch = session.subscriptionEndEpoch,
                 maxQuotes = session.maxQuotes,
+                allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive
             )
         )
@@ -447,6 +693,7 @@ class AuthRepository(
                 subscriptionStartEpoch = session.subscriptionStartEpoch,
                 subscriptionEndEpoch = session.subscriptionEndEpoch,
                 maxQuotes = session.maxQuotes,
+                allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive
             )
         )
@@ -498,6 +745,7 @@ class AuthRepository(
             subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
+            allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             sessionToken = sessionToken.orEmpty(),
             authSource = authSource,
@@ -518,6 +766,7 @@ class AuthRepository(
             subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
+            allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive
         )
     }
@@ -534,6 +783,7 @@ class AuthRepository(
             subscriptionStartEpoch = subscriptionStartEpoch,
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
+            allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             sessionToken = token,
             authSource = authSource,
@@ -553,6 +803,7 @@ class AuthRepository(
             subscriptionStartEpoch = subscriptionStartEpoch,
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
+            allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive
         )
     }
