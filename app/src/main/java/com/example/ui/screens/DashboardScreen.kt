@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.CustomerProfileEntity
+import com.example.data.local.CustomerWithQuotations
 import com.example.data.local.ProjectEntity
 import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.QuotationWithDetails
@@ -41,11 +43,31 @@ fun DashboardScreen(
     session: UserSession,
     quotations: List<QuotationWithDetails>,
     projects: List<ProjectWithQuotations>,
+    savedCustomers: List<CustomerProfileEntity>,
+    customersWithQuotations: List<CustomerWithQuotations>,
     isSupabaseConfigured: Boolean,
     onCreateQuote: (TradeType, ProjectEntity?) -> Unit,
-    onCreateProject: (title: String, siteAddress: String, trade: TradeType, description: String) -> Unit,
+    onCreateProject: (
+        title: String,
+        siteAddress: String,
+        trade: TradeType,
+        description: String,
+        customerId: Long?,
+        startDateEpoch: Long
+    ) -> Unit,
+    onUpdateProject: (ProjectEntity) -> Unit,
     onUpdateProjectStatus: (Long, String) -> Unit,
     onDeleteProject: (Long) -> Unit,
+    onSaveCustomer: (
+        existingId: Long,
+        fullName: String,
+        phone: String,
+        email: String,
+        companyOrLabel: String,
+        siteAddress: String,
+        notes: String
+    ) -> Unit,
+    onDeleteCustomer: (Long) -> Unit,
     onOpenQuote: (Long) -> Unit,
     onDeleteQuote: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -54,6 +76,8 @@ fun DashboardScreen(
     var selectedFilter by remember { mutableStateOf<TradeType?>(null) }
     var selectedProjectId by remember { mutableStateOf<Long?>(null) }
     var showCreateProjectDialog by remember { mutableStateOf(false) }
+    var editingProject by remember { mutableStateOf<ProjectEntity?>(null) }
+    var showClientsDialog by remember { mutableStateOf(false) }
     var projectToDelete by remember { mutableStateOf<ProjectEntity?>(null) }
     val enabledTrades = remember(session) { session.enabledTrades() }
 
@@ -187,13 +211,23 @@ fun DashboardScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(
-                        onClick = { showCreateProjectDialog = true },
-                        modifier = Modifier.testTag("add_project_btn")
-                    ) {
-                        Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("New Project")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { showClientsDialog = true },
+                            modifier = Modifier.testTag("open_clients_btn")
+                        ) {
+                            Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Clients (${savedCustomers.size})")
+                        }
+                        TextButton(
+                            onClick = { showCreateProjectDialog = true },
+                            modifier = Modifier.testTag("add_project_btn")
+                        ) {
+                            Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Project")
+                        }
                     }
                 }
 
@@ -252,6 +286,14 @@ fun DashboardScreen(
                                                 modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project", modifier = Modifier.size(18.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { editingProject = proj },
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .testTag("edit_project_${proj.id}")
+                                            ) {
+                                                Icon(Icons.Default.Edit, contentDescription = "Edit project", modifier = Modifier.size(17.dp))
                                             }
                                             IconButton(
                                                 onClick = { projectToDelete = proj },
@@ -455,13 +497,46 @@ fun DashboardScreen(
     }
 
     if (showCreateProjectDialog) {
-        CreateProjectDialog(
+        ProjectFormDialog(
             enabledTrades = enabledTrades,
+            savedCustomers = savedCustomers,
             onDismiss = { showCreateProjectDialog = false },
-            onCreate = { title, addr, trade, desc ->
-                onCreateProject(title, addr, trade, desc)
+            onSubmit = { title, addr, trade, desc, _, customerId, startEpoch ->
+                onCreateProject(title, addr, trade, desc, customerId, startEpoch)
                 showCreateProjectDialog = false
             }
+        )
+    }
+
+    editingProject?.let { proj ->
+        ProjectFormDialog(
+            initialProject = proj,
+            enabledTrades = enabledTrades,
+            savedCustomers = savedCustomers,
+            onDismiss = { editingProject = null },
+            onSubmit = { title, addr, trade, desc, status, customerId, startEpoch ->
+                onUpdateProject(
+                    proj.copy(
+                        title = title,
+                        siteAddress = addr,
+                        tradeCategory = trade.name,
+                        description = desc,
+                        status = status,
+                        customerId = customerId,
+                        startDateEpoch = startEpoch
+                    )
+                )
+                editingProject = null
+            }
+        )
+    }
+
+    if (showClientsDialog) {
+        ClientsDirectoryDialog(
+            customers = customersWithQuotations,
+            onDismiss = { showClientsDialog = false },
+            onSaveClient = onSaveCustomer,
+            onDeleteClient = onDeleteCustomer
         )
     }
 
@@ -486,65 +561,6 @@ fun DashboardScreen(
             }
         )
     }
-}
-
-@Composable
-private fun CreateProjectDialog(
-    enabledTrades: List<TradeType>,
-    onDismiss: () -> Unit,
-    onCreate: (String, String, TradeType, String) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var siteAddress by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var selectedTrade by remember(enabledTrades) { mutableStateOf(enabledTrades.firstOrNull() ?: TradeType.ALUMINUM) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Create Local Project") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Project Title *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = siteAddress,
-                    onValueChange = { siteAddress = it },
-                    label = { Text("Site Address") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Scope Notes") },
-                    maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(enabledTrades) { trade ->
-                        FilterChip(
-                            selected = selectedTrade == trade,
-                            onClick = { selectedTrade = trade },
-                            label = { Text(trade.shortTitle) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onCreate(title, siteAddress, selectedTrade, description) }) {
-                Text("Save Project")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
 }
 
 private fun tradeIcon(trade: TradeType): ImageVector = when (trade) {

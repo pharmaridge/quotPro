@@ -282,6 +282,7 @@ private fun EditBrandingDialog(
     var businessName by remember(session.userId) { mutableStateOf(session.businessName) }
     var businessPhone by remember(session.userId) { mutableStateOf(session.businessPhone) }
     var businessAddress by remember(session.userId) { mutableStateOf(session.businessAddress) }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -293,16 +294,19 @@ private fun EditBrandingDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (validationError != null) {
+                    Text(validationError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 OutlinedTextField(
                     value = fullName,
-                    onValueChange = { fullName = it },
+                    onValueChange = { fullName = it; validationError = null },
                     label = { Text("Your Full Name *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = businessName,
-                    onValueChange = { businessName = it },
+                    onValueChange = { businessName = it; validationError = null },
                     label = { Text("Your Business Name (PDF Header) *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -325,7 +329,15 @@ private fun EditBrandingDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(fullName, businessName, businessPhone, businessAddress) }) {
+            Button(
+                onClick = {
+                    if (fullName.isBlank() || businessName.isBlank()) {
+                        validationError = "Full Name and Personal Business Name are required."
+                    } else {
+                        onSave(fullName, businessName, businessPhone, businessAddress)
+                    }
+                }
+            ) {
                 Text("Save Branding")
             }
         },

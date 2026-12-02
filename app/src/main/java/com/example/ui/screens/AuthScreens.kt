@@ -227,13 +227,19 @@ fun AuthGateScreen(
                             ) {
                                 FilterChip(
                                     selected = forceSetupTab,
-                                    onClick = { forceSetupTab = true },
+                                    onClick = {
+                                        forceSetupTab = true
+                                        onClearMessages()
+                                    },
                                     label = { Text("Setup App Owner") },
                                     modifier = Modifier.testTag("tab_setup_admin")
                                 )
                                 FilterChip(
                                     selected = !forceSetupTab,
-                                    onClick = { forceSetupTab = false },
+                                    onClick = {
+                                        forceSetupTab = false
+                                        onClearMessages()
+                                    },
                                     label = { Text("Artisan / Engineer Sign In") },
                                     modifier = Modifier.testTag("tab_sign_in")
                                 )

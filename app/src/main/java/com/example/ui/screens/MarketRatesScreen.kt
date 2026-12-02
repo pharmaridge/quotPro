@@ -220,15 +220,19 @@ fun MarketRatesScreen(
 
     editingRate?.let { rate ->
         var priceText by remember(rate.rateKey) { mutableStateOf(rate.unitPriceNgn.toLong().toString()) }
+        var errMsg by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { editingRate = null },
             title = { Text("Update Material Rate") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(rate.label, style = MaterialTheme.typography.bodyMedium)
+                    if (errMsg != null) {
+                        Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                     OutlinedTextField(
                         value = priceText,
-                        onValueChange = { priceText = it },
+                        onValueChange = { priceText = it; errMsg = null },
                         label = { Text("Unit Price (₦ per ${rate.unit})") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -239,8 +243,13 @@ fun MarketRatesScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        priceText.toDoubleOrNull()?.let { p -> onUpdateRate(rate, p) }
-                        editingRate = null
+                        val p = priceText.toDoubleOrNull()
+                        if (p == null || p < 0.0) {
+                            errMsg = "Enter a valid non-negative price."
+                        } else {
+                            onUpdateRate(rate, p)
+                            editingRate = null
+                        }
                     }
                 ) {
                     Text("Save Price")
@@ -254,15 +263,19 @@ fun MarketRatesScreen(
 
     editingService?.let { svc ->
         var priceText by remember(svc.id) { mutableStateOf(svc.unitPriceNgn.toLong().toString()) }
+        var errMsg by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { editingService = null },
             title = { Text("Update Service Rate") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(svc.name, style = MaterialTheme.typography.bodyMedium)
+                    if (errMsg != null) {
+                        Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                     OutlinedTextField(
                         value = priceText,
-                        onValueChange = { priceText = it },
+                        onValueChange = { priceText = it; errMsg = null },
                         label = { Text("Service Fee (₦ per ${svc.unitLabel})") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -273,8 +286,13 @@ fun MarketRatesScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        priceText.toDoubleOrNull()?.let { p -> onUpdateServicePrice(svc, p) }
-                        editingService = null
+                        val p = priceText.toDoubleOrNull()
+                        if (p == null || p < 0.0) {
+                            errMsg = "Enter a valid non-negative fee."
+                        } else {
+                            onUpdateServicePrice(svc, p)
+                            editingService = null
+                        }
                     }
                 ) {
                     Text("Save Fee")
@@ -316,15 +334,19 @@ private fun AddCustomMaterialDialog(
     var category by remember { mutableStateOf("Aluminum") }
     var unit by remember { mutableStateOf("unit") }
     var priceText by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add Custom Material") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (validationError != null) {
+                    Text(validationError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 OutlinedTextField(
                     value = label,
-                    onValueChange = { label = it },
+                    onValueChange = { label = it; validationError = null },
                     label = { Text("Material Name *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -344,7 +366,7 @@ private fun AddCustomMaterialDialog(
                     )
                     OutlinedTextField(
                         value = priceText,
-                        onValueChange = { priceText = it },
+                        onValueChange = { priceText = it; validationError = null },
                         label = { Text("Price (₦) *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -356,8 +378,12 @@ private fun AddCustomMaterialDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val p = priceText.toDoubleOrNull() ?: 0.0
-                    if (label.isNotBlank()) onAdd(label, category, unit, p)
+                    val p = priceText.toDoubleOrNull()
+                    when {
+                        label.isBlank() -> validationError = "Material name is required."
+                        p == null || p < 0.0 -> validationError = "Enter a valid price in Naira."
+                        else -> onAdd(label, category, unit, p)
+                    }
                 }
             ) {
                 Text("Add")
@@ -380,15 +406,19 @@ private fun AddCustomServiceDialog(
     var unitLabel by remember { mutableStateOf("service") }
     var priceText by remember { mutableStateOf("") }
     var daysText by remember { mutableStateOf("1") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add Artisan / Engineer Service") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (validationError != null) {
+                    Text(validationError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it; validationError = null },
                     label = { Text("Service Name *") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -415,7 +445,7 @@ private fun AddCustomServiceDialog(
                     )
                     OutlinedTextField(
                         value = priceText,
-                        onValueChange = { priceText = it },
+                        onValueChange = { priceText = it; validationError = null },
                         label = { Text("Fee (₦) *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -435,9 +465,13 @@ private fun AddCustomServiceDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val p = priceText.toDoubleOrNull() ?: 0.0
+                    val p = priceText.toDoubleOrNull()
                     val d = daysText.toIntOrNull() ?: 1
-                    if (name.isNotBlank()) onAdd(name, tradeCat, desc, unitLabel, p, d)
+                    when {
+                        name.isBlank() -> validationError = "Service name is required."
+                        p == null || p < 0.0 -> validationError = "Enter a valid fee in Naira."
+                        else -> onAdd(name, tradeCat, desc, unitLabel, p, d)
+                    }
                 }
             ) {
                 Text("Add Service")

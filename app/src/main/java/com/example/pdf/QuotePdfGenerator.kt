@@ -47,29 +47,13 @@ object QuotePdfGenerator {
     ): File {
         val quote = details.quotation
         // Always stamp the Artisan / Site Engineer's personal business branding — never the App Owner (Admin) branding.
-        val useSessionBranding = activeSession != null && !activeSession.isAdmin
-        val brandBusiness = if (useSessionBranding) {
-            activeSession!!.businessName.takeIf { it.isNotBlank() } ?: quote.businessName
-        } else {
-            quote.businessName
-        }
-        val brandName = if (useSessionBranding) {
-            activeSession!!.fullName.takeIf { it.isNotBlank() } ?: quote.preparedByName
-        } else {
-            quote.preparedByName
-        }
-        val brandPhone = if (useSessionBranding) {
-            activeSession!!.businessPhone.takeIf { it.isNotBlank() } ?: quote.businessPhone
-        } else {
-            quote.businessPhone
-        }
-        val brandAddress = if (useSessionBranding) {
-            activeSession!!.businessAddress.takeIf { it.isNotBlank() } ?: quote.businessAddress
-        } else {
-            quote.businessAddress
-        }
-        val brandRole = if (useSessionBranding) activeSession!!.roleDisplayLabel() else "Artisan / Engineer"
-        val brandEmail = if (useSessionBranding) activeSession!!.email else ""
+        val sessionBrand = activeSession?.takeIf { !it.isAdmin }
+        val brandBusiness = sessionBrand?.businessName?.takeIf { it.isNotBlank() } ?: quote.businessName
+        val brandName = sessionBrand?.fullName?.takeIf { it.isNotBlank() } ?: quote.preparedByName
+        val brandPhone = sessionBrand?.businessPhone?.takeIf { it.isNotBlank() } ?: quote.businessPhone
+        val brandAddress = sessionBrand?.businessAddress?.takeIf { it.isNotBlank() } ?: quote.businessAddress
+        val brandRole = sessionBrand?.roleDisplayLabel() ?: "Artisan / Engineer"
+        val brandEmail = sessionBrand?.email.orEmpty()
 
         val document = PdfDocument()
         var pageNumber = 1
@@ -110,6 +94,8 @@ object QuotePdfGenerator {
             scopeSummary = quote.scopeSummary,
             dimensionSummary = quote.dimensionSummary,
             clientName = customer?.fullName?.takeIf { it.isNotBlank() } ?: quote.clientName,
+            clientCompany = customer?.companyOrLabel.orEmpty(),
+            clientEmail = customer?.email.orEmpty(),
             clientPhone = customer?.phone?.takeIf { it.isNotBlank() } ?: quote.clientPhone,
             clientAddress = customer?.siteAddress?.takeIf { it.isNotBlank() } ?: quote.clientAddress,
             startDateEpoch = quote.projectStartDateEpoch,
@@ -329,14 +315,24 @@ object QuotePdfGenerator {
         scopeSummary: String,
         dimensionSummary: String,
         clientName: String,
+        clientCompany: String,
+        clientEmail: String,
         clientPhone: String,
         clientAddress: String,
         startDateEpoch: Long,
         workerCount: Int
     ): Float {
-        val dimTextHeight = measureTextHeight(dimensionSummary, CONTENT_WIDTH - 24f, 8.5f)
-        val scopeHeight = measureTextHeight(scopeSummary, 250f, 8.8f)
-        val boxHeight = maxOf(102f, 76f + dimTextHeight + scopeHeight)
+        val clientExtraLines = listOfNotNull(
+            clientCompany.takeIf { it.isNotBlank() },
+            clientPhone.takeIf { it.isNotBlank() }?.let { "Tel: $it" },
+            clientEmail.takeIf { it.isNotBlank() },
+            clientAddress.takeIf { it.isNotBlank() }
+        ).joinToString("\n")
+        val clientExtraHeight = measureTextHeight(clientExtraLines, 225f, 8.5f)
+        val dimTextHeight = measureTextHeight(dimensionSummary, CONTENT_WIDTH - 88f, 8.5f)
+        val scopeHeight = measureTextHeight(scopeSummary, 255f, 8.8f)
+        val topSectionHeight = maxOf(clientExtraHeight + 12f, scopeHeight + 28f)
+        val boxHeight = maxOf(108f, 44f + topSectionHeight + dimTextHeight + 14f)
 
         val boxRect = RectF(MARGIN_X, startY, PAGE_WIDTH - MARGIN_X, startY + boxHeight)
         val fillPaint = Paint().apply { color = COLOR_BG_ALT }
@@ -365,11 +361,8 @@ object QuotePdfGenerator {
 
         canvas.drawText("CLIENT DETAILS", MARGIN_X + 12f, startY + 18f, labelPaint)
         canvas.drawText(clientName.ifBlank { "Valued Client" }, MARGIN_X + 12f, startY + 32f, valuePaint)
-        if (clientPhone.isNotBlank()) {
-            canvas.drawText("Tel: $clientPhone", MARGIN_X + 12f, startY + 45f, bodyPaint)
-        }
-        if (clientAddress.isNotBlank()) {
-            drawWrappedText(canvas, clientAddress, MARGIN_X + 12f, startY + 50f, 220f, bodyPaint)
+        if (clientExtraLines.isNotBlank()) {
+            drawWrappedText(canvas, clientExtraLines, MARGIN_X + 12f, startY + 37f, 225f, bodyPaint)
         }
 
         val midX = MARGIN_X + 255f
@@ -383,7 +376,7 @@ object QuotePdfGenerator {
             bodyPaint
         )
 
-        val dimY = startY + 62f + scopeHeight
+        val dimY = startY + 42f + topSectionHeight
         canvas.drawText("DIMENSIONS: ", MARGIN_X + 12f, dimY + 9f, labelPaint)
         drawWrappedText(canvas, dimensionSummary, MARGIN_X + 75f, dimY, CONTENT_WIDTH - 88f, bodyPaint)
 

@@ -6,10 +6,12 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -24,8 +26,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.data.local.QuotationItemEntity
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.UserSession
 import com.example.domain.model.BlockDamageSummary
@@ -48,11 +52,15 @@ fun QuoteDetailScreen(
     blockSummary: BlockDamageSummary?,
     onBack: () -> Unit,
     onUpdateStatus: (Long, String) -> Unit,
+    onUpdateNotes: (Long, String) -> Unit,
+    onUpdateSavedLineItem: (Long, Long, Double, Double) -> Unit,
     onGeneratePdf: () -> Unit,
     onPrintPdf: () -> Unit
 ) {
     val context = LocalContext.current
     var showPdfPreview by remember { mutableStateOf(false) }
+    var showEditNotesDialog by remember { mutableStateOf(false) }
+    var editingSavedItem by remember { mutableStateOf<QuotationItemEntity?>(null) }
 
     Scaffold(
         topBar = {
@@ -61,6 +69,16 @@ fun QuoteDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("detail_back_btn")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (details != null) {
+                        IconButton(
+                            onClick = { showEditNotesDialog = true },
+                            modifier = Modifier.testTag("detail_edit_notes_btn")
+                        ) {
+                            Icon(Icons.Default.EditNote, contentDescription = "Edit quotation notes")
+                        }
                     }
                 }
             )
@@ -223,13 +241,25 @@ fun QuoteDetailScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                Text("Client: ${q.clientName}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                val customer = details.customerProfile
+                                val displayClient = customer?.fullName?.takeIf { it.isNotBlank() } ?: q.clientName
+                                Text("Client: $displayClient", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                customer?.companyOrLabel?.takeIf { it.isNotBlank() }?.let {
+                                    Text("Organization: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
                                 if (q.clientPhone.isNotBlank()) Text("Phone: ${q.clientPhone}", style = MaterialTheme.typography.bodySmall)
+                                customer?.email?.takeIf { it.isNotBlank() }?.let {
+                                    Text("Email: $it", style = MaterialTheme.typography.bodySmall)
+                                }
                                 if (q.clientAddress.isNotBlank()) Text("Site: ${q.clientAddress}", style = MaterialTheme.typography.bodySmall)
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                 Text("Scope: ${q.scopeSummary}", style = MaterialTheme.typography.bodySmall)
                                 Text("Dimensions: ${q.dimensionSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("Team: ${q.workerCount} worker(s) • Start: ${Formatters.formatDate(q.projectStartDateEpoch)}", style = MaterialTheme.typography.bodySmall)
+                                if (q.notes.isNotBlank()) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                    Text("Notes: ${q.notes}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -287,7 +317,9 @@ fun QuoteDetailScreen(
                                 if (isService) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
                                 else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingSavedItem = item }
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -418,6 +450,89 @@ fun QuoteDetailScreen(
                     val shareIntent = QuotePdfGenerator.createShareIntent(context, generatedPdf, "Quotation")
                     context.startActivity(android.content.Intent.createChooser(shareIntent, "Open PDF With"))
                 }
+            }
+        )
+    }
+
+    if (showEditNotesDialog && details != null) {
+        var notesDraft by remember(details.quotation.id) { mutableStateOf(details.quotation.notes) }
+        AlertDialog(
+            onDismissRequest = { showEditNotesDialog = false },
+            title = { Text("Quotation Notes & Terms") },
+            text = {
+                OutlinedTextField(
+                    value = notesDraft,
+                    onValueChange = { notesDraft = it },
+                    label = { Text("Notes shown on PDF & detail view") },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateNotes(details.quotation.id, notesDraft)
+                        showEditNotesDialog = false
+                    }
+                ) {
+                    Text("Save Notes")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditNotesDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    editingSavedItem?.let { item ->
+        var qtyInput by remember(item.id) { mutableStateOf(Formatters.formatQty(item.quantity)) }
+        var rateInput by remember(item.id) { mutableStateOf(item.unitPrice.toLong().toString()) }
+        var errMsg by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { editingSavedItem = null },
+            title = { Text("Adjust Saved Line Item") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (errMsg != null) {
+                        Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    OutlinedTextField(
+                        value = qtyInput,
+                        onValueChange = { qtyInput = it; errMsg = null },
+                        label = { Text("Quantity (${item.unit})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = rateInput,
+                        onValueChange = { rateInput = it; errMsg = null },
+                        label = { Text("Unit Rate (₦)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val qVal = qtyInput.toDoubleOrNull()
+                        val rVal = rateInput.toDoubleOrNull()
+                        if (qVal == null || qVal < 0.0 || rVal == null || rVal < 0.0) {
+                            errMsg = "Enter valid non-negative numbers."
+                        } else {
+                            onUpdateSavedLineItem(item.quotationId, item.id, qVal, rVal)
+                            editingSavedItem = null
+                        }
+                    }
+                ) {
+                    Text("Update Total")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingSavedItem = null }) { Text("Cancel") }
             }
         )
     }

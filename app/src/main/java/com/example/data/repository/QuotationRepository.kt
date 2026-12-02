@@ -363,6 +363,52 @@ class QuotationRepository(
         dao.updateQuotationStatus(quotationId, status)
     }
 
+    suspend fun updateQuotationNotes(quotationId: Long, notes: String) {
+        val current = dao.getQuotationByIdOnce(quotationId)?.quotation ?: return
+        dao.updateQuotation(
+            current.copy(
+                notes = notes.trim(),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun updateSavedLineItem(
+        quotationId: Long,
+        itemId: Long,
+        newQuantity: Double,
+        newUnitPrice: Double
+    ) {
+        val details = dao.getQuotationByIdOnce(quotationId) ?: return
+        val target = details.items.find { it.id == itemId } ?: return
+        val cleanQty = newQuantity.coerceAtLeast(0.0)
+        val cleanRate = newUnitPrice.coerceAtLeast(0.0)
+        val updatedItem = target.copy(
+            quantity = cleanQty,
+            unitPrice = cleanRate,
+            totalPrice = cleanQty * cleanRate
+        )
+        dao.updateItem(updatedItem)
+
+        val updatedItems = details.items.map { if (it.id == itemId) updatedItem else it }
+        val matSub = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.MATERIAL.name }.sumOf { it.totalPrice }
+        val svcSub = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.SERVICE.name }.sumOf { it.totalPrice }
+        val dmgPlus = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_PLUS.name }.sumOf { it.totalPrice }
+        val dmgMinus = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_MINUS.name }.sumOf { it.totalPrice }
+        val q = details.quotation
+        val grand = (matSub + svcSub + (dmgPlus - dmgMinus) + q.laborFee + q.logisticsFee).coerceAtLeast(0.0)
+        dao.updateQuotation(
+            q.copy(
+                materialsSubtotal = matSub,
+                servicesSubtotal = svcSub,
+                damagesPlusTotal = dmgPlus,
+                damagesMinusTotal = dmgMinus,
+                grandTotal = grand,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
     suspend fun deleteQuotation(quotationId: Long) {
         dao.deleteQuotationById(quotationId)
     }

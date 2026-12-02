@@ -125,6 +125,7 @@ private fun AuthenticatedAppShell(
     val quotations by quoteViewModel.quotations.collectAsStateWithLifecycle()
     val projects by quoteViewModel.projects.collectAsStateWithLifecycle()
     val savedCustomers by quoteViewModel.customers.collectAsStateWithLifecycle()
+    val customersWithQuotations by quoteViewModel.customersWithQuotations.collectAsStateWithLifecycle()
     val marketRates by quoteViewModel.marketRates.collectAsStateWithLifecycle()
     val artisanServices by quoteViewModel.artisanServices.collectAsStateWithLifecycle()
     val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
@@ -260,16 +261,23 @@ private fun AuthenticatedAppShell(
                             session = session,
                             quotations = quotations,
                             projects = projects,
+                            savedCustomers = savedCustomers,
+                            customersWithQuotations = customersWithQuotations,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             onCreateQuote = { trade, project ->
                                 quoteViewModel.startNewQuote(trade, project)
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
-                            onCreateProject = { title, address, trade, desc ->
-                                quoteViewModel.createProject(session.userId, title, address, trade, desc)
+                            onCreateProject = { title, address, trade, desc, customerId, startEpoch ->
+                                quoteViewModel.createProject(session.userId, title, address, trade, desc, customerId, startEpoch)
                             },
+                            onUpdateProject = quoteViewModel::updateProject,
                             onUpdateProjectStatus = quoteViewModel::updateProjectStatus,
                             onDeleteProject = quoteViewModel::deleteProject,
+                            onSaveCustomer = { existingId, name, phone, email, company, addr, notes ->
+                                quoteViewModel.saveCustomerProfile(session.userId, existingId, name, phone, email, company, addr, notes)
+                            },
+                            onDeleteCustomer = quoteViewModel::deleteCustomerProfile,
                             onOpenQuote = { id ->
                                 navController.navigate("${Routes.QUOTE_DETAIL}/$id")
                             },
@@ -369,6 +377,8 @@ private fun AuthenticatedAppShell(
                             blockSummary = quoteViewModel.parseBlockSummary(selectedQuote?.quotation?.blockSummaryJson),
                             onBack = { navController.popBackStack() },
                             onUpdateStatus = quoteViewModel::updateQuoteStatus,
+                            onUpdateNotes = quoteViewModel::updateSavedQuoteNotes,
+                            onUpdateSavedLineItem = quoteViewModel::updateSavedLineItem,
                             onGeneratePdf = { quoteViewModel.generatePdfForSelected(context, session) },
                             onPrintPdf = { quoteViewModel.printSelectedQuote(context, session) }
                         )

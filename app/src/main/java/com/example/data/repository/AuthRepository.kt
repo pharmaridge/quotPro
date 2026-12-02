@@ -246,8 +246,8 @@ class AuthRepository(
     ): Result<UserSession> {
         val cleanEmail = email.trim().lowercase(Locale.US)
         val ownerOrg = businessName.trim().ifBlank { "Quote Ridge Administration" }
-        if (cleanEmail.isBlank() || password.length < 6 || fullName.isBlank()) {
-            return Result.failure(IllegalArgumentException("Provide valid email, owner name, and password (min 6 chars)."))
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 6 || fullName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Provide a valid email, owner name, and password (min 6 chars)."))
         }
 
         val api = SupabaseClient.api
@@ -408,9 +408,18 @@ class AuthRepository(
                     val session = user.toSession("SUPABASE")
                     cacheLocalPasswordAccount(session, password)
                     sessionPrefs.saveSession(session)
+                    sessionPrefs.markAdminSetupCompleted()
                     return Result.success(session)
                 } else if (resp.code() in 400..499) {
-                    val serverMsg = parseSupabaseError(resp.errorBody()?.string())
+                    val rawErr = resp.errorBody()?.string()
+                    if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                        return Result.failure(
+                            IllegalStateException(
+                                "Supabase database setup is incomplete: function login_user was not found. Run supabase/schema.sql in your Supabase SQL Editor."
+                            )
+                        )
+                    }
+                    val serverMsg = parseSupabaseError(rawErr)
                     return Result.failure(IllegalArgumentException(serverMsg ?: "Invalid email or password, or account suspended."))
                 }
             } catch (_: Exception) {
@@ -507,7 +516,13 @@ class AuthRepository(
                     sessionPrefs.saveSession(updated)
                     return Result.success(updated)
                 }
-                val errMsg = parseSupabaseError(resp.errorBody()?.string()) ?: "Branding update failed (${resp.code()})"
+                val rawErr = resp.errorBody()?.string()
+                if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                    return Result.failure(
+                        IllegalStateException("Supabase RPC update_my_branding not found. Run supabase/schema.sql in your Supabase SQL Editor.")
+                    )
+                }
+                val errMsg = parseSupabaseError(rawErr) ?: "Branding update failed (${resp.code()})"
                 return Result.failure(IllegalStateException(errMsg))
             } catch (e: Exception) {
                 return Result.failure(IllegalStateException("Network error updating branding: ${e.message}"))
@@ -547,9 +562,18 @@ class AuthRepository(
                 val resp = api.adminListUsers(AdminListUsersRpcRequest(currentSession.userId, currentSession.sessionToken))
                 val users = resp.body()
                 if (resp.isSuccessful && users != null) {
+                    if (users.any { it.role.equals("ADMIN", ignoreCase = true) }) {
+                        sessionPrefs.markAdminSetupCompleted()
+                    }
                     return Result.success(users.map { it.toManagedAccount() })
                 } else if (resp.code() in 400..499) {
-                    val err = parseSupabaseError(resp.errorBody()?.string())
+                    val rawErr = resp.errorBody()?.string()
+                    if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                        return Result.failure(
+                            IllegalStateException("Supabase RPC admin_list_users not found. Run supabase/schema.sql in your Supabase SQL Editor.")
+                        )
+                    }
+                    val err = parseSupabaseError(rawErr)
                     return Result.failure(IllegalStateException(err ?: "Unable to verify Admin session (${resp.code()})."))
                 }
             } catch (_: Exception) {
@@ -577,8 +601,8 @@ class AuthRepository(
             return Result.failure(SecurityException("Only the App Owner (Admin) can create accounts."))
         }
         val cleanEmail = email.trim().lowercase(Locale.US)
-        if (cleanEmail.isBlank() || password.length < 6 || fullName.isBlank() || businessName.isBlank()) {
-            return Result.failure(IllegalArgumentException("Provide full name, personal business name (for PDFs), email, and password (min 6 chars)."))
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 6 || fullName.isBlank() || businessName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Provide full name, personal business name (for PDFs), valid email, and password (min 6 chars)."))
         }
         val safeRole = if (role.equals("SITE_ENGINEER", ignoreCase = true)) "SITE_ENGINEER" else "ARTISAN"
         val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
@@ -608,7 +632,13 @@ class AuthRepository(
                     cacheLocalPasswordAccount(sessionSnap, password)
                     return Result.success(created.toManagedAccount())
                 }
-                val err = parseSupabaseError(resp.errorBody()?.string()) ?: "Failed to create user (${resp.code()})"
+                val rawErr = resp.errorBody()?.string()
+                if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                    return Result.failure(
+                        IllegalStateException("Supabase RPC admin_create_user not found. Run supabase/schema.sql in your Supabase SQL Editor.")
+                    )
+                }
+                val err = parseSupabaseError(rawErr) ?: "Failed to create user (${resp.code()})"
                 return Result.failure(IllegalStateException(err))
             } catch (e: Exception) {
                 return Result.failure(IllegalStateException("Internet required to register new user in Supabase: ${e.message}"))
@@ -667,7 +697,13 @@ class AuthRepository(
                     )
                 )
                 if (!resp.isSuccessful) {
-                    val err = parseSupabaseError(resp.errorBody()?.string()) ?: "Supabase update failed (${resp.code()})"
+                    val rawErr = resp.errorBody()?.string()
+                    if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                        return Result.failure(
+                            IllegalStateException("Supabase RPC admin_update_subscription not found. Run supabase/schema.sql in your Supabase SQL Editor.")
+                        )
+                    }
+                    val err = parseSupabaseError(rawErr) ?: "Supabase update failed (${resp.code()})"
                     return Result.failure(IllegalStateException(err))
                 }
                 if (resp.body().isNullOrEmpty()) {

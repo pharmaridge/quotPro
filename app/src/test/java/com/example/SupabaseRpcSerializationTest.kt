@@ -1,7 +1,13 @@
 package com.example
 
+import com.example.data.remote.AdminCreateUserRpcRequest
+import com.example.data.remote.AdminListUsersRpcRequest
+import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
 import com.example.data.remote.LoginRpcRequest
+import com.example.data.remote.RefreshProfileRpcRequest
+import com.example.data.remote.SupabaseUserDto
+import com.example.data.remote.UpdateBrandingRpcRequest
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -51,5 +57,101 @@ class SupabaseRpcSerializationTest {
         val map = mapAdapter.fromJson(json)!!
         assertEquals("user@quoteridge.app", map["p_email"])
         assertEquals("pw123456", map["p_password"])
+    }
+
+    @Test
+    fun adminAndProfileRpcRequestsMatchSchemaParameterNames() {
+        val createJson = moshi.adapter(AdminCreateUserRpcRequest::class.java).toJson(
+            AdminCreateUserRpcRequest(
+                adminId = "admin-1",
+                sessionToken = "tok-1",
+                email = "artisan@quoteridge.app",
+                password = "pw123456",
+                fullName = "Chidi Workshop",
+                businessName = "Chidi Aluminum Ltd",
+                businessPhone = "+2348000000000",
+                businessAddress = "Abuja",
+                role = "ARTISAN",
+                subscriptionEndIso = "2026-12-31T00:00:00Z",
+                maxQuotes = 50,
+                allowedVerticals = "ALUMINUM,WELDING"
+            )
+        )
+        val createMap = mapAdapter.fromJson(createJson)!!
+        assertEquals("admin-1", createMap["p_admin_id"])
+        assertEquals("tok-1", createMap["p_session_token"])
+        assertEquals("ARTISAN", createMap["p_role"])
+        assertEquals("2026-12-31T00:00:00Z", createMap["p_subscription_end_iso"])
+        assertEquals(50.0, createMap["p_max_quotes"])
+        assertEquals("ALUMINUM,WELDING", createMap["p_allowed_verticals"])
+
+        val subJson = moshi.adapter(AdminUpdateSubscriptionRpcRequest::class.java).toJson(
+            AdminUpdateSubscriptionRpcRequest(
+                adminId = "admin-1",
+                sessionToken = "tok-1",
+                targetUserId = "u-2",
+                subscriptionEndIso = "2026-12-31T00:00:00Z",
+                maxQuotes = -1,
+                isActive = false,
+                allowedVerticals = "BLOCKWORK"
+            )
+        )
+        val subMap = mapAdapter.fromJson(subJson)!!
+        assertEquals("u-2", subMap["p_target_user_id"])
+        assertEquals(false, subMap["p_is_active"])
+        assertEquals("BLOCKWORK", subMap["p_allowed_verticals"])
+
+        val brandMap = mapAdapter.fromJson(
+            moshi.adapter(UpdateBrandingRpcRequest::class.java).toJson(
+                UpdateBrandingRpcRequest("u-2", "tok-2", "Name", "Biz", "Phone", "Addr")
+            )
+        )!!
+        assertEquals("u-2", brandMap["p_user_id"])
+        assertEquals("tok-2", brandMap["p_session_token"])
+        assertEquals("Biz", brandMap["p_business_name"])
+
+        val refreshMap = mapAdapter.fromJson(
+            moshi.adapter(RefreshProfileRpcRequest::class.java).toJson(
+                RefreshProfileRpcRequest("u-2", "tok-2")
+            )
+        )!!
+        assertEquals("u-2", refreshMap["p_user_id"])
+        assertEquals("tok-2", refreshMap["p_session_token"])
+
+        val listMap = mapAdapter.fromJson(
+            moshi.adapter(AdminListUsersRpcRequest::class.java).toJson(
+                AdminListUsersRpcRequest("admin-1", "tok-1")
+            )
+        )!!
+        assertEquals("admin-1", listMap["p_admin_id"])
+        assertEquals("tok-1", listMap["p_session_token"])
+    }
+
+    @Test
+    fun supabaseUserDtoDeserializesAllSchemaColumns() {
+        val raw = """
+            {
+              "id": "uuid-123",
+              "email": "eng@quoteridge.app",
+              "full_name": "Tunde Civil",
+              "business_name": "Tunde Site Works",
+              "business_phone": "08011112222",
+              "business_address": "Ikeja",
+              "role": "SITE_ENGINEER",
+              "subscription_start": "2026-01-01T00:00:00Z",
+              "subscription_end": "2026-06-01T00:00:00Z",
+              "max_quotes": 100,
+              "allowed_verticals": "BLOCKWORK,ROOFING_WOOD",
+              "is_active": true,
+              "session_token": "hex-token"
+            }
+        """.trimIndent()
+        val dto = moshi.adapter(SupabaseUserDto::class.java).fromJson(raw)!!
+        assertEquals("uuid-123", dto.id)
+        assertEquals("SITE_ENGINEER", dto.role)
+        assertEquals("Tunde Site Works", dto.businessName)
+        assertEquals(100, dto.maxQuotes)
+        assertEquals("BLOCKWORK,ROOFING_WOOD", dto.allowedVerticals)
+        assertEquals("hex-token", dto.sessionToken)
     }
 }

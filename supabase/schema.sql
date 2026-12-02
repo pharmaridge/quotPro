@@ -78,7 +78,7 @@ language sql
 security definer
 set search_path = public, extensions
 as $$
-    select exists(select 1 from public.artisan_accounts where role = 'ADMIN');
+    select exists(select 1 from public.artisan_accounts a where a.role = 'ADMIN');
 $$;
 
 -- 2. Bootstrap the App Owner (ADMIN) account (locks itself once an admin exists)
@@ -109,28 +109,44 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
 declare
     v_token text;
     v_id uuid;
+    v_clean_email text;
+    v_clean_name text;
 begin
-    if exists(select 1 from public.artisan_accounts where role = 'ADMIN') then
+    if exists(select 1 from public.artisan_accounts a where a.role = 'ADMIN') then
         raise exception 'An administrator account already exists.';
+    end if;
+
+    v_clean_email := lower(trim(coalesce(p_email, '')));
+    v_clean_name := trim(coalesce(p_full_name, ''));
+
+    if v_clean_email = '' or position('@' in v_clean_email) = 0 then
+        raise exception 'A valid administrator email address is required.';
+    end if;
+    if v_clean_name = '' then
+        raise exception 'Administrator full name is required.';
     end if;
     if length(coalesce(p_password, '')) < 6 then
         raise exception 'Password must be at least 6 characters.';
     end if;
+    if exists(select 1 from public.artisan_accounts a where lower(a.email) = v_clean_email) then
+        raise exception 'An account with this email already exists.';
+    end if;
 
     v_token := encode(gen_random_bytes(32), 'hex');
 
-    insert into public.artisan_accounts (
+    insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, allowed_verticals, is_active, session_token
     )
     values (
-        lower(trim(p_email)),
+        v_clean_email,
         crypt(p_password, gen_salt('bf', 10)),
-        trim(p_full_name),
+        v_clean_name,
         coalesce(nullif(trim(p_business_name), ''), 'Quote Ridge Owner'),
         coalesce(trim(p_business_phone), ''),
         coalesce(trim(p_business_address), ''),
@@ -142,7 +158,7 @@ begin
         true,
         v_token
     )
-    returning artisan_accounts.id into v_id;
+    returning a.id into v_id;
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
@@ -177,20 +193,21 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
 declare
     v_user public.artisan_accounts%rowtype;
     v_token text;
 begin
-    select * into v_user
+    select a.* into v_user
     from public.artisan_accounts a
-    where lower(a.email) = lower(trim(p_email))
+    where lower(a.email) = lower(trim(coalesce(p_email, '')))
     limit 1;
 
     if not found then
         raise exception 'Invalid email or password.';
     end if;
 
-    if v_user.password_hash <> crypt(p_password, v_user.password_hash) then
+    if v_user.password_hash <> crypt(coalesce(p_password, ''), v_user.password_hash) then
         raise exception 'Invalid email or password.';
     end if;
 
@@ -199,9 +216,9 @@ begin
     end if;
 
     v_token := encode(gen_random_bytes(32), 'hex');
-    update public.artisan_accounts
+    update public.artisan_accounts as a
     set session_token = v_token, updated_at = now()
-    where artisan_accounts.id = v_user.id;
+    where a.id = v_user.id;
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
@@ -272,6 +289,7 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
 begin
     if not exists(
         select 1 from public.artisan_accounts a
@@ -282,13 +300,13 @@ begin
         raise exception 'Unauthorized session.';
     end if;
 
-    update public.artisan_accounts
-    set full_name = coalesce(nullif(trim(p_full_name), ''), full_name),
-        business_name = coalesce(nullif(trim(p_business_name), ''), business_name),
+    update public.artisan_accounts as a
+    set full_name = coalesce(nullif(trim(p_full_name), ''), a.full_name),
+        business_name = coalesce(nullif(trim(p_business_name), ''), a.business_name),
         business_phone = coalesce(trim(p_business_phone), ''),
         business_address = coalesce(trim(p_business_address), ''),
         updated_at = now()
-    where artisan_accounts.id = p_user_id;
+    where a.id = p_user_id;
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
@@ -322,13 +340,14 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
 begin
     if not exists(
-        select 1 from public.artisan_accounts
-        where artisan_accounts.id = p_admin_id
-          and artisan_accounts.session_token = p_session_token
-          and artisan_accounts.role = 'ADMIN'
-          and artisan_accounts.is_active = true
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.session_token = p_session_token
+          and a.role = 'ADMIN'
+          and a.is_active = true
     ) then
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
@@ -375,23 +394,40 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
 declare
     v_new_id uuid;
     v_clean_role text;
     v_clean_verticals text;
+    v_clean_email text;
+    v_clean_name text;
+    v_clean_biz text;
 begin
     if not exists(
-        select 1 from public.artisan_accounts
-        where artisan_accounts.id = p_admin_id
-          and artisan_accounts.session_token = p_session_token
-          and artisan_accounts.role = 'ADMIN'
-          and artisan_accounts.is_active = true
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.session_token = p_session_token
+          and a.role = 'ADMIN'
+          and a.is_active = true
     ) then
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
+    v_clean_email := lower(trim(coalesce(p_email, '')));
+    v_clean_name := trim(coalesce(p_full_name, ''));
+    v_clean_biz := trim(coalesce(p_business_name, ''));
+
+    if v_clean_email = '' or position('@' in v_clean_email) = 0 then
+        raise exception 'A valid login email address is required.';
+    end if;
+    if v_clean_name = '' or v_clean_biz = '' then
+        raise exception 'Full name and personal business name are required.';
+    end if;
     if length(coalesce(p_password, '')) < 6 then
         raise exception 'Password must be at least 6 characters.';
+    end if;
+    if exists(select 1 from public.artisan_accounts a where lower(a.email) = v_clean_email) then
+        raise exception 'An account with this email already exists.';
     end if;
 
     -- Admin is strictly the single App Owner; created accounts are ARTISAN or SITE_ENGINEER
@@ -402,16 +438,16 @@ begin
 
     v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD');
 
-    insert into public.artisan_accounts (
+    insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, allowed_verticals, is_active
     )
     values (
-        lower(trim(p_email)),
+        v_clean_email,
         crypt(p_password, gen_salt('bf', 10)),
-        trim(p_full_name),
-        trim(p_business_name),
+        v_clean_name,
+        v_clean_biz,
         coalesce(trim(p_business_phone), ''),
         coalesce(trim(p_business_address), ''),
         v_clean_role,
@@ -421,7 +457,7 @@ begin
         v_clean_verticals,
         true
     )
-    returning artisan_accounts.id into v_new_id;
+    returning a.id into v_new_id;
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
@@ -460,29 +496,30 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
 declare
     v_clean_verticals text;
 begin
     if not exists(
-        select 1 from public.artisan_accounts
-        where artisan_accounts.id = p_admin_id
-          and artisan_accounts.session_token = p_session_token
-          and artisan_accounts.role = 'ADMIN'
-          and artisan_accounts.is_active = true
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.session_token = p_session_token
+          and a.role = 'ADMIN'
+          and a.is_active = true
     ) then
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
     v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD');
 
-    update public.artisan_accounts
+    update public.artisan_accounts as a
     set subscription_end = p_subscription_end_iso,
         max_quotes = coalesce(p_max_quotes, -1),
         is_active = p_is_active,
         allowed_verticals = v_clean_verticals,
         updated_at = now()
-    where artisan_accounts.id = p_target_user_id
-      and artisan_accounts.role <> 'ADMIN';
+    where a.id = p_target_user_id
+      and a.role <> 'ADMIN';
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
