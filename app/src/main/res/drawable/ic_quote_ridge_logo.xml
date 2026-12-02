@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Dark emerald squircle backdrop matching brother brand StockRidge -->
+    <path android:pathData="M120,16 L392,16 A104,104 0 0,1 496,120 L496,392 A104,104 0 0,1 392,496 L120,496 A104,104 0 0,1 16,392 L16,120 A104,104 0 0,1 120,16 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="72"
+                android:startY="40"
+                android:endX="440"
+                android:endY="480"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF0D2D20" />
+                <item android:offset="0.55" android:color="#FF071D14" />
+                <item android:offset="1.0" android:color="#FF04120D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle inner hairline border -->
+    <path
+        android:pathData="M120,24 L392,24 A96,96 0 0,1 488,120 L488,392 A96,96 0 0,1 392,488 L120,488 A96,96 0 0,1 24,392 L24,120 A96,96 0 0,1 120,24 Z"
+        android:strokeWidth="2"
+        android:strokeColor="#1FB8E5CA" />
+
+    <!-- Center Mountain Peak -->
+    <path android:pathData="M116,376 L256,116 L256,376 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="120"
+                android:startY="200"
+                android:endX="256"
+                android:endY="200"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF2ECC71" />
+                <item android:offset="1.0" android:color="#FF27AE60" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M256,116 L396,376 L256,376 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="256"
+                android:startY="200"
+                android:endX="392"
+                android:endY="200"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF147C3F" />
+                <item android:offset="1.0" android:color="#FF0C5128" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M116,376 L256,116 L396,376"
+        android:strokeWidth="1.5"
+        android:strokeColor="#26FFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M256,116 L256,376"
+        android:strokeWidth="1.5"
+        android:strokeColor="#33FFFFFF" />
+
+    <!-- Left Mountain Peak -->
+    <path android:pathData="M60,376 L150,196 L150,376 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="60"
+                android:startY="260"
+                android:endX="150"
+                android:endY="260"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF4AE390" />
+                <item android:offset="1.0" android:color="#FF24C06B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M150,196 L240,376 L150,376 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="150"
+                android:startY="260"
+                android:endX="240"
+                android:endY="260"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF168B47" />
+                <item android:offset="1.0" android:color="#FF0E6030" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M60,376 L150,196 L240,376"
+        android:strokeWidth="1.5"
+        android:strokeColor="#26FFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M150,196 L150,376"
+        android:strokeWidth="1.5"
+        android:strokeColor="#33FFFFFF" />
+
+    <!-- Right Mountain Peak -->
+    <path android:pathData="M270,376 L360,216 L360,376 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="270"
+                android:startY="265"
+                android:endX="360"
+                android:endY="265"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF4AE390" />
+                <item android:offset="1.0" android:color="#FF24C06B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M360,216 L450,376 L360,376 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="360"
+                android:startY="265"
+                android:endX="450"
+                android:endY="265"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF168B47" />
+                <item android:offset="1.0" android:color="#FF0E6030" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M270,376 L360,216 L450,376"
+        android:strokeWidth="1.5"
+        android:strokeColor="#26FFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M360,216 L360,376"
+        android:strokeWidth="1.5"
+        android:strokeColor="#33FFFFFF" />
+
+    <!-- Foreground 3-Tier Obsidian Quotation Monolith (Twin to StockRidge Cube) -->
+    <!-- Top Tier: Quote Header -->
+    <path
+        android:pathData="M169,176 H343 V241 H169 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#CC444444">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="169"
+                android:startY="176"
+                android:endX="343"
+                android:endY="376"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF222222" />
+                <item android:offset="0.5" android:color="#FF111111" />
+                <item android:offset="1.0" android:color="#FF000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M169.75,176.75 L342.25,176.75"
+        android:strokeWidth="1.5"
+        android:strokeColor="#E6555555" />
+    <path
+        android:pathData="M188,195 H242 V204 H188 Z"
+        android:fillColor="#FF2ECC71" />
+    <path
+        android:pathData="M188,214 H304 V221 H188 Z"
+        android:fillColor="#FF6B8075" />
+
+    <!-- Middle Tier: BOQ & Dimension Line Items -->
+    <path
+        android:pathData="M169,243 H343 V309 H169 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#CC444444">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="169"
+                android:startY="176"
+                android:endX="343"
+                android:endY="376"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF202020" />
+                <item android:offset="0.5" android:color="#FF101010" />
+                <item android:offset="1.0" android:color="#FF000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M169.75,243.75 L342.25,243.75"
+        android:strokeWidth="1.5"
+        android:strokeColor="#E6555555" />
+    <path
+        android:pathData="M188,263 H274 V270 H188 Z"
+        android:fillColor="#FF5A7064" />
+    <path
+        android:pathData="M294,263 H324 V270 H294 Z"
+        android:fillColor="#FF2ECC71" />
+    <path
+        android:pathData="M188,283 H256 V290 H188 Z"
+        android:fillColor="#FF485A50" />
+    <path
+        android:pathData="M300,283 H324 V290 H300 Z"
+        android:fillColor="#FF24C06B" />
+
+    <!-- Bottom Tier: Approved Quotation Total -->
+    <path
+        android:pathData="M169,311 H343 V376 H169 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#CC444444">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="169"
+                android:startY="176"
+                android:endX="343"
+                android:endY="376"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF1C1C1C" />
+                <item android:offset="0.5" android:color="#FF0D0D0D" />
+                <item android:offset="1.0" android:color="#FF000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M169.75,311.75 L342.25,311.75"
+        android:strokeWidth="1.5"
+        android:strokeColor="#E6555555" />
+    <path
+        android:pathData="M188,339 H278 V349 H188 Z"
+        android:fillColor="#FFD99B26" />
+    <path
+        android:pathData="M298,344 L307,353 L325,333"
+        android:strokeWidth="5"
+        android:strokeColor="#FF4AE390"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+</vector>

@@ -70,7 +70,8 @@ class MainActivity : ComponentActivity() {
                             uiState = authUiState,
                             onLogin = authViewModel::login,
                             onBootstrapAdmin = authViewModel::bootstrapFirstAdmin,
-                            onClearMessages = authViewModel::clearMessages
+                            onClearMessages = authViewModel::clearMessages,
+                            onRecheckSetup = authViewModel::checkInitialSetupAndSync
                         )
                     }
 

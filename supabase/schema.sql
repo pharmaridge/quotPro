@@ -76,7 +76,7 @@ create or replace function public.has_any_admin()
 returns boolean
 language sql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
     select exists(select 1 from public.artisan_accounts where role = 'ADMIN');
 $$;
@@ -107,7 +107,7 @@ returns table (
 )
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
     v_token text;
@@ -175,7 +175,7 @@ returns table (
 )
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
     v_user public.artisan_accounts%rowtype;
@@ -234,7 +234,7 @@ returns table (
 )
 language sql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
@@ -270,7 +270,7 @@ returns table (
 )
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
     if not exists(
@@ -320,7 +320,7 @@ returns table (
 )
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
     if not exists(
@@ -373,7 +373,7 @@ returns table (
 )
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
     v_new_id uuid;
@@ -458,7 +458,7 @@ returns table (
 )
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
     v_clean_verticals text;

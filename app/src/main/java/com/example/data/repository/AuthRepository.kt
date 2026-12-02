@@ -193,13 +193,20 @@ class AuthRepository(
 
     fun isSupabaseConfigured(): Boolean = SupabaseClient.isConfigured()
 
-    suspend fun needsFirstRunAdminSetup(): Boolean {
+    data class FirstRunCheckResult(
+        val needsSetup: Boolean,
+        val schemaMissing: Boolean = false
+    )
+
+    suspend fun needsFirstRunAdminSetup(): Boolean = checkFirstRunSetup().needsSetup
+
+    suspend fun checkFirstRunSetup(): FirstRunCheckResult {
         if (sessionPrefs.adminSetupCompletedFlow.first()) {
-            return false
+            return FirstRunCheckResult(needsSetup = false, schemaMissing = false)
         }
         if (dao.countLocalAdmins() > 0 || dao.countLocalAccounts() > 0) {
             sessionPrefs.markAdminSetupCompleted()
-            return false
+            return FirstRunCheckResult(needsSetup = false, schemaMissing = false)
         }
         val api = SupabaseClient.api
         if (api != null) {
@@ -210,13 +217,17 @@ class AuthRepository(
                     if (hasAdmin) {
                         sessionPrefs.markAdminSetupCompleted()
                     }
-                    return !hasAdmin
+                    return FirstRunCheckResult(needsSetup = !hasAdmin, schemaMissing = false)
+                }
+                val errBody = resp.errorBody()?.string()
+                if (isSchemaCacheFunctionMissing(resp.code(), errBody)) {
+                    return FirstRunCheckResult(needsSetup = true, schemaMissing = true)
                 }
             } catch (_: Exception) {
                 // Offline fallback check below
             }
         }
-        return dao.countLocalAdmins() == 0
+        return FirstRunCheckResult(needsSetup = dao.countLocalAdmins() == 0, schemaMissing = false)
     }
 
     suspend fun isAdminSetupLocked(): Boolean {
@@ -263,9 +274,16 @@ class AuthRepository(
                 var rawErr = primaryResp.errorBody()?.string()
                 var errCode = primaryResp.code()
 
-                // Compatibility fallback if remote Supabase still hosts a 4-parameter v1 RPC signature
+                // Compatibility fallback if remote Supabase hosts an earlier v1 RPC signature
                 if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
                     val legacyCandidates = listOf(
+                        mapOf(
+                            "p_email" to cleanEmail,
+                            "p_password" to password,
+                            "p_full_name" to fullName.trim(),
+                            "p_business_name" to ownerOrg,
+                            "p_business_phone" to businessPhone.trim()
+                        ),
                         mapOf(
                             "p_email" to cleanEmail,
                             "p_password" to password,
@@ -277,6 +295,11 @@ class AuthRepository(
                             "p_password" to password,
                             "p_full_name" to fullName.trim(),
                             "p_business_phone" to businessPhone.trim()
+                        ),
+                        mapOf(
+                            "p_email" to cleanEmail,
+                            "p_password" to password,
+                            "p_full_name" to fullName.trim()
                         )
                     )
                     for (candidate in legacyCandidates) {

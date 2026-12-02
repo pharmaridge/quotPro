@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,10 +12,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.local.UserSession
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.ManagedUserAccount
@@ -227,28 +231,41 @@ private fun AdminConsoleHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "QUOTE RIDGE OWNER CONSOLE",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BrassGold,
-                        fontWeight = FontWeight.Bold
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_quote_ridge_logo),
+                        contentDescription = "Quote Ridge brand logo",
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
                     )
-                    Text(
-                        text = "Artisan & Engineer Accounts",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isSupabaseConfigured) {
-                            "Manage subscriptions, quote limits & trade verticals. Each user's own business brand prints on their PDFs."
-                        } else {
-                            "Offline Local Mode (${session.email}). Add Supabase keys in Secrets for multi-device team sync."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "QUOTE RIDGE OWNER CONSOLE",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BrassGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Artisan & Engineer Accounts",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isSupabaseConfigured) {
+                                "Manage subscriptions, quote limits & trade verticals. Each user's own business brand prints on their PDFs."
+                            } else {
+                                "Offline Local Mode (${session.email}). Add Supabase keys in Secrets for multi-device team sync."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onRefreshUsers,

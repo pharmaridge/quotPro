@@ -37,7 +37,8 @@ fun AuthGateScreen(
     uiState: AuthUiState,
     onLogin: (String, String) -> Unit,
     onBootstrapAdmin: (String, String, String, String, String, String) -> Unit,
-    onClearMessages: () -> Unit
+    onClearMessages: () -> Unit,
+    onRecheckSetup: () -> Unit = {}
 ) {
     var forceSetupTab by remember(uiState.needsFirstRunSetup) { mutableStateOf(uiState.needsFirstRunSetup) }
 
@@ -94,39 +95,95 @@ fun AuthGateScreen(
                                 )
                             )
                     )
-                    Column(
+                    Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(18.dp)
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Surface(
-                            color = BrassGold,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_quote_ridge_logo),
+                            contentDescription = "Quote Ridge brand logo",
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                        Column {
+                            Surface(
+                                color = BrassGold,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "OFFLINE-FIRST QUOTATIONS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF1E1400),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "OFFLINE-FIRST QUOTATIONS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF1E1400),
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                text = "Quote Ridge",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Aluminum • Welding • Blockwork • Wood & Roofing",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f)
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Quote Ridge",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Aluminum • Welding • Blockwork • Wood & Roofing",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
                     }
                 }
 
                 OfflineStorageBanner(isSupabaseConfigured = uiState.isSupabaseConfigured)
+
+                if (uiState.isSupabaseSchemaMissing) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = "Supabase RPC functions not found yet",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            Text(
+                                text = "Run supabase/schema.sql in your Supabase SQL Editor to install bootstrap_first_admin and reload the schema cache, then tap Recheck.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            OutlinedButton(
+                                onClick = onRecheckSetup,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("recheck_supabase_btn")
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Recheck Connection")
+                            }
+                        }
+                    }
+                }
 
                 if (uiState.errorMessage != null) {
                     Surface(

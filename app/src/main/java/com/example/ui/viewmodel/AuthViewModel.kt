@@ -19,6 +19,7 @@ data class AuthUiState(
     val isLoading: Boolean = false,
     val needsFirstRunSetup: Boolean = false,
     val isSupabaseConfigured: Boolean = false,
+    val isSupabaseSchemaMissing: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val managedUsers: List<ManagedUserAccount> = emptyList(),
@@ -46,10 +47,15 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
     fun checkInitialSetupAndSync() {
         viewModelScope.launch {
             val lockedLocally = authRepository.isAdminSetupLocked()
-            val needsSetup = if (lockedLocally) false else authRepository.needsFirstRunAdminSetup()
+            val setupCheck = if (lockedLocally) {
+                AuthRepository.FirstRunCheckResult(needsSetup = false, schemaMissing = false)
+            } else {
+                authRepository.checkFirstRunSetup()
+            }
             _uiState.update {
                 it.copy(
-                    needsFirstRunSetup = needsSetup,
+                    needsFirstRunSetup = setupCheck.needsSetup,
+                    isSupabaseSchemaMissing = setupCheck.schemaMissing,
                     isSupabaseConfigured = authRepository.isSupabaseConfigured()
                 )
             }
@@ -67,7 +73,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
             val result = authRepository.login(email, password)
             result.fold(
                 onSuccess = {
-                    _uiState.update { it.copy(isLoading = false, needsFirstRunSetup = false) }
+                    _uiState.update {
+                        it.copy(isLoading = false, needsFirstRunSetup = false, isSupabaseSchemaMissing = false)
+                    }
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = err.message ?: "Login failed") }
@@ -100,6 +108,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                         it.copy(
                             isLoading = false,
                             needsFirstRunSetup = false,
+                            isSupabaseSchemaMissing = false,
                             successMessage = "Quote Ridge App Owner account ready."
                         )
                     }
