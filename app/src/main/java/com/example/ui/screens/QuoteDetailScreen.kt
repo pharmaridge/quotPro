@@ -163,6 +163,7 @@ fun QuoteDetailScreen(
             val useSessionBrand = !session.isAdmin
             val activeBrandBiz = if (useSessionBrand) session.businessName.ifBlank { q.businessName } else q.businessName
             val activeBrandName = if (useSessionBrand) session.fullName.ifBlank { q.preparedByName } else q.preparedByName
+            val clientChecklist = remember(q.blockSummaryJson) { parseChecklistFromJson(q.blockSummaryJson) }
 
             Box(
                 modifier = Modifier
@@ -181,7 +182,7 @@ fun QuoteDetailScreen(
                     item {
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
+                            colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.EmeraldDeep)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -302,20 +303,63 @@ fun QuoteDetailScreen(
                         }
                     }
 
-                    // Materials & Services Breakdown
+                    // Client-Supplied Materials Readiness Checklist (Labor-Only quotes)
+                    if (clientChecklist.isNotEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        "Client-Supplied Materials Readiness Checklist",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        "Ensure these items are on site before commencement:",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    clientChecklist.forEach { entry ->
+                                        Text("• $entry", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Materials, Workmanship & Services Breakdown
                     item {
-                        Text("Itemized Bill of Materials & Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
+                                "Workmanship & Labor Schedule"
+                            } else {
+                                "Itemized Materials, Labor & Services"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     items(details.items) { item ->
                         val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
                         val isService = item.category == LineItemCategory.SERVICE.name
+                        val isLabor = item.category == LineItemCategory.LABOR.name
+                        val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 1.dp,
-                                if (isService) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                when {
+                                    isLabor -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    isService -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                }
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -330,12 +374,29 @@ fun QuoteDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = item.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
                                         if (isService) {
                                             StatusPill(
                                                 text = "Service",
                                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                        } else if (isLabor) {
+                                            StatusPill(
+                                                text = "Labor",
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        } else if (isPlus) {
+                                            StatusPill(
+                                                text = "+Buffer",
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                             )
                                         }
                                     }
@@ -494,8 +555,8 @@ fun QuoteDetailScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    if (errMsg != null) {
-                        Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    errMsg?.let { message ->
+                        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     OutlinedTextField(
                         value = qtyInput,
@@ -653,5 +714,21 @@ private fun PdfPreviewDialog(
                 }
             }
         }
+    }
+}
+
+private fun parseChecklistFromJson(json: String?): List<String> {
+    if (json.isNullOrBlank()) return emptyList()
+    return try {
+        val obj = org.json.JSONObject(json)
+        val arr = obj.optJSONArray("clientChecklist") ?: return emptyList()
+        buildList {
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i)
+                if (item.isNotBlank()) add(item)
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
     }
 }

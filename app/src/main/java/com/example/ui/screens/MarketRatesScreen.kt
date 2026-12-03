@@ -10,8 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +40,7 @@ fun MarketRatesScreen(
 ) {
     var activeTab by remember { mutableStateOf(0) } // 0 = Materials, 1 = Artisan Services
     var selectedCategory by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
     var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
     var editingService by remember { mutableStateOf<ArtisanServiceEntity?>(null) }
     var showAddMaterialDialog by remember { mutableStateOf(false) }
@@ -51,11 +54,19 @@ fun MarketRatesScreen(
         selectedCategory = "All"
     }
 
-    val filteredRates = remember(rates, selectedCategory) {
-        if (selectedCategory == "All") rates else rates.filter { it.category == selectedCategory }
+    val filteredRates = remember(rates, selectedCategory, searchQuery) {
+        val q = searchQuery.trim()
+        rates.filter { rate ->
+            (selectedCategory == "All" || rate.category == selectedCategory) &&
+                (q.isEmpty() || rate.label.contains(q, ignoreCase = true) || rate.category.contains(q, ignoreCase = true))
+        }
     }
-    val filteredServices = remember(services, selectedCategory) {
-        if (selectedCategory == "All") services else services.filter { it.tradeCategory == selectedCategory }
+    val filteredServices = remember(services, selectedCategory, searchQuery) {
+        val q = searchQuery.trim()
+        services.filter { svc ->
+            (selectedCategory == "All" || svc.tradeCategory == selectedCategory) &&
+                (q.isEmpty() || svc.name.contains(q, ignoreCase = true) || svc.tradeCategory.contains(q, ignoreCase = true))
+        }
     }
 
     Box(
@@ -98,6 +109,27 @@ fun MarketRatesScreen(
                         Text(if (activeTab == 0) "Material" else "Service")
                     }
                 }
+            }
+
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search Nigerian market rates or services...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("catalog_search_input")
+                )
             }
 
             item {
@@ -352,7 +384,17 @@ private fun AddCustomMaterialDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(listOf("Aluminum", "Welding", "Blockwork & Masonry", "Woodwork & Roofing")) { cat ->
+                    items(
+                        listOf(
+                            "Aluminum",
+                            "Welding",
+                            "Blockwork & Masonry",
+                            "Woodwork & Roofing",
+                            "Electrical",
+                            "Plumbing",
+                            "Solar & Power"
+                        )
+                    ) { cat ->
                         FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
                     }
                 }
@@ -424,7 +466,18 @@ private fun AddCustomServiceDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(listOf("Aluminum", "Welding", "Blockwork & Masonry", "Woodwork & Roofing", "Site Engineering")) { cat ->
+                    items(
+                        listOf(
+                            "Aluminum",
+                            "Welding",
+                            "Blockwork & Masonry",
+                            "Woodwork & Roofing",
+                            "Electrical",
+                            "Plumbing",
+                            "Solar & Power",
+                            "Site Engineering"
+                        )
+                    ) { cat ->
                         FilterChip(selected = tradeCat == cat, onClick = { tradeCat = cat }, label = { Text(cat) })
                     }
                 }

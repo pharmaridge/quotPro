@@ -54,7 +54,7 @@ data class AdminCreateUserRpcRequest(
     @Json(name = "p_role") val role: String,
     @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
     @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
-    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD"
+    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR"
 )
 
 @JsonClass(generateAdapter = true)
@@ -65,7 +65,7 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
     @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
     @Json(name = "p_is_active") val isActive: Boolean,
-    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD"
+    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR"
 )
 
 @JsonClass(generateAdapter = true)
@@ -80,7 +80,7 @@ data class SupabaseUserDto(
     @Json(name = "subscription_start") val subscriptionStartIso: String? = null,
     @Json(name = "subscription_end") val subscriptionEndIso: String? = null,
     @Json(name = "max_quotes") val maxQuotes: Int = -1,
-    @Json(name = "allowed_verticals") val allowedVerticals: String? = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD",
+    @Json(name = "allowed_verticals") val allowedVerticals: String? = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR",
     @Json(name = "is_active") val isActive: Boolean = true,
     @Json(name = "session_token") val sessionToken: String? = null
 )

@@ -27,6 +27,28 @@ data class DimensionEntry(
     val areaSqMeters: Double get() = widthMeters * heightMeters * quantity.coerceAtLeast(1)
 }
 
+enum class QuoteExecutionMode(
+    val shortLabel: String,
+    val title: String,
+    val subtitle: String
+) {
+    FULL_SUPPLY_AND_WORK(
+        shortLabel = "Full Supply",
+        title = "Materials + Labor",
+        subtitle = "Full bill of materials, consumables & workmanship"
+    ),
+    LABOR_ONLY(
+        shortLabel = "Labor Only",
+        title = "Client Supplies Materials",
+        subtitle = "Detailed Nigerian workmanship schedule + materials readiness checklist"
+    ),
+    MAINTENANCE(
+        shortLabel = "Maintenance",
+        title = "Repairs & Servicing",
+        subtitle = "Fault diagnostics, servicing checklist & optional spare parts"
+    )
+}
+
 enum class TradeType(
     val title: String,
     val shortTitle: String,
@@ -48,7 +70,7 @@ enum class TradeType(
     BLOCKWORK(
         title = "Blockwork & Masonry",
         shortTitle = "Blockwork",
-        subtitle = "Foundation, superstructure, +/- damages & labor",
+        subtitle = "Foundation, superstructure, +/- damages & plaster",
         defaultWorkers = 4
     ),
     ROOFING_WOOD(
@@ -56,6 +78,24 @@ enum class TradeType(
         shortTitle = "Roof & Wood",
         subtitle = "Timber trusses, purlins, noggins & roofing sheets",
         defaultWorkers = 4
+    ),
+    ELECTRICAL(
+        title = "Electrical Installations",
+        shortTitle = "Electrical",
+        subtitle = "Conduit piping, wiring, DB panels, earthing & fittings",
+        defaultWorkers = 2
+    ),
+    PLUMBING(
+        title = "Plumbing & Waterworks",
+        shortTitle = "Plumbing",
+        subtitle = "PPR piping, drainage, sanitary wares, tanks & pumps",
+        defaultWorkers = 2
+    ),
+    SOLAR(
+        title = "Solar & Inverter Systems",
+        shortTitle = "Solar & Power",
+        subtitle = "Inverters, lithium/tubular batteries, PV panels & SPD",
+        defaultWorkers = 2
     )
 }
 
@@ -105,7 +145,7 @@ data class AluminumConfig(
     val glassOption: GlassOption = GlassOption.TINTED_5MM,
     val profileFinish: String = "Powder-Coated Black",
     val includeMosquitoNet: Boolean = true,
-    val standardLengthMeters: Double = 6.4, // Standard 21ft Nigerian aluminum length (or 5.8m)
+    val standardLengthMeters: Double = 6.4,
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Living Room Window", width = 1800.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 2),
@@ -152,7 +192,7 @@ data class WeldingConfig(
     val barSpacingMm: Double = 125.0,
     val designStyle: String = "Modern Geometric + Anti-Rust",
     val includeAntiRustAndPaint: Boolean = true,
-    val standardLengthMeters: Double = 6.0, // Standard 20ft steel length
+    val standardLengthMeters: Double = 6.0,
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Main Driveway Gate", width = 12.0, widthUnit = DimensionUnit.FT, height = 7.0, heightUnit = DimensionUnit.FT, quantity = 1)
@@ -216,9 +256,9 @@ data class BlockworkConfig(
     val foundationDepthUnit: DimensionUnit = DimensionUnit.MM,
     val superstructureHeight: Double = 3.0,
     val superstructureHeightUnit: DimensionUnit = DimensionUnit.M,
-    val openingsDeductionSqM: Double = 18.0, // Doors & Windows deduction
-    val plusDamagesPercent: Double = 8.0,   // + Extra blocks bought for breakage/offcuts
-    val minusDamagesPercent: Double = 3.0,  // - Expected transit/site damage deduction estimate
+    val openingsDeductionSqM: Double = 18.0,
+    val plusDamagesPercent: Double = 8.0,
+    val minusDamagesPercent: Double = 3.0,
     val includeFootingConcreteAndLintel: Boolean = true
 )
 
@@ -265,8 +305,228 @@ data class RoofingWoodConfig(
     val pitchDegrees: Double = 26.0,
     val trussSpacingMm: Double = 900.0,
     val purlinSpacingMm: Double = 750.0,
-    val standardTimberLengthMeters: Double = 3.66, // Standard 12ft Nigerian timber
+    val standardTimberLengthMeters: Double = 3.66,
     val wastagePercent: Double = 10.0
+)
+
+// --- Electrical Installations Config (Nigerian Standard) ---
+enum class ElectricalApproach(val label: String, val summary: String) {
+    FULL_FIRST_AND_SECOND_FIX(
+        "Complete Conduit + Wiring + DB + Fittings",
+        "Covers pipe chiseling/conduit, Coleman/Cutix cables, DB panel, changeover/earthing, and all switches/lights."
+    ),
+    CONCEALED_CONDUIT_PIPING_ONLY(
+        "First-Fix Pipework & Knockout Boxes Only",
+        "Decking/wall chasing with 20mm/25mm PVC pipes, couplers, boxes & draw wire before plastering."
+    ),
+    SURFACE_TRUNKING_OR_REWIRING(
+        "Surface PVC Trunking / Complete Rewiring",
+        "Surface mini-trunking wiring or full cable replacement with Schneider/Hager DB & surge protection."
+    )
+}
+
+enum class ElectricalBuildingPreset(
+    val label: String,
+    val defaultRooms: Int,
+    val defaultLightingPoints: Int,
+    val defaultSockets13A: Int,
+    val defaultAcWaterHeater15A: Int
+) {
+    TWO_BEDROOM_FLAT("2-Bedroom Flat", 4, 16, 14, 4),
+    THREE_BEDROOM_BUNGALOW("3-Bedroom Bungalow", 6, 24, 22, 6),
+    FOUR_BEDROOM_DUPLEX("4-Bedroom Duplex", 9, 38, 32, 9),
+    SHOP_OR_OFFICE_SUITE("Commercial Office / Suite", 3, 18, 16, 4)
+}
+
+enum class ElectricalPhase(val label: String, val dbWaysLabel: String, val feederMultiplier: Double) {
+    SINGLE_PHASE("Single-Phase (6/8-Way DB)", "8-Way Single-Phase DB", 1.0),
+    THREE_PHASE("Three-Phase (12/18-Way TPN DB)", "12-Way Three-Phase TPN DB", 1.65)
+}
+
+enum class NigerianCableTier(val label: String, val rateMultiplier: Double) {
+    COLEMAN_CUTIX_ORIGINAL("Original Coleman / Cutix / Nigerchin", 1.0),
+    COMMERCIAL_STANDARD("Verified Standard Nigerian Coil", 0.86)
+}
+
+data class ElectricalConfig(
+    val approach: ElectricalApproach = ElectricalApproach.FULL_FIRST_AND_SECOND_FIX,
+    val buildingPreset: ElectricalBuildingPreset = ElectricalBuildingPreset.THREE_BEDROOM_BUNGALOW,
+    val phase: ElectricalPhase = ElectricalPhase.SINGLE_PHASE,
+    val cableTier: NigerianCableTier = NigerianCableTier.COLEMAN_CUTIX_ORIGINAL,
+    val lightingPoints: Int = 24,
+    val socketPoints13A: Int = 22,
+    val heavyPointsAcHeaterCooker: Int = 6,
+    val includeCopperEarthingAndSurge: Boolean = true,
+    val includeChangeoverSwitch: Boolean = true
+)
+
+// --- Plumbing & Waterworks Config (Nigerian Standard) ---
+enum class PlumbingApproach(val label: String, val summary: String) {
+    FULL_FIRST_AND_SECOND_FIX(
+        "Full First-Fix Piping + Sanitary Wares + Tank",
+        "Cold/hot PPR piping, PVC soil/waste lines, WC/basins/mixers, Geepee tank, 1HP booster pump & inspection chambers."
+    ),
+    FIRST_FIX_ROUGH_IN_ONLY(
+        "First-Fix Rough-In Piping & Pressure Test Only",
+        "Wall/slab chasing, PN20 PPR hot/cold distribution, PVC drainage stacks, brass valves & pressure testing."
+    ),
+    SECOND_FIX_SANITARY_AND_TANK(
+        "Second-Fix Wares, Overhead Tank & Booster Pump",
+        "Installation & sealing of WCs, washbasins, heaters, overhead tank, pump float switch & tap mixers."
+    )
+}
+
+enum class PlumbingPipeGrade(val label: String, val rateMultiplier: Double) {
+    GERMAN_BLUE_PPR_PN20("German Blue / Wavin PPR (PN20 Heavy)", 1.0),
+    STANDARD_PPR_NIGERIAN("Standard Green PPR + Tiger PVC", 0.84)
+}
+
+enum class TankCapacityOption(val label: String, val priceMultiplier: Double) {
+    GEEPEE_1500L("1,500L Geepee / Storex Tank", 0.85),
+    GEEPEE_2000L("2,000L Geepee / Storex Tank", 1.0),
+    GEEPEE_3000L("3,000L Twin/Heavy Overhead Tank", 1.38)
+}
+
+data class PlumbingConfig(
+    val approach: PlumbingApproach = PlumbingApproach.FULL_FIRST_AND_SECOND_FIX,
+    val pipeGrade: PlumbingPipeGrade = PlumbingPipeGrade.GERMAN_BLUE_PPR_PN20,
+    val bathroomsCount: Int = 3,
+    val kitchensAndUtilityCount: Int = 1,
+    val storeysCount: Int = 1,
+    val tankCapacity: TankCapacityOption = TankCapacityOption.GEEPEE_2000L,
+    val includeOverheadTankAndPump: Boolean = true,
+    val includeWaterHeaters: Boolean = true,
+    val includeSepticTieInAndChambers: Boolean = true
+)
+
+// --- Solar & Inverter Installations Config (Nigerian Market) ---
+enum class SolarApproach(val label: String, val summary: String) {
+    COMPLETE_HYBRID_SOLAR_SYSTEM(
+        "Complete Solar + Hybrid Inverter + Battery Bank",
+        "Turnkey PV panels, aluminum roof rails, hybrid inverter, battery bank, DC/AC SPD breakers & earthing."
+    ),
+    INVERTER_BATTERY_BACKUP_ONLY(
+        "Inverter + Battery Backup (NEPA/Gen Charging Only)",
+        "No solar panels or roof rails; equips inverter, battery bank, AC changeover, breaker & surge protection."
+    ),
+    SOLAR_PANEL_ARRAY_UPGRADE(
+        "Solar Array + MPPT Upgrade (Existing Inverter)",
+        "Adds monocrystalline panels, roof mounting rails, 6mm² twin PV cable & DC surge breaker to existing backup."
+    )
+}
+
+enum class SolarInverterCapacity(
+    val label: String,
+    val nominalWatts: Int,
+    val suggestedPanels550W: Int,
+    val suggestedTubularCount: Int,
+    val suggestedLithiumCount: Int,
+    val rateKey: String
+) {
+    KVA_1_5_12V("1.5kVA / 12V Hybrid (Lights, TV, Fans)", 1200, 2, 1, 1, "solar_inverter_1_5kva"),
+    KVA_3_5_24V("3.5kVA / 24V Hybrid (Fridge, TV, Laptops)", 2800, 4, 2, 1, "solar_inverter_3_5kva"),
+    KVA_5_0_48V("5kVA / 48V Hybrid (Home + Pumping/Inverter AC)", 4500, 8, 4, 1, "solar_inverter_5kva"),
+    KVA_10_0_48V("10kVA / 48V Heavy Hybrid (Full Duplex + ACs)", 9000, 14, 8, 2, "solar_inverter_10kva")
+}
+
+enum class SolarBatteryType(val label: String, val unitDesc: String, val rateKey: String) {
+    TUBULAR_220AH_12V("Tubular Wet-Cell 220Ah 12V (Luminous/Genus)", "220Ah 12V Tubular", "solar_battery_tubular_220ah"),
+    LIFEPO4_5KWH_48V("LiFePO4 Lithium Wall/Rack 5kWh (Felicity/SRNE)", "5kWh LiFePO4 Lithium", "solar_battery_lithium_5kwh")
+}
+
+enum class SolarPanelWattage(val label: String, val watts: Int, val rateKey: String) {
+    MONO_450W("450W Mono Half-Cut (Jinko/Canadian)", 450, "solar_panel_450w"),
+    MONO_550W("550W Monocrystalline (N-Type / Bifacial)", 550, "solar_panel_550w")
+}
+
+data class SolarConfig(
+    val approach: SolarApproach = SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM,
+    val inverterCapacity: SolarInverterCapacity = SolarInverterCapacity.KVA_5_0_48V,
+    val batteryType: SolarBatteryType = SolarBatteryType.LIFEPO4_5KWH_48V,
+    val batteryCount: Int = 1,
+    val panelWattage: SolarPanelWattage = SolarPanelWattage.MONO_550W,
+    val panelCount: Int = 8,
+    val panelCableRunMeters: Double = 25.0,
+    val includeDcAcProtectionAndEarthing: Boolean = true,
+    val includeSteelBatteryRack: Boolean = true
+)
+
+// --- Maintenance & Repairs Section for Every Vertical ---
+enum class MaintenanceUrgency(val label: String, val laborMultiplier: Double) {
+    STANDARD("Scheduled (48h)", 1.0),
+    URGENT_SAME_DAY("Urgent Same-Day", 1.25)
+}
+
+data class MaintenanceTaskSpec(
+    val id: String,
+    val tradeType: TradeType,
+    val title: String,
+    val description: String,
+    val defaultPartsPriceNgn: Double,
+    val defaultLaborPerPointNgn: Double,
+    val unitLabel: String
+)
+
+object MaintenanceCatalog {
+    private val allTasks: List<MaintenanceTaskSpec> = listOf(
+        // ALUMINUM
+        MaintenanceTaskSpec("m_alum_rollers", TradeType.ALUMINUM, "Sliding Rollers, Track & Lock Overhaul", "Replace worn wheels, wool pile, handles & align sash", 9500.0, 8500.0, "window"),
+        MaintenanceTaskSpec("m_alum_glass", TradeType.ALUMINUM, "Broken Glass Pane Replacement + Silicone", "Cut & glaze replacement 5mm glass with weather silicone", 19500.0, 10000.0, "pane"),
+        MaintenanceTaskSpec("m_alum_net", TradeType.ALUMINUM, "Torn Mosquito Net Re-Meshing", "Strip old rubber bead & install fresh fiberglass net", 5500.0, 4500.0, "net frame"),
+        MaintenanceTaskSpec("m_alum_hinge", TradeType.ALUMINUM, "Casement Friction Stay & Leak Resealing", "Replace rusted hinges/friction stays & waterproof perimeter", 8000.0, 7500.0, "sash"),
+
+        // WELDING
+        MaintenanceTaskSpec("m_weld_hinge", TradeType.WELDING, "Heavy Gate Hinge, Pin & Roller Re-Welding", "Cut seized hinges/bearings & reweld aligned gate pins", 14000.0, 18000.0, "gate"),
+        MaintenanceTaskSpec("m_weld_patch", TradeType.WELDING, "Rusted Frame / Sheet Patching & Brace Repair", "Cut corroded metal sections & weld fresh mild steel patch", 22000.0, 20000.0, "section"),
+        MaintenanceTaskSpec("m_weld_paint", TradeType.WELDING, "Wire-Brushing, Red Oxide & Gloss Repaint", "Remove rust scale, apply anti-rust primer & dual-coat finish", 18000.0, 16000.0, "unit"),
+        MaintenanceTaskSpec("m_weld_lock", TradeType.WELDING, "Security Door Lockset & Burglary Reinforcement", "Replace faulty mortise lock & add extra anchorage bars", 16500.0, 12000.0, "door"),
+
+        // BLOCKWORK
+        MaintenanceTaskSpec("m_block_crack", TradeType.BLOCKWORK, "Structural Wall Crack Stitching & Patching", "V-cut hairline/settlement cracks, wire mesh & rich 1:3 mortar", 11000.0, 15000.0, "wall zone"),
+        MaintenanceTaskSpec("m_block_damp", TradeType.BLOCKWORK, "Rising Damp Hacking & Waterproof Plaster", "Hack damp-damaged render, apply waterproofing & re-plaster", 24000.0, 22000.0, "wall zone"),
+        MaintenanceTaskSpec("m_block_fence", TradeType.BLOCKWORK, "Fallen Fence / Coping Block Rebuilding", "Rebuild damaged courses with fresh 9\" blocks & coping", 28000.0, 18000.0, "bay"),
+        MaintenanceTaskSpec("m_block_lintel", TradeType.BLOCKWORK, "Spalled Lintel / Pillar Concrete Rehab", "Treat exposed rebar, bonding slurry & rich granite repair", 19000.0, 20000.0, "point"),
+
+        // ROOFING & WOOD
+        MaintenanceTaskSpec("m_roof_leak", TradeType.ROOFING_WOOD, "Roof Sheet Leak Trace, Flashing & Silicone Seal", "Trace capillary leaks, fix apron flashing & drive EPDM screws", 14000.0, 16000.0, "roof zone"),
+        MaintenanceTaskSpec("m_roof_fascia", TradeType.ROOFING_WOOD, "Decayed Fascia Board & Eaves Wood Replacement", "Remove rotten fascia/wall-plate & fit Solignum-treated timber", 18500.0, 14000.0, "length"),
+        MaintenanceTaskSpec("m_roof_ridge", TradeType.ROOFING_WOOD, "Storm-Damaged Ridge Cap & Sheet Re-Fastening", "Re-anchor lifted sheets, replace torn ridge caps & valley tray", 21000.0, 17500.0, "bay"),
+        MaintenanceTaskSpec("m_roof_termite", TradeType.ROOFING_WOOD, "Roof Void Anti-Termite Chemical Spraying", "Inspect ceiling trusses & apply Solignum/termite barrier treatment", 15000.0, 14000.0, "void zone"),
+
+        // ELECTRICAL
+        MaintenanceTaskSpec("m_elec_fault", TradeType.ELECTRICAL, "Partial Power Loss / Tripping Breaker Tracing", "Megger insulation check, trace neutral/earth fault & balance DB", 9500.0, 15000.0, "circuit"),
+        MaintenanceTaskSpec("m_elec_db", TradeType.ELECTRICAL, "Burnt DB / Changeover / Breaker Replacement", "Replace burnt MCB, RCCB or changeover switch & tighten lugs", 26000.0, 18000.0, "panel"),
+        MaintenanceTaskSpec("m_elec_sw", TradeType.ELECTRICAL, "Faulty Sockets, AC Spurs & Light Fittings Swap", "Replace burnt 13A/15A outlets, switches or LED panels", 6500.0, 4500.0, "point"),
+        MaintenanceTaskSpec("m_elec_earth", TradeType.ELECTRICAL, "Earthing Resistance Check & Salt/Charcoal Refresh", "Re-condition copper earth pit to stop casing shock", 16000.0, 14000.0, "pit"),
+
+        // PLUMBING
+        MaintenanceTaskSpec("m_plumb_leak", TradeType.PLUMBING, "Concealed PPR / Wall Pipe Burst Detection & Weld", "Chase wall leak point, hot-fusion PPR sleeve & pressure test", 12000.0, 18000.0, "leak point"),
+        MaintenanceTaskSpec("m_plumb_wc", TradeType.PLUMBING, "WC Flushing Syphon, Cistern & Mixer Servicing", "Replace cistern float valve, flexible hose, angle valve & wax seal", 13500.0, 9500.0, "fixture"),
+        MaintenanceTaskSpec("m_plumb_pump", TradeType.PLUMBING, "Booster Pump, Float Switch & Tank Washing", "Disinfect overhead Geepee tank, service non-return valve & pump", 14500.0, 16500.0, "system"),
+        MaintenanceTaskSpec("m_plumb_drain", TradeType.PLUMBING, "Blocked Waste Drain / Chamber Unblocking", "Rod & flush blocked 110mm/75mm inspection chamber lines", 7500.0, 15000.0, "line"),
+
+        // SOLAR
+        MaintenanceTaskSpec("m_solar_clean", TradeType.SOLAR, "PV Array Washing, Tilt Check & MC4 Inspection", "Clean dust/harmattan film off panels & inspect roof connectors", 5000.0, 14000.0, "array"),
+        MaintenanceTaskSpec("m_solar_batt", TradeType.SOLAR, "Battery Equalization, Acid/BMS Health Audit", "Top-up tubular electrolyte / BMS cell balancing & lug torque", 8500.0, 16000.0, "bank"),
+        MaintenanceTaskSpec("m_solar_diag", TradeType.SOLAR, "Inverter Fault Code / Surge Protection Servicing", "Check DC/AC SPD cartridges, cooling fans & MPPT charging", 18000.0, 20000.0, "inverter"),
+        MaintenanceTaskSpec("m_solar_cable", TradeType.SOLAR, "Battery Lug Crimping & 25mm² Terminal Upgrade", "Replace overheated battery terminals & heat-shrink insulation", 11500.0, 12000.0, "bank")
+    )
+
+    fun tasksForTrade(tradeType: TradeType): List<MaintenanceTaskSpec> {
+        return allTasks.filter { it.tradeType == tradeType }
+    }
+
+    fun defaultSelectedIds(tradeType: TradeType): Set<String> {
+        return tasksForTrade(tradeType).take(2).map { it.id }.toSet()
+    }
+}
+
+data class MaintenanceConfig(
+    val selectedTaskIds: Set<String> = emptySet(),
+    val unitsOrPointsCount: Int = 2,
+    val urgency: MaintenanceUrgency = MaintenanceUrgency.STANDARD,
+    val includeReplacementParts: Boolean = true,
+    val faultDescription: String = ""
 )
 
 // --- Shared Quote Output Draft ---
@@ -312,6 +572,7 @@ data class BlockDamageSummary(
 
 data class CalculatedQuoteDraft(
     val tradeType: TradeType,
+    val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
     val scopeSummary: String,
     val dimensionSummary: String,
     val lineItems: List<LineItemDraft>,
@@ -319,18 +580,23 @@ data class CalculatedQuoteDraft(
     val workerCount: Int,
     val laborFee: Double,
     val logisticsFee: Double,
-    val blockDamageSummary: BlockDamageSummary? = null
+    val blockDamageSummary: BlockDamageSummary? = null,
+    val clientSuppliedChecklist: List<String> = emptyList()
 ) {
     val materialsSubtotal: Double
         get() = lineItems.filter { it.category == LineItemCategory.MATERIAL }.sumOf { it.totalPrice }
     val servicesSubtotal: Double
         get() = lineItems.filter { it.category == LineItemCategory.SERVICE }.sumOf { it.totalPrice }
+    val itemizedLaborSubtotal: Double
+        get() = lineItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
     val damagesPlusTotal: Double
         get() = lineItems.filter { it.category == LineItemCategory.DAMAGES_PLUS }.sumOf { it.totalPrice }
     val damagesMinusTotal: Double
         get() = lineItems.filter { it.category == LineItemCategory.DAMAGES_MINUS }.sumOf { it.totalPrice }
     val damagesNetAdjustment: Double
         get() = damagesPlusTotal - damagesMinusTotal
+    val effectiveLaborFee: Double
+        get() = if (itemizedLaborSubtotal > 0.0) itemizedLaborSubtotal else laborFee
     val grandTotal: Double
-        get() = (materialsSubtotal + servicesSubtotal + damagesNetAdjustment + laborFee + logisticsFee).coerceAtLeast(0.0)
+        get() = (materialsSubtotal + servicesSubtotal + damagesNetAdjustment + effectiveLaborFee + logisticsFee).coerceAtLeast(0.0)
 }

@@ -28,6 +28,7 @@ import com.example.domain.model.TradeType
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassSoft
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.viewmodel.AuthUiState
 import java.util.concurrent.TimeUnit
 
@@ -219,7 +220,7 @@ private fun AdminConsoleHeroCard(
 ) {
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+        colors = CardDefaults.cardColors(containerColor = EmeraldDeep),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

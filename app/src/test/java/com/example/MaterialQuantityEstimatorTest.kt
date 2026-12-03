@@ -78,4 +78,77 @@ class MaterialQuantityEstimatorTest {
         assertTrue(result.sashAndInterlockLengths >= 2.0)
         assertTrue(result.mosquitoNetFrameLengths >= 1.0)
     }
+
+    @Test
+    fun electricalQuantitiesComputeConduitsCablesAndAccessories() {
+        val cfg = ElectricalConfig(
+            approach = ElectricalApproach.FULL_FIRST_AND_SECOND_FIX,
+            buildingPreset = ElectricalBuildingPreset.FOUR_BEDROOM_DUPLEX,
+            phase = ElectricalPhase.THREE_PHASE,
+            lightingPoints = 36,
+            socketPoints13A = 30,
+            heavyPointsAcHeaterCooker = 8,
+            includeCopperEarthingAndSurge = true,
+            includeChangeoverSwitch = true
+        )
+        val qty = MaterialQuantityEstimator.estimateElectricalQuantities(cfg)
+        assertEquals(74, qty.totalPointsCount)
+        assertTrue(qty.conduitPipes20mm > 20.0)
+        assertTrue(qty.conduitPipes25mm > 5.0)
+        assertTrue(qty.cableCoils1_5mm >= 2.0)
+        assertTrue(qty.cableCoils2_5mm >= 2.0)
+        assertTrue(qty.cableCoils4mm >= 2.0)
+        assertEquals(1.0, qty.changeoverAndEarthingSets, 0.01)
+    }
+
+    @Test
+    fun plumbingQuantitiesScaleWithBathroomsStoreysAndTankOptions() {
+        val cfg = PlumbingConfig(
+            approach = PlumbingApproach.FULL_FIRST_AND_SECOND_FIX,
+            bathroomsCount = 4,
+            kitchensAndUtilityCount = 2,
+            storeysCount = 2,
+            includeOverheadTankAndPump = true,
+            includeWaterHeaters = true,
+            includeSepticTieInAndChambers = true
+        )
+        val qty = MaterialQuantityEstimator.estimatePlumbingQuantities(cfg)
+        assertTrue(qty.totalWetPoints >= 14)
+        assertEquals(4.0, qty.wcAndBasinSets, 0.01)
+        assertEquals(2, qty.kitchensCount)
+        assertEquals(4.0, qty.waterHeatersCount, 0.01)
+        assertEquals(1.0, qty.overheadTankUnits, 0.01)
+        assertEquals(1.0, qty.boosterPumpSets, 0.01)
+        assertTrue(qty.pprRiserPipes32mm >= 4.0)
+        assertTrue(qty.inspectionChamberSets >= 3.0)
+    }
+
+    @Test
+    fun solarQuantitiesHonorApproachScopes() {
+        val backupOnly = SolarConfig(
+            approach = SolarApproach.INVERTER_BATTERY_BACKUP_ONLY,
+            inverterCapacity = SolarInverterCapacity.KVA_3_5_24V,
+            batteryType = SolarBatteryType.TUBULAR_220AH_12V,
+            batteryCount = 2,
+            panelCount = 6
+        )
+        val backupQty = MaterialQuantityEstimator.estimateSolarQuantities(backupOnly)
+        assertEquals(1, backupQty.inverterUnits)
+        assertEquals(2, backupQty.batteryCount)
+        assertEquals(0, backupQty.panelCount)
+        assertEquals(0.0, backupQty.aluminumRailSets, 0.01)
+
+        val upgrade = SolarConfig(
+            approach = SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE,
+            panelWattage = SolarPanelWattage.MONO_550W,
+            panelCount = 8,
+            panelCableRunMeters = 30.0
+        )
+        val upgradeQty = MaterialQuantityEstimator.estimateSolarQuantities(upgrade)
+        assertEquals(0, upgradeQty.inverterUnits)
+        assertEquals(0, upgradeQty.batteryCount)
+        assertEquals(8, upgradeQty.panelCount)
+        assertEquals(4400, upgradeQty.totalSolarWatts)
+        assertEquals(4.0, upgradeQty.aluminumRailSets, 0.01)
+    }
 }

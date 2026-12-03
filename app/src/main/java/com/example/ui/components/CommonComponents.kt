@@ -9,16 +9,28 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Construction
+import androidx.compose.material.icons.outlined.Domain
+import androidx.compose.material.icons.outlined.Fence
+import androidx.compose.material.icons.outlined.HouseSiding
+import androidx.compose.material.icons.outlined.Plumbing
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.local.AppThemeMode
 import com.example.domain.model.DimensionUnit
 import com.example.domain.model.TradeType
 import com.example.ui.theme.*
@@ -112,11 +124,56 @@ fun DimensionFieldWithUnit(
 }
 
 @Composable
-fun TradeAccentColor(tradeType: TradeType): Color = when (tradeType) {
-    TradeType.ALUMINUM -> TradeAluminumColor
-    TradeType.WELDING -> TradeWeldingColor
-    TradeType.BLOCKWORK -> TradeBlockworkColor
-    TradeType.ROOFING_WOOD -> TradeRoofingColor
+fun TradeAccentColor(tradeType: TradeType): Color {
+    val isDark = LocalDarkTheme.current
+    return when (tradeType) {
+        TradeType.ALUMINUM -> if (isDark) TradeAluminumDark else TradeAluminumColor
+        TradeType.WELDING -> if (isDark) TradeWeldingDark else TradeWeldingColor
+        TradeType.BLOCKWORK -> if (isDark) TradeBlockworkDark else TradeBlockworkColor
+        TradeType.ROOFING_WOOD -> if (isDark) TradeRoofingDark else TradeRoofingColor
+        TradeType.ELECTRICAL -> if (isDark) TradeElectricalDark else TradeElectricalColor
+        TradeType.PLUMBING -> if (isDark) TradePlumbingDark else TradePlumbingColor
+        TradeType.SOLAR -> if (isDark) TradeSolarDark else TradeSolarColor
+    }
+}
+
+fun tradeIconFor(tradeType: TradeType): ImageVector = when (tradeType) {
+    TradeType.ALUMINUM -> Icons.Outlined.Construction
+    TradeType.WELDING -> Icons.Outlined.Fence
+    TradeType.BLOCKWORK -> Icons.Outlined.Domain
+    TradeType.ROOFING_WOOD -> Icons.Outlined.HouseSiding
+    TradeType.ELECTRICAL -> Icons.Outlined.Bolt
+    TradeType.PLUMBING -> Icons.Outlined.Plumbing
+    TradeType.SOLAR -> Icons.Outlined.WbSunny
+}
+
+@Composable
+fun ThemeModeToggleButton(
+    currentMode: AppThemeMode,
+    onCycleMode: (AppThemeMode) -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current
+) {
+    val nextMode = when (currentMode) {
+        AppThemeMode.SYSTEM -> AppThemeMode.LIGHT
+        AppThemeMode.LIGHT -> AppThemeMode.DARK
+        AppThemeMode.DARK -> AppThemeMode.SYSTEM
+    }
+    val icon = when (currentMode) {
+        AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+        AppThemeMode.LIGHT -> Icons.Default.LightMode
+        AppThemeMode.DARK -> Icons.Default.DarkMode
+    }
+    IconButton(
+        onClick = { onCycleMode(nextMode) },
+        modifier = modifier.testTag("theme_toggle_btn")
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = "Theme: ${currentMode.label} (tap to switch)",
+            tint = tint
+        )
+    }
 }
 
 @Composable

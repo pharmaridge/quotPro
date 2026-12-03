@@ -109,14 +109,35 @@ object QuotePdfGenerator {
             y = drawBlockDamagesCard(canvas, y, blockSummary)
         }
 
-        // Bill of Materials, Services & Quantities Table
+        // Client-Supplied Materials Readiness Checklist (Labor-Only quotes)
+        val clientChecklist = parseClientChecklist(quote.blockSummaryJson)
+        if (clientChecklist.isNotEmpty()) {
+            val checklistBody = clientChecklist.joinToString("\n") { "[ ] $it" }
+            val textH = measureTextHeight(checklistBody, CONTENT_WIDTH - 24f, 8.2f)
+            ensureSpace(textH + 40f)
+            y = drawClientChecklistCard(canvas, y, checklistBody, textH)
+        }
+
+        // Bill of Materials, Workmanship & Services Table
         ensureSpace(70f)
-        y = drawSectionHeading(canvas, y, "BILL OF MATERIALS, SERVICES & COST BREAKDOWN")
+        val tableHeading = if (clientChecklist.isNotEmpty() && quote.materialsSubtotal <= 0.0) {
+            "WORKMANSHIP SCHEDULE & LABOR BREAKDOWN"
+        } else {
+            "BILL OF MATERIALS, SERVICES & WORKMANSHIP"
+        }
+        y = drawSectionHeading(canvas, y, tableHeading)
         y = drawTableHeader(canvas, y)
 
         details.items.forEachIndexed { idx, item ->
             val specLines = measureTextHeight(item.specification, 225f, 8f)
-            val nameLines = measureTextHeight(item.name, 225f, 9f)
+            val isService = item.category == LineItemCategory.SERVICE.name
+            val isLabor = item.category == LineItemCategory.LABOR.name
+            val displayTitle = when {
+                isService -> "[Service] ${item.name}"
+                isLabor -> "[Labor] ${item.name}"
+                else -> item.name
+            }
+            val nameLines = measureTextHeight(displayTitle, 225f, 9f)
             val rowHeight = maxOf(26f, nameLines + specLines + 10f)
             ensureSpace(rowHeight + 10f)
 
@@ -132,12 +153,11 @@ object QuotePdfGenerator {
 
             val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
             val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
-            val isService = item.category == LineItemCategory.SERVICE.name
 
             val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = when {
                     isMinus -> COLOR_TERRACOTTA
-                    isPlus || isService -> COLOR_EMERALD
+                    isPlus || isService || isLabor -> COLOR_EMERALD
                     else -> COLOR_INK
                 }
                 textSize = 9f
@@ -154,7 +174,6 @@ object QuotePdfGenerator {
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             }
 
-            val displayTitle = if (isService) "[Service] ${item.name}" else item.name
             drawWrappedText(canvas, displayTitle, MARGIN_X + 6f, y + 5f, 225f, namePaint)
             if (item.specification.isNotBlank()) {
                 drawWrappedText(canvas, item.specification, MARGIN_X + 6f, y + 5f + nameLines + 1f, 225f, specPaint)
@@ -658,10 +677,42 @@ object QuotePdfGenerator {
         return layout.height.toFloat()
     }
 
+    private fun drawClientChecklistCard(
+        canvas: Canvas,
+        startY: Float,
+        checklistBody: String,
+        bodyHeight: Float
+    ): Float {
+        val h = bodyHeight + 34f
+        val rect = RectF(MARGIN_X, startY, PAGE_WIDTH - MARGIN_X, startY + h)
+        val fill = Paint().apply { color = Color.parseColor("#FDF8EB") }
+        val stroke = Paint().apply {
+            color = COLOR_BRASS
+            style = Paint.Style.STROKE
+            strokeWidth = 0.9f
+        }
+        canvas.drawRoundRect(rect, 8f, 8f, fill)
+        canvas.drawRoundRect(rect, 8f, 8f, stroke)
+
+        val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_EMERALD
+            textSize = 8.6f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.2f
+        }
+        canvas.drawText("CLIENT-SUPPLIED MATERIALS READINESS CHECKLIST", MARGIN_X + 12f, startY + 16f, headPaint)
+        drawWrappedText(canvas, checklistBody, MARGIN_X + 12f, startY + 23f, CONTENT_WIDTH - 24f, bodyPaint)
+        return startY + h + 14f
+    }
+
     private fun parseBlockSummary(json: String?): BlockDamageSummary? {
         if (json.isNullOrBlank()) return null
         return try {
             val obj = JSONObject(json)
+            if (!obj.has("netBlocksRequired")) return null
             BlockDamageSummary(
                 netBlocksRequired = obj.getInt("netBlocksRequired"),
                 foundationBlocks = obj.getInt("foundationBlocks"),
@@ -673,6 +724,22 @@ object QuotePdfGenerator {
             )
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun parseClientChecklist(json: String?): List<String> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val obj = JSONObject(json)
+            val arr = obj.optJSONArray("clientChecklist") ?: return emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i)
+                    if (item.isNotBlank()) add(item)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 }

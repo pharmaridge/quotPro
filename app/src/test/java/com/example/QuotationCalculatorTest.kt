@@ -256,4 +256,123 @@ class QuotationCalculatorTest {
         assertFalse(stacked.supportsTrade(TradeType.ALUMINUM))
         assertFalse(stacked.supportsTrade(TradeType.BLOCKWORK))
     }
+
+    @Test
+    fun electricalPlumbingAndSolarCalculationsProduceDetailedNigerianQuotes() {
+        val elecDraft = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(approach = ElectricalApproach.FULL_FIRST_AND_SECOND_FIX),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(elecDraft.lineItems.any { it.name.contains("1.5mm") })
+        assertTrue(elecDraft.lineItems.any { it.name.contains("DB") })
+        assertTrue(elecDraft.grandTotal > 500_000.0)
+
+        val pipingOnly = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(approach = ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY),
+            defaultRates,
+            startEpoch
+        )
+        assertFalse(pipingOnly.lineItems.any { it.name.contains("1.5mm") })
+        assertTrue(elecDraft.grandTotal > pipingOnly.grandTotal)
+
+        val plumbDraft = QuotationCalculator.calculatePlumbing(
+            PlumbingConfig(approach = PlumbingApproach.FULL_FIRST_AND_SECOND_FIX, includeOverheadTankAndPump = true),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(plumbDraft.lineItems.any { it.name.contains("Geepee") })
+        assertTrue(plumbDraft.lineItems.any { it.name.contains("PPR") })
+        assertTrue(plumbDraft.grandTotal > 500_000.0)
+
+        val solarDraft = QuotationCalculator.calculateSolar(
+            SolarConfig(approach = SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(solarDraft.lineItems.any { it.name.contains("Inverter") })
+        assertTrue(solarDraft.lineItems.any { it.name.contains("Monocrystalline") })
+        assertTrue(solarDraft.grandTotal > 1_500_000.0)
+    }
+
+    @Test
+    fun laborOnlyModeGeneratesItemizedLaborScheduleAndClientMaterialChecklist() {
+        val solarLaborOnly = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.SOLAR,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(),
+            roofingWoodConfig = RoofingWoodConfig(),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 2,
+            customLaborFee = null,
+            logisticsFee = 20000.0,
+            includeMinorConsumables = false
+        )
+        assertEquals(QuoteExecutionMode.LABOR_ONLY, solarLaborOnly.executionMode)
+        assertEquals(0.0, solarLaborOnly.materialsSubtotal, 0.01)
+        assertTrue(solarLaborOnly.itemizedLaborSubtotal > 0.0)
+        assertEquals(solarLaborOnly.itemizedLaborSubtotal + 20000.0, solarLaborOnly.grandTotal, 0.01)
+        assertTrue(solarLaborOnly.clientSuppliedChecklist.isNotEmpty())
+        assertTrue(solarLaborOnly.lineItems.all { it.category == LineItemCategory.LABOR })
+
+        val elecWithSundries = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.ELECTRICAL,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(),
+            roofingWoodConfig = RoofingWoodConfig(),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 2,
+            customLaborFee = null,
+            logisticsFee = 15000.0,
+            includeMinorConsumables = true
+        )
+        assertTrue(elecWithSundries.materialsSubtotal > 0.0)
+        assertEquals(1, elecWithSundries.lineItems.count { it.category == LineItemCategory.MATERIAL })
+        assertTrue(elecWithSundries.clientSuppliedChecklist.size >= 4)
+    }
+
+    @Test
+    fun maintenanceCatalogAndCalculatorCoverAllSevenVerticals() {
+        TradeType.entries.forEach { trade ->
+            val tasks = MaintenanceCatalog.tasksForTrade(trade)
+            assertTrue("Expected maintenance tasks for $trade", tasks.size >= 4)
+
+            val withParts = QuotationCalculator.calculateMaintenance(
+                tradeType = trade,
+                config = MaintenanceConfig(
+                    selectedTaskIds = setOf(tasks.first().id),
+                    unitsOrPointsCount = 3,
+                    urgency = MaintenanceUrgency.URGENT_SAME_DAY,
+                    includeReplacementParts = true
+                ),
+                startDateEpoch = startEpoch
+            )
+            assertEquals(QuoteExecutionMode.MAINTENANCE, withParts.executionMode)
+            assertTrue(withParts.materialsSubtotal > 0.0)
+            assertTrue(withParts.effectiveLaborFee > 0.0)
+
+            val serviceLaborOnly = QuotationCalculator.calculateMaintenance(
+                tradeType = trade,
+                config = MaintenanceConfig(
+                    selectedTaskIds = setOf(tasks.first().id),
+                    unitsOrPointsCount = 3,
+                    urgency = MaintenanceUrgency.STANDARD,
+                    includeReplacementParts = false
+                ),
+                startDateEpoch = startEpoch
+            )
+            assertEquals(0.0, serviceLaborOnly.materialsSubtotal, 0.01)
+            assertTrue(withParts.grandTotal > serviceLaborOnly.grandTotal)
+        }
+    }
 }

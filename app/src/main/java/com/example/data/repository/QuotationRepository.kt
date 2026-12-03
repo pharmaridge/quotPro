@@ -287,8 +287,14 @@ class QuotationRepository(
             }
         }
 
-        val blockJson = draft.blockDamageSummary?.let { b ->
-            JSONObject().apply {
+        val metadataObj = JSONObject().apply {
+            put("executionMode", draft.executionMode.name)
+            if (draft.clientSuppliedChecklist.isNotEmpty()) {
+                val arr = org.json.JSONArray()
+                draft.clientSuppliedChecklist.forEach { arr.put(it) }
+                put("clientChecklist", arr)
+            }
+            draft.blockDamageSummary?.let { b ->
                 put("netBlocksRequired", b.netBlocksRequired)
                 put("foundationBlocks", b.foundationBlocks)
                 put("superstructureBlocks", b.superstructureBlocks)
@@ -296,8 +302,11 @@ class QuotationRepository(
                 put("minusDamagesCount", b.minusDamagesCount)
                 put("grossRecommendedPurchase", b.grossRecommendedPurchase)
                 put("netUsableAfterDamage", b.netUsableAfterDamage)
-            }.toString()
+            }
         }
+        val blockJson = if (draft.blockDamageSummary != null || draft.clientSuppliedChecklist.isNotEmpty() || draft.executionMode != com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK) {
+            metadataObj.toString()
+        } else null
 
         val quotationEntity = QuotationEntity(
             id = existingQuoteId,
@@ -322,7 +331,7 @@ class QuotationRepository(
             servicesSubtotal = draft.servicesSubtotal,
             damagesPlusTotal = draft.damagesPlusTotal,
             damagesMinusTotal = draft.damagesMinusTotal,
-            laborFee = draft.laborFee,
+            laborFee = draft.effectiveLaborFee,
             logisticsFee = draft.logisticsFee,
             grandTotal = draft.grandTotal,
             blockSummaryJson = blockJson,
@@ -395,14 +404,17 @@ class QuotationRepository(
         val svcSub = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.SERVICE.name }.sumOf { it.totalPrice }
         val dmgPlus = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_PLUS.name }.sumOf { it.totalPrice }
         val dmgMinus = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_MINUS.name }.sumOf { it.totalPrice }
+        val laborItems = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.LABOR.name }
         val q = details.quotation
-        val grand = (matSub + svcSub + (dmgPlus - dmgMinus) + q.laborFee + q.logisticsFee).coerceAtLeast(0.0)
+        val resolvedLaborFee = if (laborItems.isNotEmpty()) laborItems.sumOf { it.totalPrice } else q.laborFee
+        val grand = (matSub + svcSub + (dmgPlus - dmgMinus) + resolvedLaborFee + q.logisticsFee).coerceAtLeast(0.0)
         dao.updateQuotation(
             q.copy(
                 materialsSubtotal = matSub,
                 servicesSubtotal = svcSub,
                 damagesPlusTotal = dmgPlus,
                 damagesMinusTotal = dmgMinus,
+                laborFee = resolvedLaborFee,
                 grandTotal = grand,
                 updatedAt = System.currentTimeMillis()
             )
@@ -417,6 +429,7 @@ class QuotationRepository(
         if (json.isNullOrBlank()) return null
         return try {
             val obj = JSONObject(json)
+            if (!obj.has("netBlocksRequired")) return null
             BlockDamageSummary(
                 netBlocksRequired = obj.getInt("netBlocksRequired"),
                 foundationBlocks = obj.getInt("foundationBlocks"),
@@ -428,6 +441,22 @@ class QuotationRepository(
             )
         } catch (_: Exception) {
             null
+        }
+    }
+
+    fun parseClientChecklist(json: String?): List<String> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val obj = JSONObject(json)
+            val arr = obj.optJSONArray("clientChecklist") ?: return emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i)
+                    if (item.isNotBlank()) add(item)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

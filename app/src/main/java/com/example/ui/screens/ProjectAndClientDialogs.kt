@@ -405,7 +405,7 @@ fun ClientsDirectoryDialog(
 }
 
 @Composable
-private fun ClientEditorDialog(
+fun ClientEditorDialog(
     initial: CustomerProfileEntity?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, String, String) -> Unit

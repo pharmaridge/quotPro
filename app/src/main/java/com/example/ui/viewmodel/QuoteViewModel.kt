@@ -33,6 +33,8 @@ data class SelectedArtisanService(
 
 data class QuoteBuilderState(
     val selectedTrade: TradeType = TradeType.ALUMINUM,
+    val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+    val includeMinorConsumablesInLaborOnly: Boolean = false,
     val selectedCustomerId: Long? = null,
     val selectedProjectId: Long? = null,
     val title: String = "",
@@ -48,6 +50,12 @@ data class QuoteBuilderState(
     val weldingConfig: WeldingConfig = WeldingConfig(),
     val blockworkConfig: BlockworkConfig = BlockworkConfig(),
     val roofingWoodConfig: RoofingWoodConfig = RoofingWoodConfig(),
+    val electricalConfig: ElectricalConfig = ElectricalConfig(),
+    val plumbingConfig: PlumbingConfig = PlumbingConfig(),
+    val solarConfig: SolarConfig = SolarConfig(),
+    val maintenanceConfig: MaintenanceConfig = MaintenanceConfig(
+        selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(TradeType.ALUMINUM)
+    ),
     val selectedServices: List<SelectedArtisanService> = emptyList(),
     val lineItemOverrides: Map<String, Pair<Double, Double>> = emptyMap(),
     val stageDurationOverrides: Map<Int, Int> = emptyMap(),
@@ -147,22 +155,39 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         _builderState.update { it.copy(savedQuoteId = null) }
     }
 
-    fun startNewQuote(tradeType: TradeType, project: ProjectEntity? = null) {
-        val defaultLogistics = when (tradeType) {
+    fun defaultLogisticsFor(tradeType: TradeType, mode: QuoteExecutionMode): Double {
+        if (mode == QuoteExecutionMode.MAINTENANCE) return 15000.0
+        val base = when (tradeType) {
             TradeType.ALUMINUM -> 25000.0
             TradeType.WELDING -> 30000.0
             TradeType.BLOCKWORK -> 45000.0
             TradeType.ROOFING_WOOD -> 35000.0
+            TradeType.ELECTRICAL -> 20000.0
+            TradeType.PLUMBING -> 25000.0
+            TradeType.SOLAR -> 25000.0
         }
+        return if (mode == QuoteExecutionMode.LABOR_ONLY) (base * 0.6).coerceAtLeast(15000.0) else base
+    }
+
+    fun startNewQuote(
+        tradeType: TradeType,
+        project: ProjectEntity? = null,
+        mode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+    ) {
+        val defaultLogistics = defaultLogisticsFor(tradeType, mode)
         _builderState.value = QuoteBuilderState(
             selectedTrade = tradeType,
+            executionMode = mode,
             selectedProjectId = project?.id,
             selectedCustomerId = project?.customerId,
             title = project?.title.orEmpty(),
             clientAddress = project?.siteAddress.orEmpty(),
             projectStartDateEpoch = project?.startDateEpoch ?: System.currentTimeMillis(),
-            workerCount = tradeType.defaultWorkers,
-            logisticsFee = defaultLogistics
+            workerCount = if (mode == QuoteExecutionMode.MAINTENANCE) 2 else tradeType.defaultWorkers,
+            logisticsFee = defaultLogistics,
+            maintenanceConfig = MaintenanceConfig(
+                selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(tradeType)
+            )
         )
         recalculateDraft()
     }
@@ -171,11 +196,35 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val prev = _builderState.value
         val next = transform(prev)
         val tradeChanged = prev.selectedTrade != next.selectedTrade
-        val cleaned = if (tradeChanged) {
-            next.copy(lineItemOverrides = emptyMap(), stageDurationOverrides = emptyMap())
-        } else next
+        val modeChanged = prev.executionMode != next.executionMode
+        val cleaned = when {
+            tradeChanged -> next.copy(
+                lineItemOverrides = emptyMap(),
+                stageDurationOverrides = emptyMap(),
+                customLaborFee = null,
+                logisticsFee = defaultLogisticsFor(next.selectedTrade, next.executionMode),
+                maintenanceConfig = next.maintenanceConfig.copy(
+                    selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(next.selectedTrade)
+                )
+            )
+            modeChanged -> next.copy(
+                lineItemOverrides = emptyMap(),
+                stageDurationOverrides = emptyMap(),
+                customLaborFee = null,
+                logisticsFee = defaultLogisticsFor(next.selectedTrade, next.executionMode),
+                workerCount = if (next.executionMode == QuoteExecutionMode.MAINTENANCE) 2 else next.selectedTrade.defaultWorkers,
+                maintenanceConfig = if (next.maintenanceConfig.selectedTaskIds.isEmpty()) {
+                    next.maintenanceConfig.copy(
+                        selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(next.selectedTrade)
+                    )
+                } else next.maintenanceConfig
+            )
+            else -> next
+        }
         _builderState.value = cleaned
         val calcInputsChanged = tradeChanged ||
+            modeChanged ||
+            prev.includeMinorConsumablesInLaborOnly != cleaned.includeMinorConsumablesInLaborOnly ||
             prev.projectStartDateEpoch != cleaned.projectStartDateEpoch ||
             prev.workerCount != cleaned.workerCount ||
             prev.customLaborFee != cleaned.customLaborFee ||
@@ -184,6 +233,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             prev.weldingConfig != cleaned.weldingConfig ||
             prev.blockworkConfig != cleaned.blockworkConfig ||
             prev.roofingWoodConfig != cleaned.roofingWoodConfig ||
+            prev.electricalConfig != cleaned.electricalConfig ||
+            prev.plumbingConfig != cleaned.plumbingConfig ||
+            prev.solarConfig != cleaned.solarConfig ||
+            prev.maintenanceConfig != cleaned.maintenanceConfig ||
             prev.selectedServices != cleaned.selectedServices
         if (calcInputsChanged) {
             recalculateDraft()
@@ -306,39 +359,89 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     fun recalculateDraft() {
         val state = _builderState.value
         val rates = ratesMapFlow.value
-        val baseDraft = when (state.selectedTrade) {
-            TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
-                config = state.aluminumConfig,
-                rates = rates,
+        val baseDraft = when (state.executionMode) {
+            QuoteExecutionMode.MAINTENANCE -> QuotationCalculator.calculateMaintenance(
+                tradeType = state.selectedTrade,
+                config = state.maintenanceConfig,
                 startDateEpoch = state.projectStartDateEpoch,
                 workerCount = state.workerCount,
                 customLaborFee = state.customLaborFee,
                 logisticsFee = state.logisticsFee
             )
-            TradeType.WELDING -> QuotationCalculator.calculateWelding(
-                config = state.weldingConfig,
+            QuoteExecutionMode.LABOR_ONLY -> QuotationCalculator.calculateLaborOnly(
+                tradeType = state.selectedTrade,
+                aluminumConfig = state.aluminumConfig,
+                weldingConfig = state.weldingConfig,
+                blockworkConfig = state.blockworkConfig,
+                roofingWoodConfig = state.roofingWoodConfig,
+                electricalConfig = state.electricalConfig,
+                plumbingConfig = state.plumbingConfig,
+                solarConfig = state.solarConfig,
                 rates = rates,
                 startDateEpoch = state.projectStartDateEpoch,
                 workerCount = state.workerCount,
                 customLaborFee = state.customLaborFee,
-                logisticsFee = state.logisticsFee
+                logisticsFee = state.logisticsFee,
+                includeMinorConsumables = state.includeMinorConsumablesInLaborOnly
             )
-            TradeType.BLOCKWORK -> QuotationCalculator.calculateBlockwork(
-                config = state.blockworkConfig,
-                rates = rates,
-                startDateEpoch = state.projectStartDateEpoch,
-                workerCount = state.workerCount,
-                customLaborFee = state.customLaborFee,
-                logisticsFee = state.logisticsFee
-            )
-            TradeType.ROOFING_WOOD -> QuotationCalculator.calculateRoofingWood(
-                config = state.roofingWoodConfig,
-                rates = rates,
-                startDateEpoch = state.projectStartDateEpoch,
-                workerCount = state.workerCount,
-                customLaborFee = state.customLaborFee,
-                logisticsFee = state.logisticsFee
-            )
+            QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
+                TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
+                    config = state.aluminumConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.WELDING -> QuotationCalculator.calculateWelding(
+                    config = state.weldingConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.BLOCKWORK -> QuotationCalculator.calculateBlockwork(
+                    config = state.blockworkConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.ROOFING_WOOD -> QuotationCalculator.calculateRoofingWood(
+                    config = state.roofingWoodConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.ELECTRICAL -> QuotationCalculator.calculateElectrical(
+                    config = state.electricalConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.PLUMBING -> QuotationCalculator.calculatePlumbing(
+                    config = state.plumbingConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.SOLAR -> QuotationCalculator.calculateSolar(
+                    config = state.solarConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+            }
         }
         val serviceItems = state.selectedServices.map { svc ->
             LineItemDraft(

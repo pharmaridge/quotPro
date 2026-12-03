@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,18 +13,24 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.CustomerProfileEntity
@@ -30,8 +38,12 @@ import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.UserSession
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.LineItemDraft
+import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.TradeType
 import com.example.ui.components.DatePickerField
+import com.example.ui.components.StatusPill
+import com.example.ui.components.TradeAccentColor
+import com.example.ui.components.tradeIconFor
 import com.example.ui.viewmodel.QuoteBuilderState
 import com.example.util.Formatters
 
@@ -54,8 +66,19 @@ fun QuoteBuilderScreen(
     onEditStageDays: (String, Int) -> Unit,
     onSave: () -> Unit
 ) {
+    var currentStep by remember { mutableIntStateOf(0) }
     var editingItem by remember { mutableStateOf<LineItemDraft?>(null) }
+    var servicesExpanded by remember { mutableStateOf(state.selectedServices.isNotEmpty()) }
+    val scrollState = rememberScrollState()
     val enabledTrades = remember(session) { session.enabledTrades() }
+
+    BackHandler(enabled = currentStep > 0) {
+        currentStep = (currentStep - 1).coerceAtLeast(0)
+    }
+
+    LaunchedEffect(currentStep) {
+        scrollState.scrollTo(0)
+    }
 
     LaunchedEffect(enabledTrades, state.selectedTrade) {
         if (state.selectedTrade !in enabledTrades && enabledTrades.isNotEmpty()) {
@@ -66,9 +89,21 @@ fun QuoteBuilderScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Quotation Studio") },
+                title = {
+                    Column {
+                        Text("Quotation Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("builder_back_btn")) {
+                    IconButton(
+                        onClick = { if (currentStep > 0) currentStep-- else onBack() },
+                        modifier = Modifier.testTag("builder_back_btn")
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -81,33 +116,67 @@ fun QuoteBuilderScreen(
                 shadowElevation = 8.dp,
                 color = MaterialTheme.colorScheme.surface
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column {
-                        Text("ESTIMATED GRAND TOTAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            text = Formatters.formatNaira(grandTotal),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Button(
-                        onClick = onSave,
-                        enabled = !state.isSaving,
-                        modifier = Modifier
-                            .height(50.dp)
-                            .testTag("save_quote_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Save Quote")
+                        Column {
+                            Text(
+                                text = "ESTIMATED TOTAL",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = Formatters.formatNaira(grandTotal),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (currentStep > 0) {
+                                OutlinedButton(
+                                    onClick = { currentStep-- },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("builder_prev_btn")
+                                ) {
+                                    Text("Back")
+                                }
+                            }
+                            if (currentStep < 2) {
+                                Button(
+                                    onClick = { currentStep++ },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("builder_next_btn")
+                                ) {
+                                    Text(if (currentStep == 0) "Specs" else "Review")
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            } else {
+                                Button(
+                                    onClick = onSave,
+                                    enabled = !state.isSaving,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("save_quote_button")
+                                ) {
+                                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Save Quote")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -118,7 +187,7 @@ fun QuoteBuilderScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -126,420 +195,45 @@ fun QuoteBuilderScreen(
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Branded Stamp Info
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "PDF Header: ${session.businessName} (${session.fullName}) • Footer: Powered by Quote Ridge",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                BuilderStepIndicator(
+                    currentStep = currentStep,
+                    onSelectStep = { currentStep = it }
+                )
+
+                when (currentStep) {
+                    0 -> BuilderStepOneClientAndMode(
+                        session = session,
+                        state = state,
+                        enabledTrades = enabledTrades,
+                        savedCustomers = savedCustomers,
+                        savedProjects = savedProjects,
+                        onSelectTrade = onSelectTrade,
+                        onSelectCustomer = onSelectCustomer,
+                        onSelectProject = onSelectProject,
+                        onUpdateState = onUpdateState
+                    )
+
+                    1 -> BuilderStepTwoSpecsAndScope(
+                        state = state,
+                        availableServices = availableServices,
+                        servicesExpanded = servicesExpanded,
+                        onToggleExpandServices = { servicesExpanded = !servicesExpanded },
+                        onToggleService = onToggleService,
+                        onUpdateServiceQty = onUpdateServiceQty,
+                        onUpdateState = onUpdateState
+                    )
+
+                    else -> BuilderStepThreeReviewAndSave(
+                        session = session,
+                        state = state,
+                        onEditLineItem = { editingItem = it },
+                        onEditStageDays = onEditStageDays
                     )
                 }
 
-                // Trade Selector (Stacked Business Verticals assigned to this account)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(enabledTrades) { trade ->
-                        FilterChip(
-                            selected = state.selectedTrade == trade,
-                            onClick = { onSelectTrade(trade) },
-                            label = { Text(trade.shortTitle) },
-                            modifier = Modifier.testTag("builder_trade_${trade.name.lowercase()}")
-                        )
-                    }
-                }
-
-                // Client & Project Card
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("1. Client & Project Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        if (savedProjects.isNotEmpty()) {
-                            Text(
-                                text = "Link to Saved Room Project",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item {
-                                    FilterChip(
-                                        selected = state.selectedProjectId == null,
-                                        onClick = { onSelectProject(null) },
-                                        label = { Text("Auto / New Project") }
-                                    )
-                                }
-                                items(savedProjects, key = { it.project.id }) { pwq ->
-                                    FilterChip(
-                                        selected = state.selectedProjectId == pwq.project.id,
-                                        onClick = { onSelectProject(pwq) },
-                                        label = { Text(pwq.project.title) }
-                                    )
-                                }
-                            }
-                        }
-                        if (savedCustomers.isNotEmpty()) {
-                            Text(
-                                text = "Quick-fill Saved Client Profile",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(savedCustomers, key = { it.id }) { customer ->
-                                    FilterChip(
-                                        selected = state.selectedCustomerId == customer.id,
-                                        onClick = { onSelectCustomer(customer) },
-                                        label = { Text(customer.fullName) }
-                                    )
-                                }
-                            }
-                        }
-                        OutlinedTextField(
-                            value = state.clientName,
-                            onValueChange = { v -> onUpdateState { it.copy(clientName = v, selectedCustomerId = null) } },
-                            label = { Text("Client Name *") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("builder_client_name")
-                        )
-                        OutlinedTextField(
-                            value = state.title,
-                            onValueChange = { v -> onUpdateState { it.copy(title = v) } },
-                            label = { Text("Project Title (Optional)") },
-                            placeholder = { Text("e.g. 3-Bedroom Duplex Windows & Doors") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("builder_project_title")
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = state.clientPhone,
-                                onValueChange = { v -> onUpdateState { it.copy(clientPhone = v) } },
-                                label = { Text("Client Phone") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = state.clientAddress,
-                                onValueChange = { v -> onUpdateState { it.copy(clientAddress = v) } },
-                                label = { Text("Site Address") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        DatePickerField(
-                            label = "Project Start Date",
-                            dateEpoch = state.projectStartDateEpoch,
-                            onDateSelected = { epoch -> onUpdateState { it.copy(projectStartDateEpoch = epoch) } },
-                            testTag = "builder_start_date"
-                        )
-                    }
-                }
-
-                // Trade Specifications & Dimensions Card
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "2. ${state.selectedTrade.title} Dimensions",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        when (state.selectedTrade) {
-                            TradeType.ALUMINUM -> AluminumConfigSection(
-                                config = state.aluminumConfig,
-                                onChange = { cfg -> onUpdateState { it.copy(aluminumConfig = cfg) } }
-                            )
-                            TradeType.WELDING -> WeldingConfigSection(
-                                config = state.weldingConfig,
-                                onChange = { cfg -> onUpdateState { it.copy(weldingConfig = cfg) } }
-                            )
-                            TradeType.BLOCKWORK -> BlockworkConfigSection(
-                                config = state.blockworkConfig,
-                                blockDamageSummary = state.editableDraft?.blockDamageSummary,
-                                onChange = { cfg -> onUpdateState { it.copy(blockworkConfig = cfg) } }
-                            )
-                            TradeType.ROOFING_WOOD -> RoofingWoodConfigSection(
-                                config = state.roofingWoodConfig,
-                                onChange = { cfg -> onUpdateState { it.copy(roofingWoodConfig = cfg) } }
-                            )
-                        }
-                    }
-                }
-
-                // Artisan & Site Engineer Services (Room Catalog)
-                if (availableServices.isNotEmpty()) {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("3. Artisan & Site Services (Room)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            }
-                            Text(
-                                text = "Tap services to include in this quotation:",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            availableServices.forEach { svc ->
-                                val selected = state.selectedServices.find { it.serviceId == svc.id }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onToggleService(svc) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (selected != null) Icons.Default.CheckCircle else Icons.Default.Build,
-                                            contentDescription = null,
-                                            tint = if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                text = "${svc.tradeCategory} • ${Formatters.formatNaira(svc.unitPriceNgn)} / ${svc.unitLabel}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        if (selected != null) {
-                                            var qtyStr by remember(selected.serviceId) {
-                                                mutableStateOf(Formatters.formatQty(selected.quantity))
-                                            }
-                                            OutlinedTextField(
-                                                value = qtyStr,
-                                                onValueChange = { raw ->
-                                                    qtyStr = raw
-                                                    raw.toDoubleOrNull()?.let { q -> onUpdateServiceQty(svc.id, q) }
-                                                },
-                                                label = { Text("Qty") },
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                                singleLine = true,
-                                                modifier = Modifier.width(72.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Labor, Workers & Logistics Card
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Engineering, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("4. Labor Workers & Logistics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            var workersText by remember(state.workerCount) { mutableStateOf(state.workerCount.toString()) }
-                            OutlinedTextField(
-                                value = workersText,
-                                onValueChange = { raw ->
-                                    workersText = raw
-                                    raw.toIntOrNull()?.let { w ->
-                                        if (w >= 1) onUpdateState { it.copy(workerCount = w) }
-                                    }
-                                },
-                                label = { Text("No. of Workers") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("builder_workers_input")
-                            )
-
-                            val effectiveLabor = state.customLaborFee ?: state.editableDraft?.laborFee ?: 0.0
-                            var laborText by remember(state.customLaborFee, state.editableDraft?.laborFee) {
-                                mutableStateOf(effectiveLabor.toLong().toString())
-                            }
-                            OutlinedTextField(
-                                value = laborText,
-                                onValueChange = { raw ->
-                                    laborText = raw
-                                    if (raw.isBlank()) {
-                                        onUpdateState { it.copy(customLaborFee = null) }
-                                    } else {
-                                        raw.toDoubleOrNull()?.let { f ->
-                                            if (f >= 0.0) onUpdateState { it.copy(customLaborFee = f) }
-                                        }
-                                    }
-                                },
-                                label = { Text("Labor Fee (₦)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1.4f)
-                                    .testTag("builder_labor_input")
-                            )
-                        }
-                        var logisticsText by remember(state.logisticsFee) { mutableStateOf(state.logisticsFee.toLong().toString()) }
-                        OutlinedTextField(
-                            value = logisticsText,
-                            onValueChange = { raw ->
-                                logisticsText = raw
-                                raw.toDoubleOrNull()?.let { l ->
-                                    if (l >= 0.0) onUpdateState { it.copy(logisticsFee = l) }
-                                }
-                            },
-                            label = { Text("Transport & Site Logistics (₦)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = state.notes,
-                            onValueChange = { v -> onUpdateState { it.copy(notes = v) } },
-                            label = { Text("Additional Client Notes / Payment Terms") },
-                            maxLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-
-                // Stage-by-Stage Completion Dates Card
-                val draft = state.editableDraft
-                if (draft != null) {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "5. Estimated Conclusion by Stages",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            draft.stages.forEach { stage ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("${stage.stageOrder}. ${stage.stageName}", style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            text = "Est. Completion: ${Formatters.formatDate(stage.estimatedCompletionEpoch)} (${stage.milestonePercent}%)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    var daysText by remember(stage.id, stage.durationDays) { mutableStateOf(stage.durationDays.toString()) }
-                                    OutlinedTextField(
-                                        value = daysText,
-                                        onValueChange = { raw ->
-                                            daysText = raw
-                                            raw.toIntOrNull()?.let { d ->
-                                                if (d >= 1) onEditStageDays(stage.id, d)
-                                            }
-                                        },
-                                        label = { Text("Days") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        singleLine = true,
-                                        modifier = Modifier.width(74.dp)
-                                    )
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                            }
-                        }
-                    }
-
-                    // Calculated Bill of Materials & Services Preview
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "6. Materials & Services Breakdown (Tap to Adjust)",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            draft.lineItems.forEach { item ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { editingItem = item }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                            Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            val prefix = if (item.category == LineItemCategory.DAMAGES_MINUS) "-" else ""
-                                            Text(
-                                                text = prefix + Formatters.formatNaira(item.totalPrice),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (item.category == LineItemCategory.DAMAGES_MINUS) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Icon(Icons.Default.Edit, contentDescription = "Edit item", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -587,5 +281,680 @@ fun QuoteBuilderScreen(
                 TextButton(onClick = { editingItem = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun BuilderStepIndicator(
+    currentStep: Int,
+    onSelectStep: (Int) -> Unit
+) {
+    val steps = listOf("1. Client & Mode", "2. Specs & Scope", "3. Review & Save")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        steps.forEachIndexed { idx, label ->
+            val selected = currentStep == idx
+            val completed = idx < currentStep
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = when {
+                    selected -> MaterialTheme.colorScheme.primary
+                    completed -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelectStep(idx) }
+                    .testTag("builder_step_$idx")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            selected -> MaterialTheme.colorScheme.onPrimary
+                            completed -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuilderStepOneClientAndMode(
+    session: UserSession,
+    state: QuoteBuilderState,
+    enabledTrades: List<TradeType>,
+    savedCustomers: List<CustomerProfileEntity>,
+    savedProjects: List<ProjectWithQuotations>,
+    onSelectTrade: (TradeType) -> Unit,
+    onSelectCustomer: (CustomerProfileEntity) -> Unit,
+    onSelectProject: (ProjectWithQuotations?) -> Unit,
+    onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
+) {
+    // 1. Execution Mode Selector (Full Supply / Labor Only / Maintenance)
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Quotation Type", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuoteExecutionMode.entries.forEach { mode ->
+                    val selected = state.executionMode == mode
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onUpdateState { it.copy(executionMode = mode) } },
+                        label = { Text(mode.shortLabel, maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mode_${mode.name.lowercase()}")
+                    )
+                }
+            }
+            Text(
+                text = state.executionMode.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            HorizontalDivider()
+            Text("Trade Vertical", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(enabledTrades) { trade ->
+                    val accent = TradeAccentColor(trade)
+                    FilterChip(
+                        selected = state.selectedTrade == trade,
+                        onClick = { onSelectTrade(trade) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = tradeIconFor(trade),
+                                contentDescription = null,
+                                tint = if (state.selectedTrade == trade) MaterialTheme.colorScheme.primary else accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(trade.shortTitle) },
+                        modifier = Modifier.testTag("builder_trade_${trade.name.lowercase()}")
+                    )
+                }
+            }
+        }
+    }
+
+    // 2. Client & Project Card
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Client & Project Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (savedProjects.isNotEmpty()) {
+                Text(
+                    text = "Link to Saved Project",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = state.selectedProjectId == null,
+                            onClick = { onSelectProject(null) },
+                            label = { Text("Auto / New Project") }
+                        )
+                    }
+                    items(savedProjects, key = { it.project.id }) { pwq ->
+                        FilterChip(
+                            selected = state.selectedProjectId == pwq.project.id,
+                            onClick = { onSelectProject(pwq) },
+                            label = { Text(pwq.project.title) }
+                        )
+                    }
+                }
+            }
+            if (savedCustomers.isNotEmpty()) {
+                Text(
+                    text = "Quick-fill Saved Client",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(savedCustomers, key = { it.id }) { customer ->
+                        FilterChip(
+                            selected = state.selectedCustomerId == customer.id,
+                            onClick = { onSelectCustomer(customer) },
+                            label = { Text(customer.fullName) }
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = state.clientName,
+                onValueChange = { v -> onUpdateState { it.copy(clientName = v, selectedCustomerId = null) } },
+                label = { Text("Client Name *") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("builder_client_name")
+            )
+            OutlinedTextField(
+                value = state.title,
+                onValueChange = { v -> onUpdateState { it.copy(title = v) } },
+                label = { Text("Project Title (Optional)") },
+                placeholder = { Text("e.g. Lekki 4-Bed Solar & Inverter Setup") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("builder_project_title")
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = state.clientPhone,
+                    onValueChange = { v -> onUpdateState { it.copy(clientPhone = v) } },
+                    label = { Text("Client Phone") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = state.clientAddress,
+                    onValueChange = { v -> onUpdateState { it.copy(clientAddress = v) } },
+                    label = { Text("Site Address") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            DatePickerField(
+                label = "Project Start Date",
+                dateEpoch = state.projectStartDateEpoch,
+                onDateSelected = { epoch -> onUpdateState { it.copy(projectStartDateEpoch = epoch) } },
+                testTag = "builder_start_date"
+            )
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = "PDF Branding: ${session.businessName} (${session.fullName}) • Footer: Powered by Quote Ridge",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun BuilderStepTwoSpecsAndScope(
+    state: QuoteBuilderState,
+    availableServices: List<ArtisanServiceEntity>,
+    servicesExpanded: Boolean,
+    onToggleExpandServices: () -> Unit,
+    onToggleService: (ArtisanServiceEntity) -> Unit,
+    onUpdateServiceQty: (Long, Double) -> Unit,
+    onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
+) {
+    if (state.executionMode == QuoteExecutionMode.LABOR_ONLY) {
+        LaborOnlyChecklistBanner(
+            checklistCount = state.editableDraft?.clientSuppliedChecklist?.size ?: 0,
+            includeMinorConsumables = state.includeMinorConsumablesInLaborOnly,
+            onToggleMinorConsumables = { checked ->
+                onUpdateState { it.copy(includeMinorConsumablesInLaborOnly = checked) }
+            }
+        )
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = if (state.executionMode == QuoteExecutionMode.MAINTENANCE) {
+                    "${state.selectedTrade.shortTitle} Maintenance & Faults"
+                } else {
+                    "${state.selectedTrade.title} Specifications"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (state.executionMode == QuoteExecutionMode.MAINTENANCE) {
+                MaintenanceConfigSection(
+                    tradeType = state.selectedTrade,
+                    config = state.maintenanceConfig,
+                    onChange = { cfg -> onUpdateState { it.copy(maintenanceConfig = cfg) } }
+                )
+            } else {
+                val isLaborOnly = state.executionMode == QuoteExecutionMode.LABOR_ONLY
+                when (state.selectedTrade) {
+                    TradeType.ALUMINUM -> AluminumConfigSection(
+                        config = state.aluminumConfig,
+                        onChange = { cfg -> onUpdateState { it.copy(aluminumConfig = cfg) } }
+                    )
+                    TradeType.WELDING -> WeldingConfigSection(
+                        config = state.weldingConfig,
+                        onChange = { cfg -> onUpdateState { it.copy(weldingConfig = cfg) } }
+                    )
+                    TradeType.BLOCKWORK -> BlockworkConfigSection(
+                        config = state.blockworkConfig,
+                        blockDamageSummary = state.editableDraft?.blockDamageSummary,
+                        onChange = { cfg -> onUpdateState { it.copy(blockworkConfig = cfg) } }
+                    )
+                    TradeType.ROOFING_WOOD -> RoofingWoodConfigSection(
+                        config = state.roofingWoodConfig,
+                        onChange = { cfg -> onUpdateState { it.copy(roofingWoodConfig = cfg) } }
+                    )
+                    TradeType.ELECTRICAL -> ElectricalConfigSection(
+                        config = state.electricalConfig,
+                        isLaborOnly = isLaborOnly,
+                        onChange = { cfg -> onUpdateState { it.copy(electricalConfig = cfg) } }
+                    )
+                    TradeType.PLUMBING -> PlumbingConfigSection(
+                        config = state.plumbingConfig,
+                        isLaborOnly = isLaborOnly,
+                        onChange = { cfg -> onUpdateState { it.copy(plumbingConfig = cfg) } }
+                    )
+                    TradeType.SOLAR -> SolarConfigSection(
+                        config = state.solarConfig,
+                        isLaborOnly = isLaborOnly,
+                        onChange = { cfg -> onUpdateState { it.copy(solarConfig = cfg) } }
+                    )
+                }
+            }
+        }
+    }
+
+    // Collapsible Artisan Services
+    if (availableServices.isNotEmpty()) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onToggleExpandServices),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text("Extra Artisan & Site Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (state.selectedServices.isEmpty()) "Optional • ${availableServices.size} available" else "${state.selectedServices.size} selected",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (servicesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (servicesExpanded) "Collapse services" else "Expand services"
+                    )
+                }
+
+                AnimatedVisibility(visible = servicesExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        availableServices.forEach { svc ->
+                            val selected = state.selectedServices.find { it.serviceId == svc.id }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleService(svc) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected != null) Icons.Default.CheckCircle else Icons.Default.Build,
+                                        contentDescription = null,
+                                        tint = if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = "${svc.tradeCategory} • ${Formatters.formatNaira(svc.unitPriceNgn)} / ${svc.unitLabel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    if (selected != null) {
+                                        var qtyStr by remember(selected.serviceId) {
+                                            mutableStateOf(Formatters.formatQty(selected.quantity))
+                                        }
+                                        OutlinedTextField(
+                                            value = qtyStr,
+                                            onValueChange = { raw ->
+                                                qtyStr = raw
+                                                raw.toDoubleOrNull()?.let { q -> onUpdateServiceQty(svc.id, q) }
+                                            },
+                                            label = { Text("Qty") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier.width(72.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Crew, Labor Fee & Transport
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Engineering, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Crew, Workmanship & Logistics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                var workersText by remember(state.workerCount) { mutableStateOf(state.workerCount.toString()) }
+                OutlinedTextField(
+                    value = workersText,
+                    onValueChange = { raw ->
+                        workersText = raw
+                        raw.toIntOrNull()?.let { w ->
+                            if (w >= 1) onUpdateState { it.copy(workerCount = w) }
+                        }
+                    },
+                    label = { Text("Workers") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("builder_workers_input")
+                )
+
+                val effectiveLabor = state.customLaborFee ?: state.editableDraft?.effectiveLaborFee ?: 0.0
+                var laborText by remember(state.customLaborFee, state.editableDraft?.effectiveLaborFee) {
+                    mutableStateOf(effectiveLabor.toLong().toString())
+                }
+                OutlinedTextField(
+                    value = laborText,
+                    onValueChange = { raw ->
+                        laborText = raw
+                        if (raw.isBlank()) {
+                            onUpdateState { it.copy(customLaborFee = null) }
+                        } else {
+                            raw.toDoubleOrNull()?.let { f ->
+                                if (f >= 0.0) onUpdateState { it.copy(customLaborFee = f) }
+                            }
+                        }
+                    },
+                    label = {
+                        Text(if (state.executionMode == QuoteExecutionMode.FULL_SUPPLY_AND_WORK) "Labor Fee (₦)" else "Total Labor Override (₦)")
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .testTag("builder_labor_input")
+                )
+            }
+            var logisticsText by remember(state.logisticsFee) { mutableStateOf(state.logisticsFee.toLong().toString()) }
+            OutlinedTextField(
+                value = logisticsText,
+                onValueChange = { raw ->
+                    logisticsText = raw
+                    raw.toDoubleOrNull()?.let { l ->
+                        if (l >= 0.0) onUpdateState { it.copy(logisticsFee = l) }
+                    }
+                },
+                label = { Text("Transport & Site Logistics (₦)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = state.notes,
+                onValueChange = { v -> onUpdateState { it.copy(notes = v) } },
+                label = { Text("Payment Terms & Client Remarks") },
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun BuilderStepThreeReviewAndSave(
+    session: UserSession,
+    state: QuoteBuilderState,
+    onEditLineItem: (LineItemDraft) -> Unit,
+    onEditStageDays: (String, Int) -> Unit
+) {
+    val draft = state.editableDraft ?: return
+
+    // Financial Summary Card
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Financial Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Client: ${state.clientName.ifBlank { "(Not entered yet)" }} • Prepared by ${session.businessName}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            HorizontalDivider()
+            if (draft.materialsSubtotal > 0.0) {
+                SummaryRow(
+                    if (draft.executionMode == QuoteExecutionMode.LABOR_ONLY) "Site Consumables" else "Materials / Spares",
+                    Formatters.formatNaira(draft.materialsSubtotal)
+                )
+            }
+            if (draft.servicesSubtotal > 0.0) {
+                SummaryRow("Artisan Services", Formatters.formatNaira(draft.servicesSubtotal))
+            }
+            if (draft.damagesNetAdjustment != 0.0) {
+                SummaryRow("Damages Adjustment (+/-)", Formatters.formatNaira(draft.damagesNetAdjustment))
+            }
+            SummaryRow("Workmanship / Labor (${draft.workerCount} crew)", Formatters.formatNaira(draft.effectiveLaborFee))
+            SummaryRow("Transport & Site Logistics", Formatters.formatNaira(draft.logisticsFee))
+            HorizontalDivider()
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Grand Total", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = Formatters.formatNaira(draft.grandTotal),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+
+    // Client-Supplied Readiness Checklist (Labor-Only)
+    if (draft.clientSuppliedChecklist.isNotEmpty()) {
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = "Client Material Readiness Checklist (${draft.clientSuppliedChecklist.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = "Included automatically on your Labor-Only PDF so the client knows what to have on site:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                draft.clientSuppliedChecklist.forEachIndexed { idx, line ->
+                    Text("${idx + 1}. $line", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+
+    // Stage Schedule Card
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Project Stages & Completion Timeline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            draft.stages.forEach { stage ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${stage.stageOrder}. ${stage.stageName}", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Est. Completion: ${Formatters.formatDate(stage.estimatedCompletionEpoch)} (${stage.milestonePercent}%)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    var daysText by remember(stage.id, stage.durationDays) { mutableStateOf(stage.durationDays.toString()) }
+                    OutlinedTextField(
+                        value = daysText,
+                        onValueChange = { raw ->
+                            daysText = raw
+                            raw.toIntOrNull()?.let { d -> if (d >= 1) onEditStageDays(stage.id, d) }
+                        },
+                        label = { Text("Days") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.width(74.dp)
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            }
+        }
+    }
+
+    // Itemized Breakdown Card
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Itemized Breakdown (Tap Any Row to Adjust)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            draft.lineItems.forEach { item ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEditLineItem(item) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+                                when (item.category) {
+                                    LineItemCategory.LABOR -> StatusPill(
+                                        text = "Labor",
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    LineItemCategory.SERVICE -> StatusPill(
+                                        text = "Service",
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    LineItemCategory.DAMAGES_PLUS -> StatusPill(
+                                        text = "+Buffer",
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    else -> Unit
+                                }
+                            }
+                            Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            val prefix = if (item.category == LineItemCategory.DAMAGES_MINUS) "-" else ""
+                            Text(
+                                text = prefix + Formatters.formatNaira(item.totalPrice),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (item.category == LineItemCategory.DAMAGES_MINUS) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(Icons.Default.Edit, contentDescription = "Edit item", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }

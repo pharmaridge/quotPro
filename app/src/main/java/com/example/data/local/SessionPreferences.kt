@@ -15,7 +15,13 @@ import kotlinx.coroutines.flow.map
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "quoteridge_session")
 
-const val DEFAULT_VERTICALS_CSV = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD"
+const val DEFAULT_VERTICALS_CSV = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR"
+
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
 
 fun parseAllowedVerticalsCsv(csv: String?): List<String> {
     val validNames = TradeType.entries.map { it.name }.toSet()
@@ -98,6 +104,18 @@ class SessionPreferences(private val context: Context) {
         val AUTH_SOURCE = stringPreferencesKey("auth_source")
         val LAST_SYNCED = longPreferencesKey("last_synced")
         val ADMIN_SETUP_COMPLETED = booleanPreferencesKey("admin_setup_completed")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+    }
+
+    val themeModeFlow: Flow<AppThemeMode> = context.sessionDataStore.data.map { prefs ->
+        val raw = prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM.name
+        AppThemeMode.entries.find { it.name == raw } ?: AppThemeMode.SYSTEM
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.sessionDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
     }
 
     val sessionFlow: Flow<UserSession?> = context.sessionDataStore.data.map { prefs ->

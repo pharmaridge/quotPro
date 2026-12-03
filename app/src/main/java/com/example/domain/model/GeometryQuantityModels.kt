@@ -86,3 +86,57 @@ data class WeldingQuantityResult(
     val discSets: Double,
     val paintTins: Double
 )
+
+/**
+ * Physical quantity output for Nigerian Electrical Installation estimation.
+ */
+data class ElectricalQuantityResult(
+    val totalPointsCount: Int,
+    val lightingPoints: Int,
+    val socketPoints13A: Int,
+    val heavyPoints15A: Int,
+    val conduitPipes20mm: Double,
+    val conduitPipes25mm: Double,
+    val knockoutBoxesAndTees: Double,
+    val cableCoils1_5mm: Double,
+    val cableCoils2_5mm: Double,
+    val cableCoils4mm: Double,
+    val switchAndSocketAccessories: Int,
+    val lightFittingsCount: Int,
+    val distributionBoardUnits: Double,
+    val changeoverAndEarthingSets: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Plumbing & Waterworks estimation.
+ */
+data class PlumbingQuantityResult(
+    val bathroomsCount: Int,
+    val kitchensCount: Int,
+    val storeysCount: Int,
+    val totalWetPoints: Int,
+    val pprSupplyPipes20_25mm: Double,
+    val pprRiserPipes32mm: Double,
+    val pvcWasteSoilPipes: Double,
+    val brassValvesAndFittingsSets: Double,
+    val wcAndBasinSets: Double,
+    val waterHeatersCount: Double,
+    val overheadTankUnits: Double,
+    val boosterPumpSets: Double,
+    val inspectionChamberSets: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Solar & Inverter System estimation.
+ */
+data class SolarQuantityResult(
+    val panelCount: Int,
+    val totalSolarWatts: Int,
+    val batteryCount: Int,
+    val inverterUnits: Int,
+    val aluminumRailSets: Double,
+    val pvTwinCable6mmMeters: Double,
+    val batteryCable25mmMeters: Double,
+    val protectionAndEarthingSets: Double,
+    val batteryRackUnits: Double
+)

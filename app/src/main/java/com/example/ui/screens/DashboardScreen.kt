@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -24,29 +23,42 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.AppThemeMode
 import com.example.data.local.CustomerProfileEntity
 import com.example.data.local.CustomerWithQuotations
 import com.example.data.local.ProjectEntity
 import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.UserSession
+import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.TradeType
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.StatusPill
+import com.example.ui.components.ThemeModeToggleButton
 import com.example.ui.components.TradeAccentColor
+import com.example.ui.components.tradeIconFor
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassSoft
+import com.example.ui.theme.EmeraldDeep
 import com.example.util.Formatters
+
+private enum class DashboardWorkspaceTab(val label: String) {
+    QUOTES("Quotes"),
+    PROJECTS("Projects"),
+    CLIENTS("Clients")
+}
 
 @Composable
 fun DashboardScreen(
     session: UserSession,
+    themeMode: AppThemeMode,
     quotations: List<QuotationWithDetails>,
     projects: List<ProjectWithQuotations>,
     savedCustomers: List<CustomerProfileEntity>,
     customersWithQuotations: List<CustomerWithQuotations>,
     isSupabaseConfigured: Boolean,
-    onCreateQuote: (TradeType, ProjectEntity?) -> Unit,
+    onCycleThemeMode: (AppThemeMode) -> Unit,
+    onCreateQuote: (TradeType, ProjectEntity?, QuoteExecutionMode) -> Unit,
     onCreateProject: (
         title: String,
         siteAddress: String,
@@ -72,13 +84,18 @@ fun DashboardScreen(
     onDeleteQuote: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var activeTab by remember { mutableStateOf(DashboardWorkspaceTab.QUOTES) }
+    var quickMode by remember { mutableStateOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<TradeType?>(null) }
     var selectedProjectId by remember { mutableStateOf<Long?>(null) }
     var showCreateProjectDialog by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<ProjectEntity?>(null) }
-    var showClientsDialog by remember { mutableStateOf(false) }
     var projectToDelete by remember { mutableStateOf<ProjectEntity?>(null) }
+    var showCreateClientDialog by remember { mutableStateOf(false) }
+    var editingClient by remember { mutableStateOf<CustomerProfileEntity?>(null) }
+    var clientToDelete by remember { mutableStateOf<CustomerProfileEntity?>(null) }
+
     val enabledTrades = remember(session) { session.enabledTrades() }
 
     LaunchedEffect(enabledTrades) {
@@ -100,6 +117,16 @@ fun DashboardScreen(
         }
     }
 
+    val filteredClients = remember(customersWithQuotations, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) customersWithQuotations
+        else customersWithQuotations.filter {
+            it.customer.fullName.contains(q, ignoreCase = true) ||
+                it.customer.phone.contains(q, ignoreCase = true) ||
+                it.customer.siteAddress.contains(q, ignoreCase = true)
+        }
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -107,20 +134,20 @@ fun DashboardScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp),
+                .widthIn(max = 760.dp),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Artisan / Site Engineer Personal Branded Business Header Card
+            // 1. Compact Personal Branded Hero Card
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+                    colors = CardDefaults.cardColors(containerColor = EmeraldDeep),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -130,7 +157,7 @@ fun DashboardScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = session.businessName.uppercase(),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = BrassGold,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -138,54 +165,52 @@ fun DashboardScreen(
                                 )
                                 Text(
                                     text = "Welcome, ${session.fullName}",
-                                    style = MaterialTheme.typography.headlineSmall,
+                                    style = MaterialTheme.typography.titleLarge,
                                     color = Color.White,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            val subBadge = if (session.maxQuotes > 0) {
-                                "${quotations.size}/${session.maxQuotes} • ${session.daysRemaining()}d"
-                            } else {
-                                "${session.daysRemaining()}d left"
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val subBadge = if (session.maxQuotes > 0) {
+                                    "${quotations.size}/${session.maxQuotes} • ${session.daysRemaining()}d"
+                                } else {
+                                    "${session.daysRemaining()}d"
+                                }
+                                StatusPill(
+                                    text = subBadge,
+                                    containerColor = BrassSoft,
+                                    contentColor = Color(0xFF3E2A00)
+                                )
+                                ThemeModeToggleButton(
+                                    currentMode = themeMode,
+                                    onCycleMode = onCycleThemeMode,
+                                    tint = Color.White
+                                )
                             }
-                            StatusPill(
-                                text = subBadge,
-                                containerColor = BrassSoft,
-                                contentColor = Color(0xFF3E2A00)
-                            )
                         }
-                        Text(
-                            text = "Your personal business branding is stamped on every PDF you print, with \"Powered by Quote Ridge\" in the footer.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.86f)
-                        )
+
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Column {
-                                Text("PROJECTS", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
-                                Text(
-                                    text = "${projects.size}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text("QUOTES", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                                Text("${quotations.size}", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                             Column {
-                                Text("SAVED QUOTES", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
-                                Text(
-                                    text = "${quotations.size}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text("PROJECTS", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                                Text("${projects.size}", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                             Column {
-                                Text("PORTFOLIO VALUE", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                                Text("PORTFOLIO VALUE", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
                                 Text(
                                     text = Formatters.formatNaira(quotations.sumOf { it.quotation.grandTotal }),
-                                    style = MaterialTheme.typography.titleLarge,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = BrassGold,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -199,77 +224,199 @@ fun DashboardScreen(
                 OfflineStorageBanner(isSupabaseConfigured = isSupabaseConfigured)
             }
 
-            // Local Projects (Room) Section
+            // 2. Quick-Start Quote Strip (Full Supply / Labor Only / Maintenance + Horizontal Trade Carousel)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Start New Quote",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${enabledTrades.size} trade(s)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuoteExecutionMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = quickMode == mode,
+                                onClick = { quickMode = mode },
+                                label = { Text(mode.shortLabel) },
+                                modifier = Modifier.testTag("dashboard_mode_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(enabledTrades) { trade ->
+                            TradeQuickCompactCard(
+                                trade = trade,
+                                modeLabel = quickMode.shortLabel,
+                                onClick = { onCreateQuote(trade, null, quickMode) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Uncluttered Workspace Switcher (Quotes | Projects | Clients)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Local Projects (Room)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = { showClientsDialog = true },
-                            modifier = Modifier.testTag("open_clients_btn")
-                        ) {
-                            Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Clients (${savedCustomers.size})")
+                    DashboardWorkspaceTab.entries.forEach { tab ->
+                        val count = when (tab) {
+                            DashboardWorkspaceTab.QUOTES -> quotations.size
+                            DashboardWorkspaceTab.PROJECTS -> projects.size
+                            DashboardWorkspaceTab.CLIENTS -> savedCustomers.size
                         }
-                        TextButton(
-                            onClick = { showCreateProjectDialog = true },
-                            modifier = Modifier.testTag("add_project_btn")
-                        ) {
-                            Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Project")
+                        val tag = when (tab) {
+                            DashboardWorkspaceTab.QUOTES -> "tab_workspace_quotes"
+                            DashboardWorkspaceTab.PROJECTS -> "tab_workspace_projects"
+                            DashboardWorkspaceTab.CLIENTS -> "open_clients_btn"
+                        }
+                        FilterChip(
+                            selected = activeTab == tab,
+                            onClick = { activeTab = tab },
+                            label = { Text("${tab.label} ($count)", maxLines = 1) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(tag)
+                        )
+                    }
+                }
+            }
+
+            when (activeTab) {
+                DashboardWorkspaceTab.QUOTES -> {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (selectedProjectId != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Filtered to selected project",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    TextButton(onClick = { selectedProjectId = null }) {
+                                        Text("Show All Quotes")
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search client, title, or quote ref...") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("dashboard_search_input")
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedFilter == null,
+                                        onClick = { selectedFilter = null },
+                                        label = { Text("All (${quotations.size})") },
+                                        modifier = Modifier.testTag("filter_all")
+                                    )
+                                }
+                                items(enabledTrades) { trade ->
+                                    FilterChip(
+                                        selected = selectedFilter == trade,
+                                        onClick = { selectedFilter = if (selectedFilter == trade) null else trade },
+                                        label = { Text(trade.shortTitle) },
+                                        modifier = Modifier.testTag("filter_${trade.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredQuotes.isEmpty()) {
+                        item {
+                            EmptyWorkspaceCard(
+                                title = if (quotations.isEmpty()) "No Quotations Yet" else "No Matching Quotations",
+                                subtitle = "Pick a trade card above in Full Supply, Labor-Only, or Maintenance mode to build an itemized Naira quote and branded PDF.",
+                                showIllustration = quotations.isEmpty()
+                            )
+                        }
+                    } else {
+                        items(filteredQuotes, key = { it.quotation.id }) { details ->
+                            SavedQuoteCard(
+                                details = details,
+                                onOpen = { onOpenQuote(details.quotation.id) },
+                                onDelete = { onDeleteQuote(details.quotation.id) }
+                            )
                         }
                     }
                 }
 
-                if (projects.isEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "No projects yet. Tap \"New Project\" or save any quotation to create a local project automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp)
-                        )
+                DashboardWorkspaceTab.PROJECTS -> {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Site Projects (${projects.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            FilledTonalButton(
+                                onClick = { showCreateProjectDialog = true },
+                                modifier = Modifier.testTag("add_project_btn")
+                            ) {
+                                Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("New Project")
+                            }
+                        }
                     }
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (projects.isEmpty()) {
+                        item {
+                            EmptyWorkspaceCard(
+                                title = "No Projects Yet",
+                                subtitle = "Tap New Project or save any quotation to organize quotes by building site.",
+                                showIllustration = false
+                            )
+                        }
+                    } else {
                         items(projects, key = { it.project.id }) { pwq ->
                             val proj = pwq.project
                             val trade = TradeType.entries.find { it.name == proj.tradeCategory } ?: TradeType.ALUMINUM
-                            val isSelected = selectedProjectId == proj.id
+                            val accent = TradeAccentColor(trade)
                             Card(
-                                shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                                ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                ),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                                 modifier = Modifier
-                                    .width(230.dp)
+                                    .fillMaxWidth()
                                     .clickable {
-                                        selectedProjectId = if (isSelected) null else proj.id
+                                        selectedProjectId = proj.id
+                                        activeTab = DashboardWorkspaceTab.QUOTES
                                     }
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,52 +424,39 @@ fun DashboardScreen(
                                     ) {
                                         StatusPill(
                                             text = trade.shortTitle,
-                                            containerColor = TradeAccentColor(trade).copy(alpha = 0.14f),
-                                            contentColor = TradeAccentColor(trade)
+                                            containerColor = accent.copy(alpha = 0.14f),
+                                            contentColor = accent
                                         )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(
-                                                onClick = { onCreateQuote(trade, proj) },
-                                                modifier = Modifier.size(32.dp)
+                                                onClick = { onCreateQuote(trade, proj, quickMode) },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
                                             ) {
-                                                Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project", modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project")
                                             }
                                             IconButton(
                                                 onClick = { editingProject = proj },
                                                 modifier = Modifier
-                                                    .size(32.dp)
+                                                    .minimumInteractiveComponentSize()
                                                     .testTag("edit_project_${proj.id}")
                                             ) {
-                                                Icon(Icons.Default.Edit, contentDescription = "Edit project", modifier = Modifier.size(17.dp))
+                                                Icon(Icons.Default.Edit, contentDescription = "Edit project")
                                             }
                                             IconButton(
                                                 onClick = { projectToDelete = proj },
                                                 modifier = Modifier
-                                                    .size(32.dp)
+                                                    .minimumInteractiveComponentSize()
                                                     .testTag("delete_project_${proj.id}")
                                             ) {
-                                                Icon(
-                                                    Icons.Default.DeleteOutline,
-                                                    contentDescription = "Delete project",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
+                                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete project", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                     }
-                                    Text(
-                                        text = proj.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(proj.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     Text(
                                         text = "${pwq.quotations.size} quote(s) • ${proj.siteAddress.ifBlank { "On-site" }}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     val nextStatus = when (proj.status) {
                                         "PLANNING" -> "IN_PROGRESS"
@@ -335,10 +469,10 @@ fun DashboardScreen(
                                         modifier = Modifier.clickable { onUpdateProjectStatus(proj.id, nextStatus) }
                                     ) {
                                         Text(
-                                            text = "${proj.status.replace('_', ' ')} (tap to update)",
+                                            text = "${proj.status.replace('_', ' ')} (tap to cycle status)",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -346,151 +480,87 @@ fun DashboardScreen(
                         }
                     }
                 }
-            }
 
-            // Trade Quick Launch Section
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "New Quotation by Trade",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (enabledTrades.size < TradeType.entries.size) {
-                        Text(
-                            text = "Assigned Verticals: ${enabledTrades.joinToString(" • ") { it.shortTitle }}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    enabledTrades.chunked(2).forEach { pair ->
+                DashboardWorkspaceTab.CLIENTS -> {
+                    item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            pair.forEach { trade ->
-                                TradeQuickCard(
-                                    trade = trade,
-                                    icon = tradeIcon(trade),
-                                    onClick = { onCreateQuote(trade, null) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
+                            Text("Client Directory (${savedCustomers.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            FilledTonalButton(
+                                onClick = { showCreateClientDialog = true },
+                                modifier = Modifier.testTag("add_client_profile_btn")
+                            ) {
+                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Client")
                             }
                         }
                     }
-                }
-            }
-
-            // Search & Filter Saved Quotes
-            item {
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (selectedProjectId != null) "Project Quotations" else "Saved Quotations (On-Device)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (selectedProjectId != null) {
-                        TextButton(onClick = { selectedProjectId = null }) {
-                            Text("Show All")
+                    if (filteredClients.isEmpty()) {
+                        item {
+                            EmptyWorkspaceCard(
+                                title = "No Saved Clients Yet",
+                                subtitle = "Tap Add Client or save a quotation to store client phone numbers, site addresses, and history locally.",
+                                showIllustration = false
+                            )
                         }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search client, project title, or quote ref...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                    } else {
+                        items(filteredClients, key = { it.customer.id }) { cwq ->
+                            val c = cwq.customer
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(c.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            if (c.companyOrLabel.isNotBlank()) {
+                                                Text(c.companyOrLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            StatusPill(
+                                                text = "${cwq.quotations.size} quote(s)",
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                            IconButton(onClick = { editingClient = c }) {
+                                                Icon(Icons.Default.Edit, contentDescription = "Edit client")
+                                            }
+                                            IconButton(onClick = { clientToDelete = c }) {
+                                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete client", tint = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
+                                    val contact = listOf(c.phone, c.email).filter { it.isNotBlank() }.joinToString(" • ")
+                                    if (contact.isNotBlank()) {
+                                        Text(contact, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (c.siteAddress.isNotBlank()) {
+                                        Text("Site: ${c.siteAddress}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (cwq.quotations.isNotEmpty()) {
+                                        Text(
+                                            text = "Total Quoted: ${Formatters.formatNaira(cwq.quotations.sumOf { it.grandTotal })}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("dashboard_search_input")
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedFilter == null,
-                            onClick = { selectedFilter = null },
-                            label = { Text("All (${quotations.size})") },
-                            modifier = Modifier.testTag("filter_all")
-                        )
                     }
-                    items(enabledTrades) { trade ->
-                        FilterChip(
-                            selected = selectedFilter == trade,
-                            onClick = { selectedFilter = if (selectedFilter == trade) null else trade },
-                            label = { Text(trade.shortTitle) },
-                            modifier = Modifier.testTag("filter_${trade.name.lowercase()}")
-                        )
-                    }
-                }
-            }
-
-            if (filteredQuotes.isEmpty()) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_empty_quotes),
-                                contentDescription = "No quotations yet",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(160.dp, 120.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                            )
-                            Text(
-                                text = if (quotations.isEmpty()) "No Quotations Yet" else "No Matching Quotations",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Tap any trade card above to enter dimensions in mm, cm, m, ft, or inches and generate an itemized Naira quote & branded PDF.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            } else {
-                items(filteredQuotes, key = { it.quotation.id }) { details ->
-                    SavedQuoteCard(
-                        details = details,
-                        onOpen = { onOpenQuote(details.quotation.id) },
-                        onDelete = { onDeleteQuote(details.quotation.id) }
-                    )
                 }
             }
         }
@@ -531,20 +601,11 @@ fun DashboardScreen(
         )
     }
 
-    if (showClientsDialog) {
-        ClientsDirectoryDialog(
-            customers = customersWithQuotations,
-            onDismiss = { showClientsDialog = false },
-            onSaveClient = onSaveCustomer,
-            onDeleteClient = onDeleteCustomer
-        )
-    }
-
     projectToDelete?.let { proj ->
         AlertDialog(
             onDismissRequest = { projectToDelete = null },
             title = { Text("Delete Local Project?") },
-            text = { Text("Remove \"${proj.title}\" from your local Room project list? Existing saved quotations will remain intact.") },
+            text = { Text("Remove \"${proj.title}\" from your local Room project list? Saved quotations remain intact.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -556,69 +617,146 @@ fun DashboardScreen(
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { projectToDelete = null }) { Text("Cancel") }
+            dismissButton = { TextButton(onClick = { projectToDelete = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showCreateClientDialog || editingClient != null) {
+        val target = editingClient
+        ClientEditorDialog(
+            initial = target,
+            onDismiss = {
+                showCreateClientDialog = false
+                editingClient = null
+            },
+            onSave = { name, phone, email, company, addr, notes ->
+                onSaveCustomer(target?.id ?: 0L, name, phone, email, company, addr, notes)
+                showCreateClientDialog = false
+                editingClient = null
             }
+        )
+    }
+
+    clientToDelete?.let { c ->
+        AlertDialog(
+            onDismissRequest = { clientToDelete = null },
+            title = { Text("Remove Client Profile?") },
+            text = { Text("Delete ${c.fullName} from saved clients? Saved quotations remain intact.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteCustomer(c.id)
+                        clientToDelete = null
+                    }
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { clientToDelete = null }) { Text("Cancel") } }
         )
     }
 }
 
-private fun tradeIcon(trade: TradeType): ImageVector = when (trade) {
-    TradeType.ALUMINUM -> Icons.Default.Window
-    TradeType.WELDING -> Icons.Default.Hardware
-    TradeType.BLOCKWORK -> Icons.Default.Foundation
-    TradeType.ROOFING_WOOD -> Icons.Default.Roofing
-}
-
 @Composable
-private fun TradeQuickCard(
+private fun TradeQuickCompactCard(
     trade: TradeType,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modeLabel: String,
+    onClick: () -> Unit
 ) {
     val accent = TradeAccentColor(trade)
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-        modifier = modifier
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .width(156.dp)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("trade_card_${trade.name.lowercase()}")
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Surface(
-                color = accent.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(38.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = trade.title,
-                        tint = accent,
-                        modifier = Modifier.size(22.dp)
-                    )
+                Surface(
+                    color = accent.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = tradeIconFor(trade),
+                            contentDescription = trade.title,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
+                Icon(
+                    imageVector = Icons.Default.AddCircleOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Text(
                 text = trade.shortTitle,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = trade.subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                text = "$modeLabel • ${trade.subtitle}",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyWorkspaceCard(
+    title: String,
+    subtitle: String,
+    showIllustration: Boolean
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (showIllustration) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_empty_quotes),
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(150.dp, 110.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -635,10 +773,18 @@ private fun SavedQuoteCard(
     val accent = TradeAccentColor(trade)
     var confirmDelete by remember { mutableStateOf(false) }
 
+    val modeBadge = remember(q.scopeSummary) {
+        when {
+            q.scopeSummary.startsWith("LABOR-ONLY", ignoreCase = true) -> "Labor-Only"
+            q.scopeSummary.startsWith("MAINTENANCE", ignoreCase = true) -> "Maintenance"
+            else -> null
+        }
+    }
+
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
@@ -655,7 +801,7 @@ private fun SavedQuoteCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StatusPill(
@@ -663,6 +809,13 @@ private fun SavedQuoteCard(
                         containerColor = accent.copy(alpha = 0.14f),
                         contentColor = accent
                     )
+                    if (modeBadge != null) {
+                        StatusPill(
+                            text = modeBadge,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
                     Text(
                         text = q.quoteNumber,
                         style = MaterialTheme.typography.labelSmall,

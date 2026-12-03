@@ -9,9 +9,13 @@ import kotlin.math.tan
 
 /**
  * Pure Kotlin geometric and material quantity estimation utility for Nigerian construction trades:
- * 1. Blockwork & Masonry (Foundation, Superstructure, Whole Building + / - Damages)
- * 2. Roofing Woodwork & Sheet Coverage (12ft standard timber lengths & slope trigonometry)
- * 3. Aluminum Frame & Glazing (6.4m / 5.8m standard profile lengths & glass/mesh area)
+ * 1. Blockwork & Masonry
+ * 2. Roofing Woodwork & Sheets
+ * 3. Aluminum Frames & Glazing
+ * 4. Welding & Metal Works
+ * 5. Electrical Installations
+ * 6. Plumbing & Waterworks
+ * 7. Solar & Inverter Systems
  */
 object MaterialQuantityEstimator {
 
@@ -306,6 +310,111 @@ object MaterialQuantityEstimator {
             electrodePackets = electrodePackets,
             discSets = discSets,
             paintTins = paintTins
+        )
+    }
+
+    fun estimateElectricalQuantities(config: ElectricalConfig): ElectricalQuantityResult {
+        val lights = config.lightingPoints.coerceAtLeast(1)
+        val sockets = config.socketPoints13A.coerceAtLeast(1)
+        val heavy = config.heavyPointsAcHeaterCooker.coerceAtLeast(0)
+        val totalPoints = lights + sockets + heavy
+
+        val isPipingOnly = config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY
+        val isSurface = config.approach == ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING
+
+        val conduit20 = if (isSurface) ceil(totalPoints * 0.9) else ceil(totalPoints * 1.8)
+        val conduit25 = if (isSurface) ceil((heavy + 4) * 0.8) else ceil((heavy * 1.4 + 8.0) * config.phase.feederMultiplier)
+        val boxesPacks = ceil(totalPoints / 16.0).coerceAtLeast(1.0)
+
+        val coils15 = if (isPipingOnly) 0.0 else ceil(lights / 11.0).coerceAtLeast(1.0)
+        val coils25 = if (isPipingOnly) 0.0 else ceil(sockets / 8.0).coerceAtLeast(1.0)
+        val coils40 = if (isPipingOnly || heavy == 0) 0.0 else ceil((heavy * config.phase.feederMultiplier) / 3.5).coerceAtLeast(1.0)
+
+        val accessoriesCount = if (isPipingOnly) 0 else (sockets + heavy + max(4, lights / 2))
+        val fittingsCount = if (isPipingOnly) 0 else lights
+        val dbUnits = if (isPipingOnly) 0.0 else 1.0
+        val changeoverSets = if (isPipingOnly || (!config.includeChangeoverSwitch && !config.includeCopperEarthingAndSurge)) 0.0 else 1.0
+
+        return ElectricalQuantityResult(
+            totalPointsCount = totalPoints,
+            lightingPoints = lights,
+            socketPoints13A = sockets,
+            heavyPoints15A = heavy,
+            conduitPipes20mm = conduit20,
+            conduitPipes25mm = conduit25,
+            knockoutBoxesAndTees = boxesPacks,
+            cableCoils1_5mm = coils15,
+            cableCoils2_5mm = coils25,
+            cableCoils4mm = coils40,
+            switchAndSocketAccessories = accessoriesCount,
+            lightFittingsCount = fittingsCount,
+            distributionBoardUnits = dbUnits,
+            changeoverAndEarthingSets = changeoverSets
+        )
+    }
+
+    fun estimatePlumbingQuantities(config: PlumbingConfig): PlumbingQuantityResult {
+        val baths = config.bathroomsCount.coerceAtLeast(1)
+        val kitchens = config.kitchensAndUtilityCount.coerceAtLeast(0)
+        val storeys = config.storeysCount.coerceAtLeast(1)
+        val wetPoints = (baths * 4) + (kitchens * 2)
+
+        val isSecondFixOnly = config.approach == PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK
+        val isFirstFixOnly = config.approach == PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY
+
+        val ppr20_25 = if (isSecondFixOnly) ceil(baths * 1.5) else ceil((baths * 5.5 + kitchens * 3.0) * (1.0 + (storeys - 1) * 0.25))
+        val ppr32 = if (isSecondFixOnly) ceil(storeys * 3.0) else ceil(5.0 + storeys * 4.0)
+        val pvcWaste = if (isSecondFixOnly) 0.0 else ceil(baths * 4.0 + kitchens * 2.5 + storeys * 3.0)
+        val brassSets = ceil((baths + kitchens).toDouble() * 0.75).coerceAtLeast(1.0)
+
+        val wcSets = if (isFirstFixOnly) 0.0 else baths.toDouble()
+        val heaters = if (!isFirstFixOnly && config.includeWaterHeaters) baths.toDouble() else 0.0
+        val tankUnits = if (!isFirstFixOnly && config.includeOverheadTankAndPump) 1.0 else 0.0
+        val pumpSets = if (!isFirstFixOnly && config.includeOverheadTankAndPump) 1.0 else 0.0
+        val chambers = if (!isSecondFixOnly && config.includeSepticTieInAndChambers) max(2, baths).toDouble() else 0.0
+
+        return PlumbingQuantityResult(
+            bathroomsCount = baths,
+            kitchensCount = kitchens,
+            storeysCount = storeys,
+            totalWetPoints = wetPoints,
+            pprSupplyPipes20_25mm = ppr20_25,
+            pprRiserPipes32mm = ppr32,
+            pvcWasteSoilPipes = pvcWaste,
+            brassValvesAndFittingsSets = brassSets,
+            wcAndBasinSets = wcSets,
+            waterHeatersCount = heaters,
+            overheadTankUnits = tankUnits,
+            boosterPumpSets = pumpSets,
+            inspectionChamberSets = chambers
+        )
+    }
+
+    fun estimateSolarQuantities(config: SolarConfig): SolarQuantityResult {
+        val includePvArray = config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY
+        val includeInverterAndBatt = config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE
+
+        val panels = if (includePvArray) config.panelCount.coerceAtLeast(1) else 0
+        val totalWatts = panels * config.panelWattage.watts
+        val batteries = if (includeInverterAndBatt) config.batteryCount.coerceAtLeast(1) else 0
+        val inverters = if (includeInverterAndBatt) 1 else 0
+
+        val railSets = if (panels > 0) ceil(panels / 2.0) else 0.0
+        val pvCableM = if (panels > 0) config.panelCableRunMeters.coerceAtLeast(10.0) * (if (panels > 6) 2.0 else 1.0) else 0.0
+        val battCableM = if (batteries > 0) ceil(batteries * 1.5 + 3.0) else 0.0
+        val protectionSets = if (config.includeDcAcProtectionAndEarthing) 1.0 else 0.0
+        val rackUnits = if (includeInverterAndBatt && config.includeSteelBatteryRack && batteries > 0) 1.0 else 0.0
+
+        return SolarQuantityResult(
+            panelCount = panels,
+            totalSolarWatts = totalWatts,
+            batteryCount = batteries,
+            inverterUnits = inverters,
+            aluminumRailSets = railSets,
+            pvTwinCable6mmMeters = pvCableM,
+            batteryCable25mmMeters = battCableM,
+            protectionAndEarthingSets = protectionSets,
+            batteryRackUnits = rackUnits
         )
     }
 }

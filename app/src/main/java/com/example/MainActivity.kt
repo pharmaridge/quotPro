@@ -23,15 +23,18 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.local.AppDatabase
+import com.example.data.local.AppThemeMode
 import com.example.data.local.SessionPreferences
 import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.QuotationRepository
+import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.TradeType
 import com.example.ui.screens.*
 import com.example.ui.theme.QuoteRidgeTheme
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.QuoteViewModel
+import kotlinx.coroutines.launch
 
 object Routes {
     const val DASHBOARD = "dashboard"
@@ -57,7 +60,10 @@ class MainActivity : ComponentActivity() {
         val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao)
 
         setContent {
-            QuoteRidgeTheme {
+            val themeMode by sessionPrefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
+            val appScope = rememberCoroutineScope()
+
+            QuoteRidgeTheme(themeMode = themeMode) {
                 val authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory(authRepo))
                 val quoteViewModel: QuoteViewModel = viewModel(factory = QuoteViewModel.Factory(quoteRepo))
 
@@ -94,6 +100,8 @@ class MainActivity : ComponentActivity() {
                         }
                         AuthenticatedAppShell(
                             session = activeSession,
+                            themeMode = themeMode,
+                            onChangeThemeMode = { mode -> appScope.launch { sessionPrefs.setThemeMode(mode) } },
                             authViewModel = authViewModel,
                             quoteViewModel = quoteViewModel
                         )
@@ -114,6 +122,8 @@ private data class TopTab(
 @Composable
 private fun AuthenticatedAppShell(
     session: UserSession,
+    themeMode: AppThemeMode,
+    onChangeThemeMode: (AppThemeMode) -> Unit,
     authViewModel: AuthViewModel,
     quoteViewModel: QuoteViewModel
 ) {
@@ -259,13 +269,15 @@ private fun AuthenticatedAppShell(
                     composable(Routes.DASHBOARD) {
                         DashboardScreen(
                             session = session,
+                            themeMode = themeMode,
                             quotations = quotations,
                             projects = projects,
                             savedCustomers = savedCustomers,
                             customersWithQuotations = customersWithQuotations,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
-                            onCreateQuote = { trade, project ->
-                                quoteViewModel.startNewQuote(trade, project)
+                            onCycleThemeMode = onChangeThemeMode,
+                            onCreateQuote = { trade, project, mode ->
+                                quoteViewModel.startNewQuote(trade, project, mode)
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
                             onCreateProject = { title, address, trade, desc, customerId, startEpoch ->
@@ -325,9 +337,11 @@ private fun AuthenticatedAppShell(
                     composable(Routes.PROFILE) {
                         ProfileSettingsScreen(
                             session = session,
+                            themeMode = themeMode,
                             quoteCount = quotations.size,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             isSyncing = authUiState.isLoading,
+                            onChangeThemeMode = onChangeThemeMode,
                             onSyncProfile = authViewModel::refreshProfile,
                             onUpdateBranding = authViewModel::updateMyBranding,
                             onLogout = authViewModel::logout

@@ -130,7 +130,7 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Aluminum • Welding • Blockwork • Wood & Roofing",
+                                text = "Aluminum • Welding • Blockwork • Roofing • Electrical • Plumbing • Solar",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f)
                             )

@@ -10,7 +10,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
@@ -25,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.local.AppThemeMode
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.StatusPill
@@ -34,9 +39,11 @@ import com.example.util.Formatters
 @Composable
 fun ProfileSettingsScreen(
     session: UserSession,
+    themeMode: AppThemeMode,
     quoteCount: Int,
     isSupabaseConfigured: Boolean,
     isSyncing: Boolean,
+    onChangeThemeMode: (AppThemeMode) -> Unit,
     onSyncProfile: () -> Unit,
     onUpdateBranding: (fullName: String, businessName: String, businessPhone: String, businessAddress: String) -> Unit,
     onLogout: () -> Unit,
@@ -207,6 +214,47 @@ fun ProfileSettingsScreen(
                         Icon(Icons.Default.Sync, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Sync Subscription Status")
+                    }
+                }
+            }
+
+            // Appearance / Theme Switcher Card
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("App Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = "Choose Light, Dark, or follow your phone's system theme. Note: Exported client PDFs always print on crisp white paper.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple(AppThemeMode.SYSTEM, "System", Icons.Default.BrightnessAuto),
+                            Triple(AppThemeMode.LIGHT, "Light", Icons.Default.LightMode),
+                            Triple(AppThemeMode.DARK, "Dark", Icons.Default.DarkMode)
+                        ).forEach { (mode, label, icon) ->
+                            FilterChip(
+                                selected = themeMode == mode,
+                                onClick = { onChangeThemeMode(mode) },
+                                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text(label) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("theme_mode_${mode.name.lowercase()}")
+                            )
+                        }
                     }
                 }
             }

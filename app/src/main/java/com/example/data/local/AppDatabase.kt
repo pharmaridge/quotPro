@@ -120,7 +120,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `allowedVerticals` TEXT NOT NULL DEFAULT 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD'")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `allowedVerticals` TEXT NOT NULL DEFAULT 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'")
             }
         }
 
@@ -138,8 +138,7 @@ abstract class AppDatabase : RoomDatabase() {
                             super.onCreate(db)
                             CoroutineScope(Dispatchers.IO).launch {
                                 INSTANCE?.let { database ->
-                                    seedDefaultRates(database.quotationDao())
-                                    seedDefaultServices(database.artisanServiceDao())
+                                    ensureSeededCatalog(database.quotationDao(), database.artisanServiceDao())
                                 }
                             }
                         }
@@ -151,51 +150,60 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         suspend fun ensureSeededCatalog(dao: QuotationDao, serviceDao: ArtisanServiceDao) {
-            if (dao.getAllRatesOnce().isEmpty()) {
-                seedDefaultRates(dao)
-            }
-            if (serviceDao.getAllServicesOnce().isEmpty()) {
-                seedDefaultServices(serviceDao)
+            seedMissingDefaultRates(dao)
+            seedMissingDefaultServices(serviceDao)
+        }
+
+        private suspend fun seedMissingDefaultRates(dao: QuotationDao) {
+            val existingKeys = dao.getAllRatesOnce().map { it.rateKey }.toSet()
+            val missing = QuotationCalculator.defaultMarketRates
+                .filterKeys { it !in existingKeys }
+                .map { (key, pair) ->
+                    val category = when {
+                        key.startsWith("alum_") -> "Aluminum"
+                        key.startsWith("weld_") -> "Welding"
+                        key.startsWith("wood_") || key.startsWith("roof_") || key.startsWith("carpenter_") -> "Woodwork & Roofing"
+                        key.startsWith("elec_") -> "Electrical"
+                        key.startsWith("plumb_") -> "Plumbing"
+                        key.startsWith("solar_") -> "Solar & Power"
+                        else -> "Blockwork & Masonry"
+                    }
+                    val unit = when {
+                        key.endsWith("_6m") || key.endsWith("_12ft") || key.endsWith("_12m") || key.endsWith("_len") || key.endsWith("_riser") || key.endsWith("_20mm") || key.endsWith("_25mm") -> "length"
+                        key.endsWith("_sqm") -> "m²"
+                        key.endsWith("_set") -> "set"
+                        key.endsWith("_pkt") -> "packet"
+                        key.endsWith("_tin") || key.endsWith("_4l") -> "tin"
+                        key.endsWith("_tonne") -> "tonne"
+                        key.endsWith("_50kg") -> "bag"
+                        key.endsWith("_roll") -> "roll"
+                        key.endsWith("_bag") -> "bag"
+                        key.endsWith("_pack") -> "pack"
+                        key.endsWith("_coil") -> "coil"
+                        key.endsWith("_4x8") -> "sheet"
+                        key.endsWith("_m") -> "meter"
+                        key.endsWith("_avg") -> "point"
+                        key.endsWith("_450w") || key.endsWith("_550w") -> "panel"
+                        key.startsWith("block_") -> "block"
+                        else -> "unit"
+                    }
+                    MaterialRateEntity(
+                        rateKey = key,
+                        label = pair.first,
+                        category = category,
+                        unitPriceNgn = pair.second,
+                        unit = unit,
+                        isCustom = false,
+                        ownerUserId = "SYSTEM"
+                    )
+                }
+            if (missing.isNotEmpty()) {
+                dao.upsertRates(missing)
             }
         }
 
-        private suspend fun seedDefaultRates(dao: QuotationDao) {
-            val entities = QuotationCalculator.defaultMarketRates.map { (key, pair) ->
-                val category = when {
-                    key.startsWith("alum_") -> "Aluminum"
-                    key.startsWith("weld_") -> "Welding"
-                    key.startsWith("wood_") || key.startsWith("roof_") || key.startsWith("carpenter_") -> "Woodwork & Roofing"
-                    else -> "Blockwork & Masonry"
-                }
-                val unit = when {
-                    key.endsWith("_6m") || key.endsWith("_12ft") || key.endsWith("_12m") -> "length"
-                    key.endsWith("_sqm") -> "m²"
-                    key.endsWith("_set") -> "set"
-                    key.endsWith("_pkt") -> "packet"
-                    key.endsWith("_tin") || key.endsWith("_4l") -> "tin"
-                    key.endsWith("_tonne") -> "tonne"
-                    key.endsWith("_50kg") -> "bag"
-                    key.endsWith("_roll") -> "roll"
-                    key.endsWith("_bag") -> "bag"
-                    key.endsWith("_4x8") -> "sheet"
-                    key.endsWith("_m") -> "meter"
-                    key.startsWith("block_") -> "block"
-                    else -> "unit"
-                }
-                MaterialRateEntity(
-                    rateKey = key,
-                    label = pair.first,
-                    category = category,
-                    unitPriceNgn = pair.second,
-                    unit = unit,
-                    isCustom = false,
-                    ownerUserId = "SYSTEM"
-                )
-            }
-            dao.upsertRates(entities)
-        }
-
-        private suspend fun seedDefaultServices(serviceDao: ArtisanServiceDao) {
+        private suspend fun seedMissingDefaultServices(serviceDao: ArtisanServiceDao) {
+            val existingCodes = serviceDao.getAllServicesOnce().map { it.serviceCode }.toSet()
             val defaults = listOf(
                 ArtisanServiceEntity(
                     ownerUserId = "SYSTEM",
@@ -269,6 +277,56 @@ abstract class AppDatabase : RoomDatabase() {
                 ),
                 ArtisanServiceEntity(
                     ownerUserId = "SYSTEM",
+                    serviceCode = "svc_elec_megger",
+                    name = "Megger Insulation & Phase Load Balancing Audit",
+                    tradeCategory = "Electrical",
+                    description = "Earth loop impedance check, circuit labeling & DB load balancing",
+                    unitLabel = "building",
+                    unitPriceNgn = 25000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_elec_avs_relay",
+                    name = "Whole-House AVS Voltage Protector & Surge Installation",
+                    tradeCategory = "Electrical",
+                    description = "Protects inverter, ACs and appliances from PHCN surge spikes",
+                    unitLabel = "unit",
+                    unitPriceNgn = 32000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_plumb_pressure_test",
+                    name = "PPR 6-Bar Hydrostatic Pressure & Leak Certification",
+                    tradeCategory = "Plumbing",
+                    description = "24-hour pressurized pipe hold test before tiling & plastering",
+                    unitLabel = "unit",
+                    unitPriceNgn = 20000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_plumb_tank_wash",
+                    name = "Overhead Tank Stanchion Welding & Piping Hookup",
+                    tradeCategory = "Plumbing",
+                    description = "Elevate tank platform tie-in, overflow & automatic float valve",
+                    unitLabel = "tank",
+                    unitPriceNgn = 38000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_solar_audit",
+                    name = "Energy Load Audit, Shading Survey & Breaker Separation",
+                    tradeCategory = "Solar & Power",
+                    description = "DB essential-load split so ACs/heaters bypass inverter bank",
+                    unitLabel = "project",
+                    unitPriceNgn = 28000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
                     serviceCode = "svc_site_supervision",
                     name = "Site Engineer Structural Inspection & QA Sign-Off",
                     tradeCategory = "Site Engineering",
@@ -277,8 +335,11 @@ abstract class AppDatabase : RoomDatabase() {
                     unitPriceNgn = 30000.0,
                     estimatedDays = 1
                 )
-            )
-            serviceDao.insertServices(defaults)
+            ).filter { it.serviceCode !in existingCodes }
+
+            if (defaults.isNotEmpty()) {
+                serviceDao.insertServices(defaults)
+            }
         }
     }
 }

@@ -25,7 +25,7 @@ create table if not exists public.artisan_accounts (
     subscription_start timestamptz not null default now(),
     subscription_end timestamptz not null default (now() + interval '30 days'),
     max_quotes integer not null default -1, -- -1 = unlimited quotes within subscription period
-    allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD',
+    allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
     is_active boolean not null default true,
     session_token text,
     created_at timestamptz not null default now(),
@@ -34,7 +34,7 @@ create table if not exists public.artisan_accounts (
 
 -- Safe idempotent upgrades if upgrading an existing Quote Ridge / NaijaQuote schema
 alter table public.artisan_accounts add column if not exists max_quotes integer not null default -1;
-alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD';
+alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR';
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
 
@@ -154,7 +154,7 @@ begin
         now(),
         now() + interval '10 years',
         -1,
-        'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD',
+        'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
         true,
         v_token
     )
@@ -374,7 +374,7 @@ create or replace function public.admin_create_user(
     p_role text,
     p_subscription_end_iso timestamptz,
     p_max_quotes integer default -1,
-    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD'
+    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
 )
 returns table (
     id uuid,
@@ -436,7 +436,7 @@ begin
         else 'ARTISAN'
     end;
 
-    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD');
+    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR');
 
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
@@ -476,7 +476,7 @@ create or replace function public.admin_update_subscription(
     p_subscription_end_iso timestamptz,
     p_max_quotes integer,
     p_is_active boolean,
-    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD'
+    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
 )
 returns table (
     id uuid,
@@ -510,7 +510,7 @@ begin
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
-    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD');
+    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR');
 
     update public.artisan_accounts as a
     set subscription_end = p_subscription_end_iso,

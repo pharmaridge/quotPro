@@ -1,12 +1,19 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.*
 import com.example.ui.components.DimensionFieldWithUnit
+import com.example.util.Formatters
 import kotlin.math.roundToInt
 
 @Composable
@@ -649,6 +657,587 @@ fun RoofingWoodConfigSection(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun ElectricalConfigSection(
+    config: ElectricalConfig,
+    isLaborOnly: Boolean = false,
+    onChange: (ElectricalConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EnumDropdownField(
+            label = "Electrical Execution Scope",
+            selectedLabel = config.approach.label,
+            options = ElectricalApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "elec_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Building Quick Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ElectricalBuildingPreset.entries) { preset ->
+                    FilterChip(
+                        selected = config.buildingPreset == preset,
+                        onClick = {
+                            onChange(
+                                config.copy(
+                                    buildingPreset = preset,
+                                    lightingPoints = preset.defaultLightingPoints,
+                                    socketPoints13A = preset.defaultSockets13A,
+                                    heavyPointsAcHeaterCooker = preset.defaultAcWaterHeater15A
+                                )
+                            )
+                        },
+                        label = { Text(preset.label) },
+                        modifier = Modifier.testTag("elec_preset_${preset.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f)) {
+                EnumDropdownField(
+                    label = "Power Phase / DB",
+                    selectedLabel = config.phase.label,
+                    options = ElectricalPhase.entries,
+                    optionLabel = { it.label },
+                    onSelect = { onChange(config.copy(phase = it)) },
+                    testTag = "elec_phase_dropdown"
+                )
+            }
+        }
+
+        if (!isLaborOnly && config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY) {
+            EnumDropdownField(
+                label = "Cable Standard (Nigerian Market)",
+                selectedLabel = config.cableTier.label,
+                options = NigerianCableTier.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(cableTier = it)) },
+                testTag = "elec_cable_dropdown"
+            )
+        }
+
+        HorizontalDivider()
+        Text("Circuit Points Count", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        CountStepperRow(
+            title = "Lighting Points & Fans",
+            subtitle = "Switches, ceiling roses & POP downlights (1.5mm²)",
+            value = config.lightingPoints,
+            minValue = 1,
+            maxValue = 150,
+            onValueChange = { onChange(config.copy(lightingPoints = it)) },
+            testTag = "elec_lighting_stepper"
+        )
+        CountStepperRow(
+            title = "13A Wall Socket Outlets",
+            subtitle = "Single & double power sockets (2.5mm²)",
+            value = config.socketPoints13A,
+            minValue = 1,
+            maxValue = 150,
+            onValueChange = { onChange(config.copy(socketPoints13A = it)) },
+            testTag = "elec_socket_stepper"
+        )
+        CountStepperRow(
+            title = "Heavy AC / Heater / Cooker (15A-32A)",
+            subtitle = "Dedicated 4.0mm² heavy spur circuits",
+            value = config.heavyPointsAcHeaterCooker,
+            minValue = 0,
+            maxValue = 60,
+            onValueChange = { onChange(config.copy(heavyPointsAcHeaterCooker = it)) },
+            testTag = "elec_heavy_stepper"
+        )
+
+        if (config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY) {
+            HorizontalDivider()
+            ToggleSettingRow(
+                title = "Include Gen / PHCN Changeover & Earthing Pit",
+                subtitle = "Adds changeover switch, surge protector, copper earth rod & salt/charcoal",
+                checked = config.includeChangeoverSwitch && config.includeCopperEarthingAndSurge,
+                onCheckedChange = {
+                    onChange(config.copy(includeChangeoverSwitch = it, includeCopperEarthingAndSurge = it))
+                },
+                testTag = "elec_earth_changeover_switch"
+            )
+        }
+    }
+}
+
+@Composable
+fun PlumbingConfigSection(
+    config: PlumbingConfig,
+    isLaborOnly: Boolean = false,
+    onChange: (PlumbingConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EnumDropdownField(
+            label = "Plumbing Work Approach",
+            selectedLabel = config.approach.label,
+            options = PlumbingApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "plumb_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        if (!isLaborOnly) {
+            EnumDropdownField(
+                label = "Pipe Grade & Pressure Rating",
+                selectedLabel = config.pipeGrade.label,
+                options = PlumbingPipeGrade.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(pipeGrade = it)) },
+                testTag = "plumb_grade_dropdown"
+            )
+        }
+
+        HorizontalDivider()
+        Text("Wet Areas & Building Rise", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        CountStepperRow(
+            title = "Bathrooms / Toilets",
+            subtitle = "WCs, washbasins, shower mixers & floor traps",
+            value = config.bathroomsCount,
+            minValue = 1,
+            maxValue = 30,
+            onValueChange = { onChange(config.copy(bathroomsCount = it)) },
+            testTag = "plumb_bath_stepper"
+        )
+        CountStepperRow(
+            title = "Kitchens & Laundry / Utility",
+            subtitle = "Stainless sink drainage, washing machine & bib taps",
+            value = config.kitchensAndUtilityCount,
+            minValue = 0,
+            maxValue = 10,
+            onValueChange = { onChange(config.copy(kitchensAndUtilityCount = it)) },
+            testTag = "plumb_kitchen_stepper"
+        )
+        CountStepperRow(
+            title = "Building Floors (Storeys)",
+            subtitle = "Sizes vertical 32mm risers & 110mm soil stacks",
+            value = config.storeysCount,
+            minValue = 1,
+            maxValue = 6,
+            onValueChange = { onChange(config.copy(storeysCount = it)) },
+            testTag = "plumb_storey_stepper"
+        )
+
+        if (config.approach != PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY) {
+            HorizontalDivider()
+            ToggleSettingRow(
+                title = "Include Overhead Geepee Tank & 1HP Pump",
+                subtitle = "Includes tank rigging, float switch & non-return check valve",
+                checked = config.includeOverheadTankAndPump,
+                onCheckedChange = { onChange(config.copy(includeOverheadTankAndPump = it)) },
+                testTag = "plumb_tank_switch"
+            )
+            if (config.includeOverheadTankAndPump && !isLaborOnly) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(TankCapacityOption.entries) { cap ->
+                        FilterChip(
+                            selected = config.tankCapacity == cap,
+                            onClick = { onChange(config.copy(tankCapacity = cap)) },
+                            label = { Text(cap.label) }
+                        )
+                    }
+                }
+            }
+            ToggleSettingRow(
+                title = "Include Bathroom Water Heaters",
+                subtitle = "15L–30L wall thermostat heaters & hot PPR lines",
+                checked = config.includeWaterHeaters,
+                onCheckedChange = { onChange(config.copy(includeWaterHeaters = it)) },
+                testTag = "plumb_heater_switch"
+            )
+        }
+
+        if (config.approach != PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK) {
+            ToggleSettingRow(
+                title = "Include Inspection Chambers & Septic Tie-In",
+                subtitle = "Heavy manhole covers & soakaway/septic drainage link",
+                checked = config.includeSepticTieInAndChambers,
+                onCheckedChange = { onChange(config.copy(includeSepticTieInAndChambers = it)) },
+                testTag = "plumb_septic_switch"
+            )
+        }
+    }
+}
+
+@Composable
+fun SolarConfigSection(
+    config: SolarConfig,
+    isLaborOnly: Boolean = false,
+    onChange: (SolarConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EnumDropdownField(
+            label = "Solar & Inverter Architecture",
+            selectedLabel = config.approach.label,
+            options = SolarApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "solar_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Inverter Capacity", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(SolarInverterCapacity.entries) { cap ->
+                    FilterChip(
+                        selected = config.inverterCapacity == cap,
+                        onClick = {
+                            val suggestedBat = if (config.batteryType == SolarBatteryType.LIFEPO4_5KWH_48V) {
+                                cap.suggestedLithiumCount
+                            } else {
+                                cap.suggestedTubularCount
+                            }
+                            onChange(
+                                config.copy(
+                                    inverterCapacity = cap,
+                                    panelCount = cap.suggestedPanels550W,
+                                    batteryCount = suggestedBat
+                                )
+                            )
+                        },
+                        label = { Text(cap.label.substringBefore(" (")) },
+                        modifier = Modifier.testTag("solar_cap_${cap.name.lowercase()}")
+                    )
+                }
+            }
+            Text(
+                text = config.inverterCapacity.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
+            if (!isLaborOnly) {
+                EnumDropdownField(
+                    label = "Battery Bank Chemistry",
+                    selectedLabel = config.batteryType.label,
+                    options = SolarBatteryType.entries,
+                    optionLabel = { it.label },
+                    onSelect = { type ->
+                        val suggestedBat = if (type == SolarBatteryType.LIFEPO4_5KWH_48V) {
+                            config.inverterCapacity.suggestedLithiumCount
+                        } else {
+                            config.inverterCapacity.suggestedTubularCount
+                        }
+                        onChange(config.copy(batteryType = type, batteryCount = suggestedBat))
+                    },
+                    testTag = "solar_battery_dropdown"
+                )
+            }
+            CountStepperRow(
+                title = "Battery Units",
+                subtitle = config.batteryType.unitDesc,
+                value = config.batteryCount,
+                minValue = 1,
+                maxValue = 16,
+                onValueChange = { onChange(config.copy(batteryCount = it)) },
+                testTag = "solar_battery_stepper"
+            )
+        }
+
+        if (config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY) {
+            if (!isLaborOnly) {
+                EnumDropdownField(
+                    label = "Solar Panel Wattage",
+                    selectedLabel = config.panelWattage.label,
+                    options = SolarPanelWattage.entries,
+                    optionLabel = { it.label },
+                    onSelect = { onChange(config.copy(panelWattage = it)) },
+                    testTag = "solar_panel_dropdown"
+                )
+            }
+            CountStepperRow(
+                title = "Solar Panels (${config.panelWattage.watts}W)",
+                subtitle = "Array output: ${Formatters.formatQty((config.panelCount * config.panelWattage.watts) / 1000.0)} kWp",
+                value = config.panelCount,
+                minValue = 1,
+                maxValue = 36,
+                onValueChange = { onChange(config.copy(panelCount = it)) },
+                testTag = "solar_panel_stepper"
+            )
+            Column {
+                Text(
+                    text = "Roof-to-Inverter PV Cable Run: ${config.panelCableRunMeters.toInt()} meters",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Slider(
+                    value = config.panelCableRunMeters.toFloat(),
+                    onValueChange = { onChange(config.copy(panelCableRunMeters = it.roundToInt().toDouble())) },
+                    valueRange = 10f..80f,
+                    steps = 13,
+                    modifier = Modifier.testTag("solar_cable_slider")
+                )
+            }
+        }
+
+        if (!isLaborOnly) {
+            HorizontalDivider()
+            ToggleSettingRow(
+                title = "Include DC/AC Breakers, Surge SPD & Earthing",
+                subtitle = "Thunderstorm surge arrestor, PV isolator & earth rod",
+                checked = config.includeDcAcProtectionAndEarthing,
+                onCheckedChange = { onChange(config.copy(includeDcAcProtectionAndEarthing = it)) },
+                testTag = "solar_spd_switch"
+            )
+            if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
+                ToggleSettingRow(
+                    title = "Include Steel Battery Stand / Rack",
+                    subtitle = "Ventilated steel floor rack or wall bracket",
+                    checked = config.includeSteelBatteryRack,
+                    onCheckedChange = { onChange(config.copy(includeSteelBatteryRack = it)) },
+                    testTag = "solar_rack_switch"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MaintenanceConfigSection(
+    tradeType: TradeType,
+    config: MaintenanceConfig,
+    onChange: (MaintenanceConfig) -> Unit
+) {
+    val tasks = remember(tradeType) { MaintenanceCatalog.tasksForTrade(tradeType) }
+    val selectedIds = remember(config.selectedTaskIds, tradeType) {
+        config.selectedTaskIds.ifEmpty { MaintenanceCatalog.defaultSelectedIds(tradeType) }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ApproachHintBanner(
+            text = "Fault Diagnosis, Servicing & Repairs for ${tradeType.shortTitle}. Select faults found on site to compute replacement spares and call-out workmanship."
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Urgency / Response SLA", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MaintenanceUrgency.entries.forEach { urgency ->
+                    FilterChip(
+                        selected = config.urgency == urgency,
+                        onClick = { onChange(config.copy(urgency = urgency)) },
+                        label = { Text(urgency.label) },
+                        modifier = Modifier.testTag("maint_urgency_${urgency.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        CountStepperRow(
+            title = "Fault Points / Units Affected",
+            subtitle = "Applies per selected servicing item below",
+            value = config.unitsOrPointsCount,
+            minValue = 1,
+            maxValue = 50,
+            onValueChange = { onChange(config.copy(unitsOrPointsCount = it)) },
+            testTag = "maint_units_stepper"
+        )
+
+        ToggleSettingRow(
+            title = "Include Replacement Spares & Consumables",
+            subtitle = "Turn off if client already bought spare parts",
+            checked = config.includeReplacementParts,
+            onCheckedChange = { onChange(config.copy(includeReplacementParts = it)) },
+            testTag = "maint_parts_switch"
+        )
+
+        HorizontalDivider()
+        Text("Maintenance & Repair Checklist", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+
+        tasks.forEach { task ->
+            val checked = task.id in selectedIds
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        val updated = if (checked) {
+                            if (selectedIds.size <= 1) selectedIds else selectedIds - task.id
+                        } else {
+                            selectedIds + task.id
+                        }
+                        onChange(config.copy(selectedTaskIds = updated))
+                    }
+                    .testTag("maint_task_${task.id}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = if (checked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(task.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(task.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val partsStr = if (config.includeReplacementParts) " • Spares ${Formatters.formatNaira(task.defaultPartsPriceNgn)}" else ""
+                        Text(
+                            text = "Labor ${Formatters.formatNaira(task.defaultLaborPerPointNgn)}/${task.unitLabel}$partsStr",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = config.faultDescription,
+            onValueChange = { onChange(config.copy(faultDescription = it)) },
+            label = { Text("Inspection Findings / Site Notes (Optional)") },
+            placeholder = { Text("e.g. Kitchen breaker tripping when pump starts") },
+            maxLines = 2,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("maint_fault_input")
+        )
+    }
+}
+
+@Composable
+fun LaborOnlyChecklistBanner(
+    checklistCount: Int,
+    includeMinorConsumables: Boolean,
+    onToggleMinorConsumables: (Boolean) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "Labor-Only Mode Active",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "Client supplies all major materials. Your dimensions auto-generate an itemized workmanship schedule and a $checklistCount-item Client Material Readiness Checklist on the PDF.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ToggleSettingRow(
+                title = "Include Minor Site Consumables",
+                subtitle = "Tape, screws, rivets, PTFE tape, cable ties & rawl plugs provided by artisan",
+                checked = includeMinorConsumables,
+                onCheckedChange = onToggleMinorConsumables,
+                testTag = "labor_only_consumables_switch"
+            )
+        }
+    }
+}
+
+@Composable
+private fun CountStepperRow(
+    title: String,
+    subtitle: String,
+    value: Int,
+    minValue: Int,
+    maxValue: Int,
+    onValueChange: (Int) -> Unit,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilledTonalIconButton(
+                    onClick = { if (value > minValue) onValueChange(value - 1) },
+                    enabled = value > minValue,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTag}_minus")
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = "Decrease $title")
+                }
+                Text(
+                    text = value.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                FilledTonalIconButton(
+                    onClick = { if (value < maxValue) onValueChange(value + 1) },
+                    enabled = value < maxValue,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTag}_plus")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Increase $title")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleSettingRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(testTag)
+        )
     }
 }
 

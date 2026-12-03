@@ -197,7 +197,7 @@ data class LocalAccountEntity(
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1,
-    val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD",
+    val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )

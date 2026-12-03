@@ -8,11 +8,16 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.example.data.local.AppThemeMode
+
+val LocalDarkTheme = compositionLocalOf { false }
 
 private val LightColorScheme = lightColorScheme(
     primary = EmeraldDeep,
@@ -32,10 +37,16 @@ private val LightColorScheme = lightColorScheme(
     surface = PaperWhite,
     onSurface = SlateInk,
     surfaceVariant = WarmSurfaceVariant,
+    surfaceContainerLow = PaperWhite,
+    surfaceContainer = WarmSurfaceContainer,
+    surfaceContainerHigh = WarmSurfaceVariant,
     onSurfaceVariant = SlateMuted,
     outline = HairlineBorder,
+    outlineVariant = HairlineBorder.copy(alpha = 0.6f),
     error = Terracotta,
-    onError = Color.White
+    onError = Color.White,
+    errorContainer = TerracottaSoft,
+    onErrorContainer = Color(0xFF5D1D0E)
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -49,15 +60,23 @@ private val DarkColorScheme = darkColorScheme(
     onSecondaryContainer = BrassSoft,
     tertiary = Color(0xFFFFB4A1),
     onTertiary = Color(0xFF5C1909),
+    tertiaryContainer = Color(0xFF5C1909),
+    onTertiaryContainer = Color(0xFFFFDAD2),
     background = ObsidianBg,
     onBackground = IvoryText,
     surface = CharcoalSurface,
     onSurface = IvoryText,
     surfaceVariant = CharcoalElevated,
+    surfaceContainerLow = CharcoalSurface,
+    surfaceContainer = CharcoalElevated,
+    surfaceContainerHigh = CharcoalHighest,
     onSurfaceVariant = SageMutedText,
     outline = DarkHairline,
+    outlineVariant = DarkHairline.copy(alpha = 0.7f),
     error = Color(0xFFFF8A75),
-    onError = Color(0xFF5C1909)
+    onError = Color(0xFF5C1909),
+    errorContainer = Color(0xFF5C1909),
+    onErrorContainer = Color(0xFFFFDAD2)
 )
 
 val AppShapes = Shapes(
@@ -69,7 +88,12 @@ val AppShapes = Shapes(
 
 @Composable
 fun QuoteRidgeTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    darkTheme: Boolean = when (themeMode) {
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    },
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
@@ -78,15 +102,19 @@ fun QuoteRidgeTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content
+        )
+    }
 }
