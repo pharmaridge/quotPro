@@ -33,9 +33,19 @@ class MaterialQuantityEstimatorTest {
         assertEquals(1460, result.netBlocksRequired)
         assertEquals(146, result.plusDamagesBlocks)
         assertEquals(1606, result.grossRecommendedPurchaseBlocks)
+        assertEquals(result.plusDamagesBlocks, result.foundationPlusDamagesBlocks + result.superstructurePlusDamagesBlocks)
+        assertTrue(result.trenchExcavationAreaSqM > 0.0)
+        assertTrue(result.footingCementBags > 0.0)
+        assertTrue(result.footingGraniteTonnes > 0.0)
+        assertTrue(result.foundationMortarCementBags > 0.0)
+        assertTrue(result.superstructureMortarCementBags > 0.0)
+        assertTrue(result.lintelCementBags > 0.0)
+        assertTrue(result.lintelGraniteTonnes > 0.0)
         assertTrue(result.cementBags50Kg > 30.0)
         assertTrue(result.graniteTonnes > 0.0)
         assertTrue(result.rebarY12Lengths12m > 0.0)
+        assertTrue(result.rebarY8Lengths12m > 0.0)
+        assertTrue(result.formworkPlanksCount >= 4.0)
     }
 
     @Test

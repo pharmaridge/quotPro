@@ -72,7 +72,15 @@ class QuotationCalculatorTest {
         assertTrue(summary.plusDamagesCount > 0)
         assertTrue(summary.minusDamagesCount > 0)
         assertEquals(summary.netBlocksRequired + summary.plusDamagesCount, summary.grossRecommendedPurchase)
-        assertEquals(4, draft.stages.size)
+        assertEquals(5, draft.stages.size)
+        assertTrue(draft.stages[0].stageName.contains("Diggers", ignoreCase = true))
+        assertTrue(draft.stages[1].stageName.contains("Footing Concrete", ignoreCase = true))
+        assertTrue(draft.stages[2].stageName.contains("Foundation Blockwork", ignoreCase = true))
+        assertTrue(draft.stages[3].stageName.contains("Superstructure", ignoreCase = true))
+        assertTrue(draft.stages[4].stageName.contains("Lintel", ignoreCase = true))
+        assertTrue(draft.lineItems.any { it.stageOrder == 1 && it.category == LineItemCategory.LABOR && it.unit == "m²" })
+        assertTrue(draft.lineItems.any { it.stageOrder == 2 && it.name.contains("Footing", ignoreCase = true) })
+        assertTrue(draft.lineItems.any { it.stageOrder == 5 && it.name.contains("Formwork", ignoreCase = true) })
         assertTrue(draft.damagesPlusTotal > draft.damagesMinusTotal)
     }
 
@@ -373,6 +381,77 @@ class QuotationCalculatorTest {
             )
             assertEquals(0.0, serviceLaborOnly.materialsSubtotal, 0.01)
             assertTrue(withParts.grandTotal > serviceLaborOnly.grandTotal)
+        }
+    }
+
+    @Test
+    fun allVerticalsTagEveryItemAndLaborWithValidStageMetadata() {
+        val plasterBlockwork = QuotationCalculator.calculateBlockwork(
+            BlockworkConfig(
+                scope = BlockworkScope.WHOLE_BUILDING,
+                approach = BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(6, plasterBlockwork.stages.size)
+
+        val fullDrafts = listOf(
+            QuotationCalculator.calculateAluminum(AluminumConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateWelding(WeldingConfig(), defaultRates, startEpoch),
+            plasterBlockwork,
+            QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch)
+        )
+
+        fullDrafts.forEach { draft ->
+            val maxStage = draft.stages.size
+            assertTrue("Expected multiple stages for ${draft.tradeType}", maxStage >= 2)
+            assertTrue("Expected line items for ${draft.tradeType}", draft.lineItems.isNotEmpty())
+            assertTrue(
+                "Expected itemized stage LABOR lines for ${draft.tradeType}",
+                draft.lineItems.any { it.category == LineItemCategory.LABOR }
+            )
+            draft.lineItems.forEach { item ->
+                assertTrue(
+                    "Invalid stageOrder ${item.stageOrder} for ${draft.tradeType} / ${item.name}",
+                    item.stageOrder in 1..maxStage
+                )
+                assertTrue(
+                    "Blank stageName for ${draft.tradeType} / ${item.name}",
+                    item.stageName.isNotBlank()
+                )
+            }
+        }
+
+        TradeType.entries.forEach { trade ->
+            val laborDraft = QuotationCalculator.calculateLaborOnly(
+                tradeType = trade,
+                aluminumConfig = AluminumConfig(),
+                weldingConfig = WeldingConfig(),
+                blockworkConfig = BlockworkConfig(),
+                roofingWoodConfig = RoofingWoodConfig(),
+                electricalConfig = ElectricalConfig(),
+                plumbingConfig = PlumbingConfig(),
+                solarConfig = SolarConfig(),
+                rates = defaultRates,
+                startDateEpoch = startEpoch,
+                workerCount = trade.defaultWorkers,
+                customLaborFee = null,
+                logisticsFee = 10000.0,
+                includeMinorConsumables = false
+            )
+            val maxStage = laborDraft.stages.size
+            assertTrue("Expected stages for labor-only $trade", maxStage >= 2)
+            laborDraft.lineItems.forEach { item ->
+                assertTrue(
+                    "Invalid labor-only stageOrder ${item.stageOrder} for $trade / ${item.name}",
+                    item.stageOrder in 1..maxStage
+                )
+                assertTrue(item.stageName.isNotBlank())
+            }
         }
     }
 }

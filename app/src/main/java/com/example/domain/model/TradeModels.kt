@@ -254,6 +254,9 @@ data class BlockworkConfig(
     ),
     val foundationDepth: Double = 900.0,
     val foundationDepthUnit: DimensionUnit = DimensionUnit.MM,
+    val trenchWidth: Double = 675.0,
+    val trenchWidthUnit: DimensionUnit = DimensionUnit.MM,
+    val settingOutIncluded: Boolean = true,
     val superstructureHeight: Double = 3.0,
     val superstructureHeightUnit: DimensionUnit = DimensionUnit.M,
     val openingsDeductionSqM: Double = 18.0,
@@ -546,7 +549,9 @@ data class LineItemDraft(
     val specification: String,
     val quantity: Double,
     val unit: String,
-    val unitPrice: Double
+    val unitPrice: Double,
+    val stageOrder: Int = 1,
+    val stageName: String = ""
 ) {
     val totalPrice: Double get() = quantity * unitPrice
 }

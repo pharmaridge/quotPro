@@ -338,6 +338,21 @@ fun BlockworkConfigSection(
                 onUnitChange = { onChange(config.copy(foundationDepthUnit = it)) },
                 testTagPrefix = "block_fdn_depth"
             )
+            DimensionFieldWithUnit(
+                label = "Trench Width (Diggers & Footing)",
+                value = config.trenchWidth,
+                unit = config.trenchWidthUnit,
+                onValueChange = { onChange(config.copy(trenchWidth = it)) },
+                onUnitChange = { onChange(config.copy(trenchWidthUnit = it)) },
+                testTagPrefix = "block_trench_width"
+            )
+            ToggleSettingRow(
+                title = "Include Setting-Out Pegs & Lines",
+                subtitle = "Timber profile boards, pegs & mason lines before trench digging",
+                checked = config.settingOutIncluded,
+                onCheckedChange = { onChange(config.copy(settingOutIncluded = it)) },
+                testTag = "block_setting_out_switch"
+            )
         }
 
         if (config.scope.includesSuperstructure) {

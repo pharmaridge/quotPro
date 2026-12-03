@@ -164,6 +164,17 @@ fun QuoteDetailScreen(
             val activeBrandBiz = if (useSessionBrand) session.businessName.ifBlank { q.businessName } else q.businessName
             val activeBrandName = if (useSessionBrand) session.fullName.ifBlank { q.preparedByName } else q.preparedByName
             val clientChecklist = remember(q.blockSummaryJson) { parseChecklistFromJson(q.blockSummaryJson) }
+            val stageLookup = remember(details.stages) { details.stages.associateBy { it.stageOrder } }
+            val groupedStageItems = remember(details.items, details.stages) {
+                val grouped = details.items.groupBy { it.stageOrder }
+                val orderedKeys = (details.stages.map { it.stageOrder } + grouped.keys)
+                    .distinct()
+                    .sortedWith(compareBy { if (it <= 0) Int.MAX_VALUE else it })
+                orderedKeys.mapNotNull { order ->
+                    val list = grouped[order].orEmpty()
+                    if (list.isEmpty()) null else order to list
+                }
+            }
 
             Box(
                 modifier = Modifier
@@ -333,88 +344,136 @@ fun QuoteDetailScreen(
                         }
                     }
 
-                    // Materials, Workmanship & Services Breakdown
+                    // Stage-by-Stage Materials, Workmanship & Services Breakdown
                     item {
                         Text(
                             if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
-                                "Workmanship & Labor Schedule"
+                                "Stage-by-Stage Workmanship Schedule"
                             } else {
-                                "Itemized Materials, Labor & Services"
+                                "Stage-by-Stage Materials, Labor & Services"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    items(details.items) { item ->
-                        val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
-                        val isService = item.category == LineItemCategory.SERVICE.name
-                        val isLabor = item.category == LineItemCategory.LABOR.name
-                        val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                when {
-                                    isLabor -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                    isService -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { editingSavedItem = item }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                    groupedStageItems.forEach { (stageOrder, stageItems) ->
+                        val stageMeta = stageLookup[stageOrder]
+                        val stageTitle = when {
+                            stageMeta != null -> "Stage ${stageMeta.stageOrder}: ${stageMeta.stageName}"
+                            stageOrder == 0 -> "Optional Site & Engineering Services"
+                            else -> stageItems.firstOrNull { it.stageName.isNotBlank() }?.stageName ?: "Stage $stageOrder"
+                        }
+                        val stageSubtotal = stageItems.sumOf { entry ->
+                            if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
+                        }
+                        item(key = "stage_header_$stageOrder") {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                         Text(
-                                            text = item.name,
+                                            text = stageTitle,
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
-                                        if (isService) {
-                                            StatusPill(
-                                                text = "Service",
-                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                            )
-                                        } else if (isLabor) {
-                                            StatusPill(
-                                                text = "Labor",
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        } else if (isPlus) {
-                                            StatusPill(
-                                                text = "+Buffer",
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                        if (stageMeta != null) {
+                                            Text(
+                                                text = "${stageMeta.durationDays} day(s) • Est. ${Formatters.formatDate(stageMeta.estimatedCompletionEpoch)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                             )
                                         }
                                     }
-                                    if (item.specification.isNotBlank()) {
-                                        Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
                                     Text(
-                                        text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        text = Formatters.formatNaira(stageSubtotal),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
-                                Text(
-                                    text = (if (isMinus) "-" else "") + Formatters.formatNaira(item.totalPrice),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isMinus) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                                )
+                            }
+                        }
+                        items(stageItems, key = { it.id }) { item ->
+                            val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
+                            val isService = item.category == LineItemCategory.SERVICE.name
+                            val isLabor = item.category == LineItemCategory.LABOR.name
+                            val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        isLabor -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                        isService -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                                        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editingSavedItem = item }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = item.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (isService) {
+                                                StatusPill(
+                                                    text = "Service",
+                                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                                )
+                                            } else if (isLabor) {
+                                                StatusPill(
+                                                    text = "Labor",
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            } else if (isPlus) {
+                                                StatusPill(
+                                                    text = "+Buffer",
+                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
+                                        }
+                                        if (item.specification.isNotBlank()) {
+                                            Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text(
+                                            text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = (if (isMinus) "-" else "") + Formatters.formatNaira(item.totalPrice),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isMinus) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }

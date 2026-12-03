@@ -125,7 +125,9 @@ data class QuotationItemEntity(
     val quantity: Double,
     val unit: String,
     val unitPrice: Double,
-    val totalPrice: Double
+    val totalPrice: Double,
+    val stageOrder: Int = 1,
+    val stageName: String = ""
 )
 
 @Entity(

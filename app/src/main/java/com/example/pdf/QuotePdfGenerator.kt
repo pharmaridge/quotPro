@@ -118,80 +118,108 @@ object QuotePdfGenerator {
             y = drawClientChecklistCard(canvas, y, checklistBody, textH)
         }
 
-        // Bill of Materials, Workmanship & Services Table
+        // Stage-by-Stage Bill of Materials, Workmanship & Services Table
         ensureSpace(70f)
         val tableHeading = if (clientChecklist.isNotEmpty() && quote.materialsSubtotal <= 0.0) {
-            "WORKMANSHIP SCHEDULE & LABOR BREAKDOWN"
+            "STAGE-BY-STAGE WORKMANSHIP SCHEDULE & LABOR BREAKDOWN"
         } else {
-            "BILL OF MATERIALS, SERVICES & WORKMANSHIP"
+            "STAGE-BY-STAGE BILL OF MATERIALS, WORKMANSHIP & SERVICES"
         }
         y = drawSectionHeading(canvas, y, tableHeading)
         y = drawTableHeader(canvas, y)
 
-        details.items.forEachIndexed { idx, item ->
-            val specLines = measureTextHeight(item.specification, 225f, 8f)
-            val isService = item.category == LineItemCategory.SERVICE.name
-            val isLabor = item.category == LineItemCategory.LABOR.name
-            val displayTitle = when {
-                isService -> "[Service] ${item.name}"
-                isLabor -> "[Labor] ${item.name}"
-                else -> item.name
-            }
-            val nameLines = measureTextHeight(displayTitle, 225f, 9f)
-            val rowHeight = maxOf(26f, nameLines + specLines + 10f)
-            ensureSpace(rowHeight + 10f)
+        val stageLookup = details.stages.associateBy { it.stageOrder }
+        val groupedByStage = details.items.groupBy { it.stageOrder }
+        val orderedStageKeys = (details.stages.map { it.stageOrder } + groupedByStage.keys)
+            .distinct()
+            .sortedWith(compareBy { if (it <= 0) Int.MAX_VALUE else it })
 
+        orderedStageKeys.forEach { stageOrder ->
+            val stageItems = groupedByStage[stageOrder].orEmpty()
+            if (stageItems.isEmpty()) return@forEach
+
+            val stageMeta = stageLookup[stageOrder]
+            val stageLabel = when {
+                stageMeta != null -> "STAGE ${stageMeta.stageOrder}: ${stageMeta.stageName.uppercase()}" +
+                    "  (${stageMeta.durationDays}d • Est. ${Formatters.formatDate(stageMeta.estimatedCompletionEpoch)})"
+                stageOrder == 0 -> "OPTIONAL SITE & ENGINEERING SERVICES"
+                else -> (stageItems.firstOrNull { it.stageName.isNotBlank() }?.stageName ?: "STAGE $stageOrder").uppercase()
+            }
+            val stageSubtotal = stageItems.sumOf { entry ->
+                if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
+            }
+
+            ensureSpace(48f)
             if (y < 90f) {
                 y = drawTableHeader(canvas, y)
             }
+            y = drawStageBannerRow(canvas, y, stageLabel, stageSubtotal)
 
-            val rowRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight)
-            val bgPaint = Paint().apply {
-                color = if (idx % 2 == 0) Color.WHITE else COLOR_BG_ALT
-            }
-            canvas.drawRect(rowRect, bgPaint)
-
-            val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
-            val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
-
-            val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = when {
-                    isMinus -> COLOR_TERRACOTTA
-                    isPlus || isService || isLabor -> COLOR_EMERALD
-                    else -> COLOR_INK
+            stageItems.forEachIndexed { idx, item ->
+                val specLines = measureTextHeight(item.specification, 225f, 8f)
+                val isService = item.category == LineItemCategory.SERVICE.name
+                val isLabor = item.category == LineItemCategory.LABOR.name
+                val displayTitle = when {
+                    isService -> "[Service] ${item.name}"
+                    isLabor -> "[Labor] ${item.name}"
+                    else -> item.name
                 }
-                textSize = 9f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-            val specPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_MUTED
-                textSize = 7.8f
-            }
-            val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (isMinus) COLOR_TERRACOTTA else COLOR_INK
-                textSize = 8.8f
-                textAlign = Paint.Align.RIGHT
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            }
+                val nameLines = measureTextHeight(displayTitle, 225f, 9f)
+                val rowHeight = maxOf(26f, nameLines + specLines + 10f)
+                ensureSpace(rowHeight + 10f)
 
-            drawWrappedText(canvas, displayTitle, MARGIN_X + 6f, y + 5f, 225f, namePaint)
-            if (item.specification.isNotBlank()) {
-                drawWrappedText(canvas, item.specification, MARGIN_X + 6f, y + 5f + nameLines + 1f, 225f, specPaint)
-            }
+                if (y < 90f) {
+                    y = drawTableHeader(canvas, y)
+                }
 
-            val qtyText = "${Formatters.formatQty(item.quantity)} ${item.unit}"
-            canvas.drawText(qtyText, MARGIN_X + 322f, y + 16f, numPaint)
-            canvas.drawText(Formatters.formatNairaPdf(item.unitPrice), MARGIN_X + 418f, y + 16f, numPaint)
-            val totalPrefix = if (isMinus) "-" else ""
-            numPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            canvas.drawText(totalPrefix + Formatters.formatNairaPdf(item.totalPrice), PAGE_WIDTH - MARGIN_X - 6f, y + 16f, numPaint)
+                val rowRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight)
+                val bgPaint = Paint().apply {
+                    color = if (idx % 2 == 0) Color.WHITE else COLOR_BG_ALT
+                }
+                canvas.drawRect(rowRect, bgPaint)
 
-            val linePaint = Paint().apply {
-                color = COLOR_BORDER
-                strokeWidth = 0.6f
+                val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
+                val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
+
+                val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = when {
+                        isMinus -> COLOR_TERRACOTTA
+                        isPlus || isService || isLabor -> COLOR_EMERALD
+                        else -> COLOR_INK
+                    }
+                    textSize = 9f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                }
+                val specPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_MUTED
+                    textSize = 7.8f
+                }
+                val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (isMinus) COLOR_TERRACOTTA else COLOR_INK
+                    textSize = 8.8f
+                    textAlign = Paint.Align.RIGHT
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                }
+
+                drawWrappedText(canvas, displayTitle, MARGIN_X + 6f, y + 5f, 225f, namePaint)
+                if (item.specification.isNotBlank()) {
+                    drawWrappedText(canvas, item.specification, MARGIN_X + 6f, y + 5f + nameLines + 1f, 225f, specPaint)
+                }
+
+                val qtyText = "${Formatters.formatQty(item.quantity)} ${item.unit}"
+                canvas.drawText(qtyText, MARGIN_X + 322f, y + 16f, numPaint)
+                canvas.drawText(Formatters.formatNairaPdf(item.unitPrice), MARGIN_X + 418f, y + 16f, numPaint)
+                val totalPrefix = if (isMinus) "-" else ""
+                numPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                canvas.drawText(totalPrefix + Formatters.formatNairaPdf(item.totalPrice), PAGE_WIDTH - MARGIN_X - 6f, y + 16f, numPaint)
+
+                val linePaint = Paint().apply {
+                    color = COLOR_BORDER
+                    strokeWidth = 0.6f
+                }
+                canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, linePaint)
+                y += rowHeight
             }
-            canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, linePaint)
-            y += rowHeight
         }
 
         y += 14f
@@ -474,6 +502,44 @@ object QuotePdfGenerator {
         canvas.drawText("QTY", MARGIN_X + 322f, y + 14f, rightPaint)
         canvas.drawText("RATE (₦)", MARGIN_X + 418f, y + 14f, rightPaint)
         canvas.drawText("AMOUNT (₦)", PAGE_WIDTH - MARGIN_X - 6f, y + 14f, rightPaint)
+        return y + h
+    }
+
+    private fun drawStageBannerRow(canvas: Canvas, y: Float, stageLabel: String, stageSubtotal: Double): Float {
+        val h = 22f
+        val rect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + h)
+        canvas.drawRect(rect, Paint().apply { color = COLOR_EMERALD_SOFT })
+        val borderPaint = Paint().apply {
+            color = COLOR_EMERALD
+            strokeWidth = 0.7f
+        }
+        canvas.drawLine(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y, borderPaint)
+        canvas.drawLine(MARGIN_X, y + h, PAGE_WIDTH - MARGIN_X, y + h, borderPaint)
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_EMERALD
+            textSize = 8.1f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val subtotalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_EMERALD
+            textSize = 8.4f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+
+        val subtotalText = "Stage: ${Formatters.formatNairaPdf(stageSubtotal)}"
+        val maxTitleWidth = CONTENT_WIDTH - subtotalPaint.measureText(subtotalText) - 20f
+        var clippedTitle = stageLabel
+        if (titlePaint.measureText(clippedTitle) > maxTitleWidth) {
+            while (clippedTitle.length > 8 && titlePaint.measureText("$clippedTitle...") > maxTitleWidth) {
+                clippedTitle = clippedTitle.dropLast(1)
+            }
+            clippedTitle = "$clippedTitle..."
+        }
+
+        canvas.drawText(clippedTitle, MARGIN_X + 6f, y + 14.5f, titlePaint)
+        canvas.drawText(subtotalText, PAGE_WIDTH - MARGIN_X - 6f, y + 14.5f, subtotalPaint)
         return y + h
     }
 

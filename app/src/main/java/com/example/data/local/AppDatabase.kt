@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
         ArtisanServiceEntity::class,
         LocalAccountEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -124,6 +124,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `stageOrder` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `stageName` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -131,7 +138,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "quoteridge_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
@@ -181,6 +188,7 @@ abstract class AppDatabase : RoomDatabase() {
                         key.endsWith("_pack") -> "pack"
                         key.endsWith("_coil") -> "coil"
                         key.endsWith("_4x8") -> "sheet"
+                        key.endsWith("_lot") -> "lot"
                         key.endsWith("_m") -> "meter"
                         key.endsWith("_avg") -> "point"
                         key.endsWith("_450w") || key.endsWith("_550w") -> "panel"

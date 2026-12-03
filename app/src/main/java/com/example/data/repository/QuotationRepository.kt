@@ -350,7 +350,9 @@ class QuotationRepository(
                 quantity = item.quantity,
                 unit = item.unit,
                 unitPrice = item.unitPrice,
-                totalPrice = item.totalPrice
+                totalPrice = item.totalPrice,
+                stageOrder = item.stageOrder,
+                stageName = item.stageName
             )
         }
 

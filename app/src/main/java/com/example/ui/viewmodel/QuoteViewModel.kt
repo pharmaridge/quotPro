@@ -451,7 +451,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 specification = svc.description.ifBlank { "Artisan / Engineering Service" },
                 quantity = svc.quantity,
                 unit = svc.unitLabel,
-                unitPrice = svc.unitPrice
+                unitPrice = svc.unitPrice,
+                stageOrder = 0,
+                stageName = "Optional Site & Engineering Services"
             )
         }
         val combinedItems = (baseDraft.lineItems + serviceItems).map { item ->

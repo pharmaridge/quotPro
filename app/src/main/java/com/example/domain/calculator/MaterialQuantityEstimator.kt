@@ -50,9 +50,13 @@ object MaterialQuantityEstimator {
     fun estimateBlockworkQuantities(config: BlockworkConfig): BlockworkQuantityResult {
         val totalWallRunM = config.wallSegments.sumOf { it.totalLengthMeters }.coerceAtLeast(1.0)
         val foundationH = toMeters(config.foundationDepth, config.foundationDepthUnit)
+        val trenchWidthM = toMeters(config.trenchWidth, config.trenchWidthUnit).coerceAtLeast(0.30)
         val superH = toMeters(config.superstructureHeight, config.superstructureHeightUnit)
 
         val foundationArea = if (config.scope.includesFoundation) totalWallRunM * foundationH else 0.0
+        val trenchExcavationSqM = if (config.scope.includesFoundation) {
+            ((totalWallRunM * (trenchWidthM + foundationH)) * 10.0).roundToInt() / 10.0
+        } else 0.0
         val grossSuperArea = if (config.scope.includesSuperstructure) totalWallRunM * superH else 0.0
         val netSuperArea = if (config.scope.includesSuperstructure) {
             (grossSuperArea - config.openingsDeductionSqM).coerceAtLeast(0.0)
@@ -67,40 +71,76 @@ object MaterialQuantityEstimator {
         val grossPurchaseBlocks = netBlocks + plusDamagesCount
         val netUsableAfterBreakage = (grossPurchaseBlocks - minusDamagesCount).coerceAtLeast(0)
 
+        val fdnPlusDamages = when {
+            !config.scope.includesFoundation -> 0
+            !config.scope.includesSuperstructure -> plusDamagesCount
+            else -> ceil(plusDamagesCount * (foundationBlocks.toDouble() / netBlocks)).toInt().coerceAtMost(plusDamagesCount)
+        }
+        val supPlusDamages = plusDamagesCount - fdnPlusDamages
+
+        val fdnMinusDamages = when {
+            !config.scope.includesFoundation -> 0
+            !config.scope.includesSuperstructure -> minusDamagesCount
+            else -> ceil(minusDamagesCount * (foundationBlocks.toDouble() / netBlocks)).toInt().coerceAtMost(minusDamagesCount)
+        }
+        val supMinusDamages = minusDamagesCount - fdnMinusDamages
+
         val blocksPerBag = config.mortarMixRatio.blocksPerBag.coerceAtLeast(20.0)
-        var cementBags = ceil(netBlocks / blocksPerBag)
-        var sharpSandTonnes = ceil(cementBags * 0.14).coerceAtLeast(2.0)
-        var graniteTonnes = 0.0
-        var rebarLengths = 0.0
+        val fdnMortarCement = if (config.scope.includesFoundation && foundationBlocks > 0) {
+            ceil(foundationBlocks / blocksPerBag)
+        } else 0.0
+        val fdnMortarSand = if (fdnMortarCement > 0.0) ceil(fdnMortarCement * 0.14).coerceAtLeast(1.0) else 0.0
+
+        val supMortarCement = if (config.scope.includesSuperstructure && superstructureBlocks > 0) {
+            ceil(superstructureBlocks / blocksPerBag)
+        } else 0.0
+        val supMortarSand = if (supMortarCement > 0.0) ceil(supMortarCement * 0.14).coerceAtLeast(1.0) else 0.0
+
+        var footingCement = 0.0
+        var footingSand = 0.0
+        var footingGranite = 0.0
+        var lintelCement = 0.0
+        var lintelSand = 0.0
+        var lintelGranite = 0.0
+        var rebarY12Lengths = 0.0
+        var rebarY8Lengths = 0.0
+        var formworkPlanks = 0.0
 
         val includeConcreteAndRebar = config.approach != BlockworkApproach.MASONRY_LAYING_ONLY &&
             config.includeFootingConcreteAndLintel
 
         if (includeConcreteAndRebar) {
             if (config.scope.includesFoundation) {
-                val footingVolM3 = totalWallRunM * 0.101
-                cementBags += ceil(footingVolM3 * 6.5)
-                sharpSandTonnes += ceil(footingVolM3 * 0.75)
-                graniteTonnes += ceil(footingVolM3 * 1.15)
+                val footingVolM3 = totalWallRunM * trenchWidthM * 0.15
+                footingCement = ceil(footingVolM3 * 6.5).coerceAtLeast(2.0)
+                footingSand = ceil(footingVolM3 * 0.75).coerceAtLeast(1.0)
+                footingGranite = ceil(footingVolM3 * 1.15).coerceAtLeast(1.0)
             }
             if (config.scope.includesSuperstructure) {
-                val lintelVolM3 = totalWallRunM * 0.225 * 0.225
-                cementBags += ceil(lintelVolM3 * 7.0)
-                sharpSandTonnes += ceil(lintelVolM3 * 0.7)
-                graniteTonnes += ceil(lintelVolM3 * 1.1)
-                rebarLengths = ceil((totalWallRunM * 4.2) / 12.0).coerceAtLeast(2.0)
+                val lintelVolM3 = totalWallRunM * 0.225 * 0.225 * 1.15
+                lintelCement = ceil(lintelVolM3 * 7.0).coerceAtLeast(2.0)
+                lintelSand = ceil(lintelVolM3 * 0.7).coerceAtLeast(1.0)
+                lintelGranite = ceil(lintelVolM3 * 1.1).coerceAtLeast(1.0)
+                rebarY12Lengths = ceil((totalWallRunM * 4.2) / 12.0).coerceAtLeast(2.0)
+                rebarY8Lengths = ceil((totalWallRunM * 3.8) / 12.0).coerceAtLeast(2.0)
+                formworkPlanks = ceil((totalWallRunM * 2.0) / 3.66).coerceAtLeast(4.0)
             }
         }
 
+        val totalCementBags = fdnMortarCement + supMortarCement + footingCement + lintelCement
+        val totalSharpSand = (fdnMortarSand + supMortarSand + footingSand + lintelSand).coerceAtLeast(2.0)
+        val totalGranite = footingGranite + lintelGranite
+
+        var plasterArea = 0.0
         var plasterCement = 0.0
         var plasterSand = 0.0
         if (config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING) {
-            val renderAreaSqM = (netSuperArea * 2.0).coerceAtLeast(foundationArea)
-            plasterCement = ceil(renderAreaSqM / 11.5).coerceAtLeast(1.0)
+            plasterArea = ((max(netSuperArea * 2.0, foundationArea).coerceAtLeast(10.0)) * 10.0).roundToInt() / 10.0
+            plasterCement = ceil(plasterArea / 11.5).coerceAtLeast(1.0)
             plasterSand = ceil(plasterCement * 0.16).coerceAtLeast(1.0)
         }
 
-        val bindingWireRolls = if (rebarLengths > 0.0) ceil(rebarLengths / 20.0).coerceAtLeast(1.0) else 0.0
+        val bindingWireRolls = if (rebarY12Lengths > 0.0) ceil(rebarY12Lengths / 20.0).coerceAtLeast(1.0) else 0.0
 
         val summary = BlockDamageSummary(
             netBlocksRequired = netBlocks,
@@ -115,6 +155,8 @@ object MaterialQuantityEstimator {
         return BlockworkQuantityResult(
             totalWallRunMeters = totalWallRunM,
             foundationDepthMeters = foundationH,
+            trenchWidthMeters = trenchWidthM,
+            trenchExcavationAreaSqM = trenchExcavationSqM,
             superstructureHeightMeters = superH,
             foundationWallAreaSqM = foundationArea,
             grossSuperstructureAreaSqM = grossSuperArea,
@@ -122,15 +164,32 @@ object MaterialQuantityEstimator {
             foundationBlocks = foundationBlocks,
             superstructureBlocks = superstructureBlocks,
             netBlocksRequired = netBlocks,
+            foundationPlusDamagesBlocks = fdnPlusDamages,
+            foundationMinusDamagesBlocks = fdnMinusDamages,
+            superstructurePlusDamagesBlocks = supPlusDamages,
+            superstructureMinusDamagesBlocks = supMinusDamages,
             plusDamagesBlocks = plusDamagesCount,
             minusDamagesBlocks = minusDamagesCount,
             grossRecommendedPurchaseBlocks = grossPurchaseBlocks,
             netUsableAfterDamagesBlocks = netUsableAfterBreakage,
-            cementBags50Kg = cementBags,
-            sharpSandTonnes = sharpSandTonnes,
-            graniteTonnes = graniteTonnes,
-            rebarY12Lengths12m = rebarLengths,
+            footingCementBags = footingCement,
+            footingSandTonnes = footingSand,
+            footingGraniteTonnes = footingGranite,
+            foundationMortarCementBags = fdnMortarCement,
+            foundationMortarSandTonnes = fdnMortarSand,
+            superstructureMortarCementBags = supMortarCement,
+            superstructureMortarSandTonnes = supMortarSand,
+            lintelCementBags = lintelCement,
+            lintelSandTonnes = lintelSand,
+            lintelGraniteTonnes = lintelGranite,
+            cementBags50Kg = totalCementBags,
+            sharpSandTonnes = totalSharpSand,
+            graniteTonnes = totalGranite,
+            rebarY12Lengths12m = rebarY12Lengths,
+            rebarY8Lengths12m = rebarY8Lengths,
             bindingWireRolls = bindingWireRolls,
+            formworkPlanksCount = formworkPlanks,
+            plasterAreaSqM = plasterArea,
             plasterCementBags50Kg = plasterCement,
             plasterSandTonnes = plasterSand,
             damageSummary = summary
