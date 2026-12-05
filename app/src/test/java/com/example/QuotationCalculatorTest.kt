@@ -78,10 +78,27 @@ class QuotationCalculatorTest {
         assertTrue(draft.stages[2].stageName.contains("Foundation Blockwork", ignoreCase = true))
         assertTrue(draft.stages[3].stageName.contains("Superstructure", ignoreCase = true))
         assertTrue(draft.stages[4].stageName.contains("Lintel", ignoreCase = true))
-        assertTrue(draft.lineItems.any { it.stageOrder == 1 && it.category == LineItemCategory.LABOR && it.unit == "m²" })
+        assertTrue(draft.lineItems.any { it.stageOrder == 1 && it.category == LineItemCategory.LABOR && it.unit == "meters" })
         assertTrue(draft.lineItems.any { it.stageOrder == 2 && it.name.contains("Footing", ignoreCase = true) })
         assertTrue(draft.lineItems.any { it.stageOrder == 5 && it.name.contains("Formwork", ignoreCase = true) })
         assertTrue(draft.damagesPlusTotal > draft.damagesMinusTotal)
+    }
+
+    @Test
+    fun blockworkDiggersFeeUsesTotalCenterLineMeters() {
+        val cfg = BlockworkConfig(
+            scope = BlockworkScope.WHOLE_BUILDING,
+            wallSegments = listOf(
+                WallSegmentEntry(label = "Outer Walls", length = 80.0, lengthUnit = DimensionUnit.M),
+                WallSegmentEntry(label = "Inner Walls", length = 51.0, lengthUnit = DimensionUnit.M)
+            )
+        )
+        val draft = QuotationCalculator.calculateBlockwork(cfg, defaultRates, startEpoch)
+        val diggersItem = draft.lineItems.first { it.stageOrder == 1 && it.category == LineItemCategory.LABOR }
+        assertEquals(131.0, diggersItem.quantity, 0.01)
+        assertEquals("meters", diggersItem.unit)
+        assertEquals(1500.0, diggersItem.unitPrice, 0.01)
+        assertEquals(196500.0, diggersItem.totalPrice, 0.01)
     }
 
     @Test

@@ -47,7 +47,7 @@ object QuotationCalculator {
         "binding_wire_roll" to ("Binding Wire (Roll)" to 16000.0),
         "lintel_formwork_12ft" to ("1×12 Lintel & Beam Formwork Plank (12ft)" to 8800.0),
         "setting_out_pegs_lot" to ("Setting-Out Timber Pegs, Profile Boards & Lines" to 18500.0),
-        "diggers_trench_sqm" to ("Foundation Trench Diggers Labor (per m²)" to 1800.0),
+        "diggers_trench_m" to ("Foundation Trench Diggers Labor (per center-line meter)" to 1500.0),
         "concrete_casting_gang_bag" to ("Concrete Mixing & Casting Gang Labor (per 50kg bag)" to 2400.0),
         "iron_bender_labor_m" to ("Iron Bender & Formwork Carpenter Labor (per meter)" to 1200.0),
         "mason_labor_per_block" to ("Bricklayer & Helper Labor (per block laid)" to 320.0),
@@ -566,14 +566,14 @@ object QuotationCalculator {
         val rawItems = mutableListOf<LineItemDraft>()
 
         if (config.scope.includesFoundation) {
-            // Stage 1: Setting Out & Diggers Trench Excavation (per m²)
+            // Stage 1: Setting Out & Diggers Trench Excavation (per center-line meter)
             val digStage = stages[stageCursor++]
             if (config.settingOutIncluded) {
                 rawItems.add(
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "Setting-Out Timber Pegs, Profile Boards & Mason Lines",
-                        specification = "3-4-5 squareness triangulation & foundation trench marking (${fmt(qty.totalWallRunMeters)}m run)",
+                        specification = "3-4-5 squareness pegging & trench line marking (${fmt(qty.trenchCenterLineMeters)}m run)",
                         quantity = 1.0,
                         unit = "lot",
                         unitPrice = rate(rates, "setting_out_pegs_lot"),
@@ -585,11 +585,11 @@ object QuotationCalculator {
             rawItems.add(
                 LineItemDraft(
                     category = LineItemCategory.LABOR,
-                    name = "Foundation Trench Diggers Workmanship (per m²)",
-                    specification = "Excavation area: ${fmt(qty.totalWallRunMeters)}m × (${fmt(qty.trenchWidthMeters)}m width + ${fmt(qty.foundationDepthMeters)}m depth)",
-                    quantity = qty.trenchExcavationAreaSqM,
-                    unit = "m²",
-                    unitPrice = rate(rates, "diggers_trench_sqm"),
+                    name = "Foundation Trench Diggers Workmanship (Center-Line)",
+                    specification = "Center-line run: ${fmt(qty.trenchCenterLineMeters)}m total length (${fmt(qty.trenchWidthMeters)}m wide × ${fmt(qty.foundationDepthMeters)}m deep)",
+                    quantity = qty.trenchCenterLineMeters,
+                    unit = "meters",
+                    unitPrice = rate(rates, "diggers_trench_m"),
                     stageOrder = digStage.stageOrder,
                     stageName = digStage.stageName
                 )
@@ -943,9 +943,9 @@ object QuotationCalculator {
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
 
         val dimSummary = buildString {
-            append("Total Wall Run: ${fmt(qty.totalWallRunMeters)}m")
+            append("Total Center-Line: ${fmt(qty.totalWallRunMeters)}m")
             if (config.scope.includesFoundation) {
-                append(" • Trench: ${fmt(qty.trenchWidthMeters)}m×${fmt(qty.foundationDepthMeters)}m (${fmt(qty.trenchExcavationAreaSqM)}m² dig)")
+                append(" • Trench Digging: ${fmt(qty.trenchCenterLineMeters)}m (${fmt(qty.trenchWidthMeters)}m wide × ${fmt(qty.foundationDepthMeters)}m deep)")
             }
             if (config.scope.includesSuperstructure) {
                 append(" • Wall Height: ${fmt(config.superstructureHeight)}${config.superstructureHeightUnit.shortLabel} (${fmt(qty.superstructureHeightMeters)}m)")

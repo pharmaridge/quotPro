@@ -34,7 +34,7 @@ fun AluminumConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
-            label = "Quotation / Fabrication Approach",
+            label = "How to Quote This Job",
             selectedLabel = config.approach.label,
             options = AluminumApproach.entries,
             optionLabel = { it.label },
@@ -44,7 +44,7 @@ fun AluminumConfigSection(
         ApproachHintBanner(text = config.approach.summary)
 
         EnumDropdownField(
-            label = "Window / Door Type",
+            label = "Window or Door Style",
             selectedLabel = config.subtype.label,
             options = AluminumWorkSubtype.entries,
             optionLabel = { it.label },
@@ -54,7 +54,7 @@ fun AluminumConfigSection(
 
         if (config.approach != AluminumApproach.LABOR_AND_ACCESSORIES_ONLY) {
             EnumDropdownField(
-                label = "Aluminum Profile Gauge",
+                label = "Profile Thickness (Gauge)",
                 selectedLabel = config.gauge.label,
                 options = AluminumGauge.entries,
                 optionLabel = { it.label },
@@ -62,7 +62,7 @@ fun AluminumConfigSection(
                 testTag = "alum_gauge_dropdown"
             )
             EnumDropdownField(
-                label = "Glass Specification",
+                label = "Glass Type",
                 selectedLabel = config.glassOption.label,
                 options = GlassOption.entries,
                 optionLabel = { it.label },
@@ -71,7 +71,7 @@ fun AluminumConfigSection(
             )
             val finishes = listOf("Powder-Coated Black", "Anodized Silver", "Champagne Gold", "Ivory White", "Wood-Grain")
             EnumDropdownField(
-                label = "Profile Finish",
+                label = "Frame Color / Finish",
                 selectedLabel = config.profileFinish,
                 options = finishes,
                 optionLabel = { it },
@@ -82,9 +82,9 @@ fun AluminumConfigSection(
 
         if (config.approach == AluminumApproach.FULL_SUPPLY_AND_INSTALL) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Standard Stock Bar Length", style = MaterialTheme.typography.titleSmall)
+                Text("Aluminum Bar Length at Market", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(6.4 to "6.4m (21ft Standard)", 5.8 to "5.8m (19ft Short)").forEach { (len, lbl) ->
+                    listOf(6.4 to "6.4m (21ft Full)", 5.8 to "5.8m (19ft Short)").forEach { (len, lbl) ->
                         FilterChip(
                             selected = kotlin.math.abs(config.standardLengthMeters - len) < 0.05,
                             onClick = { onChange(config.copy(standardLengthMeters = len)) },
@@ -95,7 +95,7 @@ fun AluminumConfigSection(
             }
             Column {
                 Text(
-                    text = "Profile Cut Wastage Allowance: ${config.wastagePercent.toInt()}%",
+                    text = "Extra Offcut Allowance: ${config.wastagePercent.toInt()}%",
                     style = MaterialTheme.typography.titleSmall
                 )
                 Slider(
@@ -114,8 +114,8 @@ fun AluminumConfigSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Include Mosquito Net Frame & Mesh", style = MaterialTheme.typography.titleSmall)
-                Text("Adds net profile lengths & fiberglass mesh", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Add Mosquito Net Frame & Mesh", style = MaterialTheme.typography.titleSmall)
+                Text("Includes net profile bars & fiberglass mosquito net", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(
                 checked = config.includeMosquitoNet,
@@ -126,7 +126,7 @@ fun AluminumConfigSection(
 
         HorizontalDivider()
         DimensionEntriesHeader(
-            title = "Openings & Dimensions (Any Unit)",
+            title = "Window & Door Sizes (Any Unit)",
             onAdd = {
                 val next = config.entries + DimensionEntry(
                     label = "Opening ${config.entries.size + 1}",
@@ -166,7 +166,7 @@ fun WeldingConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
-            label = "Metalwork Execution Approach",
+            label = "How to Quote This Job",
             selectedLabel = config.approach.label,
             options = WeldingApproach.entries,
             optionLabel = { it.label },
@@ -176,7 +176,7 @@ fun WeldingConfigSection(
         ApproachHintBanner(text = config.approach.summary)
 
         EnumDropdownField(
-            label = "Metalwork Type",
+            label = "Metalwork Item",
             selectedLabel = config.subtype.label,
             options = WeldingWorkSubtype.entries,
             optionLabel = { it.label },
@@ -184,7 +184,7 @@ fun WeldingConfigSection(
             testTag = "weld_subtype_dropdown"
         )
         EnumDropdownField(
-            label = "Primary Frame Steel Section",
+            label = "Main Frame Pipe / Angle Iron",
             selectedLabel = config.steelSection.label,
             options = SteelSectionType.entries,
             optionLabel = { it.label },
@@ -199,7 +199,7 @@ fun WeldingConfigSection(
             "Heavy Industrial Grille"
         )
         EnumDropdownField(
-            label = "Design & Pattern Style",
+            label = "Design Style",
             selectedLabel = config.designStyle,
             options = designStyles,
             optionLabel = { it },
@@ -210,7 +210,7 @@ fun WeldingConfigSection(
         if (config.approach != WeldingApproach.REPAIR_REHAB_REWORK) {
             Column {
                 Text(
-                    text = "Infill Bar Spacing: ${config.barSpacingMm.toInt()} mm",
+                    text = "Gap Between Burglary Bars: ${config.barSpacingMm.toInt()} mm",
                     style = MaterialTheme.typography.titleSmall
                 )
                 Slider(
@@ -223,7 +223,7 @@ fun WeldingConfigSection(
             }
             Column {
                 Text(
-                    text = "Steel Cut Wastage Allowance: ${config.wastagePercent.toInt()}%",
+                    text = "Steel Offcut Allowance: ${config.wastagePercent.toInt()}%",
                     style = MaterialTheme.typography.titleSmall
                 )
                 Slider(
@@ -242,8 +242,8 @@ fun WeldingConfigSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Include Red Oxide Primer & Gloss Paint", style = MaterialTheme.typography.titleSmall)
-                Text("Adds anti-rust primer and topcoat spray finish", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Add Red Oxide Anti-Rust & Gloss Paint", style = MaterialTheme.typography.titleSmall)
+                Text("Includes anti-rust primer and final spray paint", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(
                 checked = config.includeAntiRustAndPaint,
@@ -254,7 +254,7 @@ fun WeldingConfigSection(
 
         HorizontalDivider()
         DimensionEntriesHeader(
-            title = "Gates / Burglary / Railing Dimensions",
+            title = "Gate, Burglary & Railing Sizes",
             onAdd = {
                 val next = config.entries + DimensionEntry(
                     label = "Unit ${config.entries.size + 1}",
@@ -295,7 +295,7 @@ fun BlockworkConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
-            label = "Masonry Work Approach",
+            label = "How to Quote This Work",
             selectedLabel = config.approach.label,
             options = BlockworkApproach.entries,
             optionLabel = { it.label },
@@ -305,7 +305,7 @@ fun BlockworkConfigSection(
         ApproachHintBanner(text = config.approach.summary)
 
         EnumDropdownField(
-            label = "Engineering Scope",
+            label = "Part of Building",
             selectedLabel = config.scope.label,
             options = BlockworkScope.entries,
             optionLabel = { it.label },
@@ -313,7 +313,7 @@ fun BlockworkConfigSection(
             testTag = "block_scope_dropdown"
         )
         EnumDropdownField(
-            label = "Sandcrete Block Size",
+            label = "Block Size",
             selectedLabel = config.blockSize.label,
             options = BlockSize.entries,
             optionLabel = { it.label },
@@ -321,7 +321,7 @@ fun BlockworkConfigSection(
             testTag = "block_size_dropdown"
         )
         EnumDropdownField(
-            label = "Mortar Mix Ratio",
+            label = "Cement & Sand Mix Ratio",
             selectedLabel = config.mortarMixRatio.label,
             options = MortarMixRatio.entries,
             optionLabel = { it.label },
@@ -331,7 +331,7 @@ fun BlockworkConfigSection(
 
         if (config.scope.includesFoundation) {
             DimensionFieldWithUnit(
-                label = "Foundation Depth / Height",
+                label = "Foundation Depth (Trench Depth)",
                 value = config.foundationDepth,
                 unit = config.foundationDepthUnit,
                 onValueChange = { onChange(config.copy(foundationDepth = it)) },
@@ -339,7 +339,7 @@ fun BlockworkConfigSection(
                 testTagPrefix = "block_fdn_depth"
             )
             DimensionFieldWithUnit(
-                label = "Trench Width (Diggers & Footing)",
+                label = "Trench Width (For Concrete Footing)",
                 value = config.trenchWidth,
                 unit = config.trenchWidthUnit,
                 onValueChange = { onChange(config.copy(trenchWidth = it)) },
@@ -347,8 +347,8 @@ fun BlockworkConfigSection(
                 testTagPrefix = "block_trench_width"
             )
             ToggleSettingRow(
-                title = "Include Setting-Out Pegs & Lines",
-                subtitle = "Timber profile boards, pegs & mason lines before trench digging",
+                title = "Add Setting-Out Pegs, Profile Boards & Lines",
+                subtitle = "Includes pegs & nylon lines for marking foundation trenches",
                 checked = config.settingOutIncluded,
                 onCheckedChange = { onChange(config.copy(settingOutIncluded = it)) },
                 testTag = "block_setting_out_switch"
@@ -357,7 +357,7 @@ fun BlockworkConfigSection(
 
         if (config.scope.includesSuperstructure) {
             DimensionFieldWithUnit(
-                label = "Superstructure Wall Height",
+                label = "Wall Height (DPC to Roof Beam)",
                 value = config.superstructureHeight,
                 unit = config.superstructureHeightUnit,
                 onValueChange = { onChange(config.copy(superstructureHeight = it)) },
@@ -375,7 +375,7 @@ fun BlockworkConfigSection(
                         if (v >= 0.0) onChange(config.copy(openingsDeductionSqM = v))
                     }
                 },
-                label = { Text("Doors & Windows Deduction Area (m²)") },
+                label = { Text("Minus Door & Window Spaces (m²)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier
@@ -391,8 +391,8 @@ fun BlockworkConfigSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Include Footing Concrete & Lintel", style = MaterialTheme.typography.titleSmall)
-                    Text("Adds granite, cement, sharp sand & Y12 rods", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Add Footing, Pillars & Lintel Concrete", style = MaterialTheme.typography.titleSmall)
+                    Text("Includes cement, sand, 3/4\" granite, Y12/Y8 iron rods & planks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
                     checked = config.includeFootingConcreteAndLintel,
@@ -414,12 +414,12 @@ fun BlockworkConfigSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Block Purchase: Plus & Minus Damages (+/-)",
+                    text = "Extra & Broken Blocks (+/- Allowance)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "+ Breakage Purchase Buffer: +${config.plusDamagesPercent.toInt()}% (Extra bought for offloading/cuts)",
+                    text = "+ Extra Blocks to Buy: +${config.plusDamagesPercent.toInt()}% (Covers offloading & cuts)",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Slider(
@@ -430,7 +430,7 @@ fun BlockworkConfigSection(
                     modifier = Modifier.testTag("block_plus_damage_slider")
                 )
                 Text(
-                    text = "- Expected Transit/Site Breakage Allowance: -${config.minusDamagesPercent.toInt()}%",
+                    text = "- Expected Site Breakage: -${config.minusDamagesPercent.toInt()}%",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Slider(
@@ -447,19 +447,19 @@ fun BlockworkConfigSection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Net Needed", style = MaterialTheme.typography.labelSmall)
+                            Text("Exact Needed", style = MaterialTheme.typography.labelSmall)
                             Text("${blockDamageSummary.netBlocksRequired}", fontWeight = FontWeight.Bold)
                         }
                         Column {
-                            Text("+Damages Buy", style = MaterialTheme.typography.labelSmall)
+                            Text("+Extra Buy", style = MaterialTheme.typography.labelSmall)
                             Text("+${blockDamageSummary.plusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                         Column {
-                            Text("Gross Order", style = MaterialTheme.typography.labelSmall)
+                            Text("Total to Buy", style = MaterialTheme.typography.labelSmall)
                             Text("${blockDamageSummary.grossRecommendedPurchase}", fontWeight = FontWeight.Bold)
                         }
                         Column {
-                            Text("-Est. Loss", style = MaterialTheme.typography.labelSmall)
+                            Text("-Est. Broken", style = MaterialTheme.typography.labelSmall)
                             Text("-${blockDamageSummary.minusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -468,17 +468,23 @@ fun BlockworkConfigSection(
         }
 
         HorizontalDivider()
+        val totalCenterLineM = remember(config.wallSegments) {
+            config.wallSegments.sumOf { it.totalLengthMeters }
+        }
         DimensionEntriesHeader(
-            title = "Wall Runs / Perimeter Segments",
+            title = "Wall Center-Line Lengths (Diggers & Blocks)",
             onAdd = {
                 val next = config.wallSegments + WallSegmentEntry(
-                    label = "Wall Segment ${config.wallSegments.size + 1}",
+                    label = "Wall Line ${config.wallSegments.size + 1}",
                     length = 12.0,
                     lengthUnit = DimensionUnit.M
                 )
                 onChange(config.copy(wallSegments = next))
             },
             addTag = "block_add_wall"
+        )
+        ApproachHintBanner(
+            text = "Total Center-Line Length: ${Formatters.formatQty(totalCenterLineM)} meters. Diggers trench fee (per meter) and block counts calculate directly from this total."
         )
 
         config.wallSegments.forEachIndexed { idx, seg ->
@@ -501,7 +507,7 @@ fun BlockworkConfigSection(
                                 val list = config.wallSegments.toMutableList().apply { set(idx, seg.copy(label = lbl)) }
                                 onChange(config.copy(wallSegments = list))
                             },
-                            label = { Text("Wall Label") },
+                            label = { Text("Wall / Line Name") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -512,13 +518,13 @@ fun BlockworkConfigSection(
                                     onChange(config.copy(wallSegments = list))
                                 }
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove wall segment")
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove wall line")
                             }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DimensionFieldWithUnit(
-                            label = "Wall Length",
+                            label = "Length",
                             value = seg.length,
                             unit = seg.lengthUnit,
                             onValueChange = { v ->
@@ -544,7 +550,7 @@ fun BlockworkConfigSection(
                                     }
                                 }
                             },
-                            label = { Text("Qty") },
+                            label = { Text("Times") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.width(76.dp)
@@ -563,7 +569,7 @@ fun RoofingWoodConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
-            label = "Carpentry & Roofing Approach",
+            label = "How to Quote This Roof",
             selectedLabel = config.approach.label,
             options = RoofingApproach.entries,
             optionLabel = { it.label },
@@ -573,7 +579,7 @@ fun RoofingWoodConfigSection(
         ApproachHintBanner(text = config.approach.summary)
 
         EnumDropdownField(
-            label = "Roof / Woodwork Structure",
+            label = "Roof Shape",
             selectedLabel = config.scope.label,
             options = RoofingScope.entries,
             optionLabel = { it.label },
@@ -592,7 +598,7 @@ fun RoofingWoodConfigSection(
         }
 
         DimensionFieldWithUnit(
-            label = "Building Span Width",
+            label = "Building Width (Front-to-Back)",
             value = config.buildingWidth,
             unit = config.buildingWidthUnit,
             onValueChange = { onChange(config.copy(buildingWidth = it)) },
@@ -600,7 +606,7 @@ fun RoofingWoodConfigSection(
             testTagPrefix = "roof_width"
         )
         DimensionFieldWithUnit(
-            label = "Building Length",
+            label = "Building Length (Side-to-Side)",
             value = config.buildingLength,
             unit = config.buildingLengthUnit,
             onValueChange = { onChange(config.copy(buildingLength = it)) },
@@ -608,7 +614,7 @@ fun RoofingWoodConfigSection(
             testTagPrefix = "roof_length"
         )
         DimensionFieldWithUnit(
-            label = "Eaves Overhang",
+            label = "Eaves Overhang (Roof Extension)",
             value = config.eavesOverhang,
             unit = config.eavesOverhangUnit,
             onValueChange = { onChange(config.copy(eavesOverhang = it)) },
@@ -618,7 +624,7 @@ fun RoofingWoodConfigSection(
 
         if (config.scope != RoofingScope.CEILING_WOODWORK_ONLY) {
             Column {
-                Text("Roof Pitch Angle: ${config.pitchDegrees.toInt()}°", style = MaterialTheme.typography.titleSmall)
+                Text("Roof Steepness (Pitch): ${config.pitchDegrees.toInt()}°", style = MaterialTheme.typography.titleSmall)
                 Slider(
                     value = config.pitchDegrees.toFloat(),
                     onValueChange = { onChange(config.copy(pitchDegrees = it.roundToInt().toDouble())) },
@@ -629,7 +635,7 @@ fun RoofingWoodConfigSection(
             }
             if (config.approach != RoofingApproach.RE_ROOF_SHEETS_ONLY) {
                 Column {
-                    Text("Truss / Rafter Center Spacing: ${config.trussSpacingMm.toInt()} mm", style = MaterialTheme.typography.titleSmall)
+                    Text("Space Between Trusses: ${config.trussSpacingMm.toInt()} mm", style = MaterialTheme.typography.titleSmall)
                     Slider(
                         value = config.trussSpacingMm.toFloat(),
                         onValueChange = { onChange(config.copy(trussSpacingMm = it.roundToInt().toDouble())) },
@@ -639,7 +645,7 @@ fun RoofingWoodConfigSection(
                     )
                 }
                 Column {
-                    Text("Purlin Center Spacing: ${config.purlinSpacingMm.toInt()} mm", style = MaterialTheme.typography.titleSmall)
+                    Text("Space Between Purlins: ${config.purlinSpacingMm.toInt()} mm", style = MaterialTheme.typography.titleSmall)
                     Slider(
                         value = config.purlinSpacingMm.toFloat(),
                         onValueChange = { onChange(config.copy(purlinSpacingMm = it.roundToInt().toDouble())) },
@@ -649,7 +655,7 @@ fun RoofingWoodConfigSection(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Standard Timber Length", style = MaterialTheme.typography.titleSmall)
+                    Text("Timber Length Bought at Market", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(3.66 to "3.66m (12ft)", 4.88 to "4.88m (16ft)").forEach { (len, lbl) ->
                             FilterChip(
@@ -662,7 +668,7 @@ fun RoofingWoodConfigSection(
                 }
             }
             Column {
-                Text("Timber & Sheet Offcut Wastage: ${config.wastagePercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
+                Text("Wood & Sheet Offcut Allowance: ${config.wastagePercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
                 Slider(
                     value = config.wastagePercent.toFloat(),
                     onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
@@ -683,7 +689,7 @@ fun ElectricalConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
-            label = "Electrical Execution Scope",
+            label = "How to Quote This Wiring",
             selectedLabel = config.approach.label,
             options = ElectricalApproach.entries,
             optionLabel = { it.label },
@@ -693,7 +699,7 @@ fun ElectricalConfigSection(
         ApproachHintBanner(text = config.approach.summary)
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Building Quick Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Quick House Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(ElectricalBuildingPreset.entries) { preset ->
                     FilterChip(
@@ -718,7 +724,7 @@ fun ElectricalConfigSection(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Box(modifier = Modifier.weight(1f)) {
                 EnumDropdownField(
-                    label = "Power Phase / DB",
+                    label = "Power Phase & DB Box",
                     selectedLabel = config.phase.label,
                     options = ElectricalPhase.entries,
                     optionLabel = { it.label },
@@ -730,7 +736,7 @@ fun ElectricalConfigSection(
 
         if (!isLaborOnly && config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY) {
             EnumDropdownField(
-                label = "Cable Standard (Nigerian Market)",
+                label = "Cable Brand Quality",
                 selectedLabel = config.cableTier.label,
                 options = NigerianCableTier.entries,
                 optionLabel = { it.label },
@@ -740,10 +746,10 @@ fun ElectricalConfigSection(
         }
 
         HorizontalDivider()
-        Text("Circuit Points Count", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text("Number of Electrical Points", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         CountStepperRow(
-            title = "Lighting Points & Fans",
-            subtitle = "Switches, ceiling roses & POP downlights (1.5mm²)",
+            title = "Lights & Ceiling Fans",
+            subtitle = "Switches, ceiling roses & POP lights (1.5mm² cable)",
             value = config.lightingPoints,
             minValue = 1,
             maxValue = 150,
@@ -751,8 +757,8 @@ fun ElectricalConfigSection(
             testTag = "elec_lighting_stepper"
         )
         CountStepperRow(
-            title = "13A Wall Socket Outlets",
-            subtitle = "Single & double power sockets (2.5mm²)",
+            title = "13A Wall Sockets",
+            subtitle = "Single & double power sockets (2.5mm² cable)",
             value = config.socketPoints13A,
             minValue = 1,
             maxValue = 150,
@@ -760,8 +766,8 @@ fun ElectricalConfigSection(
             testTag = "elec_socket_stepper"
         )
         CountStepperRow(
-            title = "Heavy AC / Heater / Cooker (15A-32A)",
-            subtitle = "Dedicated 4.0mm² heavy spur circuits",
+            title = "AC / Water Heater / Cooker Points",
+            subtitle = "Heavy 15A/20A/32A lines (4.0mm² cable)",
             value = config.heavyPointsAcHeaterCooker,
             minValue = 0,
             maxValue = 60,
@@ -772,8 +778,8 @@ fun ElectricalConfigSection(
         if (config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY) {
             HorizontalDivider()
             ToggleSettingRow(
-                title = "Include Gen / PHCN Changeover & Earthing Pit",
-                subtitle = "Adds changeover switch, surge protector, copper earth rod & salt/charcoal",
+                title = "Add Gen / PHCN Changeover & Copper Earth Pit",
+                subtitle = "Includes changeover switch, surge protector, copper rod & salt/charcoal",
                 checked = config.includeChangeoverSwitch && config.includeCopperEarthingAndSurge,
                 onCheckedChange = {
                     onChange(config.copy(includeChangeoverSwitch = it, includeCopperEarthingAndSurge = it))
@@ -792,7 +798,7 @@ fun PlumbingConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
-            label = "Plumbing Work Approach",
+            label = "How to Quote This Plumbing",
             selectedLabel = config.approach.label,
             options = PlumbingApproach.entries,
             optionLabel = { it.label },
@@ -803,7 +809,7 @@ fun PlumbingConfigSection(
 
         if (!isLaborOnly) {
             EnumDropdownField(
-                label = "Pipe Grade & Pressure Rating",
+                label = "Pipe Quality / Brand",
                 selectedLabel = config.pipeGrade.label,
                 options = PlumbingPipeGrade.entries,
                 optionLabel = { it.label },
@@ -813,10 +819,10 @@ fun PlumbingConfigSection(
         }
 
         HorizontalDivider()
-        Text("Wet Areas & Building Rise", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text("Toilets, Kitchens & Floors", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         CountStepperRow(
             title = "Bathrooms / Toilets",
-            subtitle = "WCs, washbasins, shower mixers & floor traps",
+            subtitle = "WCs, washbasins, shower mixers & floor drains",
             value = config.bathroomsCount,
             minValue = 1,
             maxValue = 30,
@@ -824,8 +830,8 @@ fun PlumbingConfigSection(
             testTag = "plumb_bath_stepper"
         )
         CountStepperRow(
-            title = "Kitchens & Laundry / Utility",
-            subtitle = "Stainless sink drainage, washing machine & bib taps",
+            title = "Kitchens & Washing Areas",
+            subtitle = "Kitchen sinks, washing machine & outdoor taps",
             value = config.kitchensAndUtilityCount,
             minValue = 0,
             maxValue = 10,
@@ -833,8 +839,8 @@ fun PlumbingConfigSection(
             testTag = "plumb_kitchen_stepper"
         )
         CountStepperRow(
-            title = "Building Floors (Storeys)",
-            subtitle = "Sizes vertical 32mm risers & 110mm soil stacks",
+            title = "Number of Floors (Storeys)",
+            subtitle = "Sizes vertical 32mm riser & 110mm waste pipes",
             value = config.storeysCount,
             minValue = 1,
             maxValue = 6,
@@ -845,7 +851,7 @@ fun PlumbingConfigSection(
         if (config.approach != PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY) {
             HorizontalDivider()
             ToggleSettingRow(
-                title = "Include Overhead Geepee Tank & 1HP Pump",
+                title = "Add Overhead Geepee Tank & 1HP Pump",
                 subtitle = "Includes tank rigging, float switch & non-return check valve",
                 checked = config.includeOverheadTankAndPump,
                 onCheckedChange = { onChange(config.copy(includeOverheadTankAndPump = it)) },
@@ -863,8 +869,8 @@ fun PlumbingConfigSection(
                 }
             }
             ToggleSettingRow(
-                title = "Include Bathroom Water Heaters",
-                subtitle = "15L–30L wall thermostat heaters & hot PPR lines",
+                title = "Add Bathroom Water Heaters",
+                subtitle = "15L–30L wall water heaters & hot PPR pipes",
                 checked = config.includeWaterHeaters,
                 onCheckedChange = { onChange(config.copy(includeWaterHeaters = it)) },
                 testTag = "plumb_heater_switch"
@@ -873,8 +879,8 @@ fun PlumbingConfigSection(
 
         if (config.approach != PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK) {
             ToggleSettingRow(
-                title = "Include Inspection Chambers & Septic Tie-In",
-                subtitle = "Heavy manhole covers & soakaway/septic drainage link",
+                title = "Add Inspection Chambers & Septic Link",
+                subtitle = "Manhole covers & soakaway/septic pipe connection",
                 checked = config.includeSepticTieInAndChambers,
                 onCheckedChange = { onChange(config.copy(includeSepticTieInAndChambers = it)) },
                 testTag = "plumb_septic_switch"
@@ -891,7 +897,7 @@ fun SolarConfigSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EnumDropdownField(
-            label = "Solar & Inverter Architecture",
+            label = "What Are You Installing?",
             selectedLabel = config.approach.label,
             options = SolarApproach.entries,
             optionLabel = { it.label },
@@ -901,7 +907,7 @@ fun SolarConfigSection(
         ApproachHintBanner(text = config.approach.summary)
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Inverter Capacity", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Inverter Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(SolarInverterCapacity.entries) { cap ->
                     FilterChip(
@@ -935,7 +941,7 @@ fun SolarConfigSection(
         if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
             if (!isLaborOnly) {
                 EnumDropdownField(
-                    label = "Battery Bank Chemistry",
+                    label = "Battery Type",
                     selectedLabel = config.batteryType.label,
                     options = SolarBatteryType.entries,
                     optionLabel = { it.label },
@@ -951,7 +957,7 @@ fun SolarConfigSection(
                 )
             }
             CountStepperRow(
-                title = "Battery Units",
+                title = "Number of Batteries",
                 subtitle = config.batteryType.unitDesc,
                 value = config.batteryCount,
                 minValue = 1,
@@ -973,8 +979,8 @@ fun SolarConfigSection(
                 )
             }
             CountStepperRow(
-                title = "Solar Panels (${config.panelWattage.watts}W)",
-                subtitle = "Array output: ${Formatters.formatQty((config.panelCount * config.panelWattage.watts) / 1000.0)} kWp",
+                title = "Number of Solar Panels (${config.panelWattage.watts}W)",
+                subtitle = "Total power: ${Formatters.formatQty((config.panelCount * config.panelWattage.watts) / 1000.0)} kW",
                 value = config.panelCount,
                 minValue = 1,
                 maxValue = 36,
@@ -983,7 +989,7 @@ fun SolarConfigSection(
             )
             Column {
                 Text(
-                    text = "Roof-to-Inverter PV Cable Run: ${config.panelCableRunMeters.toInt()} meters",
+                    text = "Cable Distance (Roof Panels to Inverter): ${config.panelCableRunMeters.toInt()} meters",
                     style = MaterialTheme.typography.titleSmall
                 )
                 Slider(
@@ -999,16 +1005,16 @@ fun SolarConfigSection(
         if (!isLaborOnly) {
             HorizontalDivider()
             ToggleSettingRow(
-                title = "Include DC/AC Breakers, Surge SPD & Earthing",
-                subtitle = "Thunderstorm surge arrestor, PV isolator & earth rod",
+                title = "Add DC/AC Breakers, Thunder Arrestor & Earthing",
+                subtitle = "Protects inverter from lightning, surges & reverse current",
                 checked = config.includeDcAcProtectionAndEarthing,
                 onCheckedChange = { onChange(config.copy(includeDcAcProtectionAndEarthing = it)) },
                 testTag = "solar_spd_switch"
             )
             if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
                 ToggleSettingRow(
-                    title = "Include Steel Battery Stand / Rack",
-                    subtitle = "Ventilated steel floor rack or wall bracket",
+                    title = "Add Steel Battery Stand / Rack",
+                    subtitle = "Strong metal stand or wall cabinet for batteries",
                     checked = config.includeSteelBatteryRack,
                     onCheckedChange = { onChange(config.copy(includeSteelBatteryRack = it)) },
                     testTag = "solar_rack_switch"
@@ -1031,11 +1037,11 @@ fun MaintenanceConfigSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ApproachHintBanner(
-            text = "Fault Diagnosis, Servicing & Repairs for ${tradeType.shortTitle}. Select faults found on site to compute replacement spares and call-out workmanship."
+            text = "Repairs & Servicing for ${tradeType.shortTitle}. Tick the faults or repair jobs below to calculate replacement parts and workmanship."
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Urgency / Response SLA", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("How Urgent Is This Repair?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MaintenanceUrgency.entries.forEach { urgency ->
                     FilterChip(
@@ -1049,8 +1055,8 @@ fun MaintenanceConfigSection(
         }
 
         CountStepperRow(
-            title = "Fault Points / Units Affected",
-            subtitle = "Applies per selected servicing item below",
+            title = "Number of Faulty Points / Units",
+            subtitle = "Multiplies each ticked repair item below",
             value = config.unitsOrPointsCount,
             minValue = 1,
             maxValue = 50,
@@ -1059,15 +1065,15 @@ fun MaintenanceConfigSection(
         )
 
         ToggleSettingRow(
-            title = "Include Replacement Spares & Consumables",
-            subtitle = "Turn off if client already bought spare parts",
+            title = "Include Spare Parts & Materials",
+            subtitle = "Switch off if client already bought replacement parts",
             checked = config.includeReplacementParts,
             onCheckedChange = { onChange(config.copy(includeReplacementParts = it)) },
             testTag = "maint_parts_switch"
         )
 
         HorizontalDivider()
-        Text("Maintenance & Repair Checklist", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text("Tick Faults or Repairs Needed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
 
         tasks.forEach { task ->
             val checked = task.id in selectedIds
@@ -1104,9 +1110,9 @@ fun MaintenanceConfigSection(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(task.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(task.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val partsStr = if (config.includeReplacementParts) " • Spares ${Formatters.formatNaira(task.defaultPartsPriceNgn)}" else ""
+                        val partsStr = if (config.includeReplacementParts) " • Parts ${Formatters.formatNaira(task.defaultPartsPriceNgn)}" else ""
                         Text(
-                            text = "Labor ${Formatters.formatNaira(task.defaultLaborPerPointNgn)}/${task.unitLabel}$partsStr",
+                            text = "Workmanship ${Formatters.formatNaira(task.defaultLaborPerPointNgn)}/${task.unitLabel}$partsStr",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -1118,8 +1124,8 @@ fun MaintenanceConfigSection(
         OutlinedTextField(
             value = config.faultDescription,
             onValueChange = { onChange(config.copy(faultDescription = it)) },
-            label = { Text("Inspection Findings / Site Notes (Optional)") },
-            placeholder = { Text("e.g. Kitchen breaker tripping when pump starts") },
+            label = { Text("Notes from Site Check (Optional)") },
+            placeholder = { Text("e.g. Kitchen breaker tripping when pumping machine starts") },
             maxLines = 2,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1147,19 +1153,19 @@ fun LaborOnlyChecklistBanner(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    text = "Labor-Only Mode Active",
+                    text = "Labor-Only Quote (Client Buys Materials)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
             }
             Text(
-                text = "Client supplies all major materials. Your dimensions auto-generate an itemized workmanship schedule and a $checklistCount-item Client Material Readiness Checklist on the PDF.",
+                text = "Your sizes automatically calculate your stage-by-stage workmanship pay plus a $checklistCount-item buying list on the PDF so the client knows what to buy.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             ToggleSettingRow(
-                title = "Include Minor Site Consumables",
-                subtitle = "Tape, screws, rivets, PTFE tape, cable ties & rawl plugs provided by artisan",
+                title = "Add Small Site Consumables",
+                subtitle = "Tape, screws, rivets, PTFE tape, gum & cable ties brought by artisan",
                 checked = includeMinorConsumables,
                 onCheckedChange = onToggleMinorConsumables,
                 testTag = "labor_only_consumables_switch"
@@ -1298,7 +1304,7 @@ private fun DimensionEntriesHeader(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Add Size")
+            Text("Add Item")
         }
     }
 }
@@ -1327,7 +1333,7 @@ private fun DimensionEntryCard(
                 OutlinedTextField(
                     value = entry.label,
                     onValueChange = { onUpdate(entry.copy(label = it)) },
-                    label = { Text("Item Label") },
+                    label = { Text("Room / Item Name") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )

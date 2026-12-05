@@ -34,6 +34,7 @@ class MaterialQuantityEstimatorTest {
         assertEquals(146, result.plusDamagesBlocks)
         assertEquals(1606, result.grossRecommendedPurchaseBlocks)
         assertEquals(result.plusDamagesBlocks, result.foundationPlusDamagesBlocks + result.superstructurePlusDamagesBlocks)
+        assertEquals(40.0, result.trenchCenterLineMeters, 0.01)
         assertTrue(result.trenchExcavationAreaSqM > 0.0)
         assertTrue(result.footingCementBags > 0.0)
         assertTrue(result.footingGraniteTonnes > 0.0)
@@ -46,6 +47,19 @@ class MaterialQuantityEstimatorTest {
         assertTrue(result.rebarY12Lengths12m > 0.0)
         assertTrue(result.rebarY8Lengths12m > 0.0)
         assertTrue(result.formworkPlanksCount >= 4.0)
+    }
+
+    @Test
+    fun blockworkTrenchCenterLineSumsMultipleWallSegments() {
+        val cfg = BlockworkConfig(
+            scope = BlockworkScope.WHOLE_BUILDING,
+            wallSegments = listOf(
+                WallSegmentEntry(label = "External Walls", length = 86.0, lengthUnit = DimensionUnit.M),
+                WallSegmentEntry(label = "Internal Partitions", length = 45.0, lengthUnit = DimensionUnit.M)
+            )
+        )
+        val result = MaterialQuantityEstimator.estimateBlockworkQuantities(cfg)
+        assertEquals(131.0, result.trenchCenterLineMeters, 0.01)
     }
 
     @Test

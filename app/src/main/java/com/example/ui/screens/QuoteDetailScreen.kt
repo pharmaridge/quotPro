@@ -109,7 +109,7 @@ fun QuoteDetailScreen(
                             ) {
                                 Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Preview")
+                                Text("Preview PDF")
                             }
                             FilledTonalButton(
                                 onClick = onPrintPdf,
@@ -120,7 +120,7 @@ fun QuoteDetailScreen(
                             ) {
                                 Icon(Icons.Default.Print, contentDescription = "Print or Save PDF")
                                 Spacer(Modifier.width(6.dp))
-                                Text("Print / PDF")
+                                Text("Print / Save")
                             }
                             if (generatedPdf != null) {
                                 OutlinedButton(
@@ -244,7 +244,7 @@ fun QuoteDetailScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("Client & Dimensions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Client & Job Sizes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 details.project?.let { proj ->
                                     Text(
                                         "Project: ${proj.title} (${proj.status.replace('_', ' ')})",
@@ -348,9 +348,9 @@ fun QuoteDetailScreen(
                     item {
                         Text(
                             if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
-                                "Stage-by-Stage Workmanship Schedule"
+                                "Stage-by-Stage Workmanship Price List"
                             } else {
-                                "Stage-by-Stage Materials, Labor & Services"
+                                "Stage-by-Stage Price List (Materials & Labor)"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
@@ -481,7 +481,7 @@ fun QuoteDetailScreen(
                     // Stages Timeline
                     item {
                         Spacer(Modifier.height(4.dp))
-                        Text("Work Schedule & Conclusion Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Work Stages & Finish Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     items(details.stages.sortedBy { it.stageOrder }) { stage ->
                         Surface(
@@ -508,8 +508,18 @@ fun QuoteDetailScreen(
                         }
                     }
 
-                    // Financial Totals
+                    // Stage-by-Stage Totals & Final Financial Summary
                     item {
+                        val itemizedLaborSum = details.items
+                            .filter { it.category == LineItemCategory.LABOR.name }
+                            .sumOf { it.totalPrice }
+                        val allStagesSubtotal = groupedStageItems.sumOf { (_, stageItems) ->
+                            stageItems.sumOf { entry ->
+                                if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
+                            }
+                        }
+                        val laborAdj = q.laborFee - itemizedLaborSum
+
                         Card(
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -518,23 +528,43 @@ fun QuoteDetailScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Financial Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                SummaryRow("Materials Subtotal", Formatters.formatNaira(q.materialsSubtotal))
+                                Text("Stage Totals & Final Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                groupedStageItems.forEach { (stageOrder, stageItems) ->
+                                    val stageMeta = stageLookup[stageOrder]
+                                    val stageTitle = when {
+                                        stageMeta != null -> "Stage ${stageMeta.stageOrder}: ${stageMeta.stageName}"
+                                        stageOrder == 0 -> "Extra Site Services"
+                                        else -> stageItems.firstOrNull { it.stageName.isNotBlank() }?.stageName ?: "Stage $stageOrder"
+                                    }
+                                    val stageSub = stageItems.sumOf { entry ->
+                                        if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
+                                    }
+                                    SummaryRow(stageTitle, Formatters.formatNaira(stageSub))
+                                }
+                                HorizontalDivider()
+                                SummaryRow("All Stages Combined Total", Formatters.formatNaira(allStagesSubtotal))
+                                SummaryRow("Materials Portion", Formatters.formatNaira(q.materialsSubtotal))
                                 if (q.servicesSubtotal > 0) {
-                                    SummaryRow("Artisan Services", Formatters.formatNaira(q.servicesSubtotal))
+                                    SummaryRow("Extra Services Portion", Formatters.formatNaira(q.servicesSubtotal))
                                 }
                                 if (q.damagesPlusTotal > 0 || q.damagesMinusTotal > 0) {
                                     val net = q.damagesPlusTotal - q.damagesMinusTotal
                                     SummaryRow("Damages (+/-) Adjustment", (if (net >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(net)))
                                 }
-                                SummaryRow("Workmanship (${q.workerCount} workers)", Formatters.formatNaira(q.laborFee))
+                                SummaryRow("Workmanship Portion (${q.workerCount} workers)", Formatters.formatNaira(q.laborFee))
+                                if (kotlin.math.abs(laborAdj) >= 1.0) {
+                                    SummaryRow(
+                                        "Custom Labor Rate Adjustment",
+                                        (if (laborAdj >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(laborAdj))
+                                    )
+                                }
                                 SummaryRow("Transport & Logistics", Formatters.formatNaira(q.logisticsFee))
                                 HorizontalDivider()
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("GRAND TOTAL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("FINAL GRAND TOTAL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     Text(
                                         text = Formatters.formatNaira(q.grandTotal),
                                         style = MaterialTheme.typography.titleLarge,

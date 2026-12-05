@@ -8,6 +8,7 @@ data class BlockworkQuantityResult(
     val totalWallRunMeters: Double,
     val foundationDepthMeters: Double,
     val trenchWidthMeters: Double = 0.675,
+    val trenchCenterLineMeters: Double = 0.0,
     val trenchExcavationAreaSqM: Double = 0.0,
     val superstructureHeightMeters: Double,
     val foundationWallAreaSqM: Double,

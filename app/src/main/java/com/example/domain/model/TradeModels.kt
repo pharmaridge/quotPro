@@ -33,19 +33,19 @@ enum class QuoteExecutionMode(
     val subtitle: String
 ) {
     FULL_SUPPLY_AND_WORK(
-        shortLabel = "Full Supply",
-        title = "Materials + Labor",
-        subtitle = "Full bill of materials, consumables & workmanship"
+        shortLabel = "Materials + Labor",
+        title = "Supply Materials + Do the Work",
+        subtitle = "Complete list of materials, consumables and workmanship fee"
     ),
     LABOR_ONLY(
         shortLabel = "Labor Only",
-        title = "Client Supplies Materials",
-        subtitle = "Detailed Nigerian workmanship schedule + materials readiness checklist"
+        title = "Workmanship Only (Client Buys Materials)",
+        subtitle = "Step-by-step workmanship price + buying list of materials for client"
     ),
     MAINTENANCE(
-        shortLabel = "Maintenance",
+        shortLabel = "Repairs",
         title = "Repairs & Servicing",
-        subtitle = "Fault diagnostics, servicing checklist & optional spare parts"
+        subtitle = "Fix faults, change bad parts, or service existing installations"
     )
 }
 
@@ -56,45 +56,45 @@ enum class TradeType(
     val defaultWorkers: Int
 ) {
     ALUMINUM(
-        title = "Aluminum Fabrication",
+        title = "Aluminum Windows & Doors",
         shortTitle = "Aluminum",
-        subtitle = "Windows, sliding doors, casements & partitions",
+        subtitle = "Sliding/casement windows, glass doors & office partitions",
         defaultWorkers = 2
     ),
     WELDING(
         title = "Welding & Metal Works",
         shortTitle = "Welding",
-        subtitle = "Gates, burglary proofs, railings & steel doors",
+        subtitle = "Driveway gates, burglary proofs, railings & steel doors",
         defaultWorkers = 2
     ),
     BLOCKWORK(
-        title = "Blockwork & Masonry",
+        title = "Blockwork, Digging & Concrete",
         shortTitle = "Blockwork",
-        subtitle = "Foundation, superstructure, +/- damages & plaster",
+        subtitle = "Diggers (center-line m), footing concrete, blocks, lintels & plaster",
         defaultWorkers = 4
     ),
     ROOFING_WOOD(
-        title = "Woodwork & Roofing",
+        title = "Roof Carpentry & Sheets",
         shortTitle = "Roof & Wood",
-        subtitle = "Timber trusses, purlins, noggins & roofing sheets",
+        subtitle = "Hardwood trusses, purlins, ceiling noggins & roofing sheets",
         defaultWorkers = 4
     ),
     ELECTRICAL(
-        title = "Electrical Installations",
+        title = "House Wiring & Electrical",
         shortTitle = "Electrical",
-        subtitle = "Conduit piping, wiring, DB panels, earthing & fittings",
+        subtitle = "Conduit piping, cables, DB panel, changeover, earthing & lights",
         defaultWorkers = 2
     ),
     PLUMBING(
-        title = "Plumbing & Waterworks",
+        title = "Plumbing & Water Systems",
         shortTitle = "Plumbing",
-        subtitle = "PPR piping, drainage, sanitary wares, tanks & pumps",
+        subtitle = "PPR piping, soakaway/chambers, WCs, Geepee tank & pump",
         defaultWorkers = 2
     ),
     SOLAR(
-        title = "Solar & Inverter Systems",
+        title = "Solar & Inverter Power",
         shortTitle = "Solar & Power",
-        subtitle = "Inverters, lithium/tubular batteries, PV panels & SPD",
+        subtitle = "Hybrid inverters, tubular/lithium batteries, panels & arrestor",
         defaultWorkers = 2
     )
 }
@@ -102,40 +102,40 @@ enum class TradeType(
 // --- Aluminum Config ---
 enum class AluminumApproach(val label: String, val summary: String) {
     FULL_SUPPLY_AND_INSTALL(
-        "Full Supply, Cut & Install (Full Bars)",
-        "Calculates 6.4m/5.8m full aluminum lengths with cut wastage, glass sheets, hardware & installation."
+        "Buy Full Bars + Glass + Fix",
+        "Counts full 21ft (6.4m) or 19ft (5.8m) aluminum bars with offcuts, glass, hardware & labor."
     ),
     PRE_CUT_BY_AREA_SQM(
-        "Area-Packaged Quote (Per m² Glazed)",
-        "Commercial per-m² fabrication rate using net glazed surface area, hardware sets & sealing."
+        "Quote by Square Meter (Per m²)",
+        "Calculates total cost per square meter of glazed window/door area, hardware & sealing."
     ),
     LABOR_AND_ACCESSORIES_ONLY(
-        "Workmanship & Accessories Only",
-        "Client supplies aluminum profiles & glass; quotes rollers, locks, gaskets, net mesh & fabrication labor."
+        "Workmanship + Rollers/Locks Only",
+        "Client buys aluminum bars & glass; quotes rollers, locks, rubber, net mesh & labor."
     )
 }
 
 enum class AluminumWorkSubtype(val label: String, val trackMultiplier: Double) {
     SLIDING_WINDOW_2_TRACK("Sliding Window (2-Track)", 2.0),
     SLIDING_WINDOW_3_TRACK("Sliding Window (3-Track + Net)", 2.6),
-    CASEMENT_WINDOW("Casement Window", 2.2),
+    CASEMENT_WINDOW("Casement Window (Side-Hung)", 2.2),
     PROJECTED_WINDOW("Projected / Top-Hung Window", 1.9),
     HINGED_SWING_DOOR("Hinged Aluminum Door", 2.4),
-    SLIDING_PATIO_DOOR("Sliding Patio Door", 2.5),
+    SLIDING_PATIO_DOOR("Sliding Patio / Balcony Door", 2.5),
     OFFICE_PARTITION("Glass Office Partition", 1.6)
 }
 
 enum class AluminumGauge(val label: String, val priceMultiplier: Double) {
-    STANDARD_1_0("Standard 1.0mm Profile", 1.0),
-    HEAVY_1_2("Heavy Duty 1.2mm (Tower/Nigalex)", 1.25),
-    ULTRA_1_5("Architectural 1.5mm Profile", 1.5)
+    STANDARD_1_0("Standard 1.0mm Gauge", 1.0),
+    HEAVY_1_2("Heavy Duty 1.2mm (Tower / Nigalex)", 1.25),
+    ULTRA_1_5("Extra Heavy 1.5mm Architectural", 1.5)
 }
 
 enum class GlassOption(val label: String, val rateKey: String) {
     CLEAR_5MM("Clear Glass 5mm", "alum_glass_clear_sqm"),
-    TINTED_5MM("Tinted Glass 5mm (Green/Blue/Bronze)", "alum_glass_tinted_sqm"),
-    REFLECTIVE_6MM("Reflective Stopsol 6mm", "alum_glass_reflective_sqm"),
-    FROSTED_5MM("Frosted / Obscure 5mm", "alum_glass_tinted_sqm")
+    TINTED_5MM("Tinted Glass 5mm (Green / Blue / Bronze)", "alum_glass_tinted_sqm"),
+    REFLECTIVE_6MM("Reflective Stopsol Glass 6mm", "alum_glass_reflective_sqm"),
+    FROSTED_5MM("Frosted / Obscure Glass 5mm (Toilet)", "alum_glass_tinted_sqm")
 }
 
 data class AluminumConfig(
@@ -148,7 +148,7 @@ data class AluminumConfig(
     val standardLengthMeters: Double = 6.4,
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
-        DimensionEntry(label = "Living Room Window", width = 1800.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 2),
+        DimensionEntry(label = "Parlour Window", width = 1800.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 2),
         DimensionEntry(label = "Bedroom Window", width = 1200.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 3)
     )
 )
@@ -156,25 +156,25 @@ data class AluminumConfig(
 // --- Welding Config ---
 enum class WeldingApproach(val label: String, val summary: String) {
     HEAVY_CUSTOM_FULL_CLAD(
-        "Full Fabrication + Steel Sheet Cladding",
-        "Primary frame pipes, infill bars, 1.5mm mild steel panels (gates/doors), welding consumables & finishing."
+        "Full Gate / Door + Steel Sheet Cover",
+        "Counts main pipes, infill bars, 1.5mm mild steel sheet plates, electrodes, paint & labor."
     ),
     OPEN_GRILLE_LIGHTWEIGHT(
-        "Open Grille / Hollow Bar (No Steel Sheet)",
-        "Lightweight ventilated bar layout omitting mild steel plate cladding; reduces consumables & fabrication cost."
+        "Open Burglary / Bar Grille (No Steel Sheet)",
+        "Open bar design without mild steel sheet cover; lighter weight & lower cost."
     ),
     REPAIR_REHAB_REWORK(
         "Site Repair, Re-Welding & Repainting",
-        "Refurbishes existing metalwork using 35% patch steel, new hinges/locks, grinding discs & anti-rust spray."
+        "Repairs old gates or doors using patch steel (35%), new hinges/locks, discs & paint."
     )
 }
 
 enum class WeldingWorkSubtype(val label: String, val includesSheetPanel: Boolean) {
     DOUBLE_SWING_GATE("Double Swing Driveway Gate", true),
-    SLIDING_GATE("Automated/Manual Sliding Gate", true),
+    SLIDING_GATE("Sliding Gate (Manual or Motorized)", true),
     WINDOW_BURGLARY("Window Burglary Proof", false),
-    STAIRCASE_RAILING("Staircase / Balcony Railing", false),
-    STEEL_SECURITY_DOOR("Steel Security Door", true),
+    STAIRCASE_RAILING("Staircase / Balcony Handrail", false),
+    STEEL_SECURITY_DOOR("Heavy Steel Security Door", true),
     CARPORT_CANOPY("Steel Carport Frame", false)
 }
 
@@ -195,36 +195,36 @@ data class WeldingConfig(
     val standardLengthMeters: Double = 6.0,
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
-        DimensionEntry(label = "Main Driveway Gate", width = 12.0, widthUnit = DimensionUnit.FT, height = 7.0, heightUnit = DimensionUnit.FT, quantity = 1)
+        DimensionEntry(label = "Main Compound Gate", width = 12.0, widthUnit = DimensionUnit.FT, height = 7.0, heightUnit = DimensionUnit.FT, quantity = 1)
     )
 )
 
 // --- Blockwork & Masonry Config ---
 enum class BlockworkApproach(val label: String, val summary: String) {
     STANDARD_MORTAR_WITH_REBAR(
-        "Structural Blockwork + Footing & Lintel Concrete",
-        "Full masonry blocks (+/- damages), mortar, strip footing/lintel concrete, and Y12 reinforcement rods."
+        "Full Building Work + Footing & Lintel Concrete",
+        "Diggers (center-line m), footing concrete, blocks (+/- damages), lintels/pillars & iron rods."
     ),
     MASONRY_LAYING_ONLY(
-        "Block Laying & Mortar Only (No Concrete Pour)",
-        "Excludes footing concrete & lintel rebar; computes sandcrete blocks (+/- damages), mortar cement, sand & labor."
+        "Block Laying + Mortar Only (No Concrete Casting)",
+        "Excludes footing concrete & lintel rebar; counts blocks (+/- damages), mortar cement, sand & bricklayer labor."
     ),
     FULL_BLOCKWORK_WITH_PLASTERING(
-        "Blockwork + Two-Face Wall Plastering",
-        "Includes structural blockwork PLUS cement, plaster sand & mason labor for 12mm sand-cement rendering."
+        "Full Building Work + Two-Face Plastering",
+        "Includes digging, footing concrete, blocks, lintels/pillars PLUS sand-cement wall plastering."
     )
 }
 
 enum class MortarMixRatio(val label: String, val blocksPerBag: Double) {
-    STANDARD_1_6("Standard 1:6 Mortar (48 blocks/bag)", 48.0),
-    RICH_1_4("Rich 1:4 Structural (36 blocks/bag)", 36.0),
-    LEAN_1_8("Economy 1:8 Partition (56 blocks/bag)", 56.0)
+    STANDARD_1_6("Normal Mix 1:6 (48 blocks per bag)", 48.0),
+    RICH_1_4("Strong Mix 1:4 (36 blocks per bag)", 36.0),
+    LEAN_1_8("Light Partition Mix 1:8 (56 blocks per bag)", 56.0)
 }
 
 enum class BlockworkScope(val label: String, val includesFoundation: Boolean, val includesSuperstructure: Boolean) {
-    FOUNDATION_ONLY("Foundation Only (Substructure)", true, false),
-    SUPERSTRUCTURE_ONLY("Superstructure Only (Walling)", false, true),
-    WHOLE_BUILDING("Whole Building (Foundation + Superstructure)", true, true)
+    FOUNDATION_ONLY("Foundation Only (Setting Out to DPC)", true, false),
+    SUPERSTRUCTURE_ONLY("Wall Raising Only (DPC to Roof Beam)", false, true),
+    WHOLE_BUILDING("Complete Building (Foundation + Walls)", true, true)
 }
 
 enum class BlockSize(val label: String, val lengthM: Double, val heightM: Double, val thicknessM: Double, val rateKey: String) {
@@ -235,7 +235,7 @@ enum class BlockSize(val label: String, val lengthM: Double, val heightM: Double
 
 data class WallSegmentEntry(
     val id: String = UUID.randomUUID().toString(),
-    val label: String = "Main Perimeter Walls",
+    val label: String = "Main Outside Walls",
     val length: Double = 48.0,
     val lengthUnit: DimensionUnit = DimensionUnit.M,
     val multiplier: Int = 1
@@ -249,8 +249,8 @@ data class BlockworkConfig(
     val scope: BlockworkScope = BlockworkScope.WHOLE_BUILDING,
     val blockSize: BlockSize = BlockSize.NINE_INCH,
     val wallSegments: List<WallSegmentEntry> = listOf(
-        WallSegmentEntry(label = "External Perimeter Wall Run", length = 42.0, lengthUnit = DimensionUnit.M),
-        WallSegmentEntry(label = "Internal Partition Walls", length = 26.0, lengthUnit = DimensionUnit.M)
+        WallSegmentEntry(label = "Outside Perimeter Walls", length = 42.0, lengthUnit = DimensionUnit.M),
+        WallSegmentEntry(label = "Inside Room Partition Walls", length = 26.0, lengthUnit = DimensionUnit.M)
     ),
     val foundationDepth: Double = 900.0,
     val foundationDepthUnit: DimensionUnit = DimensionUnit.MM,
@@ -268,31 +268,31 @@ data class BlockworkConfig(
 // --- Woodwork & Roofing Config ---
 enum class RoofingApproach(val label: String, val summary: String) {
     TIMBER_KINGPOST_TRUSS(
-        "Full Kingpost Truss Carcass + Roofing Sheets",
-        "Complete hardwood roof framing (3×4, 2×6, 2×4, 2×3, 2×2, fascia), anti-termite treatment & sheets."
+        "Full Roof Woodwork (Kingpost Truss) + Sheets",
+        "Complete hardwood roof frame (3×4, 2×6, 2×4, 2×3, 2×2, fascia), Solignum treatment & roofing sheets."
     ),
     CLOSE_COUPLE_RIDGE_BEAM(
-        "Ridge-Beam & Close-Couple Rafters (Lean Timber)",
-        "Uses continuous 2×6 ridge board & rafters with minimal 2×4 struts; reduces timber bracing & erection time."
+        "Ridge-Beam & Rafters Only (Save Timber)",
+        "Uses 2×6 ridge board & rafters with less 2×4 bracing; saves timber cost & faster to build."
     ),
     RE_ROOF_SHEETS_ONLY(
-        "Re-Roofing / Sheet Replacement Only",
-        "Existing roof trusses retained; quotes roofing sheets, ridge caps, purlin repair (15%), nails & installation."
+        "Change Roofing Sheets Only (Old Wood Stays)",
+        "Keeps existing roof wood; quotes new roofing sheets, ridge caps, 15% purlin repair, nails & labor."
     )
 }
 
 enum class RoofingScope(val label: String, val pitchMultiplierFactor: Double) {
-    GABLE_ROOF("Gable Roof (Double Slope)", 1.0),
+    GABLE_ROOF("Gable Roof (2 Slopes)", 1.0),
     HIP_ROOF("Hip Roof (4-Slope Nigerian Standard)", 1.15),
-    MONO_PITCH("Mono-Pitch / Shed Roof", 0.95),
-    CEILING_WOODWORK_ONLY("Ceiling Noggin & Fascia Woodwork Only", 0.0)
+    MONO_PITCH("Mono-Pitch / One-Way Slope Roof", 0.95),
+    CEILING_WOODWORK_ONLY("Ceiling Noggin & Fascia Wood Only", 0.0)
 }
 
 enum class RoofingSheetType(val label: String, val rateKey: String) {
-    LONGSPAN_045("Long-Span Aluminium (0.45mm)", "roof_longspan_045_sqm"),
+    LONGSPAN_045("Long-Span Aluminium (0.45mm Gauge)", "roof_longspan_045_sqm"),
     LONGSPAN_055("Long-Span Aluminium (0.55mm Heavy)", "roof_longspan_055_sqm"),
-    STONE_COATED("Stone-Coated Roof Tiles (Gerard/Milano)", "roof_stone_coated_sqm"),
-    CORRUGATED_ZINC("Galvanized Corrugated Zinc", "roof_zinc_sqm")
+    STONE_COATED("Stone-Coated Roof Tiles (Gerard / Milano)", "roof_stone_coated_sqm"),
+    CORRUGATED_ZINC("Galvanized Corrugated Zinc Sheets", "roof_zinc_sqm")
 }
 
 data class RoofingWoodConfig(
@@ -315,16 +315,16 @@ data class RoofingWoodConfig(
 // --- Electrical Installations Config (Nigerian Standard) ---
 enum class ElectricalApproach(val label: String, val summary: String) {
     FULL_FIRST_AND_SECOND_FIX(
-        "Complete Conduit + Wiring + DB + Fittings",
-        "Covers pipe chiseling/conduit, Coleman/Cutix cables, DB panel, changeover/earthing, and all switches/lights."
+        "Full Work: Conduit Piping + Wiring + DB + Lights",
+        "Wall/decking piping, Coleman/Cutix cables, DB box, changeover, earthing & all switches/lights."
     ),
     CONCEALED_CONDUIT_PIPING_ONLY(
-        "First-Fix Pipework & Knockout Boxes Only",
-        "Decking/wall chasing with 20mm/25mm PVC pipes, couplers, boxes & draw wire before plastering."
+        "Conduit Piping & Boxes Only (Before Plastering)",
+        "Chasing walls, laying 20mm/25mm PVC pipes, couplers, knockout boxes & draw wire."
     ),
     SURFACE_TRUNKING_OR_REWIRING(
-        "Surface PVC Trunking / Complete Rewiring",
-        "Surface mini-trunking wiring or full cable replacement with Schneider/Hager DB & surge protection."
+        "Surface PVC Trunking / Full Rewiring",
+        "Surface trunking wiring or replacing old house wires with new DB box & surge protection."
     )
 }
 
@@ -335,20 +335,20 @@ enum class ElectricalBuildingPreset(
     val defaultSockets13A: Int,
     val defaultAcWaterHeater15A: Int
 ) {
-    TWO_BEDROOM_FLAT("2-Bedroom Flat", 4, 16, 14, 4),
-    THREE_BEDROOM_BUNGALOW("3-Bedroom Bungalow", 6, 24, 22, 6),
-    FOUR_BEDROOM_DUPLEX("4-Bedroom Duplex", 9, 38, 32, 9),
-    SHOP_OR_OFFICE_SUITE("Commercial Office / Suite", 3, 18, 16, 4)
+    TWO_BEDROOM_FLAT("2-Bed Flat", 4, 16, 14, 4),
+    THREE_BEDROOM_BUNGALOW("3-Bed Bungalow", 6, 24, 22, 6),
+    FOUR_BEDROOM_DUPLEX("4-Bed Duplex", 9, 38, 32, 9),
+    SHOP_OR_OFFICE_SUITE("Shop / Office", 3, 18, 16, 4)
 }
 
 enum class ElectricalPhase(val label: String, val dbWaysLabel: String, val feederMultiplier: Double) {
-    SINGLE_PHASE("Single-Phase (6/8-Way DB)", "8-Way Single-Phase DB", 1.0),
-    THREE_PHASE("Three-Phase (12/18-Way TPN DB)", "12-Way Three-Phase TPN DB", 1.65)
+    SINGLE_PHASE("Single-Phase (8-Way DB Box)", "8-Way Single-Phase DB", 1.0),
+    THREE_PHASE("Three-Phase (12-Way TPN DB Box)", "12-Way Three-Phase TPN DB", 1.65)
 }
 
 enum class NigerianCableTier(val label: String, val rateMultiplier: Double) {
     COLEMAN_CUTIX_ORIGINAL("Original Coleman / Cutix / Nigerchin", 1.0),
-    COMMERCIAL_STANDARD("Verified Standard Nigerian Coil", 0.86)
+    COMMERCIAL_STANDARD("Standard Nigerian Copper Coil", 0.86)
 }
 
 data class ElectricalConfig(
@@ -366,16 +366,16 @@ data class ElectricalConfig(
 // --- Plumbing & Waterworks Config (Nigerian Standard) ---
 enum class PlumbingApproach(val label: String, val summary: String) {
     FULL_FIRST_AND_SECOND_FIX(
-        "Full First-Fix Piping + Sanitary Wares + Tank",
-        "Cold/hot PPR piping, PVC soil/waste lines, WC/basins/mixers, Geepee tank, 1HP booster pump & inspection chambers."
+        "Full Work: Piping + Toilets/Sinks + Tank & Pump",
+        "PPR supply pipes, PVC waste/soil pipes, WC/basins/sinks, Geepee tank, 1HP pump & inspection chambers."
     ),
     FIRST_FIX_ROUGH_IN_ONLY(
-        "First-Fix Rough-In Piping & Pressure Test Only",
-        "Wall/slab chasing, PN20 PPR hot/cold distribution, PVC drainage stacks, brass valves & pressure testing."
+        "First-Fix Piping & Pressure Test Only",
+        "Wall chasing, hot/cold PPR piping, PVC drainage lines, brass valves & pressure check before tiling."
     ),
     SECOND_FIX_SANITARY_AND_TANK(
-        "Second-Fix Wares, Overhead Tank & Booster Pump",
-        "Installation & sealing of WCs, washbasins, heaters, overhead tank, pump float switch & tap mixers."
+        "Install Toilets, Sinks, Tank & Pump Only",
+        "Fixing WCs, washbasins, kitchen sinks, water heaters, Geepee tank & booster pump."
     )
 }
 
@@ -387,7 +387,7 @@ enum class PlumbingPipeGrade(val label: String, val rateMultiplier: Double) {
 enum class TankCapacityOption(val label: String, val priceMultiplier: Double) {
     GEEPEE_1500L("1,500L Geepee / Storex Tank", 0.85),
     GEEPEE_2000L("2,000L Geepee / Storex Tank", 1.0),
-    GEEPEE_3000L("3,000L Twin/Heavy Overhead Tank", 1.38)
+    GEEPEE_3000L("3,000L Twin / Heavy Tank", 1.38)
 }
 
 data class PlumbingConfig(
@@ -405,16 +405,16 @@ data class PlumbingConfig(
 // --- Solar & Inverter Installations Config (Nigerian Market) ---
 enum class SolarApproach(val label: String, val summary: String) {
     COMPLETE_HYBRID_SOLAR_SYSTEM(
-        "Complete Solar + Hybrid Inverter + Battery Bank",
-        "Turnkey PV panels, aluminum roof rails, hybrid inverter, battery bank, DC/AC SPD breakers & earthing."
+        "Full Solar Panels + Hybrid Inverter + Battery",
+        "Complete solar panels, aluminum roof rails, hybrid inverter, battery bank, SPD breakers & earthing."
     ),
     INVERTER_BATTERY_BACKUP_ONLY(
-        "Inverter + Battery Backup (NEPA/Gen Charging Only)",
-        "No solar panels or roof rails; equips inverter, battery bank, AC changeover, breaker & surge protection."
+        "Inverter + Battery Only (NEPA / Gen Charge)",
+        "No solar panels or roof rails; sets up inverter, batteries, changeover breaker & surge protection."
     ),
     SOLAR_PANEL_ARRAY_UPGRADE(
-        "Solar Array + MPPT Upgrade (Existing Inverter)",
-        "Adds monocrystalline panels, roof mounting rails, 6mm² twin PV cable & DC surge breaker to existing backup."
+        "Add Solar Panels Only (To Existing Inverter)",
+        "Adds solar panels, roof rails, 6mm² PV cable & DC surge breaker to client's existing inverter."
     )
 }
 
@@ -433,13 +433,13 @@ enum class SolarInverterCapacity(
 }
 
 enum class SolarBatteryType(val label: String, val unitDesc: String, val rateKey: String) {
-    TUBULAR_220AH_12V("Tubular Wet-Cell 220Ah 12V (Luminous/Genus)", "220Ah 12V Tubular", "solar_battery_tubular_220ah"),
-    LIFEPO4_5KWH_48V("LiFePO4 Lithium Wall/Rack 5kWh (Felicity/SRNE)", "5kWh LiFePO4 Lithium", "solar_battery_lithium_5kwh")
+    TUBULAR_220AH_12V("Tubular Battery 220Ah 12V (Luminous / Genus)", "220Ah 12V Tubular", "solar_battery_tubular_220ah"),
+    LIFEPO4_5KWH_48V("Lithium Battery 5kWh 48V LiFePO4 (Felicity / SRNE)", "5kWh LiFePO4 Lithium", "solar_battery_lithium_5kwh")
 }
 
 enum class SolarPanelWattage(val label: String, val watts: Int, val rateKey: String) {
-    MONO_450W("450W Mono Half-Cut (Jinko/Canadian)", 450, "solar_panel_450w"),
-    MONO_550W("550W Monocrystalline (N-Type / Bifacial)", 550, "solar_panel_550w")
+    MONO_450W("450W Mono Solar Panel (Jinko / Canadian)", 450, "solar_panel_450w"),
+    MONO_550W("550W Monocrystalline Solar Panel (N-Type)", 550, "solar_panel_550w")
 }
 
 data class SolarConfig(
@@ -456,8 +456,8 @@ data class SolarConfig(
 
 // --- Maintenance & Repairs Section for Every Vertical ---
 enum class MaintenanceUrgency(val label: String, val laborMultiplier: Double) {
-    STANDARD("Scheduled (48h)", 1.0),
-    URGENT_SAME_DAY("Urgent Same-Day", 1.25)
+    STANDARD("Normal Schedule (1-2 Days)", 1.0),
+    URGENT_SAME_DAY("Emergency / Same-Day Call", 1.25)
 }
 
 data class MaintenanceTaskSpec(

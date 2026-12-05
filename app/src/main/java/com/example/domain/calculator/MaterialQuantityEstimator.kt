@@ -54,6 +54,7 @@ object MaterialQuantityEstimator {
         val superH = toMeters(config.superstructureHeight, config.superstructureHeightUnit)
 
         val foundationArea = if (config.scope.includesFoundation) totalWallRunM * foundationH else 0.0
+        val trenchCenterLineM = if (config.scope.includesFoundation) ((totalWallRunM * 100.0).roundToInt() / 100.0) else 0.0
         val trenchExcavationSqM = if (config.scope.includesFoundation) {
             ((totalWallRunM * (trenchWidthM + foundationH)) * 10.0).roundToInt() / 10.0
         } else 0.0
@@ -156,6 +157,7 @@ object MaterialQuantityEstimator {
             totalWallRunMeters = totalWallRunM,
             foundationDepthMeters = foundationH,
             trenchWidthMeters = trenchWidthM,
+            trenchCenterLineMeters = trenchCenterLineM,
             trenchExcavationAreaSqM = trenchExcavationSqM,
             superstructureHeightMeters = superH,
             foundationWallAreaSqM = foundationArea,

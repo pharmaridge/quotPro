@@ -88,12 +88,12 @@ fun MarketRatesScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Materials & Services Catalog",
+                            text = "Materials & Work Rates",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Stored locally in Room on your device for instant offline quotations.",
+                            text = "Saved on your phone for quick offline pricing. Tap any item to change price.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -115,7 +115,7 @@ fun MarketRatesScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search Nigerian market rates or services...") },
+                    placeholder = { Text("Search materials, labor rates, or services...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
@@ -143,7 +143,7 @@ fun MarketRatesScreen(
                     FilterChip(
                         selected = activeTab == 1,
                         onClick = { activeTab = 1 },
-                        label = { Text("Artisan Services (${services.size})") },
+                        label = { Text("Extra Services (${services.size})") },
                         modifier = Modifier.testTag("tab_services_catalog")
                     )
                 }
@@ -255,7 +255,7 @@ fun MarketRatesScreen(
         var errMsg by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { editingRate = null },
-            title = { Text("Update Material Rate") },
+            title = { Text("Edit Material Price") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(rate.label, style = MaterialTheme.typography.bodyMedium)
@@ -298,7 +298,7 @@ fun MarketRatesScreen(
         var errMsg by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { editingService = null },
-            title = { Text("Update Service Rate") },
+            title = { Text("Edit Service Fee") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(svc.name, style = MaterialTheme.typography.bodyMedium)

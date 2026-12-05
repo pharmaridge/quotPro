@@ -207,7 +207,7 @@ fun DashboardScreen(
                                 Text("${projects.size}", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                             Column {
-                                Text("PORTFOLIO VALUE", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                                Text("TOTAL QUOTED", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
                                 Text(
                                     text = Formatters.formatNaira(quotations.sumOf { it.quotation.grandTotal }),
                                     style = MaterialTheme.typography.titleMedium,
@@ -238,7 +238,7 @@ fun DashboardScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${enabledTrades.size} trade(s)",
+                            text = "${enabledTrades.size} work type(s)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -319,7 +319,7 @@ fun DashboardScreen(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text("Search client, title, or quote ref...") },
+                                placeholder = { Text("Search client name, job, or quote ref...") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
@@ -358,8 +358,8 @@ fun DashboardScreen(
                     if (filteredQuotes.isEmpty()) {
                         item {
                             EmptyWorkspaceCard(
-                                title = if (quotations.isEmpty()) "No Quotations Yet" else "No Matching Quotations",
-                                subtitle = "Pick a trade card above in Full Supply, Labor-Only, or Maintenance mode to build an itemized Naira quote and branded PDF.",
+                                title = if (quotations.isEmpty()) "No Quotes Yet" else "No Matching Quotes",
+                                subtitle = "Pick a work type card above in Full Job, Labor Only, or Repairs mode to create a detailed Naira quote and PDF.",
                                 showIllustration = quotations.isEmpty()
                             )
                         }
@@ -381,7 +381,7 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Site Projects (${projects.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Building Sites (${projects.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             FilledTonalButton(
                                 onClick = { showCreateProjectDialog = true },
                                 modifier = Modifier.testTag("add_project_btn")
@@ -502,8 +502,8 @@ fun DashboardScreen(
                     if (filteredClients.isEmpty()) {
                         item {
                             EmptyWorkspaceCard(
-                                title = "No Saved Clients Yet",
-                                subtitle = "Tap Add Client or save a quotation to store client phone numbers, site addresses, and history locally.",
+                                title = "No Clients Saved Yet",
+                                subtitle = "Tap Add Client or save any quote to keep client phone numbers and site addresses on your phone.",
                                 showIllustration = false
                             )
                         }
