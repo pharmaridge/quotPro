@@ -8,6 +8,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,11 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.repository.ManagedUserAccount
 import com.example.domain.model.TradeType
 import com.example.ui.components.DatePickerField
+import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.StatusPill
 import java.util.concurrent.TimeUnit
 
@@ -120,15 +122,14 @@ fun CreateUserDialog(
                     )
                 }
                 item {
-                    OutlinedTextField(
+                    PasswordOutlinedTextField(
                         value = password,
                         onValueChange = { password = it; validationError = null },
-                        label = { Text("Initial Password (min 6) *") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("new_user_password")
+                        label = "Initial Password (min 6) *",
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                        fieldTestTag = "new_user_password",
+                        toggleTestTag = "toggle_new_user_password_visibility",
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 item {
@@ -247,6 +248,7 @@ fun CreateUserDialog(
 fun ManageSubscriptionDialog(
     user: ManagedUserAccount,
     onDismiss: () -> Unit,
+    onOpenResetPassword: () -> Unit = {},
     onSave: (Long, Int, Boolean, List<TradeType>) -> Unit
 ) {
     var selectedEnd by remember(user.id) { mutableStateOf(user.subscriptionEndEpoch) }
@@ -384,6 +386,20 @@ fun ManageSubscriptionDialog(
                         selectedVerticals = toggleVerticalSelection(selectedVerticals, trade)
                     }
                 )
+
+                HorizontalDivider()
+
+                OutlinedButton(
+                    onClick = onOpenResetPassword,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("dialog_open_reset_pw_btn")
+                ) {
+                    Icon(Icons.Default.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Change / Reset Subscriber Password")
+                }
             }
         },
         confirmButton = {
@@ -441,4 +457,100 @@ fun toggleVerticalSelection(current: List<TradeType>, trade: TradeType): List<Tr
     } else {
         TradeType.entries.filter { it == trade || it in current }
     }
+}
+
+@Composable
+fun ResetUserPasswordDialog(
+    user: ManagedUserAccount,
+    onDismiss: () -> Unit,
+    onConfirmReset: (newPassword: String) -> Unit
+) {
+    var newPassword by remember(user.id) { mutableStateOf("") }
+    var confirmPassword by remember(user.id) { mutableStateOf("") }
+    var validationError by remember(user.id) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Subscriber Password") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(user.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${user.businessName} • ${user.email}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Set a new sign-in password for this subscriber. Any existing session on their device will need to sign in with the new password.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (validationError != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = validationError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                PasswordOutlinedTextField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it; validationError = null },
+                    label = "New Password (min 6 chars) *",
+                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                    fieldTestTag = "reset_user_password",
+                    toggleTestTag = "toggle_reset_user_password_visibility",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PasswordOutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it; validationError = null },
+                    label = "Confirm New Password *",
+                    leadingIcon = { Icon(Icons.Default.LockReset, contentDescription = null) },
+                    fieldTestTag = "reset_user_confirm_password",
+                    toggleTestTag = "toggle_reset_user_confirm_password_visibility",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        newPassword.length < 6 -> {
+                            validationError = "New password must be at least 6 characters."
+                        }
+                        newPassword != confirmPassword -> {
+                            validationError = "Passwords do not match. Re-enter and check with the eye toggle."
+                        }
+                        else -> onConfirmReset(newPassword)
+                    }
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("confirm_reset_password_btn")
+            ) {
+                Text("Update Password")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }

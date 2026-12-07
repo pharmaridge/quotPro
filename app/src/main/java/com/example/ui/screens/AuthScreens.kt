@@ -21,12 +21,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
+import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.viewmodel.AuthUiState
@@ -44,7 +43,6 @@ fun AuthGateScreen(
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
 
     // First-run App Owner (Admin) fields
     var fullName by remember { mutableStateOf("") }
@@ -310,24 +308,15 @@ fun AuthGateScreen(
                                     .fillMaxWidth()
                                     .testTag("setup_email")
                             )
-                            OutlinedTextField(
+                            PasswordOutlinedTextField(
                                 value = password,
                                 onValueChange = { password = it },
-                                label = { Text("Password (min 6 chars) *") },
+                                label = "Password (min 6 chars) *",
                                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                                trailingIcon = {
-                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                        Icon(
-                                            if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = "Toggle password"
-                                        )
-                                    }
-                                },
-                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("setup_password")
+                                fieldTestTag = "setup_password",
+                                toggleTestTag = "toggle_setup_password_visibility",
+                                visibilityResetKey = forceSetupTab,
+                                modifier = Modifier.fillMaxWidth()
                             )
 
                             Button(
@@ -369,24 +358,15 @@ fun AuthGateScreen(
                                     .fillMaxWidth()
                                     .testTag("login_email")
                             )
-                            OutlinedTextField(
+                            PasswordOutlinedTextField(
                                 value = password,
                                 onValueChange = { password = it },
-                                label = { Text("Password") },
+                                label = "Password",
                                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                                trailingIcon = {
-                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                        Icon(
-                                            if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = "Toggle password"
-                                        )
-                                    }
-                                },
-                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("login_password")
+                                fieldTestTag = "login_password",
+                                toggleTestTag = "toggle_login_password_visibility",
+                                visibilityResetKey = forceSetupTab,
+                                modifier = Modifier.fillMaxWidth()
                             )
 
                             Button(

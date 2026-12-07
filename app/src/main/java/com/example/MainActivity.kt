@@ -329,7 +329,8 @@ private fun AuthenticatedAppShell(
                                 authUiState = authUiState,
                                 onRefreshUsers = authViewModel::loadManagedUsers,
                                 onCreateUser = authViewModel::createManagedUser,
-                                onUpdateSubscription = authViewModel::updateSubscription
+                                onUpdateSubscription = authViewModel::updateSubscription,
+                                onResetUserPassword = authViewModel::resetManagedUserPassword
                             )
                         }
                     }

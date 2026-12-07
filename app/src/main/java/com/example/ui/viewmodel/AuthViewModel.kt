@@ -275,6 +275,35 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         }
     }
 
+    fun resetManagedUserPassword(
+        targetUserId: String,
+        targetName: String,
+        newPassword: String
+    ) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
+            authRepository.resetUserPassword(current, targetUserId, newPassword).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isAdminBusy = false,
+                            successMessage = "Password updated for $targetName. Share the new password with them to sign in."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isAdminBusy = false,
+                            errorMessage = err.message ?: "Could not update password"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     class Factory(private val authRepository: AuthRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

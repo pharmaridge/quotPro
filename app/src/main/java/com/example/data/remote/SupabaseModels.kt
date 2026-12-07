@@ -69,6 +69,14 @@ data class AdminUpdateSubscriptionRpcRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class AdminResetPasswordRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_target_user_id") val targetUserId: String,
+    @Json(name = "p_new_password") val newPassword: String
+)
+
+@JsonClass(generateAdapter = true)
 data class SupabaseUserDto(
     @Json(name = "id") val id: String,
     @Json(name = "email") val email: String,

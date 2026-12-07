@@ -63,7 +63,8 @@ begin
               'update_my_branding',
               'admin_list_users',
               'admin_create_user',
-              'admin_update_subscription'
+              'admin_update_subscription',
+              'admin_reset_user_password'
           )
     loop
         execute 'drop function if exists ' || fn.sig || ' cascade';
@@ -530,6 +531,52 @@ begin
 end;
 $$;
 
+-- 9. Admin: Reset / update an Artisan or Site Engineer password (never exposes hash; revokes stale session)
+create or replace function public.admin_reset_user_password(
+    p_admin_id uuid,
+    p_session_token text,
+    p_target_user_id uuid,
+    p_new_password text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+#variable_conflict use_column
+declare
+    v_updated_id uuid;
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.session_token = p_session_token
+          and a.role = 'ADMIN'
+          and a.is_active = true
+    ) then
+        raise exception 'Unauthorized: App Owner (Admin) access required.';
+    end if;
+
+    if length(coalesce(p_new_password, '')) < 6 then
+        raise exception 'New password must be at least 6 characters.';
+    end if;
+
+    update public.artisan_accounts as a
+    set password_hash = crypt(p_new_password, gen_salt('bf', 10)),
+        session_token = null,
+        updated_at = now()
+    where a.id = p_target_user_id
+      and a.role <> 'ADMIN'
+    returning a.id into v_updated_id;
+
+    if v_updated_id is null then
+        raise exception 'Subscriber account not found or cannot change App Owner password here.';
+    end if;
+
+    return true;
+end;
+$$;
+
 grant execute on function public.has_any_admin() to anon, authenticated;
 grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.login_user(text, text) to anon, authenticated;
@@ -538,6 +585,7 @@ grant execute on function public.update_my_branding(uuid, text, text, text, text
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
 grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text) to anon, authenticated;
 grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text) to anon, authenticated;
+grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

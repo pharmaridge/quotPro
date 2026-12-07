@@ -5,6 +5,7 @@ import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.ManagedUserAccount
 import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.filterManagedAccounts
+import com.example.util.paginateItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,5 +93,38 @@ class AdminDashboardLogicTest {
         assertEquals(listOf("u1", "u3"), filterManagedAccounts(accounts, "", AdminAccountFilter.ARTISANS, now).map { it.id })
         assertEquals(listOf("u2", "u4"), filterManagedAccounts(accounts, "", AdminAccountFilter.ENGINEERS, now).map { it.id })
         assertEquals(listOf("u1"), filterManagedAccounts(accounts, "aluminum", AdminAccountFilter.ALL, now).map { it.id })
+    }
+
+    @Test
+    fun paginateItemsHandlesEmptyMultiPageAndOutOfRangeClamping() {
+        val emptySlice = paginateItems(emptyList<Int>(), requestedPage = 3, pageSize = 10)
+        assertTrue(emptySlice.items.isEmpty())
+        assertEquals(1, emptySlice.currentPage)
+        assertEquals(1, emptySlice.totalPages)
+        assertEquals(0, emptySlice.totalItems)
+        assertEquals(0, emptySlice.startIndex)
+        assertEquals(0, emptySlice.endIndex)
+
+        val data = (1..25).toList()
+        val page1 = paginateItems(data, requestedPage = 1, pageSize = 10)
+        assertEquals((1..10).toList(), page1.items)
+        assertEquals(1, page1.currentPage)
+        assertEquals(3, page1.totalPages)
+        assertEquals(1, page1.startIndex)
+        assertEquals(10, page1.endIndex)
+
+        val page3 = paginateItems(data, requestedPage = 3, pageSize = 10)
+        assertEquals((21..25).toList(), page3.items)
+        assertEquals(3, page3.currentPage)
+        assertEquals(21, page3.startIndex)
+        assertEquals(25, page3.endIndex)
+
+        val clampedHigh = paginateItems(data, requestedPage = 99, pageSize = 10)
+        assertEquals(3, clampedHigh.currentPage)
+        assertEquals((21..25).toList(), clampedHigh.items)
+
+        val clampedLow = paginateItems(data, requestedPage = -2, pageSize = 10)
+        assertEquals(1, clampedLow.currentPage)
+        assertEquals((1..10).toList(), clampedLow.items)
     }
 }

@@ -10,6 +10,7 @@ import com.example.data.local.parseAllowedVerticalsCsv
 import com.example.domain.model.TradeType
 import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
+import com.example.data.remote.AdminResetPasswordRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
 import com.example.data.remote.LoginRpcRequest
@@ -714,6 +715,63 @@ class AuthRepository(
             }
         }
         dao.updateLocalSubscription(targetUserId, newSubscriptionEndEpoch, maxQuotes, isActive, cleanVerticalsCsv)
+        return Result.success(Unit)
+    }
+
+    suspend fun resetUserPassword(
+        currentSession: UserSession,
+        targetUserId: String,
+        newPassword: String
+    ): Result<Unit> {
+        if (!currentSession.isAdmin) {
+            return Result.failure(SecurityException("Only the App Owner (Admin) can reset subscriber passwords."))
+        }
+        if (targetUserId.isBlank() || targetUserId == currentSession.userId) {
+            return Result.failure(IllegalArgumentException("Select a valid Artisan or Site Engineer account."))
+        }
+        if (newPassword.length < 6) {
+            return Result.failure(IllegalArgumentException("New password must be at least 6 characters."))
+        }
+
+        val api = SupabaseClient.api
+        if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.adminResetUserPassword(
+                    AdminResetPasswordRpcRequest(
+                        adminId = currentSession.userId,
+                        sessionToken = currentSession.sessionToken,
+                        targetUserId = targetUserId,
+                        newPassword = newPassword
+                    )
+                )
+                if (!resp.isSuccessful) {
+                    val rawErr = resp.errorBody()?.string()
+                    if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                        return Result.failure(
+                            IllegalStateException(
+                                "Supabase RPC admin_reset_user_password not found. Run supabase/schema.sql in your Supabase SQL Editor."
+                            )
+                        )
+                    }
+                    val err = parseSupabaseError(rawErr) ?: "Password reset failed (${resp.code()})"
+                    return Result.failure(IllegalStateException(err))
+                }
+                if (resp.body() != true) {
+                    return Result.failure(IllegalStateException("Subscriber account not found or password could not be updated."))
+                }
+            } catch (e: Exception) {
+                return Result.failure(IllegalStateException("Network error resetting password: ${e.message}"))
+            }
+        } else {
+            val existing = dao.getLocalAccountById(targetUserId)
+                ?: return Result.failure(IllegalStateException("Subscriber account not found in local store."))
+            if (existing.role.equals("ADMIN", ignoreCase = true)) {
+                return Result.failure(IllegalArgumentException("Cannot reset the App Owner password from subscriber controls."))
+            }
+        }
+
+        val (hash, salt) = hashPassword(newPassword)
+        dao.updateLocalPassword(targetUserId, hash, salt)
         return Result.success(Unit)
     }
 

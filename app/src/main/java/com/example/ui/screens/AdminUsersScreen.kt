@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -25,11 +26,14 @@ import com.example.data.repository.ManagedUserAccount
 import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.filterManagedAccounts
 import com.example.domain.model.TradeType
+import com.example.ui.components.PaginationBar
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassSoft
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.viewmodel.AuthUiState
+import com.example.util.paginateItems
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 @Composable
@@ -56,6 +60,11 @@ fun AdminUsersScreen(
         isActive: Boolean,
         allowedVerticals: List<TradeType>
     ) -> Unit,
+    onResetUserPassword: (
+        targetUserId: String,
+        targetName: String,
+        newPassword: String
+    ) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(session.userId) {
@@ -64,8 +73,16 @@ fun AdminUsersScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(AdminAccountFilter.ALL) }
+    var currentPage by remember { mutableIntStateOf(1) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingSubUser by remember { mutableStateOf<ManagedUserAccount?>(null) }
+    var resetPasswordUser by remember { mutableStateOf<ManagedUserAccount?>(null) }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(searchQuery, selectedFilter) {
+        currentPage = 1
+    }
 
     val stats = remember(authUiState.managedUsers) {
         computeAdminDashboardStats(authUiState.managedUsers)
@@ -73,12 +90,21 @@ fun AdminUsersScreen(
     val filteredUsers = remember(authUiState.managedUsers, searchQuery, selectedFilter) {
         filterManagedAccounts(authUiState.managedUsers, searchQuery, selectedFilter)
     }
+    val pageSlice = remember(filteredUsers, currentPage) {
+        paginateItems(filteredUsers, requestedPage = currentPage, pageSize = 8)
+    }
+    LaunchedEffect(pageSlice.currentPage) {
+        if (currentPage != pageSlice.currentPage) {
+            currentPage = pageSlice.currentPage
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 820.dp),
@@ -131,7 +157,7 @@ fun AdminUsersScreen(
                     )
                 }
             } else {
-                items(filteredUsers, key = { it.id }) { user ->
+                items(pageSlice.items, key = { it.id }) { user ->
                     RegisteredAccountCard(
                         user = user,
                         isBusy = authUiState.isAdminBusy,
@@ -155,7 +181,20 @@ fun AdminUsersScreen(
                                 user.enabledTrades()
                             )
                         },
-                        onOpenManage = { editingSubUser = user }
+                        onOpenManage = { editingSubUser = user },
+                        onOpenResetPassword = { resetPasswordUser = user }
+                    )
+                }
+
+                item {
+                    PaginationBar(
+                        slice = pageSlice,
+                        onPageChange = { newPage ->
+                            currentPage = newPage
+                            coroutineScope.launch { listState.animateScrollToItem(3) }
+                        },
+                        testTagPrefix = "admin_users",
+                        itemLabel = "accounts"
                     )
                 }
             }
@@ -202,9 +241,24 @@ fun AdminUsersScreen(
         ManageSubscriptionDialog(
             user = target,
             onDismiss = { editingSubUser = null },
+            onOpenResetPassword = {
+                editingSubUser = null
+                resetPasswordUser = target
+            },
             onSave = { newEnd, maxQuotes, active, verticals ->
                 onUpdateSubscription(target.id, newEnd, maxQuotes, active, verticals)
                 editingSubUser = null
+            }
+        )
+    }
+
+    resetPasswordUser?.let { target ->
+        ResetUserPasswordDialog(
+            user = target,
+            onDismiss = { resetPasswordUser = null },
+            onConfirmReset = { newPassword ->
+                onResetUserPassword(target.id, target.fullName, newPassword)
+                resetPasswordUser = null
             }
         )
     }

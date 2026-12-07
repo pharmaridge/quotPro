@@ -171,4 +171,19 @@ interface QuotationDao {
         businessPhone: String,
         businessAddress: String
     )
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET passwordHash = :passwordHash,
+            passwordSalt = :passwordSalt
+        WHERE id = :userId
+          AND role <> 'ADMIN'
+        """
+    )
+    suspend fun updateLocalPassword(
+        userId: String,
+        passwordHash: String,
+        passwordSalt: String
+    )
 }

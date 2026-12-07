@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
+import com.example.data.remote.AdminResetPasswordRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
 import com.example.data.remote.LoginRpcRequest
@@ -125,6 +126,21 @@ class SupabaseRpcSerializationTest {
         )!!
         assertEquals("admin-1", listMap["p_admin_id"])
         assertEquals("tok-1", listMap["p_session_token"])
+
+        val resetPwMap = mapAdapter.fromJson(
+            moshi.adapter(AdminResetPasswordRpcRequest::class.java).toJson(
+                AdminResetPasswordRpcRequest(
+                    adminId = "admin-1",
+                    sessionToken = "tok-1",
+                    targetUserId = "u-2",
+                    newPassword = "newSecurePassword99"
+                )
+            )
+        )!!
+        assertEquals("admin-1", resetPwMap["p_admin_id"])
+        assertEquals("tok-1", resetPwMap["p_session_token"])
+        assertEquals("u-2", resetPwMap["p_target_user_id"])
+        assertEquals("newSecurePassword99", resetPwMap["p_new_password"])
     }
 
     @Test

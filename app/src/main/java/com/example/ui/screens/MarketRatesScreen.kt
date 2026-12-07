@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -24,7 +25,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.MaterialRateEntity
+import com.example.ui.components.PaginationBar
 import com.example.util.Formatters
+import com.example.util.paginateItems
+import kotlinx.coroutines.launch
 
 @Composable
 fun MarketRatesScreen(
@@ -41,10 +45,13 @@ fun MarketRatesScreen(
     var activeTab by remember { mutableStateOf(0) } // 0 = Materials, 1 = Artisan Services
     var selectedCategory by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
+    var currentPage by remember { mutableIntStateOf(1) }
     var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
     var editingService by remember { mutableStateOf<ArtisanServiceEntity?>(null) }
     var showAddMaterialDialog by remember { mutableStateOf(false) }
     var showAddServiceDialog by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val categories = remember(rates, services, activeTab) {
         val list = if (activeTab == 0) rates.map { it.category } else services.map { it.tradeCategory }
@@ -52,6 +59,10 @@ fun MarketRatesScreen(
     }
     LaunchedEffect(activeTab) {
         selectedCategory = "All"
+        currentPage = 1
+    }
+    LaunchedEffect(selectedCategory, searchQuery) {
+        currentPage = 1
     }
 
     val filteredRates = remember(rates, selectedCategory, searchQuery) {
@@ -68,12 +79,23 @@ fun MarketRatesScreen(
                 (q.isEmpty() || svc.name.contains(q, ignoreCase = true) || svc.tradeCategory.contains(q, ignoreCase = true))
         }
     }
+    val ratesSlice = remember(filteredRates, currentPage) {
+        paginateItems(filteredRates, requestedPage = currentPage, pageSize = 12)
+    }
+    val servicesSlice = remember(filteredServices, currentPage) {
+        paginateItems(filteredServices, requestedPage = currentPage, pageSize = 12)
+    }
+    val activeSlice = if (activeTab == 0) ratesSlice else servicesSlice
+    LaunchedEffect(activeSlice.currentPage) {
+        if (currentPage != activeSlice.currentPage) currentPage = activeSlice.currentPage
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp),
@@ -162,88 +184,152 @@ fun MarketRatesScreen(
             }
 
             if (activeTab == 0) {
-                items(filteredRates, key = { it.rateKey }) { rate ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { editingRate = rate }
-                            .testTag("rate_item_${rate.rateKey}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                if (filteredRates.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("${rate.category} • per ${rate.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(rate.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            }
+                            Text(
+                                text = "No matching materials found. Clear search or switch category.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(ratesSlice.items, key = { it.rateKey }) { rate ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingRate = rate }
+                                .testTag("rate_item_${rate.rateKey}")
+                        ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = Formatters.formatNaira(rate.unitPriceNgn),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(Icons.Default.Edit, contentDescription = "Edit rate", modifier = Modifier.size(18.dp))
-                                if (rate.isCustom) {
-                                    IconButton(onClick = { onDeleteCustomMaterial(rate.rateKey) }) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom material", tint = MaterialTheme.colorScheme.error)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${rate.category} • per ${rate.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(rate.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = Formatters.formatNaira(rate.unitPriceNgn),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit rate", modifier = Modifier.size(18.dp))
+                                    if (rate.isCustom) {
+                                        IconButton(
+                                            onClick = { onDeleteCustomMaterial(rate.rateKey) },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom material", tint = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                    item {
+                        PaginationBar(
+                            slice = ratesSlice,
+                            onPageChange = { newPage ->
+                                currentPage = newPage
+                                coroutineScope.launch { listState.animateScrollToItem(3) }
+                            },
+                            testTagPrefix = "catalog_rates",
+                            itemLabel = "materials"
+                        )
+                    }
                 }
             } else {
-                items(filteredServices, key = { it.id }) { svc ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { editingService = svc }
-                            .testTag("service_item_${svc.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                if (filteredServices.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${svc.tradeCategory} • per ${svc.unitLabel} • ${svc.estimatedDays}d",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                if (svc.description.isNotBlank()) {
-                                    Text(svc.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+                            Text(
+                                text = "No matching extra services found. Clear search or switch category.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(servicesSlice.items, key = { it.id }) { svc ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingService = svc }
+                                .testTag("service_item_${svc.id}")
+                        ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = Formatters.formatNaira(svc.unitPriceNgn),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(Icons.Default.Edit, contentDescription = "Edit service price", modifier = Modifier.size(18.dp))
-                                if (svc.isCustom) {
-                                    IconButton(onClick = { onDeleteCustomService(svc.id) }) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom service", tint = MaterialTheme.colorScheme.error)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${svc.tradeCategory} • per ${svc.unitLabel} • ${svc.estimatedDays}d",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    if (svc.description.isNotBlank()) {
+                                        Text(svc.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = Formatters.formatNaira(svc.unitPriceNgn),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit service price", modifier = Modifier.size(18.dp))
+                                    if (svc.isCustom) {
+                                        IconButton(
+                                            onClick = { onDeleteCustomService(svc.id) },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom service", tint = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
+                    item {
+                        PaginationBar(
+                            slice = servicesSlice,
+                            onPageChange = { newPage ->
+                                currentPage = newPage
+                                coroutineScope.launch { listState.animateScrollToItem(3) }
+                            },
+                            testTagPrefix = "catalog_services",
+                            itemLabel = "services"
+                        )
                     }
                 }
             }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -33,6 +34,7 @@ import com.example.data.local.UserSession
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.TradeType
 import com.example.ui.components.OfflineStorageBanner
+import com.example.ui.components.PaginationBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.ThemeModeToggleButton
 import com.example.ui.components.TradeAccentColor
@@ -41,6 +43,8 @@ import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassSoft
 import com.example.ui.theme.EmeraldDeep
 import com.example.util.Formatters
+import com.example.util.paginateItems
+import kotlinx.coroutines.launch
 
 private enum class DashboardWorkspaceTab(val label: String) {
     QUOTES("Quotes"),
@@ -89,12 +93,17 @@ fun DashboardScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<TradeType?>(null) }
     var selectedProjectId by remember { mutableStateOf<Long?>(null) }
+    var quotesPage by remember { mutableIntStateOf(1) }
+    var projectsPage by remember { mutableIntStateOf(1) }
+    var clientsPage by remember { mutableIntStateOf(1) }
     var showCreateProjectDialog by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<ProjectEntity?>(null) }
     var projectToDelete by remember { mutableStateOf<ProjectEntity?>(null) }
     var showCreateClientDialog by remember { mutableStateOf(false) }
     var editingClient by remember { mutableStateOf<CustomerProfileEntity?>(null) }
     var clientToDelete by remember { mutableStateOf<CustomerProfileEntity?>(null) }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val enabledTrades = remember(session) { session.enabledTrades() }
 
@@ -102,6 +111,14 @@ fun DashboardScreen(
         if (selectedFilter != null && selectedFilter !in enabledTrades) {
             selectedFilter = null
         }
+    }
+
+    LaunchedEffect(searchQuery, selectedFilter, selectedProjectId) {
+        quotesPage = 1
+    }
+    LaunchedEffect(searchQuery) {
+        projectsPage = 1
+        clientsPage = 1
     }
 
     val filteredQuotes = remember(quotations, searchQuery, selectedFilter, selectedProjectId) {
@@ -116,6 +133,28 @@ fun DashboardScreen(
             matchesTrade && matchesProject && matchesQuery
         }
     }
+    val quotesSlice = remember(filteredQuotes, quotesPage) {
+        paginateItems(filteredQuotes, requestedPage = quotesPage, pageSize = 10)
+    }
+    LaunchedEffect(quotesSlice.currentPage) {
+        if (quotesPage != quotesSlice.currentPage) quotesPage = quotesSlice.currentPage
+    }
+
+    val filteredProjects = remember(projects, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) projects
+        else projects.filter { pwq ->
+            pwq.project.title.contains(q, ignoreCase = true) ||
+                pwq.project.siteAddress.contains(q, ignoreCase = true) ||
+                pwq.project.tradeCategory.contains(q, ignoreCase = true)
+        }
+    }
+    val projectsSlice = remember(filteredProjects, projectsPage) {
+        paginateItems(filteredProjects, requestedPage = projectsPage, pageSize = 10)
+    }
+    LaunchedEffect(projectsSlice.currentPage) {
+        if (projectsPage != projectsSlice.currentPage) projectsPage = projectsSlice.currentPage
+    }
 
     val filteredClients = remember(customersWithQuotations, searchQuery) {
         val q = searchQuery.trim()
@@ -123,8 +162,15 @@ fun DashboardScreen(
         else customersWithQuotations.filter {
             it.customer.fullName.contains(q, ignoreCase = true) ||
                 it.customer.phone.contains(q, ignoreCase = true) ||
-                it.customer.siteAddress.contains(q, ignoreCase = true)
+                it.customer.siteAddress.contains(q, ignoreCase = true) ||
+                it.customer.companyOrLabel.contains(q, ignoreCase = true)
         }
+    }
+    val clientsSlice = remember(filteredClients, clientsPage) {
+        paginateItems(filteredClients, requestedPage = clientsPage, pageSize = 10)
+    }
+    LaunchedEffect(clientsSlice.currentPage) {
+        if (clientsPage != clientsSlice.currentPage) clientsPage = clientsSlice.currentPage
     }
 
     Box(
@@ -132,6 +178,7 @@ fun DashboardScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
@@ -364,11 +411,22 @@ fun DashboardScreen(
                             )
                         }
                     } else {
-                        items(filteredQuotes, key = { it.quotation.id }) { details ->
+                        items(quotesSlice.items, key = { it.quotation.id }) { details ->
                             SavedQuoteCard(
                                 details = details,
                                 onOpen = { onOpenQuote(details.quotation.id) },
                                 onDelete = { onDeleteQuote(details.quotation.id) }
+                            )
+                        }
+                        item {
+                            PaginationBar(
+                                slice = quotesSlice,
+                                onPageChange = { newPage ->
+                                    quotesPage = newPage
+                                    coroutineScope.launch { listState.animateScrollToItem(3) }
+                                },
+                                testTagPrefix = "quotes",
+                                itemLabel = "quotes"
                             )
                         }
                     }
@@ -376,32 +434,56 @@ fun DashboardScreen(
 
                 DashboardWorkspaceTab.PROJECTS -> {
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Building Sites (${projects.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            FilledTonalButton(
-                                onClick = { showCreateProjectDialog = true },
-                                modifier = Modifier.testTag("add_project_btn")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("New Project")
+                                Text("Building Sites (${projects.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                FilledTonalButton(
+                                    onClick = { showCreateProjectDialog = true },
+                                    modifier = Modifier.testTag("add_project_btn")
+                                ) {
+                                    Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("New Project")
+                                }
                             }
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search building site or address...") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("projects_search_input")
+                            )
                         }
                     }
-                    if (projects.isEmpty()) {
+                    if (filteredProjects.isEmpty()) {
                         item {
                             EmptyWorkspaceCard(
-                                title = "No Projects Yet",
-                                subtitle = "Tap New Project or save any quotation to organize quotes by building site.",
+                                title = if (projects.isEmpty()) "No Projects Yet" else "No Matching Projects",
+                                subtitle = if (projects.isEmpty()) {
+                                    "Tap New Project or save any quotation to organize quotes by building site."
+                                } else {
+                                    "Clear the search filter to view all saved building sites."
+                                },
                                 showIllustration = false
                             )
                         }
                     } else {
-                        items(projects, key = { it.project.id }) { pwq ->
+                        items(projectsSlice.items, key = { it.project.id }) { pwq ->
                             val proj = pwq.project
                             val trade = TradeType.entries.find { it.name == proj.tradeCategory } ?: TradeType.ALUMINUM
                             val accent = TradeAccentColor(trade)
@@ -478,37 +560,72 @@ fun DashboardScreen(
                                 }
                             }
                         }
+                        item {
+                            PaginationBar(
+                                slice = projectsSlice,
+                                onPageChange = { newPage ->
+                                    projectsPage = newPage
+                                    coroutineScope.launch { listState.animateScrollToItem(3) }
+                                },
+                                testTagPrefix = "projects",
+                                itemLabel = "projects"
+                            )
+                        }
                     }
                 }
 
                 DashboardWorkspaceTab.CLIENTS -> {
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Client Directory (${savedCustomers.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            FilledTonalButton(
-                                onClick = { showCreateClientDialog = true },
-                                modifier = Modifier.testTag("add_client_profile_btn")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Add Client")
+                                Text("Client Directory (${savedCustomers.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                FilledTonalButton(
+                                    onClick = { showCreateClientDialog = true },
+                                    modifier = Modifier.testTag("add_client_profile_btn")
+                                ) {
+                                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Add Client")
+                                }
                             }
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search client name, phone, or site...") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("clients_search_input")
+                            )
                         }
                     }
                     if (filteredClients.isEmpty()) {
                         item {
                             EmptyWorkspaceCard(
-                                title = "No Clients Saved Yet",
-                                subtitle = "Tap Add Client or save any quote to keep client phone numbers and site addresses on your phone.",
+                                title = if (savedCustomers.isEmpty()) "No Clients Saved Yet" else "No Matching Clients",
+                                subtitle = if (savedCustomers.isEmpty()) {
+                                    "Tap Add Client or save any quote to keep client phone numbers and site addresses on your phone."
+                                } else {
+                                    "Clear the search filter to view all saved client profiles."
+                                },
                                 showIllustration = false
                             )
                         }
                     } else {
-                        items(filteredClients, key = { it.customer.id }) { cwq ->
+                        items(clientsSlice.items, key = { it.customer.id }) { cwq ->
                             val c = cwq.customer
                             Card(
                                 shape = RoundedCornerShape(16.dp),
@@ -534,10 +651,16 @@ fun DashboardScreen(
                                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
-                                            IconButton(onClick = { editingClient = c }) {
+                                            IconButton(
+                                                onClick = { editingClient = c },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
                                                 Icon(Icons.Default.Edit, contentDescription = "Edit client")
                                             }
-                                            IconButton(onClick = { clientToDelete = c }) {
+                                            IconButton(
+                                                onClick = { clientToDelete = c },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
                                                 Icon(Icons.Default.DeleteOutline, contentDescription = "Delete client", tint = MaterialTheme.colorScheme.error)
                                             }
                                         }
@@ -559,6 +682,17 @@ fun DashboardScreen(
                                     }
                                 }
                             }
+                        }
+                        item {
+                            PaginationBar(
+                                slice = clientsSlice,
+                                onPageChange = { newPage ->
+                                    clientsPage = newPage
+                                    coroutineScope.launch { listState.animateScrollToItem(3) }
+                                },
+                                testTagPrefix = "clients",
+                                itemLabel = "clients"
+                            )
                         }
                     }
                 }

@@ -215,7 +215,8 @@ fun RegisteredAccountCard(
     isBusy: Boolean,
     onToggleActive: (Boolean) -> Unit,
     onQuickExtend30Days: () -> Unit,
-    onOpenManage: () -> Unit
+    onOpenManage: () -> Unit,
+    onOpenResetPassword: () -> Unit = {}
 ) {
     val accountStatus = user.status()
     val daysLeft = user.daysRemaining()
@@ -393,6 +394,19 @@ fun RegisteredAccountCard(
                     Spacer(Modifier.width(6.dp))
                     Text("Limits & Verticals")
                 }
+            }
+
+            OutlinedButton(
+                onClick = onOpenResetPassword,
+                enabled = !isBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("reset_pw_${user.id}")
+            ) {
+                Icon(Icons.Default.LockReset, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Edit Subscriber Password")
             }
         }
     }
