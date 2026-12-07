@@ -349,6 +349,12 @@ fun RegisteredAccountCard(
                             fontWeight = if (user.isQuotaExhausted()) FontWeight.Bold else FontWeight.Normal,
                             color = if (user.isQuotaExhausted()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val devLimitLabel = if (user.maxDevices < 0) "Unlimited" else "${user.maxDevices}"
+                        Text(
+                            text = "Active Devices: ${user.activeDevicesCount} / $devLimitLabel allowed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

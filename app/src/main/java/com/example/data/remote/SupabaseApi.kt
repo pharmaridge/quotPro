@@ -24,6 +24,9 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/update_my_branding")
     suspend fun updateMyBranding(@Body request: UpdateBrandingRpcRequest): Response<List<SupabaseUserDto>>
 
+    @POST("rest/v1/rpc/change_my_password")
+    suspend fun changeMyPassword(@Body request: ChangeMyPasswordRpcRequest): Response<Boolean>
+
     @POST("rest/v1/rpc/admin_list_users")
     suspend fun adminListUsers(@Body request: AdminListUsersRpcRequest): Response<List<SupabaseUserDto>>
 
@@ -35,6 +38,9 @@ interface SupabaseApi {
 
     @POST("rest/v1/rpc/admin_reset_user_password")
     suspend fun adminResetUserPassword(@Body request: AdminResetPasswordRpcRequest): Response<Boolean>
+
+    @POST("rest/v1/rpc/admin_revoke_user_devices")
+    suspend fun adminRevokeUserDevices(@Body request: AdminRevokeDevicesRpcRequest): Response<Boolean>
 
     @POST("rest/v1/rpc/increment_my_quote_usage")
     suspend fun incrementMyQuoteUsage(@Body request: IncrementQuoteUsageRpcRequest): Response<List<SupabaseUserDto>>

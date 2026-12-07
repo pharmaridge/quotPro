@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
+import com.example.data.local.computeAuthoritativeNowEpoch
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.ManagedUserAccount
@@ -188,5 +189,110 @@ class AdminDashboardLogicTest {
         val stats = computeAdminDashboardStats(listOf(managedAtLimit), now)
         assertEquals(1, stats.expiringOrExpiredCount)
         assertEquals(listOf("u5"), filterManagedAccounts(listOf(managedAtLimit), "", AdminAccountFilter.EXPIRING_OR_EXPIRED, now).map { it.id })
+    }
+
+    @Test
+    fun authoritativeClockBlocksDateRollbackSameBootAndAcrossReboots() {
+        val serverTime = now
+        val elapsedAnchor = 1_000_000L
+
+        // Same boot, 2 days of elapsed monotonic time, but user rolled phone wall clock back 5 days
+        val sameBootRollback = computeAuthoritativeNowEpoch(
+            deviceWallNow = serverTime - TimeUnit.DAYS.toMillis(5),
+            elapsedRealtimeNow = elapsedAnchor + TimeUnit.DAYS.toMillis(2),
+            lastServerEpoch = serverTime,
+            lastElapsedRealtime = elapsedAnchor,
+            highWaterEpoch = serverTime
+        )
+        assertTrue(sameBootRollback.clockTampered)
+        assertEquals(serverTime + TimeUnit.DAYS.toMillis(2), sameBootRollback.authoritativeNowEpoch)
+        assertEquals(sameBootRollback.authoritativeNowEpoch, sameBootRollback.newHighWaterEpoch)
+
+        // Post-reboot (elapsedRealtime reset < anchor), high-water mark still refuses rollback
+        val postRebootRollback = computeAuthoritativeNowEpoch(
+            deviceWallNow = serverTime - TimeUnit.DAYS.toMillis(3),
+            elapsedRealtimeNow = 5_000L,
+            lastServerEpoch = serverTime,
+            lastElapsedRealtime = elapsedAnchor,
+            highWaterEpoch = sameBootRollback.newHighWaterEpoch
+        )
+        assertTrue(postRebootRollback.clockTampered)
+        assertEquals(sameBootRollback.newHighWaterEpoch, postRebootRollback.authoritativeNowEpoch)
+
+        val session = UserSession(
+            userId = "u1",
+            email = "a@b.c",
+            fullName = "Artisan",
+            businessName = "Artisan Co",
+            businessPhone = "",
+            businessAddress = "",
+            role = "ARTISAN",
+            subscriptionStartEpoch = now - TimeUnit.DAYS.toMillis(10),
+            subscriptionEndEpoch = now + TimeUnit.DAYS.toMillis(15),
+            maxQuotes = 10,
+            quotesUsed = 2,
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "SUPABASE",
+            lastSyncedEpoch = now
+        )
+        assertFalse(session.isSubscriptionValid(postRebootRollback.authoritativeNowEpoch, clockTampered = true))
+        assertEquals(
+            SubscriptionBlockReason.CLOCK_TAMPERED,
+            session.blockReason(postRebootRollback.authoritativeNowEpoch, clockTampered = true)
+        )
+
+        // Restoring accurate wall clock clears tamper flag
+        val restored = computeAuthoritativeNowEpoch(
+            deviceWallNow = sameBootRollback.newHighWaterEpoch + 60_000L,
+            elapsedRealtimeNow = 10_000L,
+            lastServerEpoch = serverTime,
+            lastElapsedRealtime = elapsedAnchor,
+            highWaterEpoch = sameBootRollback.newHighWaterEpoch
+        )
+        assertFalse(restored.clockTampered)
+        assertTrue(session.isSubscriptionValid(restored.authoritativeNowEpoch, clockTampered = false))
+    }
+
+    @Test
+    fun offlineBufferLimitPartitionsRemainingQuotaAcrossActiveDevices() {
+        val base = UserSession(
+            userId = "u1",
+            email = "a@b.c",
+            fullName = "Artisan",
+            businessName = "Artisan Co",
+            businessPhone = "",
+            businessAddress = "",
+            role = "ARTISAN",
+            subscriptionStartEpoch = now - TimeUnit.DAYS.toMillis(5),
+            subscriptionEndEpoch = now + TimeUnit.DAYS.toMillis(20),
+            maxQuotes = 10,
+            quotesUsed = 5, // 5 remaining
+            maxDevices = 3,
+            activeDevicesCount = 1,
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "SUPABASE",
+            lastSyncedEpoch = now
+        )
+
+        // 1 active device -> full 5 offline buffer allowed
+        assertEquals(5, base.copy(activeDevicesCount = 1).offlineBufferLimit())
+
+        // 2 active devices sharing 5 remaining -> each gets 2 offline (2 * 2 = 4 <= 5)
+        assertEquals(2, base.copy(activeDevicesCount = 2).offlineBufferLimit())
+
+        // 3 active devices sharing 5 remaining -> each gets 1 offline (3 * 1 = 3 <= 5)
+        assertEquals(1, base.copy(activeDevicesCount = 3).offlineBufferLimit())
+
+        // 2 active devices sharing only 1 remaining quote -> 0 offline allowed (must confirm online)
+        assertEquals(0, base.copy(quotesUsed = 9, activeDevicesCount = 2).offlineBufferLimit())
+
+        // Regression: offline quota check does NOT double-count pendingOfflineCount already added to quotesUsed
+        // Suppose maxQuotes = 10, server quotesUsed at sync = 6 (4 remaining), activeDevicesCount = 2 => buffer is 4 / 2 = 2
+        val after1Offline = base.copy(maxQuotes = 10, quotesUsed = 7, activeDevicesCount = 2)
+        assertEquals(2, after1Offline.offlineBufferLimit(pendingOfflineCount = 1))
+        val after2Offline = base.copy(maxQuotes = 10, quotesUsed = 8, activeDevicesCount = 2)
+        assertEquals(2, after2Offline.offlineBufferLimit(pendingOfflineCount = 2))
     }
 }

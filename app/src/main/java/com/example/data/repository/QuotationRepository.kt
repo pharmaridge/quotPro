@@ -17,6 +17,7 @@ import com.example.data.local.QuotationItemEntity
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
+import com.example.data.local.parseAllowedVerticalsCsv
 import com.example.domain.model.BlockDamageSummary
 import com.example.domain.model.CalculatedQuoteDraft
 import kotlinx.coroutines.flow.Flow
@@ -31,7 +32,8 @@ class QuotationRepository(
     private val dao: QuotationDao,
     private val customerDao: CustomerProfileDao,
     private val projectDao: ProjectDao,
-    private val artisanServiceDao: ArtisanServiceDao
+    private val artisanServiceDao: ArtisanServiceDao,
+    private val authRepository: AuthRepository? = null
 ) {
 
     fun observeQuotationsForUser(userId: String): Flow<List<QuotationWithDetails>> {
@@ -189,20 +191,37 @@ class QuotationRepository(
         projectStartDateEpoch: Long,
         notes: String,
         draft: CalculatedQuoteDraft,
-        existingQuoteId: Long = 0L
+        existingQuoteId: Long = 0L,
+        authoritativeNowEpoch: Long = System.currentTimeMillis(),
+        clockTampered: Boolean = false
     ): Result<Long> {
+        var reservedOnline = false
+        val generatedQuoteUid = UUID.randomUUID().toString()
+        val cachedAccount = dao.getLocalAccountById(session.userId)
+
         if (existingQuoteId == 0L) {
-            val cachedAccount = dao.getLocalAccountById(session.userId)
+            val evaluatedClock = authRepository?.evaluateDeviceClock()
+            val effectiveNow = evaluatedClock?.authoritativeNowEpoch ?: authoritativeNowEpoch
+            val effectiveTampered = clockTampered || (evaluatedClock?.clockTampered == true)
+
             val effectiveSession = session.copy(
                 isActive = cachedAccount?.isActive ?: session.isActive,
                 subscriptionEndEpoch = cachedAccount?.subscriptionEndEpoch ?: session.subscriptionEndEpoch,
                 maxQuotes = cachedAccount?.maxQuotes ?: session.maxQuotes,
-                quotesUsed = maxOf(session.quotesUsed, cachedAccount?.quotesUsed ?: 0)
+                quotesUsed = maxOf(session.quotesUsed, cachedAccount?.quotesUsed ?: 0),
+                maxDevices = cachedAccount?.maxDevices ?: session.maxDevices,
+                activeDevicesCount = cachedAccount?.activeDevicesCount ?: session.activeDevicesCount,
+                allowedVerticals = cachedAccount?.allowedVerticals?.let { parseAllowedVerticalsCsv(it) } ?: session.allowedVerticals
             )
-            when (effectiveSession.blockReason()) {
+            when (effectiveSession.blockReason(effectiveNow, effectiveTampered)) {
                 SubscriptionBlockReason.SUSPENDED -> {
                     return Result.failure(
                         IllegalStateException("Your account is suspended. Contact Quote Ridge Admin to restore access.")
+                    )
+                }
+                SubscriptionBlockReason.CLOCK_TAMPERED -> {
+                    return Result.failure(
+                        IllegalStateException("Device clock rollback detected. Turn on Automatic Date & Time and refresh your account.")
                     )
                 }
                 SubscriptionBlockReason.DAYS_EXPIRED -> {
@@ -217,10 +236,35 @@ class QuotationRepository(
                 }
                 SubscriptionBlockReason.NONE -> Unit
             }
-            if (!session.supportsTrade(draft.tradeType)) {
+            if (!effectiveSession.supportsTrade(draft.tradeType)) {
                 return Result.failure(
                     IllegalStateException("${draft.tradeType.shortTitle} is not enabled on your subscription plan.")
                 )
+            }
+
+            if (!effectiveSession.isAdmin && effectiveSession.authSource == "SUPABASE" && authRepository != null) {
+                when (val outcome = authRepository.reserveServerQuoteForSave(generatedQuoteUid)) {
+                    is QuoteReservationOutcome.ReservedOnline -> {
+                        reservedOnline = true
+                    }
+                    is QuoteReservationOutcome.RejectedByServer -> {
+                        return Result.failure(IllegalStateException(outcome.message))
+                    }
+                    QuoteReservationOutcome.OfflineFallback -> {
+                        val currentPending = cachedAccount?.pendingQuotesDelta ?: 0
+                        val offlineLimit = effectiveSession.offlineBufferLimit(currentPending)
+                        if (effectiveSession.maxQuotes >= 0 && currentPending >= offlineLimit) {
+                            val serverRemainingAtSync = (effectiveSession.remainingQuotes() + currentPending)
+                                .coerceAtMost(effectiveSession.maxQuotes)
+                            val msg = if (effectiveSession.activeDevicesCount > 1) {
+                                "Offline multi-device quota guard: ${effectiveSession.activeDevicesCount} devices share $serverRemainingAtSync remaining quote(s). Connect to the internet to verify quota before creating this quote."
+                            } else {
+                                "Subscription limit reached (${effectiveSession.maxQuotes} quotes). Connect online and contact Admin to re-subscribe."
+                            }
+                            return Result.failure(IllegalStateException(msg))
+                        }
+                    }
+                }
             }
         }
 
@@ -339,6 +383,7 @@ class QuotationRepository(
             customerId = resolvedCustomerId,
             projectId = resolvedProjectId,
             quoteNumber = quoteNumber,
+            quoteUid = existing?.quotation?.quoteUid ?: generatedQuoteUid,
             tradeType = draft.tradeType.name,
             title = resolvedTitle,
             scopeSummary = draft.scopeSummary,
@@ -393,8 +438,19 @@ class QuotationRepository(
         }
 
         val savedId = dao.saveFullQuotation(quotationEntity, items, stages)
-        if (existingQuoteId == 0L) {
-            dao.incrementLocalQuotesUsed(session.userId, 1)
+        if (existingQuoteId == 0L && !reservedOnline) {
+            val latestCached = dao.getLocalAccountById(session.userId)
+            val updatedUids = (latestCached?.pendingQuoteUidsCsv
+                .orEmpty()
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotBlank() } + quotationEntity.quoteUid)
+                .distinct()
+            dao.recordOfflineQuoteUsage(
+                userId = session.userId,
+                delta = 1,
+                updatedPendingCsv = updatedUids.joinToString(",")
+            )
         }
         return Result.success(savedId)
     }

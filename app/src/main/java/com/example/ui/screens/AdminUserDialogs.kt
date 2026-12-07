@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material3.*
@@ -29,7 +30,7 @@ import java.util.concurrent.TimeUnit
 @Composable
 fun CreateUserDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String, String, String, String, Long, Int, List<TradeType>) -> Unit
+    onCreate: (String, String, String, String, String, String, String, Long, Int, Int, List<TradeType>) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var businessName by remember { mutableStateOf("") }
@@ -41,6 +42,7 @@ fun CreateUserDialog(
     var selectedVerticals by remember { mutableStateOf(TradeType.entries.toList()) }
     var subEndEpoch by remember { mutableStateOf(System.currentTimeMillis() + TimeUnit.DAYS.toMillis(30)) }
     var maxQuotes by remember { mutableStateOf(25) }
+    var maxDevices by remember { mutableStateOf(1) }
     var customLimitText by remember { mutableStateOf("25") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -187,6 +189,22 @@ fun CreateUserDialog(
                     )
                 }
                 item {
+                    Text("Max Allowed Devices", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(1 to "1 Device", 2 to "2 Devices", 3 to "3 Devices", -1 to "Unlimited").forEach { (limit, lbl) ->
+                            FilterChip(
+                                selected = maxDevices == limit,
+                                onClick = { maxDevices = limit },
+                                label = { Text(lbl) },
+                                modifier = Modifier.testTag("create_device_limit_${if (limit < 0) "unlimited" else limit}")
+                            )
+                        }
+                    }
+                }
+                item {
                     Text("Subscription Expiry Date", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(30 to "+1M", 90 to "+3M", 180 to "+6M", 365 to "+1Y").forEach { (days, label) ->
@@ -220,7 +238,7 @@ fun CreateUserDialog(
                         else -> {
                             onCreate(
                                 email, password, fullName, businessName, phone, address,
-                                role, subEndEpoch, maxQuotes, selectedVerticals
+                                role, subEndEpoch, maxQuotes, maxDevices, selectedVerticals
                             )
                         }
                     }
@@ -249,10 +267,12 @@ fun ManageSubscriptionDialog(
     user: ManagedUserAccount,
     onDismiss: () -> Unit,
     onOpenResetPassword: () -> Unit = {},
-    onSave: (Long, Int, Boolean, List<TradeType>, Boolean) -> Unit
+    onRevokeDevices: () -> Unit = {},
+    onSave: (Long, Int, Boolean, List<TradeType>, Boolean, Int) -> Unit
 ) {
     var selectedEnd by remember(user.id) { mutableStateOf(user.subscriptionEndEpoch) }
     var maxQuotes by remember(user.id) { mutableStateOf(user.maxQuotes) }
+    var maxDevices by remember(user.id) { mutableStateOf(user.maxDevices) }
     var customLimitText by remember(user.id) { mutableStateOf(if (user.maxQuotes > 0) user.maxQuotes.toString() else "") }
     var isActive by remember(user.id) { mutableStateOf(user.isActive) }
     var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired() || user.isQuotaExhausted()) }
@@ -431,6 +451,40 @@ fun ManageSubscriptionDialog(
                     }
                 )
 
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val devLimitText = if (user.maxDevices < 0) "Unlimited" else "${user.maxDevices}"
+                    Text(
+                        text = "Device Limit (Active now: ${user.activeDevicesCount} / $devLimitText)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(1 to "1 Device", 2 to "2 Devices", 3 to "3 Devices", -1 to "Unlimited").forEach { (limit, lbl) ->
+                            FilterChip(
+                                selected = maxDevices == limit,
+                                onClick = { maxDevices = limit },
+                                label = { Text(lbl) },
+                                modifier = Modifier.testTag("manage_device_limit_${if (limit < 0) "unlimited" else limit}")
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onRevokeDevices,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("dialog_revoke_devices_btn")
+                    ) {
+                        Icon(Icons.Default.Devices, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign Out All Active Devices")
+                    }
+                }
+
                 HorizontalDivider()
 
                 OutlinedButton(
@@ -448,7 +502,7 @@ fun ManageSubscriptionDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(selectedEnd, maxQuotes, isActive, selectedVerticals, resetQuotesUsed) },
+                onClick = { onSave(selectedEnd, maxQuotes, isActive, selectedVerticals, resetQuotesUsed, maxDevices) },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("dialog_save_sub_btn")

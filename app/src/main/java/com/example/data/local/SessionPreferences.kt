@@ -11,11 +11,14 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.TradeType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "quoteridge_session")
 
 const val DEFAULT_VERTICALS_CSV = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR"
+const val CLOCK_ROLLBACK_TOLERANCE_MS = 300_000L // 5 minutes tolerance for normal device clock drift
 
 enum class AppThemeMode(val label: String) {
     SYSTEM("System"),
@@ -37,8 +40,49 @@ enum class SubscriptionBlockReason {
     NONE,
     SUSPENDED,
     DAYS_EXPIRED,
-    QUOTA_REACHED
+    QUOTA_REACHED,
+    CLOCK_TAMPERED
 }
+
+data class AuthoritativeClockResult(
+    val authoritativeNowEpoch: Long,
+    val newHighWaterEpoch: Long,
+    val clockTampered: Boolean
+)
+
+fun computeAuthoritativeNowEpoch(
+    deviceWallNow: Long,
+    elapsedRealtimeNow: Long,
+    lastServerEpoch: Long,
+    lastElapsedRealtime: Long,
+    highWaterEpoch: Long
+): AuthoritativeClockResult {
+    val monotonicAnchorNow = if (
+        lastServerEpoch > 0L &&
+        lastElapsedRealtime > 0L &&
+        elapsedRealtimeNow >= lastElapsedRealtime
+    ) {
+        lastServerEpoch + (elapsedRealtimeNow - lastElapsedRealtime)
+    } else {
+        0L
+    }
+    val authoritativeNow = maxOf(deviceWallNow, highWaterEpoch, monotonicAnchorNow)
+    val updatedHighWater = maxOf(highWaterEpoch, authoritativeNow)
+    val clockTampered = authoritativeNow > 0L &&
+        (deviceWallNow + CLOCK_ROLLBACK_TOLERANCE_MS) < authoritativeNow
+    return AuthoritativeClockResult(
+        authoritativeNowEpoch = authoritativeNow,
+        newHighWaterEpoch = updatedHighWater,
+        clockTampered = clockTampered
+    )
+}
+
+data class ClockAnchorState(
+    val lastServerEpoch: Long = 0L,
+    val lastElapsedRealtime: Long = 0L,
+    val highWaterEpoch: Long = 0L,
+    val clockTampered: Boolean = false
+)
 
 data class UserSession(
     val userId: String,
@@ -52,6 +96,8 @@ data class UserSession(
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1, // -1 = unlimited quotes within subscription period
     val quotesUsed: Int = 0,
+    val maxDevices: Int = 1, // -1 = unlimited devices, default 1 device per account
+    val activeDevicesCount: Int = 1,
     val allowedVerticals: List<String> = TradeType.entries.map { it.name },
     val isActive: Boolean,
     val sessionToken: String,
@@ -76,9 +122,13 @@ data class UserSession(
 
     fun supportsTrade(trade: TradeType): Boolean = trade in enabledTrades()
 
-    fun blockReason(nowEpoch: Long = System.currentTimeMillis()): SubscriptionBlockReason {
+    fun blockReason(
+        nowEpoch: Long = System.currentTimeMillis(),
+        clockTampered: Boolean = false
+    ): SubscriptionBlockReason {
         if (!isActive) return SubscriptionBlockReason.SUSPENDED
         if (isAdmin) return SubscriptionBlockReason.NONE
+        if (clockTampered) return SubscriptionBlockReason.CLOCK_TAMPERED
         if (subscriptionEndEpoch <= nowEpoch) return SubscriptionBlockReason.DAYS_EXPIRED
         if (maxQuotes == 0 || (maxQuotes > 0 && quotesUsed >= maxQuotes)) {
             return SubscriptionBlockReason.QUOTA_REACHED
@@ -86,11 +136,20 @@ data class UserSession(
         return SubscriptionBlockReason.NONE
     }
 
-    fun isSubscriptionValid(nowEpoch: Long = System.currentTimeMillis()): Boolean =
-        blockReason(nowEpoch) == SubscriptionBlockReason.NONE
+    fun isSubscriptionValid(
+        nowEpoch: Long = System.currentTimeMillis(),
+        clockTampered: Boolean = false
+    ): Boolean = blockReason(nowEpoch, clockTampered) == SubscriptionBlockReason.NONE
 
     fun remainingQuotes(): Int =
         if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - quotesUsed).coerceAtLeast(0)
+
+    fun offlineBufferLimit(pendingOfflineCount: Int = 0): Int {
+        if (isAdmin || maxQuotes < 0) return Int.MAX_VALUE
+        val serverRemainingAtSync = (remainingQuotes() + pendingOfflineCount.coerceAtLeast(0))
+            .coerceAtMost(maxQuotes)
+        return serverRemainingAtSync / activeDevicesCount.coerceAtLeast(1)
+    }
 
     fun hasRemainingQuoteCapacity(currentQuoteCount: Int = quotesUsed): Boolean {
         if (isAdmin || maxQuotes < 0) return true
@@ -117,6 +176,8 @@ class SessionPreferences(private val context: Context) {
         val SUB_END = longPreferencesKey("sub_end")
         val MAX_QUOTES = intPreferencesKey("max_quotes")
         val QUOTES_USED = intPreferencesKey("quotes_used")
+        val MAX_DEVICES = intPreferencesKey("max_devices")
+        val ACTIVE_DEVICES_COUNT = intPreferencesKey("active_devices_count")
         val ALLOWED_VERTICALS = stringPreferencesKey("allowed_verticals")
         val IS_ACTIVE = booleanPreferencesKey("is_active")
         val SESSION_TOKEN = stringPreferencesKey("session_token")
@@ -124,6 +185,12 @@ class SessionPreferences(private val context: Context) {
         val LAST_SYNCED = longPreferencesKey("last_synced")
         val ADMIN_SETUP_COMPLETED = booleanPreferencesKey("admin_setup_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val INSTALL_DEVICE_ID = stringPreferencesKey("install_device_id")
+        val LAST_SERVER_EPOCH = longPreferencesKey("last_server_epoch")
+        val LAST_ELAPSED_REALTIME = longPreferencesKey("last_elapsed_realtime")
+        val HIGH_WATER_EPOCH = longPreferencesKey("high_water_epoch")
+        val CLOCK_TAMPERED = booleanPreferencesKey("clock_tampered")
+        val FORCED_LOGOUT_REASON = stringPreferencesKey("forced_logout_reason")
     }
 
     val themeModeFlow: Flow<AppThemeMode> = context.sessionDataStore.data.map { prefs ->
@@ -135,6 +202,92 @@ class SessionPreferences(private val context: Context) {
         context.sessionDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
         }
+    }
+
+    val forcedLogoutReasonFlow: Flow<String?> = context.sessionDataStore.data.map { prefs ->
+        prefs[Keys.FORCED_LOGOUT_REASON]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setForcedLogoutReason(reason: String?) {
+        context.sessionDataStore.edit { prefs ->
+            if (reason.isNullOrBlank()) {
+                prefs.remove(Keys.FORCED_LOGOUT_REASON)
+            } else {
+                prefs[Keys.FORCED_LOGOUT_REASON] = reason
+            }
+        }
+    }
+
+    suspend fun getOrCreateDeviceId(): String {
+        val current = context.sessionDataStore.data.first()[Keys.INSTALL_DEVICE_ID]
+        if (!current.isNullOrBlank()) return current
+        val created = UUID.randomUUID().toString()
+        context.sessionDataStore.edit { prefs ->
+            prefs[Keys.INSTALL_DEVICE_ID] = created
+        }
+        return created
+    }
+
+    val clockAnchorFlow: Flow<ClockAnchorState> = context.sessionDataStore.data.map { prefs ->
+        ClockAnchorState(
+            lastServerEpoch = prefs[Keys.LAST_SERVER_EPOCH] ?: 0L,
+            lastElapsedRealtime = prefs[Keys.LAST_ELAPSED_REALTIME] ?: 0L,
+            highWaterEpoch = prefs[Keys.HIGH_WATER_EPOCH] ?: 0L,
+            clockTampered = prefs[Keys.CLOCK_TAMPERED] ?: false
+        )
+    }
+
+    suspend fun getClockAnchor(): ClockAnchorState = clockAnchorFlow.first()
+
+    suspend fun recordServerClock(
+        serverEpoch: Long,
+        elapsedRealtimeNow: Long,
+        deviceWallNow: Long = System.currentTimeMillis()
+    ): AuthoritativeClockResult {
+        var result = AuthoritativeClockResult(
+            authoritativeNowEpoch = maxOf(serverEpoch, deviceWallNow),
+            newHighWaterEpoch = maxOf(serverEpoch, deviceWallNow),
+            clockTampered = false
+        )
+        context.sessionDataStore.edit { prefs ->
+            val currentHigh = prefs[Keys.HIGH_WATER_EPOCH] ?: 0L
+            val anchorEpoch = if (serverEpoch > 0L) serverEpoch else deviceWallNow
+            val newHigh = maxOf(currentHigh, anchorEpoch)
+            val tampered = (deviceWallNow + CLOCK_ROLLBACK_TOLERANCE_MS) < anchorEpoch
+            if (serverEpoch > 0L) {
+                prefs[Keys.LAST_SERVER_EPOCH] = serverEpoch
+                prefs[Keys.LAST_ELAPSED_REALTIME] = elapsedRealtimeNow
+            }
+            prefs[Keys.HIGH_WATER_EPOCH] = newHigh
+            prefs[Keys.CLOCK_TAMPERED] = tampered
+            result = AuthoritativeClockResult(
+                authoritativeNowEpoch = maxOf(anchorEpoch, deviceWallNow),
+                newHighWaterEpoch = newHigh,
+                clockTampered = tampered
+            )
+        }
+        return result
+    }
+
+    suspend fun evaluateDeviceClock(
+        deviceWallNow: Long,
+        elapsedRealtimeNow: Long
+    ): AuthoritativeClockResult {
+        val current = getClockAnchor()
+        val computed = computeAuthoritativeNowEpoch(
+            deviceWallNow = deviceWallNow,
+            elapsedRealtimeNow = elapsedRealtimeNow,
+            lastServerEpoch = current.lastServerEpoch,
+            lastElapsedRealtime = current.lastElapsedRealtime,
+            highWaterEpoch = current.highWaterEpoch
+        )
+        if (computed.newHighWaterEpoch > current.highWaterEpoch || computed.clockTampered != current.clockTampered) {
+            context.sessionDataStore.edit { prefs ->
+                prefs[Keys.HIGH_WATER_EPOCH] = computed.newHighWaterEpoch
+                prefs[Keys.CLOCK_TAMPERED] = computed.clockTampered
+            }
+        }
+        return computed
     }
 
     val sessionFlow: Flow<UserSession?> = context.sessionDataStore.data.map { prefs ->
@@ -151,6 +304,8 @@ class SessionPreferences(private val context: Context) {
             subscriptionEndEpoch = prefs[Keys.SUB_END] ?: 0L,
             maxQuotes = prefs[Keys.MAX_QUOTES] ?: -1,
             quotesUsed = prefs[Keys.QUOTES_USED] ?: 0,
+            maxDevices = prefs[Keys.MAX_DEVICES] ?: 1,
+            activeDevicesCount = prefs[Keys.ACTIVE_DEVICES_COUNT] ?: 1,
             allowedVerticals = parseAllowedVerticalsCsv(prefs[Keys.ALLOWED_VERTICALS]),
             isActive = prefs[Keys.IS_ACTIVE] ?: true,
             sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
@@ -182,12 +337,15 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.SUB_END] = session.subscriptionEndEpoch
             prefs[Keys.MAX_QUOTES] = session.maxQuotes
             prefs[Keys.QUOTES_USED] = session.quotesUsed
+            prefs[Keys.MAX_DEVICES] = session.maxDevices
+            prefs[Keys.ACTIVE_DEVICES_COUNT] = session.activeDevicesCount
             prefs[Keys.ALLOWED_VERTICALS] = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV }
             prefs[Keys.IS_ACTIVE] = session.isActive
             prefs[Keys.SESSION_TOKEN] = session.sessionToken
             prefs[Keys.AUTH_SOURCE] = session.authSource
             prefs[Keys.LAST_SYNCED] = session.lastSyncedEpoch
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
+            prefs.remove(Keys.FORCED_LOGOUT_REASON)
         }
     }
 
@@ -204,6 +362,8 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.SUB_END)
             prefs.remove(Keys.MAX_QUOTES)
             prefs.remove(Keys.QUOTES_USED)
+            prefs.remove(Keys.MAX_DEVICES)
+            prefs.remove(Keys.ACTIVE_DEVICES_COUNT)
             prefs.remove(Keys.ALLOWED_VERTICALS)
             prefs.remove(Keys.IS_ACTIVE)
             prefs.remove(Keys.SESSION_TOKEN)

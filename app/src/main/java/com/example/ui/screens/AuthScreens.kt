@@ -38,6 +38,7 @@ fun AuthGateScreen(
     onLogin: (String, String) -> Unit,
     onBootstrapAdmin: (String, String, String, String, String, String) -> Unit,
     onClearMessages: () -> Unit,
+    onDismissForcedLogout: () -> Unit = {},
     onRecheckSetup: () -> Unit = {}
 ) {
     var forceSetupTab by remember(uiState.needsFirstRunSetup) { mutableStateOf(uiState.needsFirstRunSetup) }
@@ -179,6 +180,42 @@ fun AuthGateScreen(
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Recheck Connection")
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.forcedLogoutMessage != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("forced_logout_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Devices,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = uiState.forcedLogoutMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = onDismissForcedLogout,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dismiss_forced_logout_btn")
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss sign-out notice")
                             }
                         }
                     }
@@ -396,6 +433,7 @@ fun AuthGateScreen(
 fun SubscriptionExpiredScreen(
     session: UserSession,
     nowEpoch: Long = System.currentTimeMillis(),
+    clockTampered: Boolean = false,
     isLoading: Boolean,
     errorMessage: String? = null,
     successMessage: String? = null,
@@ -403,12 +441,17 @@ fun SubscriptionExpiredScreen(
     onClearMessages: () -> Unit = {},
     onLogout: () -> Unit
 ) {
-    val reason = session.blockReason(nowEpoch)
+    val reason = session.blockReason(nowEpoch, clockTampered)
     val (headline, explanation, heroIcon) = when (reason) {
         SubscriptionBlockReason.SUSPENDED -> Triple(
             "Account Suspended",
             "Your account access has been paused by the Quote Ridge Administrator. Contact the Admin to restore access, then tap Refresh Status.",
             Icons.Default.PauseCircle
+        )
+        SubscriptionBlockReason.CLOCK_TAMPERED -> Triple(
+            "Device Clock Mismatch",
+            "Your phone's date or time was moved backwards behind your last verified server time. Turn on Automatic date & time in Android Settings, then tap Refresh Subscription Status.",
+            Icons.Default.Schedule
         )
         SubscriptionBlockReason.DAYS_EXPIRED -> Triple(
             "Subscription Days Expired",

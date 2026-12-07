@@ -55,6 +55,7 @@ fun QuoteDetailScreen(
     onUpdateStatus: (Long, String) -> Unit,
     onUpdateNotes: (Long, String) -> Unit,
     onUpdateSavedLineItem: (Long, Long, Double, Double) -> Unit,
+    onDuplicateQuote: (QuotationWithDetails) -> Unit = {},
     onGeneratePdf: () -> Unit,
     onPrintPdf: () -> Unit
 ) {
@@ -74,9 +75,21 @@ fun QuoteDetailScreen(
                 },
                 actions = {
                     if (details != null) {
+                        if (!session.isAdmin && session.hasRemainingQuoteCapacity()) {
+                            IconButton(
+                                onClick = { onDuplicateQuote(details) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("detail_duplicate_quote_btn")
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate quotation")
+                            }
+                        }
                         IconButton(
                             onClick = { showEditNotesDialog = true },
-                            modifier = Modifier.testTag("detail_edit_notes_btn")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("detail_edit_notes_btn")
                         ) {
                             Icon(Icons.Default.EditNote, contentDescription = "Edit quotation notes")
                         }

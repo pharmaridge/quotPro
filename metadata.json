@@ -1,6 +1,6 @@
 {
   "name": "Quote Ridge",
-  "description": "Offline-first artisan and site engineer quotation builder for aluminum, welding, blockwork, and wood roofing with personal business PDF branding and Quote Ridge admin subscription management.",
+  "description": "Offline-first artisan and site engineer quotation builder for aluminum, welding, blockwork, wood roofing, electrical, plumbing, solar, and maintenance with personal business PDF branding and Quote Ridge admin subscription management.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

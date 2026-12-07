@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,9 @@ data class AuthUiState(
     val isSupabaseSchemaMissing: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
+    val forcedLogoutMessage: String? = null,
+    val authoritativeNowEpoch: Long = System.currentTimeMillis(),
+    val isClockTampered: Boolean = false,
     val managedUsers: List<ManagedUserAccount> = emptyList(),
     val isAdminBusy: Boolean = false
 )
@@ -41,11 +45,39 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            authRepository.forcedLogoutReasonFlow.collect { reason ->
+                _uiState.update { it.copy(forcedLogoutMessage = reason) }
+            }
+        }
+        evaluateClockTick()
         checkInitialSetupAndSync()
+    }
+
+    fun evaluateClockTick() {
+        viewModelScope.launch {
+            val result = authRepository.evaluateDeviceClock(
+                wallNow = System.currentTimeMillis(),
+                elapsedRealtimeNow = SystemClock.elapsedRealtime()
+            )
+            _uiState.update {
+                it.copy(
+                    authoritativeNowEpoch = result.authoritativeNowEpoch,
+                    isClockTampered = result.clockTampered
+                )
+            }
+        }
+    }
+
+    fun dismissForcedLogoutMessage() {
+        viewModelScope.launch {
+            authRepository.dismissForcedLogoutReason()
+        }
     }
 
     fun checkInitialSetupAndSync() {
         viewModelScope.launch {
+            evaluateClockTick()
             val lockedLocally = authRepository.isAdminSetupLocked()
             val setupCheck = if (lockedLocally) {
                 AuthRepository.FirstRunCheckResult(needsSetup = false, schemaMissing = false)
@@ -60,6 +92,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 )
             }
             authRepository.refreshCurrentSession()
+            evaluateClockTick()
         }
     }
 
@@ -73,6 +106,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
             val result = authRepository.login(email, password)
             result.fold(
                 onSuccess = {
+                    evaluateClockTick()
                     _uiState.update {
                         it.copy(isLoading = false, needsFirstRunSetup = false, isSupabaseSchemaMissing = false)
                     }
@@ -104,6 +138,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
             )
             result.fold(
                 onSuccess = {
+                    evaluateClockTick()
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -132,6 +167,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val res = authRepository.refreshCurrentSession()
+            evaluateClockTick()
             res.fold(
                 onSuccess = {
                     _uiState.update { it.copy(isLoading = false, successMessage = "Account & subscription limits synced.") }
@@ -144,15 +180,18 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
     }
 
     fun refreshProfileSilently() {
+        evaluateClockTick()
         if (sessionState.value == null) return
         viewModelScope.launch {
             authRepository.refreshCurrentSession()
+            evaluateClockTick()
         }
     }
 
     fun onLocalQuoteCreated() {
         viewModelScope.launch {
             authRepository.syncAfterLocalQuoteCreated()
+            evaluateClockTick()
         }
     }
 
@@ -186,9 +225,32 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         }
     }
 
+    fun changeMyPassword(currentPassword: String, newPassword: String) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            authRepository.changeMyPassword(current, currentPassword, newPassword).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            successMessage = "Password changed. Any other signed-in devices have been signed out."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = err.message ?: "Could not change password")
+                    }
+                }
+            )
+        }
+    }
+
     fun logout() {
         viewModelScope.launch {
             _uiState.update { it.copy(needsFirstRunSetup = false, errorMessage = null, successMessage = null) }
+            authRepository.dismissForcedLogoutReason()
             authRepository.logout()
             checkInitialSetupAndSync()
         }
@@ -220,6 +282,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         role: String,
         subscriptionEndEpoch: Long,
         maxQuotes: Int,
+        maxDevices: Int = 1,
         allowedVerticals: List<TradeType>
     ) {
         val current = sessionState.value ?: return
@@ -236,6 +299,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 role = role,
                 subscriptionEndEpoch = subscriptionEndEpoch,
                 maxQuotes = maxQuotes,
+                maxDevices = maxDevices,
                 allowedVerticals = allowedVerticals
             ).fold(
                 onSuccess = { created ->
@@ -262,7 +326,8 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         maxQuotes: Int,
         isActive: Boolean,
         allowedVerticals: List<TradeType>,
-        resetQuotesUsed: Boolean = false
+        resetQuotesUsed: Boolean = false,
+        maxDevices: Int = 1
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -274,15 +339,17 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 maxQuotes = maxQuotes,
                 isActive = isActive,
                 allowedVerticals = allowedVerticals,
-                resetQuotesUsed = resetQuotesUsed
+                resetQuotesUsed = resetQuotesUsed,
+                maxDevices = maxDevices
             ).fold(
                 onSuccess = {
                     val limitLabel = if (maxQuotes < 0) "Unlimited" else "$maxQuotes quotes"
+                    val devLabel = if (maxDevices < 0) "Unlimited devices" else "$maxDevices device(s)"
                     val resetSuffix = if (resetQuotesUsed) " (usage counter reset)" else ""
                     val statusMsg = if (!isActive) {
                         "Account subscription suspended."
                     } else {
-                        "Subscription active • Limit: $limitLabel$resetSuffix."
+                        "Subscription active • $limitLabel • $devLabel$resetSuffix."
                     }
                     _uiState.update {
                         it.copy(isAdminBusy = false, successMessage = statusMsg)
@@ -292,6 +359,29 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 onFailure = { err ->
                     _uiState.update {
                         it.copy(isAdminBusy = false, errorMessage = err.message ?: "Update failed")
+                    }
+                }
+            )
+        }
+    }
+
+    fun revokeManagedUserDevices(targetUserId: String, targetName: String) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
+            authRepository.revokeUserDevices(current, targetUserId).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isAdminBusy = false,
+                            successMessage = "Signed out all active device sessions for $targetName."
+                        )
+                    }
+                    loadManagedUsers()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isAdminBusy = false, errorMessage = err.message ?: "Could not sign out devices")
                     }
                 }
             )
@@ -311,9 +401,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                     _uiState.update {
                         it.copy(
                             isAdminBusy = false,
-                            successMessage = "Password updated for $targetName. Share the new password with them to sign in."
+                            successMessage = "Password updated & active devices signed out for $targetName."
                         )
                     }
+                    loadManagedUsers()
                 },
                 onFailure = { err ->
                     _uiState.update {

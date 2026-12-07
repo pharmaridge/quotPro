@@ -51,6 +51,7 @@ fun AdminUsersScreen(
         role: String,
         subscriptionEndEpoch: Long,
         maxQuotes: Int,
+        maxDevices: Int,
         allowedVerticals: List<TradeType>
     ) -> Unit,
     onUpdateSubscription: (
@@ -59,13 +60,18 @@ fun AdminUsersScreen(
         maxQuotes: Int,
         isActive: Boolean,
         allowedVerticals: List<TradeType>,
-        resetQuotesUsed: Boolean
+        resetQuotesUsed: Boolean,
+        maxDevices: Int
     ) -> Unit,
     onResetUserPassword: (
         targetUserId: String,
         targetName: String,
         newPassword: String
     ) -> Unit = { _, _, _ -> },
+    onRevokeUserDevices: (
+        targetUserId: String,
+        targetName: String
+    ) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(session.userId) {
@@ -169,7 +175,8 @@ fun AdminUsersScreen(
                                 user.maxQuotes,
                                 active,
                                 user.enabledTrades(),
-                                false
+                                false,
+                                user.maxDevices
                             )
                         },
                         onQuickExtend30Days = {
@@ -181,7 +188,8 @@ fun AdminUsersScreen(
                                 user.maxQuotes,
                                 true,
                                 user.enabledTrades(),
-                                true
+                                true,
+                                user.maxDevices
                             )
                         },
                         onOpenManage = { editingSubUser = user },
@@ -233,8 +241,8 @@ fun AdminUsersScreen(
     if (showCreateDialog) {
         CreateUserDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, verticals ->
-                onCreateUser(email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, verticals)
+            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals ->
+                onCreateUser(email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals)
                 showCreateDialog = false
             }
         )
@@ -248,8 +256,12 @@ fun AdminUsersScreen(
                 editingSubUser = null
                 resetPasswordUser = target
             },
-            onSave = { newEnd, maxQuotes, active, verticals, resetQuotesUsed ->
-                onUpdateSubscription(target.id, newEnd, maxQuotes, active, verticals, resetQuotesUsed)
+            onRevokeDevices = {
+                onRevokeUserDevices(target.id, target.fullName)
+                editingSubUser = null
+            },
+            onSave = { newEnd, maxQuotes, active, verticals, resetQuotesUsed, maxDevices ->
+                onUpdateSubscription(target.id, newEnd, maxQuotes, active, verticals, resetQuotesUsed, maxDevices)
                 editingSubUser = null
             }
         )

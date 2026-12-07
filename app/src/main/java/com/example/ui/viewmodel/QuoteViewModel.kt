@@ -59,6 +59,7 @@ data class QuoteBuilderState(
     val selectedServices: List<SelectedArtisanService> = emptyList(),
     val lineItemOverrides: Map<String, Pair<Double, Double>> = emptyMap(),
     val stageDurationOverrides: Map<Int, Int> = emptyMap(),
+    val duplicatedDraftBase: CalculatedQuoteDraft? = null,
     val editableDraft: CalculatedQuoteDraft? = null,
     val isSaving: Boolean = false,
     val savedQuoteId: Long? = null
@@ -209,7 +210,13 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             tradeChanged -> next.copy(
                 lineItemOverrides = emptyMap(),
                 stageDurationOverrides = emptyMap(),
+                duplicatedDraftBase = null,
                 customLaborFee = null,
+                workerCount = if (next.workerCount == prev.workerCount) {
+                    if (next.executionMode == QuoteExecutionMode.MAINTENANCE) 2 else next.selectedTrade.defaultWorkers
+                } else {
+                    next.workerCount
+                },
                 logisticsFee = defaultLogisticsFor(next.selectedTrade, next.executionMode),
                 maintenanceConfig = next.maintenanceConfig.copy(
                     selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(next.selectedTrade)
@@ -218,6 +225,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             modeChanged -> next.copy(
                 lineItemOverrides = emptyMap(),
                 stageDurationOverrides = emptyMap(),
+                duplicatedDraftBase = null,
                 customLaborFee = null,
                 logisticsFee = defaultLogisticsFor(next.selectedTrade, next.executionMode),
                 workerCount = if (next.executionMode == QuoteExecutionMode.MAINTENANCE) 2 else next.selectedTrade.defaultWorkers,
@@ -264,13 +272,13 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     fun selectSavedProject(project: ProjectWithQuotations?) {
         if (project == null) {
-            _builderState.update { it.copy(selectedProjectId = null) }
+            updateBuilder { it.copy(selectedProjectId = null) }
             return
         }
         val p = project.project
         val customer = project.customerProfile
         val trade = TradeType.entries.find { it.name == p.tradeCategory } ?: _builderState.value.selectedTrade
-        _builderState.update {
+        updateBuilder {
             it.copy(
                 selectedProjectId = p.id,
                 selectedTrade = trade,
@@ -282,7 +290,6 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 projectStartDateEpoch = p.startDateEpoch
             )
         }
-        recalculateDraft()
     }
 
     fun toggleArtisanService(service: ArtisanServiceEntity) {
@@ -364,10 +371,99 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
+    fun duplicateQuote(
+        details: QuotationWithDetails,
+        session: UserSession,
+        authoritativeNowEpoch: Long = System.currentTimeMillis(),
+        clockTampered: Boolean = false
+    ): Boolean {
+        if (!session.isSubscriptionValid(authoritativeNowEpoch, clockTampered)) {
+            _toastMessage.value = "Subscription limit or expiry reached. Sync or re-subscribe before duplicating."
+            return false
+        }
+        val q = details.quotation
+        val trade = TradeType.entries.find { it.name == q.tradeType } ?: TradeType.ALUMINUM
+        val parsedMode = try {
+            val obj = q.blockSummaryJson?.takeIf { it.isNotBlank() }?.let { org.json.JSONObject(it) }
+            val modeName = obj?.optString("executionMode").orEmpty()
+            QuoteExecutionMode.entries.find { it.name == modeName } ?: QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+        } catch (_: Exception) {
+            QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+        }
+        val checklist = repository.parseClientChecklist(q.blockSummaryJson)
+        val blockSummary = repository.parseBlockSummary(q.blockSummaryJson)
+        val now = System.currentTimeMillis()
+
+        val mappedItems = details.items.mapIndexed { idx, item ->
+            val cat = LineItemCategory.entries.find { it.name == item.category } ?: LineItemCategory.MATERIAL
+            LineItemDraft(
+                id = "dup_${idx}_${item.id}",
+                category = cat,
+                name = item.name,
+                specification = item.specification,
+                quantity = item.quantity,
+                unit = item.unit,
+                unitPrice = item.unitPrice,
+                stageOrder = item.stageOrder,
+                stageName = item.stageName
+            )
+        }
+        var cumulativeDays = 0
+        val mappedStages = details.stages.sortedBy { it.stageOrder }.map { stage ->
+            val d = stage.durationDays.coerceAtLeast(1)
+            cumulativeDays += d
+            StageEstimateDraft(
+                stageOrder = stage.stageOrder,
+                stageName = stage.stageName,
+                durationDays = d,
+                milestonePercent = stage.milestonePercent,
+                estimatedCompletionEpoch = now + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
+            )
+        }
+
+        val dupDraft = CalculatedQuoteDraft(
+            tradeType = trade,
+            executionMode = parsedMode,
+            scopeSummary = q.scopeSummary,
+            dimensionSummary = q.dimensionSummary,
+            lineItems = mappedItems,
+            stages = mappedStages,
+            workerCount = q.workerCount,
+            laborFee = q.laborFee,
+            logisticsFee = q.logisticsFee,
+            blockDamageSummary = blockSummary,
+            clientSuppliedChecklist = checklist
+        )
+
+        _builderState.value = QuoteBuilderState(
+            selectedTrade = trade,
+            executionMode = parsedMode,
+            selectedCustomerId = q.customerId,
+            selectedProjectId = q.projectId,
+            title = "${q.title} (Copy)",
+            clientName = q.clientName,
+            clientPhone = q.clientPhone,
+            clientAddress = q.clientAddress,
+            projectStartDateEpoch = now,
+            workerCount = q.workerCount,
+            logisticsFee = q.logisticsFee,
+            notes = q.notes,
+            duplicatedDraftBase = dupDraft,
+            editableDraft = dupDraft
+        )
+        recalculateDraft()
+        _toastMessage.value = "Loaded copy of ${q.quoteNumber}. Edit details and tap Save Quote."
+        return true
+    }
+
     fun recalculateDraft() {
         val state = _builderState.value
         val rates = ratesMapFlow.value
-        val baseDraft = when (state.executionMode) {
+        val baseDraft = state.duplicatedDraftBase?.copy(
+            workerCount = state.workerCount,
+            laborFee = state.customLaborFee ?: state.duplicatedDraftBase.laborFee,
+            logisticsFee = state.logisticsFee
+        ) ?: when (state.executionMode) {
             QuoteExecutionMode.MAINTENANCE -> QuotationCalculator.calculateMaintenance(
                 tradeType = state.selectedTrade,
                 config = state.maintenanceConfig,
@@ -486,11 +582,17 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     private fun itemOverrideKey(item: LineItemDraft): String = "${item.category.name}|${item.name}"
 
-    fun saveCurrentQuote(session: UserSession) {
-        if (!session.isSubscriptionValid()) {
-            _toastMessage.value = when (session.blockReason()) {
+    fun saveCurrentQuote(
+        session: UserSession,
+        authoritativeNowEpoch: Long = System.currentTimeMillis(),
+        clockTampered: Boolean = false
+    ) {
+        if (!session.isSubscriptionValid(authoritativeNowEpoch, clockTampered)) {
+            _toastMessage.value = when (session.blockReason(authoritativeNowEpoch, clockTampered)) {
                 com.example.data.local.SubscriptionBlockReason.SUSPENDED ->
                     "Account suspended. Contact Admin to restore access."
+                com.example.data.local.SubscriptionBlockReason.CLOCK_TAMPERED ->
+                    "Device clock mismatch detected. Restore Automatic Date & Time in Settings."
                 com.example.data.local.SubscriptionBlockReason.DAYS_EXPIRED ->
                     "Subscription days expired. Ask Admin to re-subscribe your account."
                 com.example.data.local.SubscriptionBlockReason.QUOTA_REACHED ->
@@ -517,7 +619,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 selectedProjectId = state.selectedProjectId,
                 projectStartDateEpoch = state.projectStartDateEpoch,
                 notes = state.notes,
-                draft = draft
+                draft = draft,
+                authoritativeNowEpoch = authoritativeNowEpoch,
+                clockTampered = clockTampered
             )
             result.fold(
                 onSuccess = { newId ->

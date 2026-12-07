@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         val artisanServiceDao = db.artisanServiceDao()
         val sessionPrefs = SessionPreferences(applicationContext)
         val authRepo = AuthRepository(dao, sessionPrefs)
-        val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao)
+        val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao, authRepo)
 
         setContent {
             val themeMode by sessionPrefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
@@ -72,13 +72,15 @@ class MainActivity : ComponentActivity() {
 
                 val session by authViewModel.sessionState.collectAsStateWithLifecycle()
                 val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
-                var nowEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
+                val nowEpoch = authUiState.authoritativeNowEpoch
+                val isClockTampered = authUiState.isClockTampered
                 val lifecycleOwner = LocalLifecycleOwner.current
+                var pendingOpenQuoteId by remember { mutableStateOf<Long?>(null) }
 
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
-                            nowEpoch = System.currentTimeMillis()
                             authViewModel.refreshProfileSilently()
                         }
                     }
@@ -89,7 +91,23 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(session?.userId) {
                     while (true) {
                         kotlinx.coroutines.delay(30_000L)
-                        nowEpoch = System.currentTimeMillis()
+                        authViewModel.evaluateClockTick()
+                    }
+                }
+
+                LaunchedEffect(builderState.savedQuoteId) {
+                    val savedId = builderState.savedQuoteId
+                    if (savedId != null && savedId > 0L) {
+                        quoteViewModel.clearSavedFlag()
+                        authViewModel.onLocalQuoteCreated()
+                        pendingOpenQuoteId = savedId
+                    }
+                }
+
+                val isSubscriptionActive = session?.isSubscriptionValid(nowEpoch, isClockTampered) == true
+                LaunchedEffect(isSubscriptionActive) {
+                    if (!isSubscriptionActive) {
+                        pendingOpenQuoteId = null
                     }
                 }
 
@@ -100,14 +118,16 @@ class MainActivity : ComponentActivity() {
                             onLogin = authViewModel::login,
                             onBootstrapAdmin = authViewModel::bootstrapFirstAdmin,
                             onClearMessages = authViewModel::clearMessages,
+                            onDismissForcedLogout = authViewModel::dismissForcedLogoutMessage,
                             onRecheckSetup = authViewModel::checkInitialSetupAndSync
                         )
                     }
 
-                    !session!!.isSubscriptionValid(nowEpoch) -> {
+                    !session!!.isSubscriptionValid(nowEpoch, isClockTampered) -> {
                         SubscriptionExpiredScreen(
                             session = session!!,
                             nowEpoch = nowEpoch,
+                            clockTampered = isClockTampered,
                             isLoading = authUiState.isLoading,
                             errorMessage = authUiState.errorMessage,
                             successMessage = authUiState.successMessage,
@@ -125,7 +145,10 @@ class MainActivity : ComponentActivity() {
                         AuthenticatedAppShell(
                             session = activeSession,
                             nowEpoch = nowEpoch,
+                            isClockTampered = isClockTampered,
                             themeMode = themeMode,
+                            pendingOpenQuoteId = pendingOpenQuoteId,
+                            onConsumedPendingOpenQuote = { pendingOpenQuoteId = null },
                             onChangeThemeMode = { mode -> appScope.launch { sessionPrefs.setThemeMode(mode) } },
                             authViewModel = authViewModel,
                             quoteViewModel = quoteViewModel
@@ -148,7 +171,10 @@ private data class TopTab(
 private fun AuthenticatedAppShell(
     session: UserSession,
     nowEpoch: Long,
+    isClockTampered: Boolean,
     themeMode: AppThemeMode,
+    pendingOpenQuoteId: Long?,
+    onConsumedPendingOpenQuote: () -> Unit,
     onChangeThemeMode: (AppThemeMode) -> Unit,
     authViewModel: AuthViewModel,
     quoteViewModel: QuoteViewModel
@@ -184,13 +210,11 @@ private fun AuthenticatedAppShell(
         }
     }
 
-    LaunchedEffect(builderState.savedQuoteId) {
-        val savedId = builderState.savedQuoteId
-        if (savedId != null && savedId > 0L) {
-            quoteViewModel.clearSavedFlag()
-            authViewModel.onLocalQuoteCreated()
-            if (session.isAdmin || session.maxQuotes < 0 || (session.quotesUsed + 1) < session.maxQuotes) {
-                navController.navigate("${Routes.QUOTE_DETAIL}/$savedId") {
+    LaunchedEffect(pendingOpenQuoteId) {
+        if (pendingOpenQuoteId != null && pendingOpenQuoteId > 0L) {
+            onConsumedPendingOpenQuote()
+            if (session.isSubscriptionValid(nowEpoch, isClockTampered)) {
+                navController.navigate("${Routes.QUOTE_DETAIL}/$pendingOpenQuoteId") {
                     popUpTo(Routes.DASHBOARD)
                 }
             }
@@ -360,7 +384,8 @@ private fun AuthenticatedAppShell(
                                 onRefreshUsers = authViewModel::loadManagedUsers,
                                 onCreateUser = authViewModel::createManagedUser,
                                 onUpdateSubscription = authViewModel::updateSubscription,
-                                onResetUserPassword = authViewModel::resetManagedUserPassword
+                                onResetUserPassword = authViewModel::resetManagedUserPassword,
+                                onRevokeUserDevices = authViewModel::revokeManagedUserDevices
                             )
                         }
                     }
@@ -376,6 +401,7 @@ private fun AuthenticatedAppShell(
                             onChangeThemeMode = onChangeThemeMode,
                             onSyncProfile = authViewModel::refreshProfile,
                             onUpdateBranding = authViewModel::updateMyBranding,
+                            onChangePassword = authViewModel::changeMyPassword,
                             onLogout = authViewModel::logout
                         )
                     }
@@ -392,7 +418,7 @@ private fun AuthenticatedAppShell(
                                 quoteViewModel.updateBuilder {
                                     it.copy(
                                         selectedTrade = trade,
-                                        workerCount = trade.defaultWorkers,
+                                        workerCount = if (it.executionMode == QuoteExecutionMode.MAINTENANCE) 2 else trade.defaultWorkers,
                                         customLaborFee = null
                                     )
                                 }
@@ -404,7 +430,13 @@ private fun AuthenticatedAppShell(
                             onUpdateState = quoteViewModel::updateBuilder,
                             onEditLineItem = quoteViewModel::updateLineItemOverride,
                             onEditStageDays = quoteViewModel::updateStageDuration,
-                            onSave = { quoteViewModel.saveCurrentQuote(session) }
+                            onSave = {
+                                quoteViewModel.saveCurrentQuote(
+                                    session = session,
+                                    authoritativeNowEpoch = nowEpoch,
+                                    clockTampered = isClockTampered
+                                )
+                            }
                         )
                     }
 
@@ -425,6 +457,11 @@ private fun AuthenticatedAppShell(
                             onUpdateStatus = quoteViewModel::updateQuoteStatus,
                             onUpdateNotes = quoteViewModel::updateSavedQuoteNotes,
                             onUpdateSavedLineItem = quoteViewModel::updateSavedLineItem,
+                            onDuplicateQuote = { details ->
+                                if (quoteViewModel.duplicateQuote(details, session, nowEpoch, isClockTampered)) {
+                                    navController.navigate(Routes.QUOTE_BUILDER)
+                                }
+                            },
                             onGeneratePdf = { quoteViewModel.generatePdfForSelected(context, session) },
                             onPrintPdf = { quoteViewModel.printSelectedQuote(context, session) }
                         )

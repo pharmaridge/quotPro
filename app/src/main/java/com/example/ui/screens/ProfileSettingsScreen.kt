@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -32,6 +34,7 @@ import com.example.R
 import com.example.data.local.AppThemeMode
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
+import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.util.Formatters
@@ -47,10 +50,12 @@ fun ProfileSettingsScreen(
     onChangeThemeMode: (AppThemeMode) -> Unit,
     onSyncProfile: () -> Unit,
     onUpdateBranding: (fullName: String, businessName: String, businessPhone: String, businessAddress: String) -> Unit,
+    onChangePassword: (currentPassword: String, newPassword: String) -> Unit = { _, _ -> },
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showBrandingDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -197,6 +202,12 @@ fun ProfileSettingsScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
+                        val devLimit = if (session.maxDevices < 0) "Unlimited" else "${session.maxDevices}"
+                        Text(
+                            text = "Devices: ${session.activeDevicesCount} / $devLimit active",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Text(
                         text = "Auth Source: ${session.authSource}  •  Build: ${BuildConfig.BUILD_ENV} v${BuildConfig.VERSION_NAME}",
@@ -215,6 +226,19 @@ fun ProfileSettingsScreen(
                         Icon(Icons.Default.Sync, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Sync Subscription Status")
+                    }
+
+                    OutlinedButton(
+                        onClick = { showChangePasswordDialog = true },
+                        enabled = !isSyncing,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_change_password_btn")
+                    ) {
+                        Icon(Icons.Default.LockReset, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Change My Sign-In Password")
                     }
                 }
             }
@@ -319,6 +343,99 @@ fun ProfileSettingsScreen(
             }
         )
     }
+
+    if (showChangePasswordDialog) {
+        ChangeMyPasswordDialog(
+            onDismiss = { showChangePasswordDialog = false },
+            onConfirmChange = { currentPw, newPw ->
+                onChangePassword(currentPw, newPw)
+                showChangePasswordDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun ChangeMyPasswordDialog(
+    onDismiss: () -> Unit,
+    onConfirmChange: (currentPassword: String, newPassword: String) -> Unit
+) {
+    var currentPw by remember { mutableStateOf("") }
+    var newPw by remember { mutableStateOf("") }
+    var confirmPw by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Change Sign-In Password") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Updating your password automatically signs out any other devices using this account.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (errorMsg != null) {
+                    Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                PasswordOutlinedTextField(
+                    value = currentPw,
+                    onValueChange = { currentPw = it; errorMsg = null },
+                    label = "Current Password *",
+                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                    fieldTestTag = "self_current_password",
+                    toggleTestTag = "toggle_self_current_password_visibility",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PasswordOutlinedTextField(
+                    value = newPw,
+                    onValueChange = { newPw = it; errorMsg = null },
+                    label = "New Password (min 6 chars) *",
+                    leadingIcon = { Icon(Icons.Default.LockReset, contentDescription = null) },
+                    fieldTestTag = "self_new_password",
+                    toggleTestTag = "toggle_self_new_password_visibility",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PasswordOutlinedTextField(
+                    value = confirmPw,
+                    onValueChange = { confirmPw = it; errorMsg = null },
+                    label = "Confirm New Password *",
+                    leadingIcon = { Icon(Icons.Default.LockReset, contentDescription = null) },
+                    fieldTestTag = "self_confirm_password",
+                    toggleTestTag = "toggle_self_confirm_password_visibility",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        currentPw.isBlank() -> errorMsg = "Enter your current password."
+                        newPw.length < 6 -> errorMsg = "New password must be at least 6 characters."
+                        newPw != confirmPw -> errorMsg = "New passwords do not match."
+                        else -> onConfirmChange(currentPw, newPw)
+                    }
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("confirm_self_password_btn")
+            ) {
+                Text("Update Password")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

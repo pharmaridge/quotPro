@@ -1,5 +1,5 @@
 -- ============================================================================
--- Quote Ridge Supabase Schema (USER ACCOUNTS & SUBSCRIPTIONS ONLY)
+-- Quote Ridge Supabase Schema (USER ACCOUNTS, DEVICES & QUOTA ENFORCEMENT)
 -- ============================================================================
 -- PRIVACY & ARCHITECTURE:
 -- Client projects, quotations, measurements, material lists, artisan services,
@@ -7,8 +7,8 @@
 -- artisan's / site engineer's local device in Room.
 -- Supabase manages ONLY:
 --   1. The single App Owner (ADMIN) account who provisions users & limits
---   2. Artisan & Site Engineer accounts, their personal PDF business branding,
---      and their subscription expiry dates & quote limits.
+--   2. Artisan & Site Engineer accounts, personal PDF business branding,
+--      subscription dates, quote usage ledger, and active device sessions.
 -- ============================================================================
 
 create extension if not exists pgcrypto;
@@ -26,6 +26,7 @@ create table if not exists public.artisan_accounts (
     subscription_end timestamptz not null default (now() + interval '30 days'),
     max_quotes integer not null default -1, -- -1 = unlimited quotes within subscription period
     quotes_used integer not null default 0,
+    max_devices integer not null default 1, -- 1 = single active device, -1 = unlimited devices
     allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
     is_active boolean not null default true,
     session_token text,
@@ -36,20 +37,48 @@ create table if not exists public.artisan_accounts (
 -- Safe idempotent upgrades if upgrading an existing Quote Ridge / NaijaQuote schema
 alter table public.artisan_accounts add column if not exists max_quotes integer not null default -1;
 alter table public.artisan_accounts add column if not exists quotes_used integer not null default 0;
+alter table public.artisan_accounts add column if not exists max_devices integer not null default 1;
 alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR';
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
 
--- Production query indexes for fast admin listing & role/status lookups
+-- Track individual device sessions so multi-device logins cannot silently cheat limits
+create table if not exists public.subscriber_devices (
+    user_id uuid not null references public.artisan_accounts(id) on delete cascade,
+    device_id text not null,
+    device_name text not null default '',
+    session_token text not null,
+    is_revoked boolean not null default false,
+    last_active_at timestamptz not null default now(),
+    created_at timestamptz not null default now(),
+    primary key (user_id, device_id)
+);
+
+-- Idempotent quotation usage ledger across all devices (prevents double-count or skipped usage)
+create table if not exists public.quote_usage_ledger (
+    quote_uid text primary key,
+    user_id uuid not null references public.artisan_accounts(id) on delete cascade,
+    device_id text not null default '',
+    cycle_start timestamptz not null,
+    created_at timestamptz not null default now()
+);
+
+-- Production query indexes for fast admin listing, device checks, & quota lookups
 create index if not exists idx_artisan_accounts_role_active on public.artisan_accounts (role, is_active);
 create index if not exists idx_artisan_accounts_created_at on public.artisan_accounts (created_at desc);
+create index if not exists idx_subscriber_devices_token on public.subscriber_devices (user_id, session_token) where is_revoked = false;
+create index if not exists idx_quote_usage_ledger_user on public.quote_usage_ledger (user_id, created_at desc);
 
 -- Lock down direct table access from anon/authenticated REST calls.
 -- All access goes exclusively through SECURITY DEFINER RPC functions below.
 alter table public.artisan_accounts enable row level security;
+alter table public.subscriber_devices enable row level security;
+alter table public.quote_usage_ledger enable row level security;
 
 grant usage on schema public to anon, authenticated;
 revoke all on public.artisan_accounts from anon, authenticated;
+revoke all on public.subscriber_devices from anon, authenticated;
+revoke all on public.quote_usage_ledger from anon, authenticated;
 
 -- Drop any existing overloads (v1/v2/v3) so PostgREST resolves unambiguous RPC signatures
 do $$
@@ -67,10 +96,12 @@ begin
               'login_user',
               'refresh_my_profile',
               'update_my_branding',
+              'change_my_password',
               'admin_list_users',
               'admin_create_user',
               'admin_update_subscription',
               'admin_reset_user_password',
+              'admin_revoke_user_devices',
               'increment_my_quote_usage'
           )
     loop
@@ -96,7 +127,9 @@ create or replace function public.bootstrap_first_admin(
     p_full_name text,
     p_business_name text default 'Quote Ridge Owner',
     p_business_phone text default '',
-    p_business_address text default ''
+    p_business_address text default '',
+    p_device_id text default 'owner-primary',
+    p_device_name text default 'Owner Device'
 )
 returns table (
     id uuid,
@@ -110,9 +143,12 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    session_token text
+    session_token text,
+    server_now timestamptz
 )
 language plpgsql
 security definer
@@ -124,6 +160,7 @@ declare
     v_id uuid;
     v_clean_email text;
     v_clean_name text;
+    v_clean_device_id text;
 begin
     if exists(select 1 from public.artisan_accounts a where a.role = 'ADMIN') then
         raise exception 'An administrator account already exists.';
@@ -131,6 +168,7 @@ begin
 
     v_clean_email := lower(trim(coalesce(p_email, '')));
     v_clean_name := trim(coalesce(p_full_name, ''));
+    v_clean_device_id := coalesce(nullif(trim(p_device_id), ''), 'owner-primary');
 
     if v_clean_email = '' or position('@' in v_clean_email) = 0 then
         raise exception 'A valid administrator email address is required.';
@@ -150,7 +188,8 @@ begin
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
-        subscription_start, subscription_end, max_quotes, quotes_used, allowed_verticals, is_active, session_token
+        subscription_start, subscription_end, max_quotes, quotes_used, max_devices,
+        allowed_verticals, is_active, session_token
     )
     values (
         v_clean_email,
@@ -164,25 +203,38 @@ begin
         now() + interval '10 years',
         -1,
         0,
+        -1,
         'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
         true,
         v_token
     )
     returning a.id into v_id;
 
+    insert into public.subscriber_devices (user_id, device_id, device_name, session_token, is_revoked, last_active_at)
+    values (v_id, v_clean_device_id, coalesce(nullif(trim(p_device_name), ''), 'Owner Device'), v_token, false, now())
+    on conflict (user_id, device_id) do update
+    set session_token = excluded.session_token,
+        device_name = excluded.device_name,
+        is_revoked = false,
+        last_active_at = now();
+
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
+           a.max_quotes, a.quotes_used, a.max_devices,
+           (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
+           a.allowed_verticals, a.is_active, v_token, now()
     from public.artisan_accounts a
     where a.id = v_id;
 end;
 $$;
 
--- 3. User Login (verifies bcrypt hash on server & returns profile + session token)
+-- 3. User Login (verifies bcrypt hash on server, binds device, enforces max_devices & returns server_now)
 create or replace function public.login_user(
     p_email text,
-    p_password text
+    p_password text,
+    p_device_id text default 'default-device',
+    p_device_name text default ''
 )
 returns table (
     id uuid,
@@ -196,9 +248,12 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    session_token text
+    session_token text,
+    server_now timestamptz
 )
 language plpgsql
 security definer
@@ -208,11 +263,12 @@ as $$
 declare
     v_user public.artisan_accounts%rowtype;
     v_token text;
+    v_clean_device_id text;
 begin
     select a.* into v_user
     from public.artisan_accounts a
     where lower(a.email) = lower(trim(coalesce(p_email, '')))
-    limit 1;
+    for update;
 
     if not found then
         raise exception 'Invalid email or password.';
@@ -226,7 +282,38 @@ begin
         raise exception 'Account is currently suspended.';
     end if;
 
+    v_clean_device_id := coalesce(nullif(trim(p_device_id), ''), 'default-device');
     v_token := encode(gen_random_bytes(32), 'hex');
+
+    insert into public.subscriber_devices (user_id, device_id, device_name, session_token, is_revoked, last_active_at)
+    values (v_user.id, v_clean_device_id, coalesce(trim(p_device_name), ''), v_token, false, now())
+    on conflict (user_id, device_id) do update
+    set session_token = excluded.session_token,
+        device_name = case when excluded.device_name <> '' then excluded.device_name else subscriber_devices.device_name end,
+        is_revoked = false,
+        last_active_at = now();
+
+    if v_user.role <> 'ADMIN' and v_user.max_devices > 0 then
+        update public.subscriber_devices as d
+        set is_revoked = true
+        where d.user_id = v_user.id
+          and d.is_revoked = false
+          and d.device_id in (
+              select ranked.device_id
+              from (
+                  select sd.device_id,
+                         row_number() over (
+                             order by case when sd.device_id = v_clean_device_id then 0 else 1 end,
+                                      sd.last_active_at desc
+                         ) as rn
+                  from public.subscriber_devices sd
+                  where sd.user_id = v_user.id
+                    and sd.is_revoked = false
+              ) ranked
+              where ranked.rn > v_user.max_devices
+          );
+    end if;
+
     update public.artisan_accounts as a
     set session_token = v_token, updated_at = now()
     where a.id = v_user.id;
@@ -234,13 +321,15 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, v_token
+           a.max_quotes, a.quotes_used, a.max_devices,
+           (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
+           a.allowed_verticals, a.is_active, v_token, now()
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
 $$;
 
--- 4. Refresh active user's subscription & profile
+-- 4. Refresh active user's subscription, active device count, & server timestamp
 create or replace function public.refresh_my_profile(
     p_user_id uuid,
     p_session_token text
@@ -257,20 +346,60 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    session_token text
+    session_token text,
+    server_now timestamptz
 )
-language sql
+language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+#variable_conflict use_column
+declare
+    v_device_valid boolean := false;
+    v_has_devices boolean := false;
+begin
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1 from public.subscriber_devices sd
+            where sd.user_id = p_user_id
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_device_valid;
+
+        if not v_device_valid then
+            return;
+        end if;
+
+        update public.subscriber_devices as sd
+        set last_active_at = now()
+        where sd.user_id = p_user_id
+          and sd.session_token = p_session_token
+          and sd.is_revoked = false;
+    else
+        if not exists(
+            select 1 from public.artisan_accounts a
+            where a.id = p_user_id and a.session_token = p_session_token
+        ) then
+            return;
+        end if;
+    end if;
+
+    return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
+           a.max_quotes, a.quotes_used, a.max_devices,
+           greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
+           a.allowed_verticals, a.is_active, p_session_token, now()
     from public.artisan_accounts a
-    where a.id = p_user_id
-      and a.session_token = p_session_token;
+    where a.id = p_user_id;
+end;
 $$;
 
 -- 5. Artisan / Site Engineer: Update personal PDF business branding
@@ -294,22 +423,45 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    session_token text
+    session_token text,
+    server_now timestamptz
 )
 language plpgsql
 security definer
 set search_path = public, extensions
 as $$
 #variable_conflict use_column
+declare
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
 begin
-    if not exists(
-        select 1 from public.artisan_accounts a
-        where a.id = p_user_id
-          and a.session_token = p_session_token
-          and a.is_active = true
-    ) then
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1
+            from public.artisan_accounts a
+            join public.subscriber_devices sd on sd.user_id = a.id
+            where a.id = p_user_id
+              and a.is_active = true
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_authorized;
+    else
+        select exists(
+            select 1 from public.artisan_accounts a
+            where a.id = p_user_id
+              and a.session_token = p_session_token
+              and a.is_active = true
+        ) into v_authorized;
+    end if;
+
+    if not v_authorized then
         raise exception 'Unauthorized session.';
     end if;
 
@@ -324,13 +476,83 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
+           a.max_quotes, a.quotes_used, a.max_devices,
+           greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
+           a.allowed_verticals, a.is_active, p_session_token, now()
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
 $$;
 
--- 6. Admin: List all users (never exposes password_hash or session_token)
+-- 6. Authenticated User: Change own password & revoke all other logged-in devices
+create or replace function public.change_my_password(
+    p_user_id uuid,
+    p_session_token text,
+    p_current_password text,
+    p_new_password text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+#variable_conflict use_column
+declare
+    v_user public.artisan_accounts%rowtype;
+    v_has_devices boolean := false;
+    v_valid_device boolean := false;
+begin
+    select a.* into v_user
+    from public.artisan_accounts a
+    where a.id = p_user_id
+      and a.is_active = true
+    for update;
+
+    if not found then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1 from public.subscriber_devices sd
+            where sd.user_id = p_user_id
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_valid_device;
+        if not v_valid_device then
+            raise exception 'Unauthorized session.';
+        end if;
+    elsif v_user.session_token <> p_session_token then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    if v_user.password_hash <> crypt(coalesce(p_current_password, ''), v_user.password_hash) then
+        raise exception 'Current password is incorrect.';
+    end if;
+
+    if length(coalesce(p_new_password, '')) < 6 then
+        raise exception 'New password must be at least 6 characters.';
+    end if;
+
+    update public.artisan_accounts as a
+    set password_hash = crypt(p_new_password, gen_salt('bf', 10)),
+        updated_at = now()
+    where a.id = p_user_id;
+
+    -- Revoke any OTHER devices using this account for security
+    update public.subscriber_devices as sd
+    set is_revoked = true
+    where sd.user_id = p_user_id
+      and sd.session_token <> p_session_token;
+
+    return true;
+end;
+$$;
+
+-- 7. Admin: List all users (never exposes password_hash or session_token)
 create or replace function public.admin_list_users(
     p_admin_id uuid,
     p_session_token text
@@ -347,8 +569,11 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
-    is_active boolean
+    is_active boolean,
+    server_now timestamptz
 )
 language plpgsql
 security definer
@@ -359,9 +584,17 @@ begin
     if not exists(
         select 1 from public.artisan_accounts a
         where a.id = p_admin_id
-          and a.session_token = p_session_token
           and a.role = 'ADMIN'
           and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id
+                    and sd.session_token = p_session_token
+                    and sd.is_revoked = false
+              )
+          )
     ) then
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
@@ -369,13 +602,15 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active
+           a.max_quotes, a.quotes_used, a.max_devices,
+           (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
+           a.allowed_verticals, a.is_active, now()
     from public.artisan_accounts a
     order by a.created_at desc;
 end;
 $$;
 
--- 7. Admin: Create new Artisan or Site Engineer user with stacked business verticals, PDF branding & subscription limits
+-- 8. Admin: Create new Artisan or Site Engineer user with stacked business verticals, PDF branding, quote & device limits
 create or replace function public.admin_create_user(
     p_admin_id uuid,
     p_session_token text,
@@ -388,7 +623,8 @@ create or replace function public.admin_create_user(
     p_role text,
     p_subscription_end_iso timestamptz,
     p_max_quotes integer default -1,
-    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
+    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
+    p_max_devices integer default 1
 )
 returns table (
     id uuid,
@@ -402,8 +638,11 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
-    is_active boolean
+    is_active boolean,
+    server_now timestamptz
 )
 language plpgsql
 security definer
@@ -417,13 +656,22 @@ declare
     v_clean_email text;
     v_clean_name text;
     v_clean_biz text;
+    v_safe_max_devices integer;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
         where a.id = p_admin_id
-          and a.session_token = p_session_token
           and a.role = 'ADMIN'
           and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id
+                    and sd.session_token = p_session_token
+                    and sd.is_revoked = false
+              )
+          )
     ) then
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
@@ -445,18 +693,18 @@ begin
         raise exception 'An account with this email already exists.';
     end if;
 
-    -- Admin is strictly the single App Owner; created accounts are ARTISAN or SITE_ENGINEER
     v_clean_role := case
         when upper(trim(coalesce(p_role, ''))) in ('SITE_ENGINEER', 'ENGINEER') then 'SITE_ENGINEER'
         else 'ARTISAN'
     end;
 
     v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR');
+    v_safe_max_devices := case when coalesce(p_max_devices, 1) < 0 then -1 else greatest(1, coalesce(p_max_devices, 1)) end;
 
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
-        subscription_start, subscription_end, max_quotes, quotes_used, allowed_verticals, is_active
+        subscription_start, subscription_end, max_quotes, quotes_used, max_devices, allowed_verticals, is_active
     )
     values (
         v_clean_email,
@@ -470,6 +718,7 @@ begin
         p_subscription_end_iso,
         coalesce(p_max_quotes, -1),
         0,
+        v_safe_max_devices,
         v_clean_verticals,
         true
     )
@@ -478,13 +727,13 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active
+           a.max_quotes, a.quotes_used, a.max_devices, 0::integer, a.allowed_verticals, a.is_active, now()
     from public.artisan_accounts a
     where a.id = v_new_id;
 end;
 $$;
 
--- 8. Admin: Update / re-subscribe Artisan or Site Engineer limits, dates, verticals & optional counter reset
+-- 9. Admin: Update / re-subscribe Artisan or Site Engineer limits, dates, devices, verticals & cycle reset
 create or replace function public.admin_update_subscription(
     p_admin_id uuid,
     p_session_token text,
@@ -493,7 +742,8 @@ create or replace function public.admin_update_subscription(
     p_max_quotes integer,
     p_is_active boolean,
     p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
-    p_reset_quotes_used boolean default false
+    p_reset_quotes_used boolean default false,
+    p_max_devices integer default null
 )
 returns table (
     id uuid,
@@ -507,8 +757,11 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
-    is_active boolean
+    is_active boolean,
+    server_now timestamptz
 )
 language plpgsql
 security definer
@@ -517,40 +770,79 @@ as $$
 #variable_conflict use_column
 declare
     v_clean_verticals text;
+    v_safe_max_devices integer;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
         where a.id = p_admin_id
-          and a.session_token = p_session_token
           and a.role = 'ADMIN'
           and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id
+                    and sd.session_token = p_session_token
+                    and sd.is_revoked = false
+              )
+          )
     ) then
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
     v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR');
+    v_safe_max_devices := case
+        when p_max_devices is null then null
+        when p_max_devices < 0 then -1
+        else greatest(1, p_max_devices)
+    end;
 
     update public.artisan_accounts as a
     set subscription_start = case when coalesce(p_reset_quotes_used, false) then now() else a.subscription_start end,
         subscription_end = p_subscription_end_iso,
         max_quotes = coalesce(p_max_quotes, -1),
         quotes_used = case when coalesce(p_reset_quotes_used, false) then 0 else a.quotes_used end,
+        max_devices = coalesce(v_safe_max_devices, a.max_devices),
         is_active = p_is_active,
         allowed_verticals = v_clean_verticals,
         updated_at = now()
     where a.id = p_target_user_id
       and a.role <> 'ADMIN';
 
+    if not p_is_active then
+        update public.subscriber_devices as sd
+        set is_revoked = true
+        where sd.user_id = p_target_user_id;
+    elsif v_safe_max_devices is not null and v_safe_max_devices > 0 then
+        update public.subscriber_devices as sd
+        set is_revoked = true
+        where sd.user_id = p_target_user_id
+          and sd.is_revoked = false
+          and sd.device_id in (
+              select ranked.device_id
+              from (
+                  select s.device_id,
+                         row_number() over (order by s.last_active_at desc) as rn
+                  from public.subscriber_devices s
+                  where s.user_id = p_target_user_id
+                    and s.is_revoked = false
+              ) ranked
+              where ranked.rn > v_safe_max_devices
+          );
+    end if;
+
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active
+           a.max_quotes, a.quotes_used, a.max_devices,
+           (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
+           a.allowed_verticals, a.is_active, now()
     from public.artisan_accounts a
     where a.id = p_target_user_id;
 end;
 $$;
 
--- 9. Admin: Reset / update an Artisan or Site Engineer password (never exposes hash; revokes stale session)
+-- 10. Admin: Reset / update subscriber password (revokes all active sessions across devices)
 create or replace function public.admin_reset_user_password(
     p_admin_id uuid,
     p_session_token text,
@@ -569,9 +861,17 @@ begin
     if not exists(
         select 1 from public.artisan_accounts a
         where a.id = p_admin_id
-          and a.session_token = p_session_token
           and a.role = 'ADMIN'
           and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id
+                    and sd.session_token = p_session_token
+                    and sd.is_revoked = false
+              )
+          )
     ) then
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
@@ -592,15 +892,66 @@ begin
         raise exception 'Subscriber account not found or cannot change App Owner password here.';
     end if;
 
+    update public.subscriber_devices as sd
+    set is_revoked = true
+    where sd.user_id = p_target_user_id;
+
     return true;
 end;
 $$;
 
--- 10. Subscriber: Record new quotation usage and enforce days/quota ceiling server-side
+-- 11. Admin: Revoke all active device sessions for a subscriber (forces fresh sign-in)
+create or replace function public.admin_revoke_user_devices(
+    p_admin_id uuid,
+    p_session_token text,
+    p_target_user_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+#variable_conflict use_column
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.role = 'ADMIN'
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id
+                    and sd.session_token = p_session_token
+                    and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized: App Owner (Admin) access required.';
+    end if;
+
+    update public.subscriber_devices as sd
+    set is_revoked = true
+    where sd.user_id = p_target_user_id;
+
+    update public.artisan_accounts as a
+    set session_token = null,
+        updated_at = now()
+    where a.id = p_target_user_id
+      and a.role <> 'ADMIN';
+
+    return true;
+end;
+$$;
+
+-- 12. Subscriber: Idempotent, row-locked server-side quotation usage consumption across devices
 create or replace function public.increment_my_quote_usage(
     p_user_id uuid,
     p_session_token text,
-    p_delta integer default 1
+    p_delta integer default 1,
+    p_quote_uid text default null,
+    p_device_id text default 'default-device'
 )
 returns table (
     id uuid,
@@ -614,9 +965,12 @@ returns table (
     subscription_end timestamptz,
     max_quotes integer,
     quotes_used integer,
+    max_devices integer,
+    active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    session_token text
+    session_token text,
+    server_now timestamptz
 )
 language plpgsql
 security definer
@@ -625,15 +979,36 @@ as $$
 #variable_conflict use_column
 declare
     v_user public.artisan_accounts%rowtype;
+    v_has_devices boolean := false;
+    v_valid_device boolean := false;
     v_safe_delta integer;
+    v_clean_uid text;
+    v_inserted_uid text;
+    v_clean_device_id text;
 begin
     select a.* into v_user
     from public.artisan_accounts a
     where a.id = p_user_id
-      and a.session_token = p_session_token
     for update;
 
     if not found then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1 from public.subscriber_devices sd
+            where sd.user_id = p_user_id
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_valid_device;
+        if not v_valid_device then
+            raise exception 'Session expired or signed out from another device.';
+        end if;
+    elsif v_user.session_token <> p_session_token then
         raise exception 'Unauthorized session.';
     end if;
 
@@ -641,44 +1016,89 @@ begin
         raise exception 'Account is currently suspended.';
     end if;
 
+    update public.subscriber_devices as sd
+    set last_active_at = now()
+    where sd.user_id = p_user_id
+      and sd.session_token = p_session_token
+      and sd.is_revoked = false;
+
     v_safe_delta := greatest(0, coalesce(p_delta, 1));
+    v_clean_uid := nullif(trim(coalesce(p_quote_uid, '')), '');
+    v_clean_device_id := coalesce(nullif(trim(p_device_id), ''), 'default-device');
 
     if v_user.role <> 'ADMIN' and v_safe_delta > 0 then
         if v_user.subscription_end <= now() then
             raise exception 'Subscription days expired. Contact Quote Ridge Admin to re-subscribe.';
         end if;
-        if v_user.max_quotes > 0 and v_user.quotes_used >= v_user.max_quotes then
+
+        if v_clean_uid is not null then
+            -- If already logged idempotently in ledger, do not double-charge
+            if exists(select 1 from public.quote_usage_ledger l where l.quote_uid = v_clean_uid) then
+                return query
+                select a.id, a.email, a.full_name, a.business_name, a.business_phone,
+                       a.business_address, a.role, a.subscription_start, a.subscription_end,
+                       a.max_quotes, a.quotes_used, a.max_devices,
+                       greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
+                       a.allowed_verticals, a.is_active, p_session_token, now()
+                from public.artisan_accounts a
+                where a.id = p_user_id;
+                return;
+            end if;
+        end if;
+
+        if v_user.max_quotes = 0 or (v_user.max_quotes > 0 and v_user.quotes_used >= v_user.max_quotes) then
             raise exception 'Quotation quota reached. Contact Quote Ridge Admin to re-subscribe.';
         end if;
 
-        update public.artisan_accounts as a
-        set quotes_used = case
-                when a.max_quotes > 0 then least(a.max_quotes, a.quotes_used + v_safe_delta)
-                else a.quotes_used + v_safe_delta
-            end,
-            updated_at = now()
-        where a.id = p_user_id;
+        if v_clean_uid is not null then
+            insert into public.quote_usage_ledger (quote_uid, user_id, device_id, cycle_start)
+            values (v_clean_uid, p_user_id, v_clean_device_id, v_user.subscription_start)
+            on conflict (quote_uid) do nothing
+            returning quote_uid into v_inserted_uid;
+
+            if v_inserted_uid is not null then
+                update public.artisan_accounts as a
+                set quotes_used = case
+                        when a.max_quotes > 0 then least(a.max_quotes, a.quotes_used + 1)
+                        else a.quotes_used + 1
+                    end,
+                    updated_at = now()
+                where a.id = p_user_id;
+            end if;
+        else
+            update public.artisan_accounts as a
+            set quotes_used = case
+                    when a.max_quotes > 0 then least(a.max_quotes, a.quotes_used + v_safe_delta)
+                    else a.quotes_used + v_safe_delta
+                end,
+                updated_at = now()
+            where a.id = p_user_id;
+        end if;
     end if;
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
+           a.max_quotes, a.quotes_used, a.max_devices,
+           greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
+           a.allowed_verticals, a.is_active, p_session_token, now()
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
 $$;
 
 grant execute on function public.has_any_admin() to anon, authenticated;
-grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text) to anon, authenticated;
-grant execute on function public.login_user(text, text) to anon, authenticated;
+grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.login_user(text, text, text, text) to anon, authenticated;
 grant execute on function public.refresh_my_profile(uuid, text) to anon, authenticated;
 grant execute on function public.update_my_branding(uuid, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.change_my_password(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
-grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean) to anon, authenticated;
+grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer) to anon, authenticated;
 grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
-grant execute on function public.increment_my_quote_usage(uuid, text, integer) to anon, authenticated;
+grant execute on function public.admin_revoke_user_devices(uuid, text, uuid) to anon, authenticated;
+grant execute on function public.increment_my_quote_usage(uuid, text, integer, text, text) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

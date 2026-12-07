@@ -661,8 +661,14 @@ private fun BuilderStepTwoSpecsAndScope(
                                     )
                                 }
                                 if (selected != null) {
+                                    var qtyFocused by remember(selected.serviceId) { mutableStateOf(false) }
                                     var qtyStr by remember(selected.serviceId) {
                                         mutableStateOf(Formatters.formatQty(selected.quantity))
+                                    }
+                                    LaunchedEffect(selected.quantity, qtyFocused) {
+                                        if (!qtyFocused) {
+                                            qtyStr = Formatters.formatQty(selected.quantity)
+                                        }
                                     }
                                     OutlinedTextField(
                                         value = qtyStr,
@@ -673,7 +679,9 @@ private fun BuilderStepTwoSpecsAndScope(
                                         label = { Text("Qty") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
-                                        modifier = Modifier.width(72.dp)
+                                        modifier = Modifier
+                                            .width(72.dp)
+                                            .onFocusChanged { qtyFocused = it.isFocused }
                                     )
                                 }
                             }
@@ -929,7 +937,13 @@ private fun BuilderStepThreeReviewAndSave(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    var daysText by remember(stage.id, stage.durationDays) { mutableStateOf(stage.durationDays.toString()) }
+                    var daysFocused by remember(stage.id) { mutableStateOf(false) }
+                    var daysText by remember(stage.id) { mutableStateOf(stage.durationDays.toString()) }
+                    LaunchedEffect(stage.durationDays, daysFocused) {
+                        if (!daysFocused) {
+                            daysText = stage.durationDays.toString()
+                        }
+                    }
                     OutlinedTextField(
                         value = daysText,
                         onValueChange = { raw ->
@@ -939,7 +953,9 @@ private fun BuilderStepThreeReviewAndSave(
                         label = { Text("Days") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.width(74.dp)
+                        modifier = Modifier
+                            .width(74.dp)
+                            .onFocusChanged { daysFocused = it.isFocused }
                     )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))

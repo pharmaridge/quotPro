@@ -1,6 +1,9 @@
 package com.example.data.repository
 
+import android.os.Build
+import android.os.SystemClock
 import android.util.Base64
+import com.example.data.local.AuthoritativeClockResult
 import com.example.data.local.DEFAULT_VERTICALS_CSV
 import com.example.data.local.LocalAccountEntity
 import com.example.data.local.QuotationDao
@@ -11,8 +14,10 @@ import com.example.domain.model.TradeType
 import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminResetPasswordRpcRequest
+import com.example.data.remote.AdminRevokeDevicesRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
+import com.example.data.remote.ChangeMyPasswordRpcRequest
 import com.example.data.remote.IncrementQuoteUsageRpcRequest
 import com.example.data.remote.LoginRpcRequest
 import com.example.data.remote.RefreshProfileRpcRequest
@@ -71,6 +76,8 @@ data class ManagedUserAccount(
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1,
     val quotesUsed: Int = 0,
+    val maxDevices: Int = 1,
+    val activeDevicesCount: Int = 1,
     val allowedVerticals: List<String> = TradeType.entries.map { it.name },
     val isActive: Boolean
 ) {
@@ -198,13 +205,31 @@ fun filterManagedAccounts(
         .toList()
 }
 
+sealed interface QuoteReservationOutcome {
+    data class ReservedOnline(val updatedSession: UserSession) : QuoteReservationOutcome
+    data class RejectedByServer(val message: String) : QuoteReservationOutcome
+    data object OfflineFallback : QuoteReservationOutcome
+}
+
 class AuthRepository(
     private val dao: QuotationDao,
     private val sessionPrefs: SessionPreferences
 ) {
     val sessionFlow: Flow<UserSession?> = sessionPrefs.sessionFlow
+    val forcedLogoutReasonFlow: Flow<String?> = sessionPrefs.forcedLogoutReasonFlow
 
     fun isSupabaseConfigured(): Boolean = SupabaseClient.isConfigured()
+
+    suspend fun dismissForcedLogoutReason() {
+        sessionPrefs.setForcedLogoutReason(null)
+    }
+
+    suspend fun evaluateDeviceClock(
+        wallNow: Long = System.currentTimeMillis(),
+        elapsedRealtimeNow: Long = SystemClock.elapsedRealtime()
+    ): AuthoritativeClockResult {
+        return sessionPrefs.evaluateDeviceClock(wallNow, elapsedRealtimeNow)
+    }
 
     data class FirstRunCheckResult(
         val needsSetup: Boolean,
@@ -266,6 +291,8 @@ class AuthRepository(
         val api = SupabaseClient.api
         if (api != null) {
             try {
+                val deviceId = sessionPrefs.getOrCreateDeviceId()
+                val deviceName = buildDeviceLabel()
                 val primaryResp = api.bootstrapFirstAdmin(
                     BootstrapAdminRpcRequest(
                         email = cleanEmail,
@@ -273,11 +300,14 @@ class AuthRepository(
                         fullName = fullName.trim(),
                         businessName = ownerOrg,
                         businessPhone = businessPhone.trim(),
-                        businessAddress = businessAddress.trim()
+                        businessAddress = businessAddress.trim(),
+                        deviceId = deviceId,
+                        deviceName = deviceName
                     )
                 )
                 val primaryUser = primaryResp.body()?.firstOrNull()
                 if (primaryResp.isSuccessful && primaryUser != null) {
+                    syncServerClockFromDto(primaryUser)
                     val session = primaryUser.toSession("SUPABASE")
                     cacheLocalPasswordAccount(session, password)
                     sessionPrefs.saveSession(session)
@@ -415,9 +445,19 @@ class AuthRepository(
         val api = SupabaseClient.api
         if (api != null) {
             try {
-                val resp = api.loginUser(LoginRpcRequest(cleanEmail, password))
+                val deviceId = sessionPrefs.getOrCreateDeviceId()
+                val deviceName = buildDeviceLabel()
+                val resp = api.loginUser(
+                    LoginRpcRequest(
+                        email = cleanEmail,
+                        password = password,
+                        deviceId = deviceId,
+                        deviceName = deviceName
+                    )
+                )
                 val user = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && user != null) {
+                    syncServerClockFromDto(user)
                     val session = user.toSession("SUPABASE")
                     cacheLocalPasswordAccount(session, password)
                     sessionPrefs.saveSession(session)
@@ -470,35 +510,89 @@ class AuthRepository(
         val api = SupabaseClient.api
         if (api != null && current.authSource == "SUPABASE" && current.sessionToken.isNotBlank()) {
             try {
+                val deviceId = sessionPrefs.getOrCreateDeviceId()
                 val resp = api.refreshMyProfile(RefreshProfileRpcRequest(current.userId, current.sessionToken))
                 val dto = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && dto != null) {
+                    syncServerClockFromDto(dto)
                     var latestDto: SupabaseUserDto = dto
                     val serverStart = parseIsoUtc(dto.subscriptionStartIso) ?: 0L
+                    val pendingUids = localCached?.pendingQuoteUidsCsv
+                        .orEmpty()
+                        .split(',')
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
                     val pendingDelta = localCached?.pendingQuotesDelta ?: 0
-                    if (pendingDelta > 0 && serverStart <= current.subscriptionStartEpoch) {
+
+                    if (serverStart > current.subscriptionStartEpoch) {
+                        // Admin started a fresh subscription cycle on server; discard stale pending items
+                        dao.clearLocalPendingDelta(current.userId)
+                    } else if (pendingUids.isNotEmpty()) {
+                        val remainingUids = pendingUids.toMutableList()
+                        for (uid in pendingUids) {
+                            try {
+                                val incResp = api.incrementMyQuoteUsage(
+                                    IncrementQuoteUsageRpcRequest(
+                                        userId = current.userId,
+                                        sessionToken = current.sessionToken,
+                                        delta = 1,
+                                        quoteUid = uid,
+                                        deviceId = deviceId
+                                    )
+                                )
+                                val incDto = incResp.body()?.firstOrNull()
+                                if (incResp.isSuccessful && incDto != null) {
+                                    latestDto = incDto
+                                    syncServerClockFromDto(incDto)
+                                    remainingUids.remove(uid)
+                                } else if (incResp.code() in 400..499) {
+                                    break
+                                }
+                            } catch (_: Exception) {
+                                break
+                            }
+                        }
+                        dao.updateLocalPendingQuoteUids(
+                            userId = current.userId,
+                            pendingCsv = remainingUids.joinToString(","),
+                            pendingDelta = remainingUids.size
+                        )
+                    } else if (pendingDelta > 0) {
                         try {
                             val incResp = api.incrementMyQuoteUsage(
                                 IncrementQuoteUsageRpcRequest(
                                     userId = current.userId,
                                     sessionToken = current.sessionToken,
-                                    delta = pendingDelta
+                                    delta = pendingDelta,
+                                    quoteUid = null,
+                                    deviceId = deviceId
                                 )
                             )
-                            incResp.body()?.firstOrNull()?.let { latestDto = it }
+                            incResp.body()?.firstOrNull()?.let {
+                                latestDto = it
+                                syncServerClockFromDto(it)
+                            }
                             dao.clearLocalPendingDelta(current.userId)
                         } catch (_: Exception) {
                         }
-                    } else if (serverStart > current.subscriptionStartEpoch) {
-                        dao.clearLocalPendingDelta(current.userId)
                     }
 
+                    val refreshedCached = dao.getLocalAccountById(current.userId)
+                    val remainingPendingCount = refreshedCached?.pendingQuotesDelta ?: 0
+                    val remainingPendingCsv = refreshedCached?.pendingQuoteUidsCsv.orEmpty()
                     val updated = latestDto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
-                    syncCachedAccountMetadata(updated, pendingQuotesDelta = 0)
+                    syncCachedAccountMetadata(
+                        session = updated,
+                        pendingQuotesDelta = remainingPendingCount,
+                        pendingQuoteUidsCsv = remainingPendingCsv
+                    )
                     sessionPrefs.saveSession(updated)
                     return Result.success(updated)
                 } else if (resp.isSuccessful && dto == null) {
-                    return Result.failure(IllegalStateException("Session token expired. Please sign out and sign in again."))
+                    sessionPrefs.clearSession()
+                    val reason = "Signed out automatically: this account was signed in on another device or access was reset by the App Owner."
+                    sessionPrefs.setForcedLogoutReason(reason)
+                    return Result.failure(IllegalStateException(reason))
                 } else if (resp.code() in 400..499) {
                     val err = parseSupabaseError(resp.errorBody()?.string())
                     return Result.failure(IllegalStateException(err ?: "Session verification failed (${resp.code()})."))
@@ -516,37 +610,60 @@ class AuthRepository(
         return Result.success(current)
     }
 
+    suspend fun reserveServerQuoteForSave(quoteUid: String): QuoteReservationOutcome {
+        val current = sessionPrefs.sessionFlow.first()
+            ?: return QuoteReservationOutcome.RejectedByServer("No active session. Please sign in again.")
+        val api = SupabaseClient.api
+        if (api == null || current.authSource != "SUPABASE" || current.sessionToken.isBlank()) {
+            return QuoteReservationOutcome.OfflineFallback
+        }
+        val deviceId = sessionPrefs.getOrCreateDeviceId()
+        return try {
+            val resp = api.incrementMyQuoteUsage(
+                IncrementQuoteUsageRpcRequest(
+                    userId = current.userId,
+                    sessionToken = current.sessionToken,
+                    delta = 1,
+                    quoteUid = quoteUid,
+                    deviceId = deviceId
+                )
+            )
+            val dto = resp.body()?.firstOrNull()
+            if (resp.isSuccessful && dto != null) {
+                syncServerClockFromDto(dto)
+                val updated = dto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
+                syncCachedAccountMetadata(updated, pendingQuotesDelta = 0, pendingQuoteUidsCsv = "")
+                sessionPrefs.saveSession(updated)
+                QuoteReservationOutcome.ReservedOnline(updated)
+            } else if (resp.isSuccessful && dto == null) {
+                sessionPrefs.clearSession()
+                val reason = "Signed out automatically: this account was signed in on another device or access was reset by the App Owner."
+                sessionPrefs.setForcedLogoutReason(reason)
+                QuoteReservationOutcome.RejectedByServer(reason)
+            } else if (resp.code() in 400..499) {
+                val rawErr = resp.errorBody()?.string()
+                val serverMsg = parseSupabaseError(rawErr) ?: "Quotation limit or subscription check failed."
+                refreshCurrentSession()
+                QuoteReservationOutcome.RejectedByServer(serverMsg)
+            } else {
+                QuoteReservationOutcome.OfflineFallback
+            }
+        } catch (_: Exception) {
+            QuoteReservationOutcome.OfflineFallback
+        }
+    }
+
     suspend fun syncAfterLocalQuoteCreated(): Result<UserSession> {
         val current = sessionPrefs.sessionFlow.first()
             ?: return Result.failure(IllegalStateException("No active session"))
         val cached = dao.getLocalAccountById(current.userId)
-        val immediateQuotesUsed = cached?.quotesUsed ?: (current.quotesUsed + 1)
-        val immediateSession = current.copy(quotesUsed = immediateQuotesUsed)
+        val immediateQuotesUsed = cached?.quotesUsed ?: current.quotesUsed
+        val immediateSession = current.copy(quotesUsed = maxOf(current.quotesUsed, immediateQuotesUsed))
         sessionPrefs.saveSession(immediateSession)
 
-        val api = SupabaseClient.api
-        if (api != null && current.authSource == "SUPABASE" && current.sessionToken.isNotBlank() && !current.isAdmin) {
-            val pending = (cached?.pendingQuotesDelta ?: 1).coerceAtLeast(1)
-            try {
-                val resp = api.incrementMyQuoteUsage(
-                    IncrementQuoteUsageRpcRequest(
-                        userId = current.userId,
-                        sessionToken = current.sessionToken,
-                        delta = pending
-                    )
-                )
-                val dto = resp.body()?.firstOrNull()
-                if (resp.isSuccessful && dto != null) {
-                    val synced = dto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
-                    syncCachedAccountMetadata(synced, pendingQuotesDelta = 0)
-                    sessionPrefs.saveSession(synced)
-                    return Result.success(synced)
-                } else if (resp.code() in 400..499) {
-                    return refreshCurrentSession()
-                }
-            } catch (_: Exception) {
-                // Offline: local counter + pending delta stay queued until next sync
-            }
+        val pendingCount = cached?.pendingQuotesDelta ?: 0
+        if (pendingCount > 0 && current.authSource == "SUPABASE") {
+            return refreshCurrentSession()
         }
         return Result.success(sessionPrefs.sessionFlow.first() ?: immediateSession)
     }
@@ -579,10 +696,16 @@ class AuthRepository(
                 )
                 val dto = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && dto != null) {
+                    syncServerClockFromDto(dto)
                     val updated = dto.toSession("SUPABASE").copy(sessionToken = currentSession.sessionToken)
                     syncCachedAccountMetadata(updated)
                     sessionPrefs.saveSession(updated)
                     return Result.success(updated)
+                } else if (resp.isSuccessful && dto == null) {
+                    sessionPrefs.clearSession()
+                    val reason = "Signed out automatically: this account was signed in on another device or reset by the App Owner."
+                    sessionPrefs.setForcedLogoutReason(reason)
+                    return Result.failure(IllegalStateException(reason))
                 }
                 val rawErr = resp.errorBody()?.string()
                 if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
@@ -613,6 +736,64 @@ class AuthRepository(
         )
         sessionPrefs.saveSession(updated)
         return Result.success(updated)
+    }
+
+    suspend fun changeMyPassword(
+        currentSession: UserSession,
+        currentPassword: String,
+        newPassword: String
+    ): Result<UserSession> {
+        if (currentPassword.isBlank() || newPassword.length < 6) {
+            return Result.failure(IllegalArgumentException("Enter your current password and a new password (min 6 characters)."))
+        }
+        if (currentPassword == newPassword) {
+            return Result.failure(IllegalArgumentException("New password must be different from your current password."))
+        }
+
+        val api = SupabaseClient.api
+        if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
+            return try {
+                val resp = api.changeMyPassword(
+                    ChangeMyPasswordRpcRequest(
+                        userId = currentSession.userId,
+                        sessionToken = currentSession.sessionToken,
+                        currentPassword = currentPassword,
+                        newPassword = newPassword
+                    )
+                )
+                val ok = resp.body() == true
+                if (resp.isSuccessful && ok) {
+                    val updated = currentSession.copy(
+                        activeDevicesCount = 1,
+                        lastSyncedEpoch = System.currentTimeMillis()
+                    )
+                    cacheLocalPasswordAccount(updated, newPassword)
+                    sessionPrefs.saveSession(updated)
+                    Result.success(updated)
+                } else {
+                    val rawErr = resp.errorBody()?.string()
+                    if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                        Result.failure(
+                            IllegalStateException("Supabase RPC change_my_password not found. Run supabase/schema.sql in your Supabase SQL Editor.")
+                        )
+                    } else {
+                        val err = parseSupabaseError(rawErr) ?: "Password update failed (${resp.code()})."
+                        Result.failure(IllegalStateException(err))
+                    }
+                }
+            } catch (e: Exception) {
+                Result.failure(IllegalStateException("Internet connection required to update password and revoke other devices: ${e.message}"))
+            }
+        }
+
+        val cached = dao.getLocalAccountById(currentSession.userId)
+            ?: return Result.failure(IllegalStateException("Account record not found locally."))
+        if (!verifyPassword(currentPassword, cached.passwordHash, cached.passwordSalt)) {
+            return Result.failure(IllegalArgumentException("Current password is incorrect."))
+        }
+        val (hash, salt) = hashPassword(newPassword)
+        dao.upsertLocalAccount(cached.copy(passwordHash = hash, passwordSalt = salt))
+        return Result.success(currentSession)
     }
 
     suspend fun logout() {
@@ -663,6 +844,7 @@ class AuthRepository(
         role: String,
         subscriptionEndEpoch: Long,
         maxQuotes: Int,
+        maxDevices: Int = 1,
         allowedVerticals: List<TradeType> = TradeType.entries
     ): Result<ManagedUserAccount> {
         if (!currentSession.isAdmin) {
@@ -674,6 +856,7 @@ class AuthRepository(
         }
         val safeRole = if (role.equals("SITE_ENGINEER", ignoreCase = true)) "SITE_ENGINEER" else "ARTISAN"
         val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
+        val normalizedMaxDevices = if (maxDevices < 0) -1 else maxDevices.coerceAtLeast(1)
 
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
@@ -691,7 +874,8 @@ class AuthRepository(
                         role = safeRole,
                         subscriptionEndIso = formatIsoUtc(subscriptionEndEpoch),
                         maxQuotes = maxQuotes,
-                        allowedVerticals = cleanVerticalsCsv
+                        allowedVerticals = cleanVerticalsCsv,
+                        maxDevices = normalizedMaxDevices
                     )
                 )
                 val created = resp.body()?.firstOrNull()
@@ -731,6 +915,8 @@ class AuthRepository(
             subscriptionStartEpoch = now,
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
+            maxDevices = normalizedMaxDevices,
+            activeDevicesCount = 0,
             allowedVerticals = cleanVerticalsCsv,
             isActive = true
         )
@@ -745,12 +931,14 @@ class AuthRepository(
         maxQuotes: Int,
         isActive: Boolean,
         allowedVerticals: List<TradeType> = TradeType.entries,
-        resetQuotesUsed: Boolean = false
+        resetQuotesUsed: Boolean = false,
+        maxDevices: Int = 1
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
         }
         val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
+        val normalizedMaxDevices = if (maxDevices < 0) -1 else maxDevices.coerceAtLeast(1)
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
@@ -763,7 +951,8 @@ class AuthRepository(
                         maxQuotes = maxQuotes,
                         isActive = isActive,
                         allowedVerticals = cleanVerticalsCsv,
-                        resetQuotesUsed = resetQuotesUsed
+                        resetQuotesUsed = resetQuotesUsed,
+                        maxDevices = normalizedMaxDevices
                     )
                 )
                 if (!resp.isSuccessful) {
@@ -790,8 +979,49 @@ class AuthRepository(
             isActive = isActive,
             allowedVerticals = cleanVerticalsCsv,
             newStartEpoch = System.currentTimeMillis(),
-            resetQuotesUsed = resetQuotesUsed
+            resetQuotesUsed = resetQuotesUsed,
+            maxDevices = normalizedMaxDevices
         )
+        return Result.success(Unit)
+    }
+
+    suspend fun revokeUserDevices(
+        currentSession: UserSession,
+        targetUserId: String
+    ): Result<Unit> {
+        if (!currentSession.isAdmin) {
+            return Result.failure(SecurityException("Only the App Owner (Admin) can sign out user devices."))
+        }
+        val api = SupabaseClient.api
+        if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.adminRevokeUserDevices(
+                    AdminRevokeDevicesRpcRequest(
+                        adminId = currentSession.userId,
+                        sessionToken = currentSession.sessionToken,
+                        targetUserId = targetUserId
+                    )
+                )
+                val ok = resp.body() == true
+                if (resp.isSuccessful && ok) {
+                    val cached = dao.getLocalAccountById(targetUserId)
+                    dao.updateLocalDeviceStats(targetUserId, cached?.maxDevices ?: 1, 0)
+                    return Result.success(Unit)
+                }
+                val rawErr = resp.errorBody()?.string()
+                if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                    return Result.failure(
+                        IllegalStateException("Supabase RPC admin_revoke_user_devices not found. Run supabase/schema.sql in your Supabase SQL Editor.")
+                    )
+                }
+                val err = parseSupabaseError(rawErr) ?: "Could not sign out devices (${resp.code()})"
+                return Result.failure(IllegalStateException(err))
+            } catch (e: Exception) {
+                return Result.failure(IllegalStateException("Network error signing out devices: ${e.message}"))
+            }
+        }
+        val cached = dao.getLocalAccountById(targetUserId)
+        dao.updateLocalDeviceStats(targetUserId, cached?.maxDevices ?: 1, 0)
         return Result.success(Unit)
     }
 
@@ -854,7 +1084,8 @@ class AuthRepository(
 
     private suspend fun syncCachedAccountMetadata(
         session: UserSession,
-        pendingQuotesDelta: Int? = null
+        pendingQuotesDelta: Int? = null,
+        pendingQuoteUidsCsv: String? = null
     ) {
         val existing = dao.getLocalAccountById(session.userId) ?: return
         dao.upsertLocalAccount(
@@ -870,6 +1101,9 @@ class AuthRepository(
                 maxQuotes = session.maxQuotes,
                 quotesUsed = session.quotesUsed,
                 pendingQuotesDelta = pendingQuotesDelta ?: existing.pendingQuotesDelta,
+                pendingQuoteUidsCsv = pendingQuoteUidsCsv ?: existing.pendingQuoteUidsCsv,
+                maxDevices = session.maxDevices,
+                activeDevicesCount = session.activeDevicesCount,
                 allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive
             )
@@ -894,10 +1128,27 @@ class AuthRepository(
                 maxQuotes = session.maxQuotes,
                 quotesUsed = session.quotesUsed,
                 pendingQuotesDelta = 0,
+                pendingQuoteUidsCsv = "",
+                maxDevices = session.maxDevices,
+                activeDevicesCount = session.activeDevicesCount,
                 allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive
             )
         )
+    }
+
+    private suspend fun syncServerClockFromDto(dto: SupabaseUserDto) {
+        val serverEpoch = parseIsoUtc(dto.serverNowIso) ?: return
+        sessionPrefs.recordServerClock(
+            serverEpoch = serverEpoch,
+            elapsedRealtimeNow = SystemClock.elapsedRealtime(),
+            deviceWallNow = System.currentTimeMillis()
+        )
+    }
+
+    private fun buildDeviceLabel(): String {
+        val raw = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        return raw.ifBlank { "Android Device" }.take(64)
     }
 
     private fun parseSupabaseError(rawBody: String?): String? {
@@ -947,6 +1198,8 @@ class AuthRepository(
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
             quotesUsed = quotesUsed,
+            maxDevices = maxDevices,
+            activeDevicesCount = activeDevicesCount,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             sessionToken = sessionToken.orEmpty(),
@@ -969,6 +1222,8 @@ class AuthRepository(
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
             quotesUsed = quotesUsed,
+            maxDevices = maxDevices,
+            activeDevicesCount = activeDevicesCount,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive
         )
@@ -987,6 +1242,8 @@ class AuthRepository(
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
             quotesUsed = quotesUsed,
+            maxDevices = maxDevices,
+            activeDevicesCount = activeDevicesCount,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             sessionToken = token,
@@ -1008,6 +1265,8 @@ class AuthRepository(
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
             quotesUsed = quotesUsed,
+            maxDevices = maxDevices,
+            activeDevicesCount = activeDevicesCount,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive
         )

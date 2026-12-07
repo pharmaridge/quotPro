@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import java.util.UUID
 
 @Entity(
     tableName = "customer_profiles",
@@ -77,6 +78,7 @@ data class QuotationEntity(
     val customerId: Long? = null,
     val projectId: Long? = null,
     val quoteNumber: String,
+    val quoteUid: String = UUID.randomUUID().toString(),
     val tradeType: String,
     val title: String,
     val scopeSummary: String,
@@ -201,6 +203,9 @@ data class LocalAccountEntity(
     val maxQuotes: Int = -1,
     val quotesUsed: Int = 0,
     val pendingQuotesDelta: Int = 0,
+    val pendingQuoteUidsCsv: String = "",
+    val maxDevices: Int = 1,
+    val activeDevicesCount: Int = 1,
     val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()

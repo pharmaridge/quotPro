@@ -144,6 +144,8 @@ interface QuotationDao {
             maxQuotes = :maxQuotes,
             quotesUsed = CASE WHEN :resetQuotesUsed THEN 0 ELSE quotesUsed END,
             pendingQuotesDelta = CASE WHEN :resetQuotesUsed THEN 0 ELSE pendingQuotesDelta END,
+            pendingQuoteUidsCsv = CASE WHEN :resetQuotesUsed THEN '' ELSE pendingQuoteUidsCsv END,
+            maxDevices = CASE WHEN :maxDevices IS NOT NULL THEN :maxDevices ELSE maxDevices END,
             isActive = :isActive,
             allowedVerticals = :allowedVerticals
         WHERE id = :userId
@@ -156,7 +158,23 @@ interface QuotationDao {
         isActive: Boolean,
         allowedVerticals: String,
         newStartEpoch: Long = System.currentTimeMillis(),
-        resetQuotesUsed: Boolean = false
+        resetQuotesUsed: Boolean = false,
+        maxDevices: Int? = null
+    )
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET quotesUsed = quotesUsed + :delta,
+            pendingQuotesDelta = pendingQuotesDelta + :delta,
+            pendingQuoteUidsCsv = :updatedPendingCsv
+        WHERE id = :userId
+        """
+    )
+    suspend fun recordOfflineQuoteUsage(
+        userId: String,
+        delta: Int = 1,
+        updatedPendingCsv: String
     )
 
     @Query(
@@ -173,7 +191,8 @@ interface QuotationDao {
         """
         UPDATE local_accounts
         SET quotesUsed = :quotesUsed,
-            pendingQuotesDelta = 0
+            pendingQuotesDelta = 0,
+            pendingQuoteUidsCsv = ''
         WHERE id = :userId
         """
     )
@@ -182,11 +201,32 @@ interface QuotationDao {
     @Query(
         """
         UPDATE local_accounts
-        SET pendingQuotesDelta = 0
+        SET pendingQuotesDelta = :pendingDelta,
+            pendingQuoteUidsCsv = :pendingCsv
+        WHERE id = :userId
+        """
+    )
+    suspend fun updateLocalPendingQuoteUids(userId: String, pendingCsv: String, pendingDelta: Int)
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET pendingQuotesDelta = 0,
+            pendingQuoteUidsCsv = ''
         WHERE id = :userId
         """
     )
     suspend fun clearLocalPendingDelta(userId: String)
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET maxDevices = :maxDevices,
+            activeDevicesCount = :activeDevicesCount
+        WHERE id = :userId
+        """
+    )
+    suspend fun updateLocalDeviceStats(userId: String, maxDevices: Int, activeDevicesCount: Int)
 
     @Query(
         """

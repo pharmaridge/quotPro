@@ -3,8 +3,10 @@ package com.example
 import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminResetPasswordRpcRequest
+import com.example.data.remote.AdminRevokeDevicesRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
+import com.example.data.remote.ChangeMyPasswordRpcRequest
 import com.example.data.remote.IncrementQuoteUsageRpcRequest
 import com.example.data.remote.LoginRpcRequest
 import com.example.data.remote.RefreshProfileRpcRequest
@@ -54,11 +56,18 @@ class SupabaseRpcSerializationTest {
 
     @Test
     fun loginRequestSerializesExpectedSupabaseRpcParameters() {
-        val req = LoginRpcRequest(email = "user@quoteridge.app", password = "pw123456")
+        val req = LoginRpcRequest(
+            email = "user@quoteridge.app",
+            password = "pw123456",
+            deviceId = "dev-uuid-1",
+            deviceName = "Samsung SM-A546E"
+        )
         val json = moshi.adapter(LoginRpcRequest::class.java).toJson(req)
         val map = mapAdapter.fromJson(json)!!
         assertEquals("user@quoteridge.app", map["p_email"])
         assertEquals("pw123456", map["p_password"])
+        assertEquals("dev-uuid-1", map["p_device_id"])
+        assertEquals("Samsung SM-A546E", map["p_device_name"])
     }
 
     @Test
@@ -150,13 +159,45 @@ class SupabaseRpcSerializationTest {
                 IncrementQuoteUsageRpcRequest(
                     userId = "u-2",
                     sessionToken = "tok-2",
-                    delta = 2
+                    delta = 1,
+                    quoteUid = "quote-uid-999",
+                    deviceId = "dev-1"
                 )
             )
         )!!
         assertEquals("u-2", incUsageMap["p_user_id"])
         assertEquals("tok-2", incUsageMap["p_session_token"])
-        assertEquals(2.0, incUsageMap["p_delta"])
+        assertEquals(1.0, incUsageMap["p_delta"])
+        assertEquals("quote-uid-999", incUsageMap["p_quote_uid"])
+        assertEquals("dev-1", incUsageMap["p_device_id"])
+
+        val changePwMap = mapAdapter.fromJson(
+            moshi.adapter(ChangeMyPasswordRpcRequest::class.java).toJson(
+                ChangeMyPasswordRpcRequest(
+                    userId = "u-2",
+                    sessionToken = "tok-2",
+                    currentPassword = "oldPassword1",
+                    newPassword = "newPassword2"
+                )
+            )
+        )!!
+        assertEquals("u-2", changePwMap["p_user_id"])
+        assertEquals("tok-2", changePwMap["p_session_token"])
+        assertEquals("oldPassword1", changePwMap["p_current_password"])
+        assertEquals("newPassword2", changePwMap["p_new_password"])
+
+        val revokeMap = mapAdapter.fromJson(
+            moshi.adapter(AdminRevokeDevicesRpcRequest::class.java).toJson(
+                AdminRevokeDevicesRpcRequest(
+                    adminId = "admin-1",
+                    sessionToken = "tok-1",
+                    targetUserId = "u-2"
+                )
+            )
+        )!!
+        assertEquals("admin-1", revokeMap["p_admin_id"])
+        assertEquals("tok-1", revokeMap["p_session_token"])
+        assertEquals("u-2", revokeMap["p_target_user_id"])
     }
 
     @Test
@@ -174,6 +215,9 @@ class SupabaseRpcSerializationTest {
               "subscription_end": "2026-06-01T00:00:00Z",
               "max_quotes": 100,
               "quotes_used": 14,
+              "max_devices": 2,
+              "active_devices_count": 1,
+              "server_now": "2026-05-01T12:00:00Z",
               "allowed_verticals": "BLOCKWORK,ROOFING_WOOD",
               "is_active": true,
               "session_token": "hex-token"
@@ -185,6 +229,9 @@ class SupabaseRpcSerializationTest {
         assertEquals("Tunde Site Works", dto.businessName)
         assertEquals(100, dto.maxQuotes)
         assertEquals(14, dto.quotesUsed)
+        assertEquals(2, dto.maxDevices)
+        assertEquals(1, dto.activeDevicesCount)
+        assertEquals("2026-05-01T12:00:00Z", dto.serverNowIso)
         assertEquals("BLOCKWORK,ROOFING_WOOD", dto.allowedVerticals)
         assertEquals("hex-token", dto.sessionToken)
     }
