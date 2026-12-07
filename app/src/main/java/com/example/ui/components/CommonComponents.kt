@@ -23,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -47,10 +48,16 @@ fun DimensionFieldWithUnit(
     modifier: Modifier = Modifier,
     testTagPrefix: String = "dim"
 ) {
-    var textValue by remember(value) {
+    var isFocused by remember { mutableStateOf(false) }
+    var textValue by remember {
         mutableStateOf(
             if (value == 0.0) "" else if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
         )
+    }
+    LaunchedEffect(value, isFocused) {
+        if (!isFocused) {
+            textValue = if (value == 0.0) "" else if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
+        }
     }
     var unitMenuOpen by remember { mutableStateOf(false) }
     val meters = unit.toMeters(value)
@@ -75,6 +82,7 @@ fun DimensionFieldWithUnit(
                 singleLine = true,
                 modifier = Modifier
                     .weight(1f)
+                    .onFocusChanged { isFocused = it.isFocused }
                     .testTag("${testTagPrefix}_input")
             )
 

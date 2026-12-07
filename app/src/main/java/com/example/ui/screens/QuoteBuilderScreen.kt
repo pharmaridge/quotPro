@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -697,7 +698,13 @@ Card(
             Text("Workers, Workmanship & Transport", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            var workersText by remember(state.workerCount) { mutableStateOf(state.workerCount.toString()) }
+            var workersFocused by remember { mutableStateOf(false) }
+            var workersText by remember { mutableStateOf(state.workerCount.toString()) }
+            LaunchedEffect(state.workerCount, workersFocused) {
+                if (!workersFocused) {
+                    workersText = state.workerCount.toString()
+                }
+            }
             OutlinedTextField(
                 value = workersText,
                 onValueChange = { raw ->
@@ -711,12 +718,19 @@ Card(
                 singleLine = true,
                 modifier = Modifier
                     .weight(1f)
+                    .onFocusChanged { workersFocused = it.isFocused }
                     .testTag("builder_workers_input")
             )
 
             val effectiveLabor = state.customLaborFee ?: state.editableDraft?.effectiveLaborFee ?: 0.0
-            var laborText by remember(state.customLaborFee, state.editableDraft?.effectiveLaborFee) {
+            var laborFocused by remember { mutableStateOf(false) }
+            var laborText by remember {
                 mutableStateOf(effectiveLabor.toLong().toString())
+            }
+            LaunchedEffect(effectiveLabor, laborFocused) {
+                if (!laborFocused) {
+                    laborText = effectiveLabor.toLong().toString()
+                }
             }
             OutlinedTextField(
                 value = laborText,
@@ -733,26 +747,52 @@ Card(
                 label = {
                     Text(if (state.executionMode == QuoteExecutionMode.FULL_SUPPLY_AND_WORK) "Workmanship Fee (₦)" else "Total Labor Price (₦)")
                 },
+                trailingIcon = if (state.customLaborFee != null) {
+                    {
+                        TextButton(
+                            onClick = {
+                                onUpdateState { it.copy(customLaborFee = null) }
+                                laborFocused = false
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) {
+                            Text("Auto", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                } else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier
                     .weight(1.5f)
+                    .onFocusChanged { laborFocused = it.isFocused }
                     .testTag("builder_labor_input")
             )
         }
-        var logisticsText by remember(state.logisticsFee) { mutableStateOf(state.logisticsFee.toLong().toString()) }
+        var logisticsFocused by remember { mutableStateOf(false) }
+        var logisticsText by remember { mutableStateOf(state.logisticsFee.toLong().toString()) }
+        LaunchedEffect(state.logisticsFee, logisticsFocused) {
+            if (!logisticsFocused) {
+                logisticsText = state.logisticsFee.toLong().toString()
+            }
+        }
         OutlinedTextField(
             value = logisticsText,
             onValueChange = { raw ->
                 logisticsText = raw
-                raw.toDoubleOrNull()?.let { l ->
-                    if (l >= 0.0) onUpdateState { it.copy(logisticsFee = l) }
+                if (raw.isEmpty()) {
+                    onUpdateState { it.copy(logisticsFee = 0.0) }
+                } else {
+                    raw.toDoubleOrNull()?.let { l ->
+                        if (l >= 0.0) onUpdateState { it.copy(logisticsFee = l) }
+                    }
                 }
             },
             label = { Text("Transport & Delivery Fee (₦)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { logisticsFocused = it.isFocused }
         )
         OutlinedTextField(
             value = state.notes,

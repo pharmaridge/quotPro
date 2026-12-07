@@ -117,6 +117,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    private val selectedQuoteId = MutableStateFlow<Long?>(null)
+
     private val _builderState = MutableStateFlow(QuoteBuilderState())
     val builderState: StateFlow<QuoteBuilderState> = _builderState.asStateFlow()
 
@@ -138,6 +140,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             ratesMapFlow.collect {
                 recalculateDraft()
             }
+        }
+        viewModelScope.launch {
+            selectedQuoteId
+                .filterNotNull()
+                .flatMapLatest { id -> repository.observeQuotationById(id) }
+                .collect { details -> _selectedQuote.value = details }
         }
     }
 
@@ -606,11 +614,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     fun observeDetail(quoteId: Long) {
         _generatedPdf.value = null
-        viewModelScope.launch {
-            repository.observeQuotationById(quoteId).collect { details ->
-                _selectedQuote.value = details
-            }
-        }
+        selectedQuoteId.value = quoteId
     }
 
     fun updateQuoteStatus(quoteId: Long, status: String) {

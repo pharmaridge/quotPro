@@ -471,4 +471,89 @@ class QuotationCalculatorTest {
             }
         }
     }
+
+    @Test
+    fun laborOnlyChecklistContainsNoSquareBracketsAndRespectsSolarToggles() {
+        TradeType.entries.forEach { trade ->
+            val draft = QuotationCalculator.calculateLaborOnly(
+                tradeType = trade,
+                aluminumConfig = AluminumConfig(),
+                weldingConfig = WeldingConfig(),
+                blockworkConfig = BlockworkConfig(),
+                roofingWoodConfig = RoofingWoodConfig(),
+                electricalConfig = ElectricalConfig(),
+                plumbingConfig = PlumbingConfig(),
+                solarConfig = SolarConfig(includeDcAcProtectionAndEarthing = true, includeSteelBatteryRack = true),
+                rates = defaultRates,
+                startDateEpoch = startEpoch,
+                workerCount = trade.defaultWorkers,
+                customLaborFee = null,
+                logisticsFee = 10000.0,
+                includeMinorConsumables = false
+            )
+            draft.clientSuppliedChecklist.forEach { entry ->
+                assertFalse("Checklist entry must not contain '[': $entry", entry.contains('['))
+                assertFalse("Checklist entry must not contain ']': $entry", entry.contains(']'))
+            }
+        }
+
+        val solarWithoutExtras = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.SOLAR,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(),
+            roofingWoodConfig = RoofingWoodConfig(),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(includeDcAcProtectionAndEarthing = false, includeSteelBatteryRack = false),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 2,
+            customLaborFee = null,
+            logisticsFee = 10000.0,
+            includeMinorConsumables = false
+        )
+        assertFalse(solarWithoutExtras.clientSuppliedChecklist.any { it.contains("Battery Stand") })
+        assertFalse(solarWithoutExtras.clientSuppliedChecklist.any { it.contains("SPD Surge") })
+    }
+
+    @Test
+    fun verticalsTailorHardwareAndMaterialsToNigerianMarketSubtypes() {
+        val casement = QuotationCalculator.calculateAluminum(
+            AluminumConfig(subtype = AluminumWorkSubtype.CASEMENT_WINDOW),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(casement.lineItems.any { it.name.contains("Friction Stays") })
+
+        val gate = QuotationCalculator.calculateWelding(
+            WeldingConfig(subtype = WeldingWorkSubtype.DOUBLE_SWING_GATE),
+            defaultRates,
+            startEpoch
+        )
+        val burglary = QuotationCalculator.calculateWelding(
+            WeldingConfig(subtype = WeldingWorkSubtype.WINDOW_BURGLARY),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(gate.lineItems.any { it.name.contains("Gate Lock") })
+        assertTrue(burglary.lineItems.any { it.name.contains("Wall Anchor Lugs") })
+        val gateHw = gate.lineItems.first { it.name.contains("Gate Lock") }.unitPrice
+        val burgHw = burglary.lineItems.first { it.name.contains("Wall Anchor Lugs") }.unitPrice
+        assertTrue(gateHw > burgHw)
+
+        val stoneCoated = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(sheetType = RoofingSheetType.STONE_COATED),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(stoneCoated.lineItems.any { it.name.contains("Stone-Coated Black-Head") })
+
+        val stdPpr = QuotationCalculator.calculatePlumbing(
+            PlumbingConfig(pipeGrade = PlumbingPipeGrade.STANDARD_PPR_NIGERIAN),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(stdPpr.lineItems.any { it.name.contains("Standard Green PPR") && it.name.contains("32mm") })
+    }
 }

@@ -814,6 +814,10 @@ private fun parseChecklistFromJson(json: String?): List<String> {
         buildList {
             for (i in 0 until arr.length()) {
                 val item = arr.optString(i)
+                    .replace("[", "")
+                    .replace("]", "")
+                    .replace(Regex("\\s{2,}"), " ")
+                    .trim()
                 if (item.isNotBlank()) add(item)
             }
         }

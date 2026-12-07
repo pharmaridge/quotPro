@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -364,15 +365,35 @@ fun BlockworkConfigSection(
                 onUnitChange = { onChange(config.copy(superstructureHeightUnit = it)) },
                 testTagPrefix = "block_super_height"
             )
-            var dedText by remember(config.openingsDeductionSqM) {
-                mutableStateOf(config.openingsDeductionSqM.toString())
+            var dedFocused by remember { mutableStateOf(false) }
+            var dedText by remember {
+                mutableStateOf(
+                    if (config.openingsDeductionSqM % 1.0 == 0.0) {
+                        config.openingsDeductionSqM.toInt().toString()
+                    } else {
+                        config.openingsDeductionSqM.toString()
+                    }
+                )
+            }
+            LaunchedEffect(config.openingsDeductionSqM, dedFocused) {
+                if (!dedFocused) {
+                    dedText = if (config.openingsDeductionSqM % 1.0 == 0.0) {
+                        config.openingsDeductionSqM.toInt().toString()
+                    } else {
+                        config.openingsDeductionSqM.toString()
+                    }
+                }
             }
             OutlinedTextField(
                 value = dedText,
                 onValueChange = { raw ->
                     dedText = raw
-                    raw.toDoubleOrNull()?.let { v ->
-                        if (v >= 0.0) onChange(config.copy(openingsDeductionSqM = v))
+                    if (raw.isEmpty()) {
+                        onChange(config.copy(openingsDeductionSqM = 0.0))
+                    } else {
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v >= 0.0) onChange(config.copy(openingsDeductionSqM = v))
+                        }
                     }
                 },
                 label = { Text("Minus Door & Window Spaces (m²)") },
@@ -380,6 +401,7 @@ fun BlockworkConfigSection(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { dedFocused = it.isFocused }
                     .testTag("block_openings_deduction")
             )
         }
@@ -538,7 +560,13 @@ fun BlockworkConfigSection(
                             modifier = Modifier.weight(1f),
                             testTagPrefix = "block_wall_$idx"
                         )
-                        var multText by remember(seg.multiplier) { mutableStateOf(seg.multiplier.toString()) }
+                        var multFocused by remember { mutableStateOf(false) }
+                        var multText by remember(seg.id) { mutableStateOf(seg.multiplier.toString()) }
+                        LaunchedEffect(seg.multiplier, multFocused) {
+                            if (!multFocused) {
+                                multText = seg.multiplier.toString()
+                            }
+                        }
                         OutlinedTextField(
                             value = multText,
                             onValueChange = { raw ->
@@ -553,7 +581,9 @@ fun BlockworkConfigSection(
                             label = { Text("Times") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            modifier = Modifier.width(76.dp)
+                            modifier = Modifier
+                                .width(76.dp)
+                                .onFocusChanged { multFocused = it.isFocused }
                         )
                     }
                 }
@@ -573,15 +603,27 @@ fun RoofingWoodConfigSection(
             selectedLabel = config.approach.label,
             options = RoofingApproach.entries,
             optionLabel = { it.label },
-            onSelect = { onChange(config.copy(approach = it)) },
+            onSelect = { approach ->
+                val adjustedScope = if (approach == RoofingApproach.RE_ROOF_SHEETS_ONLY && config.scope == RoofingScope.CEILING_WOODWORK_ONLY) {
+                    RoofingScope.HIP_ROOF
+                } else {
+                    config.scope
+                }
+                onChange(config.copy(approach = approach, scope = adjustedScope))
+            },
             testTag = "roof_approach_dropdown"
         )
         ApproachHintBanner(text = config.approach.summary)
 
+        val availableScopes = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
+            RoofingScope.entries.filter { it != RoofingScope.CEILING_WOODWORK_ONLY }
+        } else {
+            RoofingScope.entries
+        }
         EnumDropdownField(
             label = "Roof Shape",
             selectedLabel = config.scope.label,
-            options = RoofingScope.entries,
+            options = availableScopes,
             optionLabel = { it.label },
             onSelect = { onChange(config.copy(scope = it)) },
             testTag = "roof_scope_dropdown"
@@ -965,6 +1007,11 @@ fun SolarConfigSection(
                 onValueChange = { onChange(config.copy(batteryCount = it)) },
                 testTag = "solar_battery_stepper"
             )
+            Text(
+                text = "Voltage rule: 12V uses 1+ battery • 24V uses pairs of 12V (2, 4) • 48V uses 4× 12V tubular (4, 8) or 48V Lithium",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         if (config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY) {
@@ -1002,24 +1049,22 @@ fun SolarConfigSection(
             }
         }
 
-        if (!isLaborOnly) {
-            HorizontalDivider()
+        HorizontalDivider()
+        ToggleSettingRow(
+            title = "Add DC/AC Breakers, Thunder Arrestor & Earthing",
+            subtitle = "Protects inverter from lightning, surges & reverse current",
+            checked = config.includeDcAcProtectionAndEarthing,
+            onCheckedChange = { onChange(config.copy(includeDcAcProtectionAndEarthing = it)) },
+            testTag = "solar_spd_switch"
+        )
+        if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
             ToggleSettingRow(
-                title = "Add DC/AC Breakers, Thunder Arrestor & Earthing",
-                subtitle = "Protects inverter from lightning, surges & reverse current",
-                checked = config.includeDcAcProtectionAndEarthing,
-                onCheckedChange = { onChange(config.copy(includeDcAcProtectionAndEarthing = it)) },
-                testTag = "solar_spd_switch"
+                title = "Add Steel Battery Stand / Rack",
+                subtitle = "Strong metal stand or wall cabinet for batteries",
+                checked = config.includeSteelBatteryRack,
+                onCheckedChange = { onChange(config.copy(includeSteelBatteryRack = it)) },
+                testTag = "solar_rack_switch"
             )
-            if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
-                ToggleSettingRow(
-                    title = "Add Steel Battery Stand / Rack",
-                    subtitle = "Strong metal stand or wall cabinet for batteries",
-                    checked = config.includeSteelBatteryRack,
-                    onCheckedChange = { onChange(config.copy(includeSteelBatteryRack = it)) },
-                    testTag = "solar_rack_switch"
-                )
-            }
         }
     }
 }
@@ -1337,7 +1382,13 @@ private fun DimensionEntryCard(
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
-                var qtyText by remember(entry.quantity) { mutableStateOf(entry.quantity.toString()) }
+                var qtyFocused by remember { mutableStateOf(false) }
+                var qtyText by remember(entry.id) { mutableStateOf(entry.quantity.toString()) }
+                LaunchedEffect(entry.quantity, qtyFocused) {
+                    if (!qtyFocused) {
+                        qtyText = entry.quantity.toString()
+                    }
+                }
                 OutlinedTextField(
                     value = qtyText,
                     onValueChange = { raw ->
@@ -1351,6 +1402,7 @@ private fun DimensionEntryCard(
                     singleLine = true,
                     modifier = Modifier
                         .width(76.dp)
+                        .onFocusChanged { qtyFocused = it.isFocused }
                         .testTag("${tagPrefix}_qty")
                 )
                 if (canDelete) {

@@ -235,11 +235,28 @@ object QuotationCalculator {
                 )
             )
         }
+        val (alumHardwareName, alumHardwareSpec) = when (config.subtype) {
+            AluminumWorkSubtype.SLIDING_WINDOW_2_TRACK,
+            AluminumWorkSubtype.SLIDING_WINDOW_3_TRACK,
+            AluminumWorkSubtype.SLIDING_PATIO_DOOR ->
+                "Sliding Rollers, Flush Latch Locks, Guides & Corner Cleats" to
+                    "Heavy-duty bogie rollers & sash locks for ${qty.totalUnits} unit(s)"
+            AluminumWorkSubtype.CASEMENT_WINDOW,
+            AluminumWorkSubtype.PROJECTED_WINDOW ->
+                "Friction Stays, Cockspur / Espagnolette Handles & Corner Cleats" to
+                    "Stainless friction hinges & multi-point handles for ${qty.totalUnits} unit(s)"
+            AluminumWorkSubtype.HINGED_SWING_DOOR ->
+                "Heavy Butt Hinges, Cylinder Lockset & Flush Bolts" to
+                    "Commercial swing door lockset & hinges for ${qty.totalUnits} unit(s)"
+            AluminumWorkSubtype.OFFICE_PARTITION ->
+                "Perimeter Fixing Channels, Pivot Hinges & Patch Locks" to
+                    "Partition floor/ceiling channels & door patch fittings for ${qty.totalUnits} unit(s)"
+        }
         rawItems.add(
             LineItemDraft(
                 category = LineItemCategory.MATERIAL,
-                name = "Rollers, Handles, Locks & Corner Cleats",
-                specification = "Complete hardware kit for ${qty.totalUnits} unit(s)",
+                name = alumHardwareName,
+                specification = alumHardwareSpec,
                 quantity = qty.hardwareSets,
                 unit = "sets",
                 unitPrice = rate(rates, "alum_rollers_locks_set"),
@@ -463,14 +480,30 @@ object QuotationCalculator {
         )
 
         // Stage 3: Site Anchoring, Priming & Gloss Finish
+        val (weldHardwareName, weldHardwareSpec, weldHardwarePrice) = when (config.subtype) {
+            WeldingWorkSubtype.DOUBLE_SWING_GATE,
+            WeldingWorkSubtype.SLIDING_GATE,
+            WeldingWorkSubtype.STEEL_SECURITY_DOOR -> Triple(
+                "Heavy Hinges, Gate Lock / Rollers & Track",
+                "Heavy-duty hinges, bearing rollers & lockset for ${qty.totalUnits} unit(s)",
+                rate(rates, "weld_hardware_set")
+            )
+            WeldingWorkSubtype.WINDOW_BURGLARY,
+            WeldingWorkSubtype.STAIRCASE_RAILING,
+            WeldingWorkSubtype.CARPORT_CANOPY -> Triple(
+                "Wall Anchor Lugs, Rawl / Expansion Bolts & End Caps",
+                "Masonry/concrete anchor brackets & finishing caps for ${qty.totalUnits} unit(s)",
+                round(rate(rates, "weld_hardware_set") * 0.30)
+            )
+        }
         rawItems.add(
             LineItemDraft(
                 category = LineItemCategory.MATERIAL,
-                name = "Heavy Hinges, Gate Lock / Rollers & Track",
-                specification = "Fixing & locking hardware for ${qty.totalUnits} unit(s)",
+                name = weldHardwareName,
+                specification = weldHardwareSpec,
                 quantity = qty.totalUnits.toDouble(),
                 unit = "sets",
-                unitPrice = rate(rates, "weld_hardware_set"),
+                unitPrice = weldHardwarePrice,
                 stageOrder = s3.stageOrder,
                 stageName = s3.stageName
             )
@@ -1159,11 +1192,19 @@ object QuotationCalculator {
                     stageName = s2.stageName
                 )
             )
+            val (reRoofNailName, reRoofNailSpec) = when (config.sheetType) {
+                RoofingSheetType.STONE_COATED ->
+                    "Stone-Coated Black-Head Roofing Nails & Repair Sealant" to "Chip-matched textured nails & touch-up granules"
+                RoofingSheetType.CORRUGATED_ZINC ->
+                    "Umbrella Roofing Nails & Lead Washers" to "Galvanized dome nails for corrugated zinc"
+                else ->
+                    "Wire Nails & EPDM Washer Roofing Screws" to "Weatherproof EPDM-sealed aluminum sheet fasteners"
+            }
             rawItems.add(
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
-                    name = "Wire Nails & EPDM Washer Roofing Screws",
-                    specification = "Weatherproof roofing fasteners",
+                    name = reRoofNailName,
+                    specification = reRoofNailSpec,
                     quantity = qty.nailBags,
                     unit = "bags",
                     unitPrice = rate(rates, "wood_nails_bag"),
@@ -1288,11 +1329,19 @@ object QuotationCalculator {
                     )
                 )
             }
+            val (nailName, nailSpec) = when (config.sheetType) {
+                RoofingSheetType.STONE_COATED ->
+                    "Wire Nails (2\", 3\", 4\") & Stone-Coated Black-Head Nails" to "Structural framing nails + stone-coated fastener kit"
+                RoofingSheetType.CORRUGATED_ZINC ->
+                    "Wire Nails (2\", 3\", 4\") & Umbrella Zinc Nails" to "Structural framing nails + galvanized umbrella nails"
+                else ->
+                    "Wire Nails (2\", 3\", 4\") & EPDM Washer Roofing Screws" to "Structural framing + EPDM weather-sealed screws"
+            }
             rawItems.add(
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
-                    name = "Wire Nails (2\", 3\", 4\") & Roofing Screws",
-                    specification = "Assorted structural + EPDM washer fasteners",
+                    name = nailName,
+                    specification = nailSpec,
                     quantity = qty.nailBags,
                     unit = "bags",
                     unitPrice = rate(rates, "wood_nails_bag"),
@@ -1789,7 +1838,7 @@ object QuotationCalculator {
                         ),
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
-                            name = "PN20 PPR Main Riser Pipes 32mm (4m)",
+                            name = "${config.pipeGrade.label} — 32mm Main Riser Pipes (4m)",
                             specification = "Overhead tank drop & pressure distribution (${qty.storeysCount} storey)",
                             quantity = qty.pprRiserPipes32mm,
                             unit = "lengths",
@@ -1880,7 +1929,7 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "Ceramic WC Closet, Washbasin, Shower & Tap Mixers",
-                            specification = "Complete bathroom sanitary package (${qty.bathroomsCount} bathrooms)",
+                            specification = "WC, washbasin, shower mixer, floor drain & angle valves (${qty.bathroomsCount} bathrooms)",
                             quantity = qty.wcAndBasinSets,
                             unit = "sets",
                             unitPrice = rate(rates, "plumb_wc_basin_set"),
@@ -1951,7 +2000,7 @@ object QuotationCalculator {
                         ),
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
-                            name = "PN20 PPR Main Riser Pipes 32mm (4m)",
+                            name = "${config.pipeGrade.label} — 32mm Main Riser Pipes (4m)",
                             specification = "Overhead tank drop & pressure distribution (${qty.storeysCount} storey)",
                             quantity = qty.pprRiserPipes32mm,
                             unit = "lengths",
@@ -2052,7 +2101,7 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "Ceramic WC Closet, Washbasin, Shower & Tap Mixers",
-                            specification = "Complete bathroom sanitary package (${qty.bathroomsCount} bathrooms)",
+                            specification = "WC, washbasin, shower mixer, floor drain & angle valves (${qty.bathroomsCount} bathrooms)",
                             quantity = qty.wcAndBasinSets,
                             unit = "sets",
                             unitPrice = rate(rates, "plumb_wc_basin_set"),
@@ -2548,7 +2597,7 @@ object QuotationCalculator {
         val checklist = fullDraft.lineItems
             .filter { it.category == LineItemCategory.MATERIAL || it.category == LineItemCategory.DAMAGES_PLUS }
             .map {
-                val stagePrefix = if (it.stageName.isNotBlank()) "[Stage ${it.stageOrder}: ${it.stageName}] " else ""
+                val stagePrefix = if (it.stageName.isNotBlank()) "Stage ${it.stageOrder} (${it.stageName}) — " else ""
                 "$stagePrefix${fmt(it.quantity)} ${it.unit} — ${it.name}"
             }
 
