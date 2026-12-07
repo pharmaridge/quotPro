@@ -229,6 +229,7 @@ fun QuoteBuilderScreen(
                     else -> BuilderStepThreeReviewAndSave(
                         session = session,
                         state = state,
+                        onJumpToClientStep = { currentStep = 0 },
                         onEditLineItem = { editingItem = it },
                         onEditStageDays = onEditStageDays
                     )
@@ -809,10 +810,35 @@ Card(
 private fun BuilderStepThreeReviewAndSave(
     session: UserSession,
     state: QuoteBuilderState,
+    onJumpToClientStep: () -> Unit,
     onEditLineItem: (LineItemDraft) -> Unit,
     onEditStageDays: (String, Int) -> Unit
 ) {
     val draft = state.editableDraft ?: return
+
+    if (state.clientName.isBlank()) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Client name is missing. Enter client details before saving this quotation.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onJumpToClientStep) {
+                    Text("Step 1")
+                }
+            }
+        }
+    }
 
     // Financial Summary Card
     Card(

@@ -250,7 +250,10 @@ fun ClientsDirectoryDialog(
                             Spacer(Modifier.width(4.dp))
                             Text("Add")
                         }
-                        IconButton(onClick = onDismiss) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
                             Icon(Icons.Default.Close, contentDescription = "Close clients dialog")
                         }
                     }
@@ -326,10 +329,16 @@ fun ClientsDirectoryDialog(
                                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
-                                            IconButton(onClick = { editingClient = c }) {
+                                            IconButton(
+                                                onClick = { editingClient = c },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
                                                 Icon(Icons.Default.Edit, contentDescription = "Edit client", modifier = Modifier.size(18.dp))
                                             }
-                                            IconButton(onClick = { clientToDelete = c }) {
+                                            IconButton(
+                                                onClick = { clientToDelete = c },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
                                                 Icon(
                                                     Icons.Default.DeleteOutline,
                                                     contentDescription = "Delete client",
@@ -491,10 +500,16 @@ fun ClientEditorDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (fullName.isBlank()) {
-                        validationError = "Client full name is required."
-                    } else {
-                        onSave(fullName, phone, email, company, address, notes)
+                    when {
+                        fullName.isBlank() -> {
+                            validationError = "Client full name is required."
+                        }
+                        email.isNotBlank() && !email.contains("@") -> {
+                            validationError = "Enter a valid email address or leave it blank."
+                        }
+                        else -> {
+                            onSave(fullName, phone, email, company, address, notes)
+                        }
                     }
                 },
                 modifier = Modifier.minimumInteractiveComponentSize()

@@ -55,6 +55,7 @@ private enum class DashboardWorkspaceTab(val label: String) {
 @Composable
 fun DashboardScreen(
     session: UserSession,
+    nowEpoch: Long = System.currentTimeMillis(),
     themeMode: AppThemeMode,
     quotations: List<QuotationWithDetails>,
     projects: List<ProjectWithQuotations>,
@@ -224,9 +225,9 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 val subBadge = if (session.maxQuotes > 0) {
-                                    "${quotations.size}/${session.maxQuotes} • ${session.daysRemaining()}d"
+                                    "${session.quotesUsed}/${session.maxQuotes} • ${session.daysRemaining(nowEpoch)}d"
                                 } else {
-                                    "${session.daysRemaining()}d"
+                                    "${session.daysRemaining(nowEpoch)}d"
                                 }
                                 StatusPill(
                                     text = subBadge,
@@ -269,6 +270,47 @@ fun DashboardScreen(
 
             item {
                 OfflineStorageBanner(isSupabaseConfigured = isSupabaseConfigured)
+            }
+
+            if (!session.isAdmin) {
+                val daysLeft = session.daysRemaining(nowEpoch)
+                val quotesLeft = session.remainingQuotes()
+                val lowDays = daysLeft in 1L..5L
+                val lowQuotes = session.maxQuotes > 0 && quotesLeft in 1..3
+                if (lowDays || lowQuotes) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("subscription_low_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                val quotaPart = if (session.maxQuotes < 0) {
+                                    "Unlimited quotes"
+                                } else {
+                                    "$quotesLeft of ${session.maxQuotes} quote(s) left"
+                                }
+                                Text(
+                                    text = "Subscription Notice: $daysLeft day(s) remaining • $quotaPart before renewal is required.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // 2. Quick-Start Quote Strip (Full Supply / Labor Only / Maintenance + Horizontal Trade Carousel)

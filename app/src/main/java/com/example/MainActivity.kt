@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -69,6 +72,26 @@ class MainActivity : ComponentActivity() {
 
                 val session by authViewModel.sessionState.collectAsStateWithLifecycle()
                 val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+                var nowEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                val lifecycleOwner = LocalLifecycleOwner.current
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            nowEpoch = System.currentTimeMillis()
+                            authViewModel.refreshProfileSilently()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+
+                LaunchedEffect(session?.userId) {
+                    while (true) {
+                        kotlinx.coroutines.delay(30_000L)
+                        nowEpoch = System.currentTimeMillis()
+                    }
+                }
 
                 when {
                     session == null -> {
@@ -81,9 +104,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    !session!!.isSubscriptionValid() -> {
+                    !session!!.isSubscriptionValid(nowEpoch) -> {
                         SubscriptionExpiredScreen(
                             session = session!!,
+                            nowEpoch = nowEpoch,
                             isLoading = authUiState.isLoading,
                             errorMessage = authUiState.errorMessage,
                             successMessage = authUiState.successMessage,
@@ -100,6 +124,7 @@ class MainActivity : ComponentActivity() {
                         }
                         AuthenticatedAppShell(
                             session = activeSession,
+                            nowEpoch = nowEpoch,
                             themeMode = themeMode,
                             onChangeThemeMode = { mode -> appScope.launch { sessionPrefs.setThemeMode(mode) } },
                             authViewModel = authViewModel,
@@ -122,6 +147,7 @@ private data class TopTab(
 @Composable
 private fun AuthenticatedAppShell(
     session: UserSession,
+    nowEpoch: Long,
     themeMode: AppThemeMode,
     onChangeThemeMode: (AppThemeMode) -> Unit,
     authViewModel: AuthViewModel,
@@ -162,8 +188,11 @@ private fun AuthenticatedAppShell(
         val savedId = builderState.savedQuoteId
         if (savedId != null && savedId > 0L) {
             quoteViewModel.clearSavedFlag()
-            navController.navigate("${Routes.QUOTE_DETAIL}/$savedId") {
-                popUpTo(Routes.DASHBOARD)
+            authViewModel.onLocalQuoteCreated()
+            if (session.isAdmin || session.maxQuotes < 0 || (session.quotesUsed + 1) < session.maxQuotes) {
+                navController.navigate("${Routes.QUOTE_DETAIL}/$savedId") {
+                    popUpTo(Routes.DASHBOARD)
+                }
             }
         }
     }
@@ -269,6 +298,7 @@ private fun AuthenticatedAppShell(
                     composable(Routes.DASHBOARD) {
                         DashboardScreen(
                             session = session,
+                            nowEpoch = nowEpoch,
                             themeMode = themeMode,
                             quotations = quotations,
                             projects = projects,
@@ -338,6 +368,7 @@ private fun AuthenticatedAppShell(
                     composable(Routes.PROFILE) {
                         ProfileSettingsScreen(
                             session = session,
+                            nowEpoch = nowEpoch,
                             themeMode = themeMode,
                             quoteCount = quotations.size,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,

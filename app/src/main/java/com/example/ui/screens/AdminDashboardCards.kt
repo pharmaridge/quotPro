@@ -55,7 +55,7 @@ fun AdminKpiGrid(
             KpiSpec(
                 title = "Expiring / Exp.",
                 value = stats.expiringOrExpiredCount.toString(),
-                subtitle = "<= 7 days or expired",
+                subtitle = "<= 7d, limit hit, or exp.",
                 icon = Icons.Default.Schedule,
                 accent = BrassGold,
                 filter = AdminAccountFilter.EXPIRING_OR_EXPIRED
@@ -220,20 +220,25 @@ fun RegisteredAccountCard(
 ) {
     val accountStatus = user.status()
     val daysLeft = user.daysRemaining()
+    val isBlockedStatus = accountStatus == AdminAccountStatus.SUSPENDED ||
+        accountStatus == AdminAccountStatus.EXPIRED ||
+        accountStatus == AdminAccountStatus.QUOTA_REACHED
     val statusContainer = when (accountStatus) {
         AdminAccountStatus.ACTIVE -> MaterialTheme.colorScheme.primaryContainer
         AdminAccountStatus.EXPIRING_SOON -> BrassSoft
-        AdminAccountStatus.EXPIRED, AdminAccountStatus.SUSPENDED -> MaterialTheme.colorScheme.errorContainer
+        AdminAccountStatus.EXPIRED, AdminAccountStatus.QUOTA_REACHED, AdminAccountStatus.SUSPENDED ->
+            MaterialTheme.colorScheme.errorContainer
         AdminAccountStatus.OWNER -> MaterialTheme.colorScheme.secondaryContainer
     }
     val statusContent = when (accountStatus) {
         AdminAccountStatus.ACTIVE -> MaterialTheme.colorScheme.primary
         AdminAccountStatus.EXPIRING_SOON -> Color(0xFF422C00)
-        AdminAccountStatus.EXPIRED, AdminAccountStatus.SUSPENDED -> MaterialTheme.colorScheme.error
+        AdminAccountStatus.EXPIRED, AdminAccountStatus.QUOTA_REACHED, AdminAccountStatus.SUSPENDED ->
+            MaterialTheme.colorScheme.error
         AdminAccountStatus.OWNER -> MaterialTheme.colorScheme.onSecondaryContainer
     }
-    val borderColor = if (accountStatus == AdminAccountStatus.SUSPENDED || accountStatus == AdminAccountStatus.EXPIRED) {
-        MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+    val borderColor = if (isBlockedStatus) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.42f)
     } else {
         MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
     }
@@ -336,12 +341,13 @@ fun RegisteredAccountCard(
                         )
                         Text(
                             text = if (user.maxQuotes < 0) {
-                                "Usage Limit: Unlimited quotes"
+                                "Cycle Usage: ${user.quotesUsed} quote(s) (Unlimited)"
                             } else {
-                                "Usage Limit: ${user.maxQuotes} quotes max"
+                                "Cycle Usage: ${user.quotesUsed} / ${user.maxQuotes} quotes"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = if (user.isQuotaExhausted()) FontWeight.Bold else FontWeight.Normal,
+                            color = if (user.isQuotaExhausted()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Row(
@@ -380,7 +386,7 @@ fun RegisteredAccountCard(
                 ) {
                     Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("+30 Days")
+                    Text(if (isBlockedStatus) "Re-Sub +30d" else "+30 Days")
                 }
                 FilledTonalButton(
                     onClick = onOpenManage,

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.PasswordOutlinedTextField
@@ -394,6 +395,7 @@ fun AuthGateScreen(
 @Composable
 fun SubscriptionExpiredScreen(
     session: UserSession,
+    nowEpoch: Long = System.currentTimeMillis(),
     isLoading: Boolean,
     errorMessage: String? = null,
     successMessage: String? = null,
@@ -401,6 +403,30 @@ fun SubscriptionExpiredScreen(
     onClearMessages: () -> Unit = {},
     onLogout: () -> Unit
 ) {
+    val reason = session.blockReason(nowEpoch)
+    val (headline, explanation, heroIcon) = when (reason) {
+        SubscriptionBlockReason.SUSPENDED -> Triple(
+            "Account Suspended",
+            "Your account access has been paused by the Quote Ridge Administrator. Contact the Admin to restore access, then tap Refresh Status.",
+            Icons.Default.PauseCircle
+        )
+        SubscriptionBlockReason.DAYS_EXPIRED -> Triple(
+            "Subscription Days Expired",
+            "Your subscription window ended on ${Formatters.formatDate(session.subscriptionEndEpoch)}. Ask the Quote Ridge Administrator to re-subscribe your account, then tap Refresh Status.",
+            Icons.Default.EventBusy
+        )
+        SubscriptionBlockReason.QUOTA_REACHED -> Triple(
+            "Quotation Limit Reached",
+            "You have used ${session.quotesUsed} of ${session.maxQuotes} quotation(s) allowed on this subscription cycle. Ask the Quote Ridge Administrator to re-subscribe your account, then tap Refresh Status.",
+            Icons.Default.Block
+        )
+        SubscriptionBlockReason.NONE -> Triple(
+            "Subscription Verification Required",
+            "Tap Refresh Subscription Status to verify your active plan.",
+            Icons.Default.VerifiedUser
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing
@@ -422,13 +448,13 @@ fun SubscriptionExpiredScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.EventBusy,
-                        contentDescription = "Subscription expired",
+                        imageVector = heroIcon,
+                        contentDescription = headline,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(56.dp)
                     )
                     Text(
-                        text = if (!session.isActive) "Account Suspended" else "Subscription Expired",
+                        text = headline,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -437,14 +463,37 @@ fun SubscriptionExpiredScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = if (!session.isActive) {
-                            "Your account access has been paused by the Quote Ridge Administrator."
-                        } else {
-                            "Your subscription ended on ${Formatters.formatDate(session.subscriptionEndEpoch)}. Contact the Quote Ridge Administrator to renew your subscription limits, then tap Refresh Status."
-                        },
+                        text = explanation,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Expiry Date: ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) left)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (reason == SubscriptionBlockReason.DAYS_EXPIRED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (session.maxQuotes < 0) {
+                                    "Cycle Quotes: ${session.quotesUsed} created (Unlimited)"
+                                } else {
+                                    "Cycle Quotes: ${session.quotesUsed} / ${session.maxQuotes} used"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (reason == SubscriptionBlockReason.QUOTA_REACHED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
                     val feedback = errorMessage ?: successMessage
                     if (feedback != null) {
                         val isErr = errorMessage != null
@@ -464,8 +513,11 @@ fun SubscriptionExpiredScreen(
                                     color = if (isErr) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
-                                IconButton(onClick = onClearMessages, modifier = Modifier.size(24.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                                IconButton(
+                                    onClick = onClearMessages,
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

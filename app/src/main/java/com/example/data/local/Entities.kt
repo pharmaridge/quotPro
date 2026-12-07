@@ -199,6 +199,8 @@ data class LocalAccountEntity(
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1,
+    val quotesUsed: Int = 0,
+    val pendingQuotesDelta: Int = 0,
     val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()

@@ -13,6 +13,7 @@ import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminResetPasswordRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
+import com.example.data.remote.IncrementQuoteUsageRpcRequest
 import com.example.data.remote.LoginRpcRequest
 import com.example.data.remote.RefreshProfileRpcRequest
 import com.example.data.remote.SupabaseClient
@@ -36,6 +37,7 @@ enum class AdminAccountStatus(val label: String) {
     ACTIVE("ACTIVE"),
     EXPIRING_SOON("EXPIRING"),
     EXPIRED("EXPIRED"),
+    QUOTA_REACHED("LIMIT HIT"),
     SUSPENDED("SUSPENDED")
 }
 
@@ -68,6 +70,7 @@ data class ManagedUserAccount(
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1,
+    val quotesUsed: Int = 0,
     val allowedVerticals: List<String> = TradeType.entries.map { it.name },
     val isActive: Boolean
 ) {
@@ -89,6 +92,12 @@ data class ManagedUserAccount(
 
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = !isAdmin && subscriptionEndEpoch <= now
 
+    fun isQuotaExhausted(): Boolean =
+        !isAdmin && (maxQuotes == 0 || (maxQuotes > 0 && quotesUsed >= maxQuotes))
+
+    fun remainingQuotes(): Int =
+        if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - quotesUsed).coerceAtLeast(0)
+
     fun daysRemaining(now: Long = System.currentTimeMillis()): Long {
         if (isAdmin) return Long.MAX_VALUE
         val diff = subscriptionEndEpoch - now
@@ -99,6 +108,7 @@ data class ManagedUserAccount(
         isAdmin -> AdminAccountStatus.OWNER
         !isActive -> AdminAccountStatus.SUSPENDED
         isExpired(now) -> AdminAccountStatus.EXPIRED
+        isQuotaExhausted() -> AdminAccountStatus.QUOTA_REACHED
         daysRemaining(now) <= 7L -> AdminAccountStatus.EXPIRING_SOON
         else -> AdminAccountStatus.ACTIVE
     }
@@ -123,7 +133,7 @@ fun computeAdminDashboardStats(
                 active++
                 expiringOrExpired++
             }
-            AdminAccountStatus.EXPIRED -> expiringOrExpired++
+            AdminAccountStatus.EXPIRED, AdminAccountStatus.QUOTA_REACHED -> expiringOrExpired++
             AdminAccountStatus.SUSPENDED -> suspended++
             AdminAccountStatus.OWNER -> Unit
         }
@@ -150,12 +160,14 @@ fun filterManagedAccounts(
         .asSequence()
         .filterNot { it.isAdmin }
         .filter { user ->
+            val st = user.status(now)
             when (filter) {
                 AdminAccountFilter.ALL -> true
-                AdminAccountFilter.ACTIVE -> user.isActive && !user.isExpired(now)
+                AdminAccountFilter.ACTIVE -> st == AdminAccountStatus.ACTIVE || st == AdminAccountStatus.EXPIRING_SOON
                 AdminAccountFilter.EXPIRING_OR_EXPIRED -> {
-                    val s = user.status(now)
-                    s == AdminAccountStatus.EXPIRING_SOON || s == AdminAccountStatus.EXPIRED
+                    st == AdminAccountStatus.EXPIRING_SOON ||
+                        st == AdminAccountStatus.EXPIRED ||
+                        st == AdminAccountStatus.QUOTA_REACHED
                 }
                 AdminAccountFilter.SUSPENDED -> !user.isActive
                 AdminAccountFilter.ARTISANS -> !user.isSiteEngineer
@@ -174,7 +186,7 @@ fun filterManagedAccounts(
                 {
                     when (it.status(now)) {
                         AdminAccountStatus.SUSPENDED -> 2
-                        AdminAccountStatus.EXPIRED -> 1
+                        AdminAccountStatus.EXPIRED, AdminAccountStatus.QUOTA_REACHED -> 1
                         AdminAccountStatus.EXPIRING_SOON -> 0
                         AdminAccountStatus.ACTIVE -> 0
                         AdminAccountStatus.OWNER -> 3
@@ -454,14 +466,35 @@ class AuthRepository(
     suspend fun refreshCurrentSession(): Result<UserSession> {
         val current = sessionPrefs.sessionFlow.first()
             ?: return Result.failure(IllegalStateException("No active session"))
+        val localCached = dao.getLocalAccountById(current.userId)
         val api = SupabaseClient.api
         if (api != null && current.authSource == "SUPABASE" && current.sessionToken.isNotBlank()) {
             try {
                 val resp = api.refreshMyProfile(RefreshProfileRpcRequest(current.userId, current.sessionToken))
                 val dto = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && dto != null) {
-                    val updated = dto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
-                    syncCachedAccountMetadata(updated)
+                    var latestDto: SupabaseUserDto = dto
+                    val serverStart = parseIsoUtc(dto.subscriptionStartIso) ?: 0L
+                    val pendingDelta = localCached?.pendingQuotesDelta ?: 0
+                    if (pendingDelta > 0 && serverStart <= current.subscriptionStartEpoch) {
+                        try {
+                            val incResp = api.incrementMyQuoteUsage(
+                                IncrementQuoteUsageRpcRequest(
+                                    userId = current.userId,
+                                    sessionToken = current.sessionToken,
+                                    delta = pendingDelta
+                                )
+                            )
+                            incResp.body()?.firstOrNull()?.let { latestDto = it }
+                            dao.clearLocalPendingDelta(current.userId)
+                        } catch (_: Exception) {
+                        }
+                    } else if (serverStart > current.subscriptionStartEpoch) {
+                        dao.clearLocalPendingDelta(current.userId)
+                    }
+
+                    val updated = latestDto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
+                    syncCachedAccountMetadata(updated, pendingQuotesDelta = 0)
                     sessionPrefs.saveSession(updated)
                     return Result.success(updated)
                 } else if (resp.isSuccessful && dto == null) {
@@ -475,13 +508,47 @@ class AuthRepository(
             }
         }
 
-        val cached = dao.getLocalAccountById(current.userId)
-        if (cached != null) {
-            val synced = cached.toSession(current.authSource, current.sessionToken)
+        if (localCached != null) {
+            val synced = localCached.toSession(current.authSource, current.sessionToken)
             sessionPrefs.saveSession(synced)
             return Result.success(synced)
         }
         return Result.success(current)
+    }
+
+    suspend fun syncAfterLocalQuoteCreated(): Result<UserSession> {
+        val current = sessionPrefs.sessionFlow.first()
+            ?: return Result.failure(IllegalStateException("No active session"))
+        val cached = dao.getLocalAccountById(current.userId)
+        val immediateQuotesUsed = cached?.quotesUsed ?: (current.quotesUsed + 1)
+        val immediateSession = current.copy(quotesUsed = immediateQuotesUsed)
+        sessionPrefs.saveSession(immediateSession)
+
+        val api = SupabaseClient.api
+        if (api != null && current.authSource == "SUPABASE" && current.sessionToken.isNotBlank() && !current.isAdmin) {
+            val pending = (cached?.pendingQuotesDelta ?: 1).coerceAtLeast(1)
+            try {
+                val resp = api.incrementMyQuoteUsage(
+                    IncrementQuoteUsageRpcRequest(
+                        userId = current.userId,
+                        sessionToken = current.sessionToken,
+                        delta = pending
+                    )
+                )
+                val dto = resp.body()?.firstOrNull()
+                if (resp.isSuccessful && dto != null) {
+                    val synced = dto.toSession("SUPABASE").copy(sessionToken = current.sessionToken)
+                    syncCachedAccountMetadata(synced, pendingQuotesDelta = 0)
+                    sessionPrefs.saveSession(synced)
+                    return Result.success(synced)
+                } else if (resp.code() in 400..499) {
+                    return refreshCurrentSession()
+                }
+            } catch (_: Exception) {
+                // Offline: local counter + pending delta stay queued until next sync
+            }
+        }
+        return Result.success(sessionPrefs.sessionFlow.first() ?: immediateSession)
     }
 
     suspend fun updateMyBranding(
@@ -677,7 +744,8 @@ class AuthRepository(
         newSubscriptionEndEpoch: Long,
         maxQuotes: Int,
         isActive: Boolean,
-        allowedVerticals: List<TradeType> = TradeType.entries
+        allowedVerticals: List<TradeType> = TradeType.entries,
+        resetQuotesUsed: Boolean = false
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
@@ -694,7 +762,8 @@ class AuthRepository(
                         subscriptionEndIso = formatIsoUtc(newSubscriptionEndEpoch),
                         maxQuotes = maxQuotes,
                         isActive = isActive,
-                        allowedVerticals = cleanVerticalsCsv
+                        allowedVerticals = cleanVerticalsCsv,
+                        resetQuotesUsed = resetQuotesUsed
                     )
                 )
                 if (!resp.isSuccessful) {
@@ -714,7 +783,15 @@ class AuthRepository(
                 return Result.failure(IllegalStateException("Network error updating subscription: ${e.message}"))
             }
         }
-        dao.updateLocalSubscription(targetUserId, newSubscriptionEndEpoch, maxQuotes, isActive, cleanVerticalsCsv)
+        dao.updateLocalSubscription(
+            userId = targetUserId,
+            newEndEpoch = newSubscriptionEndEpoch,
+            maxQuotes = maxQuotes,
+            isActive = isActive,
+            allowedVerticals = cleanVerticalsCsv,
+            newStartEpoch = System.currentTimeMillis(),
+            resetQuotesUsed = resetQuotesUsed
+        )
         return Result.success(Unit)
     }
 
@@ -775,7 +852,10 @@ class AuthRepository(
         return Result.success(Unit)
     }
 
-    private suspend fun syncCachedAccountMetadata(session: UserSession) {
+    private suspend fun syncCachedAccountMetadata(
+        session: UserSession,
+        pendingQuotesDelta: Int? = null
+    ) {
         val existing = dao.getLocalAccountById(session.userId) ?: return
         dao.upsertLocalAccount(
             existing.copy(
@@ -788,6 +868,8 @@ class AuthRepository(
                 subscriptionStartEpoch = session.subscriptionStartEpoch,
                 subscriptionEndEpoch = session.subscriptionEndEpoch,
                 maxQuotes = session.maxQuotes,
+                quotesUsed = session.quotesUsed,
+                pendingQuotesDelta = pendingQuotesDelta ?: existing.pendingQuotesDelta,
                 allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive
             )
@@ -810,6 +892,8 @@ class AuthRepository(
                 subscriptionStartEpoch = session.subscriptionStartEpoch,
                 subscriptionEndEpoch = session.subscriptionEndEpoch,
                 maxQuotes = session.maxQuotes,
+                quotesUsed = session.quotesUsed,
+                pendingQuotesDelta = 0,
                 allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive
             )
@@ -862,6 +946,7 @@ class AuthRepository(
             subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
+            quotesUsed = quotesUsed,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             sessionToken = sessionToken.orEmpty(),
@@ -883,6 +968,7 @@ class AuthRepository(
             subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
+            quotesUsed = quotesUsed,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive
         )
@@ -900,6 +986,7 @@ class AuthRepository(
             subscriptionStartEpoch = subscriptionStartEpoch,
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
+            quotesUsed = quotesUsed,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             sessionToken = token,
@@ -920,6 +1007,7 @@ class AuthRepository(
             subscriptionStartEpoch = subscriptionStartEpoch,
             subscriptionEndEpoch = subscriptionEndEpoch,
             maxQuotes = maxQuotes,
+            quotesUsed = quotesUsed,
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive
         )

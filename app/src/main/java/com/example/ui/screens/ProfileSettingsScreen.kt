@@ -39,6 +39,7 @@ import com.example.util.Formatters
 @Composable
 fun ProfileSettingsScreen(
     session: UserSession,
+    nowEpoch: Long = System.currentTimeMillis(),
     themeMode: AppThemeMode,
     quoteCount: Int,
     isSupabaseConfigured: Boolean,
@@ -182,13 +183,13 @@ fun ProfileSettingsScreen(
                         Text("App Owner Plan: Unlimited Administration", style = MaterialTheme.typography.bodyMedium)
                     } else {
                         Text(
-                            text = "Subscription Valid Until: ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining()} day(s) remaining)",
+                            text = "Subscription Valid Until: ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) remaining)",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         val quotaLine = if (session.maxQuotes < 0) {
-                            "Quote Allowance: $quoteCount created (Unlimited)"
+                            "Cycle Quote Usage: ${session.quotesUsed} created (Unlimited) • Saved on Device: $quoteCount"
                         } else {
-                            "Quote Allowance: $quoteCount / ${session.maxQuotes} quotes used"
+                            "Cycle Quote Usage: ${session.quotesUsed} / ${session.maxQuotes} used • Saved on Device: $quoteCount"
                         }
                         Text(
                             text = quotaLine,

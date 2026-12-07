@@ -143,6 +143,19 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         }
     }
 
+    fun refreshProfileSilently() {
+        if (sessionState.value == null) return
+        viewModelScope.launch {
+            authRepository.refreshCurrentSession()
+        }
+    }
+
+    fun onLocalQuoteCreated() {
+        viewModelScope.launch {
+            authRepository.syncAfterLocalQuoteCreated()
+        }
+    }
+
     fun updateMyBranding(
         fullName: String,
         businessName: String,
@@ -248,18 +261,28 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         newEndEpoch: Long,
         maxQuotes: Int,
         isActive: Boolean,
-        allowedVerticals: List<TradeType>
+        allowedVerticals: List<TradeType>,
+        resetQuotesUsed: Boolean = false
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
-            authRepository.updateUserSubscription(current, targetUserId, newEndEpoch, maxQuotes, isActive, allowedVerticals).fold(
+            authRepository.updateUserSubscription(
+                currentSession = current,
+                targetUserId = targetUserId,
+                newSubscriptionEndEpoch = newEndEpoch,
+                maxQuotes = maxQuotes,
+                isActive = isActive,
+                allowedVerticals = allowedVerticals,
+                resetQuotesUsed = resetQuotesUsed
+            ).fold(
                 onSuccess = {
                     val limitLabel = if (maxQuotes < 0) "Unlimited" else "$maxQuotes quotes"
+                    val resetSuffix = if (resetQuotesUsed) " (usage counter reset)" else ""
                     val statusMsg = if (!isActive) {
                         "Account subscription suspended."
                     } else {
-                        "Subscription active • Limit: $limitLabel."
+                        "Subscription active • Limit: $limitLabel$resetSuffix."
                     }
                     _uiState.update {
                         it.copy(isAdminBusy = false, successMessage = statusMsg)

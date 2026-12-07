@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.data.local.SubscriptionBlockReason
+import com.example.data.local.UserSession
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.ManagedUserAccount
@@ -23,6 +25,7 @@ class AdminDashboardLogicTest {
         role: String = "ARTISAN",
         daysOffset: Long = 30L,
         maxQuotes: Int = 25,
+        quotesUsed: Int = 0,
         isActive: Boolean = true
     ) = ManagedUserAccount(
         id = id,
@@ -35,6 +38,7 @@ class AdminDashboardLogicTest {
         subscriptionStartEpoch = now - TimeUnit.DAYS.toMillis(5),
         subscriptionEndEpoch = now + TimeUnit.DAYS.toMillis(daysOffset),
         maxQuotes = maxQuotes,
+        quotesUsed = quotesUsed,
         isActive = isActive
     )
 
@@ -126,5 +130,63 @@ class AdminDashboardLogicTest {
         val clampedLow = paginateItems(data, requestedPage = -2, pageSize = 10)
         assertEquals(1, clampedLow.currentPage)
         assertEquals((1..10).toList(), clampedLow.items)
+    }
+
+    @Test
+    fun subscriptionBlocksSubscriberWhenDaysOrQuotesLimitReachedUntilRenewed() {
+        val baseSession = UserSession(
+            userId = "u1",
+            email = "artisan@quoteridge.test",
+            fullName = "Chidi Aluminum",
+            businessName = "Chidi Fab",
+            businessPhone = "08012345678",
+            businessAddress = "Abuja",
+            role = "ARTISAN",
+            subscriptionStartEpoch = now - TimeUnit.DAYS.toMillis(10),
+            subscriptionEndEpoch = now + TimeUnit.DAYS.toMillis(15),
+            maxQuotes = 10,
+            quotesUsed = 4,
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "SUPABASE",
+            lastSyncedEpoch = now
+        )
+
+        assertTrue(baseSession.isSubscriptionValid(now))
+        assertEquals(SubscriptionBlockReason.NONE, baseSession.blockReason(now))
+        assertEquals(6, baseSession.remainingQuotes())
+
+        // Quotation quota reached even though days remain -> strictly blocked
+        val quotaReached = baseSession.copy(quotesUsed = 10)
+        assertFalse(quotaReached.isSubscriptionValid(now))
+        assertEquals(SubscriptionBlockReason.QUOTA_REACHED, quotaReached.blockReason(now))
+        assertEquals(0, quotaReached.remainingQuotes())
+
+        // Days expired even though quotes remain -> strictly blocked
+        val daysExpired = baseSession.copy(subscriptionEndEpoch = now - 1000L)
+        assertFalse(daysExpired.isSubscriptionValid(now))
+        assertEquals(SubscriptionBlockReason.DAYS_EXPIRED, daysExpired.blockReason(now))
+
+        // Suspended -> strictly blocked
+        val suspended = baseSession.copy(isActive = false)
+        assertFalse(suspended.isSubscriptionValid(now))
+        assertEquals(SubscriptionBlockReason.SUSPENDED, suspended.blockReason(now))
+
+        // After Admin re-subscribes (new dates + reset quotesUsed = 0) -> unlocked
+        val renewed = quotaReached.copy(
+            subscriptionStartEpoch = now,
+            subscriptionEndEpoch = now + TimeUnit.DAYS.toMillis(30),
+            quotesUsed = 0,
+            isActive = true
+        )
+        assertTrue(renewed.isSubscriptionValid(now))
+        assertEquals(SubscriptionBlockReason.NONE, renewed.blockReason(now))
+
+        // Admin views QUOTA_REACHED under EXPIRING_OR_EXPIRED for immediate renewal action
+        val managedAtLimit = sampleUser("u5", "Emeka", "Emeka Solar", daysOffset = 20, maxQuotes = 10, quotesUsed = 10)
+        assertEquals(AdminAccountStatus.QUOTA_REACHED, managedAtLimit.status(now))
+        val stats = computeAdminDashboardStats(listOf(managedAtLimit), now)
+        assertEquals(1, stats.expiringOrExpiredCount)
+        assertEquals(listOf("u5"), filterManagedAccounts(listOf(managedAtLimit), "", AdminAccountFilter.EXPIRING_OR_EXPIRED, now).map { it.id })
     }
 }

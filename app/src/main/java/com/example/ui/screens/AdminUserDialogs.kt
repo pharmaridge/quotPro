@@ -249,12 +249,13 @@ fun ManageSubscriptionDialog(
     user: ManagedUserAccount,
     onDismiss: () -> Unit,
     onOpenResetPassword: () -> Unit = {},
-    onSave: (Long, Int, Boolean, List<TradeType>) -> Unit
+    onSave: (Long, Int, Boolean, List<TradeType>, Boolean) -> Unit
 ) {
     var selectedEnd by remember(user.id) { mutableStateOf(user.subscriptionEndEpoch) }
     var maxQuotes by remember(user.id) { mutableStateOf(user.maxQuotes) }
     var customLimitText by remember(user.id) { mutableStateOf(if (user.maxQuotes > 0) user.maxQuotes.toString() else "") }
     var isActive by remember(user.id) { mutableStateOf(user.isActive) }
+    var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired() || user.isQuotaExhausted()) }
     var selectedVerticals by remember(user.id) { mutableStateOf(user.enabledTrades()) }
 
     AlertDialog(
@@ -326,6 +327,49 @@ fun ManageSubscriptionDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (user.maxQuotes < 0) {
+                            "Quotes Used This Cycle: ${user.quotesUsed} (Unlimited plan)"
+                        } else {
+                            "Quotes Used This Cycle: ${user.quotesUsed} / ${user.maxQuotes}"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (user.isQuotaExhausted()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Start Fresh Cycle (Reset usage to 0)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Resets ${user.quotesUsed} used quote(s) back to 0 when re-subscribing.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = resetQuotesUsed,
+                                onCheckedChange = { resetQuotesUsed = it },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dialog_reset_quota_switch")
+                            )
+                        }
+                    }
                     Text("Quote Usage Limit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -404,7 +448,7 @@ fun ManageSubscriptionDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(selectedEnd, maxQuotes, isActive, selectedVerticals) },
+                onClick = { onSave(selectedEnd, maxQuotes, isActive, selectedVerticals, resetQuotesUsed) },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("dialog_save_sub_btn")

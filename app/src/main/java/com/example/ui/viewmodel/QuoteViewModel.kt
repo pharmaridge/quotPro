@@ -487,6 +487,18 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     private fun itemOverrideKey(item: LineItemDraft): String = "${item.category.name}|${item.name}"
 
     fun saveCurrentQuote(session: UserSession) {
+        if (!session.isSubscriptionValid()) {
+            _toastMessage.value = when (session.blockReason()) {
+                com.example.data.local.SubscriptionBlockReason.SUSPENDED ->
+                    "Account suspended. Contact Admin to restore access."
+                com.example.data.local.SubscriptionBlockReason.DAYS_EXPIRED ->
+                    "Subscription days expired. Ask Admin to re-subscribe your account."
+                com.example.data.local.SubscriptionBlockReason.QUOTA_REACHED ->
+                    "Quotation limit (${session.maxQuotes}) reached. Ask Admin to re-subscribe your account."
+                com.example.data.local.SubscriptionBlockReason.NONE -> "Subscription check failed."
+            }
+            return
+        }
         val state = _builderState.value
         val draft = state.editableDraft ?: return
         if (state.clientName.isBlank()) {

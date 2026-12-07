@@ -65,7 +65,8 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
     @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
     @Json(name = "p_is_active") val isActive: Boolean,
-    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR"
+    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR",
+    @Json(name = "p_reset_quotes_used") val resetQuotesUsed: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -74,6 +75,13 @@ data class AdminResetPasswordRpcRequest(
     @Json(name = "p_session_token") val sessionToken: String,
     @Json(name = "p_target_user_id") val targetUserId: String,
     @Json(name = "p_new_password") val newPassword: String
+)
+
+@JsonClass(generateAdapter = true)
+data class IncrementQuoteUsageRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_delta") val delta: Int = 1
 )
 
 @JsonClass(generateAdapter = true)
@@ -88,6 +96,7 @@ data class SupabaseUserDto(
     @Json(name = "subscription_start") val subscriptionStartIso: String? = null,
     @Json(name = "subscription_end") val subscriptionEndIso: String? = null,
     @Json(name = "max_quotes") val maxQuotes: Int = -1,
+    @Json(name = "quotes_used") val quotesUsed: Int = 0,
     @Json(name = "allowed_verticals") val allowedVerticals: String? = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR",
     @Json(name = "is_active") val isActive: Boolean = true,
     @Json(name = "session_token") val sessionToken: String? = null

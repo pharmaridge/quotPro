@@ -33,6 +33,13 @@ fun parseAllowedVerticalsCsv(csv: String?): List<String> {
     return parsed.ifEmpty { TradeType.entries.map { it.name } }
 }
 
+enum class SubscriptionBlockReason {
+    NONE,
+    SUSPENDED,
+    DAYS_EXPIRED,
+    QUOTA_REACHED
+}
+
 data class UserSession(
     val userId: String,
     val email: String,
@@ -44,6 +51,7 @@ data class UserSession(
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1, // -1 = unlimited quotes within subscription period
+    val quotesUsed: Int = 0,
     val allowedVerticals: List<String> = TradeType.entries.map { it.name },
     val isActive: Boolean,
     val sessionToken: String,
@@ -68,13 +76,23 @@ data class UserSession(
 
     fun supportsTrade(trade: TradeType): Boolean = trade in enabledTrades()
 
-    fun isSubscriptionValid(nowEpoch: Long = System.currentTimeMillis()): Boolean {
-        if (!isActive) return false
-        if (isAdmin) return true
-        return subscriptionEndEpoch > nowEpoch
+    fun blockReason(nowEpoch: Long = System.currentTimeMillis()): SubscriptionBlockReason {
+        if (!isActive) return SubscriptionBlockReason.SUSPENDED
+        if (isAdmin) return SubscriptionBlockReason.NONE
+        if (subscriptionEndEpoch <= nowEpoch) return SubscriptionBlockReason.DAYS_EXPIRED
+        if (maxQuotes == 0 || (maxQuotes > 0 && quotesUsed >= maxQuotes)) {
+            return SubscriptionBlockReason.QUOTA_REACHED
+        }
+        return SubscriptionBlockReason.NONE
     }
 
-    fun hasRemainingQuoteCapacity(currentQuoteCount: Int): Boolean {
+    fun isSubscriptionValid(nowEpoch: Long = System.currentTimeMillis()): Boolean =
+        blockReason(nowEpoch) == SubscriptionBlockReason.NONE
+
+    fun remainingQuotes(): Int =
+        if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - quotesUsed).coerceAtLeast(0)
+
+    fun hasRemainingQuoteCapacity(currentQuoteCount: Int = quotesUsed): Boolean {
         if (isAdmin || maxQuotes < 0) return true
         return currentQuoteCount < maxQuotes
     }
@@ -98,6 +116,7 @@ class SessionPreferences(private val context: Context) {
         val SUB_START = longPreferencesKey("sub_start")
         val SUB_END = longPreferencesKey("sub_end")
         val MAX_QUOTES = intPreferencesKey("max_quotes")
+        val QUOTES_USED = intPreferencesKey("quotes_used")
         val ALLOWED_VERTICALS = stringPreferencesKey("allowed_verticals")
         val IS_ACTIVE = booleanPreferencesKey("is_active")
         val SESSION_TOKEN = stringPreferencesKey("session_token")
@@ -131,6 +150,7 @@ class SessionPreferences(private val context: Context) {
             subscriptionStartEpoch = prefs[Keys.SUB_START] ?: 0L,
             subscriptionEndEpoch = prefs[Keys.SUB_END] ?: 0L,
             maxQuotes = prefs[Keys.MAX_QUOTES] ?: -1,
+            quotesUsed = prefs[Keys.QUOTES_USED] ?: 0,
             allowedVerticals = parseAllowedVerticalsCsv(prefs[Keys.ALLOWED_VERTICALS]),
             isActive = prefs[Keys.IS_ACTIVE] ?: true,
             sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
@@ -161,6 +181,7 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.SUB_START] = session.subscriptionStartEpoch
             prefs[Keys.SUB_END] = session.subscriptionEndEpoch
             prefs[Keys.MAX_QUOTES] = session.maxQuotes
+            prefs[Keys.QUOTES_USED] = session.quotesUsed
             prefs[Keys.ALLOWED_VERTICALS] = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV }
             prefs[Keys.IS_ACTIVE] = session.isActive
             prefs[Keys.SESSION_TOKEN] = session.sessionToken
@@ -182,6 +203,7 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.SUB_START)
             prefs.remove(Keys.SUB_END)
             prefs.remove(Keys.MAX_QUOTES)
+            prefs.remove(Keys.QUOTES_USED)
             prefs.remove(Keys.ALLOWED_VERTICALS)
             prefs.remove(Keys.IS_ACTIVE)
             prefs.remove(Keys.SESSION_TOKEN)

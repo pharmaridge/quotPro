@@ -35,4 +35,7 @@ interface SupabaseApi {
 
     @POST("rest/v1/rpc/admin_reset_user_password")
     suspend fun adminResetUserPassword(@Body request: AdminResetPasswordRpcRequest): Response<Boolean>
+
+    @POST("rest/v1/rpc/increment_my_quote_usage")
+    suspend fun incrementMyQuoteUsage(@Body request: IncrementQuoteUsageRpcRequest): Response<List<SupabaseUserDto>>
 }

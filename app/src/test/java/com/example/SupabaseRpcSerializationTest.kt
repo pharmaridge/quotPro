@@ -5,6 +5,7 @@ import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminResetPasswordRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
+import com.example.data.remote.IncrementQuoteUsageRpcRequest
 import com.example.data.remote.LoginRpcRequest
 import com.example.data.remote.RefreshProfileRpcRequest
 import com.example.data.remote.SupabaseUserDto
@@ -94,13 +95,15 @@ class SupabaseRpcSerializationTest {
                 subscriptionEndIso = "2026-12-31T00:00:00Z",
                 maxQuotes = -1,
                 isActive = false,
-                allowedVerticals = "BLOCKWORK"
+                allowedVerticals = "BLOCKWORK",
+                resetQuotesUsed = true
             )
         )
         val subMap = mapAdapter.fromJson(subJson)!!
         assertEquals("u-2", subMap["p_target_user_id"])
         assertEquals(false, subMap["p_is_active"])
         assertEquals("BLOCKWORK", subMap["p_allowed_verticals"])
+        assertEquals(true, subMap["p_reset_quotes_used"])
 
         val brandMap = mapAdapter.fromJson(
             moshi.adapter(UpdateBrandingRpcRequest::class.java).toJson(
@@ -141,6 +144,19 @@ class SupabaseRpcSerializationTest {
         assertEquals("tok-1", resetPwMap["p_session_token"])
         assertEquals("u-2", resetPwMap["p_target_user_id"])
         assertEquals("newSecurePassword99", resetPwMap["p_new_password"])
+
+        val incUsageMap = mapAdapter.fromJson(
+            moshi.adapter(IncrementQuoteUsageRpcRequest::class.java).toJson(
+                IncrementQuoteUsageRpcRequest(
+                    userId = "u-2",
+                    sessionToken = "tok-2",
+                    delta = 2
+                )
+            )
+        )!!
+        assertEquals("u-2", incUsageMap["p_user_id"])
+        assertEquals("tok-2", incUsageMap["p_session_token"])
+        assertEquals(2.0, incUsageMap["p_delta"])
     }
 
     @Test
@@ -157,6 +173,7 @@ class SupabaseRpcSerializationTest {
               "subscription_start": "2026-01-01T00:00:00Z",
               "subscription_end": "2026-06-01T00:00:00Z",
               "max_quotes": 100,
+              "quotes_used": 14,
               "allowed_verticals": "BLOCKWORK,ROOFING_WOOD",
               "is_active": true,
               "session_token": "hex-token"
@@ -167,6 +184,7 @@ class SupabaseRpcSerializationTest {
         assertEquals("SITE_ENGINEER", dto.role)
         assertEquals("Tunde Site Works", dto.businessName)
         assertEquals(100, dto.maxQuotes)
+        assertEquals(14, dto.quotesUsed)
         assertEquals("BLOCKWORK,ROOFING_WOOD", dto.allowedVerticals)
         assertEquals("hex-token", dto.sessionToken)
     }

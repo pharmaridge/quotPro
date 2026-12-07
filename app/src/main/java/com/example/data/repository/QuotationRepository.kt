@@ -15,6 +15,7 @@ import com.example.data.local.QuotationDao
 import com.example.data.local.QuotationEntity
 import com.example.data.local.QuotationItemEntity
 import com.example.data.local.QuotationWithDetails
+import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
 import com.example.domain.model.BlockDamageSummary
 import com.example.domain.model.CalculatedQuoteDraft
@@ -190,11 +191,35 @@ class QuotationRepository(
         draft: CalculatedQuoteDraft,
         existingQuoteId: Long = 0L
     ): Result<Long> {
-        if (existingQuoteId == 0L && !session.isAdmin && session.maxQuotes > 0) {
-            val existingCount = dao.countQuotationsForUser(session.userId)
-            if (existingCount >= session.maxQuotes) {
+        if (existingQuoteId == 0L) {
+            val cachedAccount = dao.getLocalAccountById(session.userId)
+            val effectiveSession = session.copy(
+                isActive = cachedAccount?.isActive ?: session.isActive,
+                subscriptionEndEpoch = cachedAccount?.subscriptionEndEpoch ?: session.subscriptionEndEpoch,
+                maxQuotes = cachedAccount?.maxQuotes ?: session.maxQuotes,
+                quotesUsed = maxOf(session.quotesUsed, cachedAccount?.quotesUsed ?: 0)
+            )
+            when (effectiveSession.blockReason()) {
+                SubscriptionBlockReason.SUSPENDED -> {
+                    return Result.failure(
+                        IllegalStateException("Your account is suspended. Contact Quote Ridge Admin to restore access.")
+                    )
+                }
+                SubscriptionBlockReason.DAYS_EXPIRED -> {
+                    return Result.failure(
+                        IllegalStateException("Your subscription days have expired. Ask the Admin to re-subscribe your account.")
+                    )
+                }
+                SubscriptionBlockReason.QUOTA_REACHED -> {
+                    return Result.failure(
+                        IllegalStateException("Subscription limit of ${effectiveSession.maxQuotes} quotation(s) reached. Ask the Admin to re-subscribe your account.")
+                    )
+                }
+                SubscriptionBlockReason.NONE -> Unit
+            }
+            if (!session.supportsTrade(draft.tradeType)) {
                 return Result.failure(
-                    IllegalStateException("Subscription limit of ${session.maxQuotes} quotation(s) reached. Contact Quote Ridge Admin to increase your limit.")
+                    IllegalStateException("${draft.tradeType.shortTitle} is not enabled on your subscription plan.")
                 )
             }
         }
@@ -367,7 +392,11 @@ class QuotationRepository(
             )
         }
 
-        return Result.success(dao.saveFullQuotation(quotationEntity, items, stages))
+        val savedId = dao.saveFullQuotation(quotationEntity, items, stages)
+        if (existingQuoteId == 0L) {
+            dao.incrementLocalQuotesUsed(session.userId, 1)
+        }
+        return Result.success(savedId)
     }
 
     suspend fun updateStatus(quotationId: Long, status: String) {

@@ -139,8 +139,11 @@ interface QuotationDao {
     @Query(
         """
         UPDATE local_accounts
-        SET subscriptionEndEpoch = :newEndEpoch,
+        SET subscriptionStartEpoch = CASE WHEN :resetQuotesUsed THEN :newStartEpoch ELSE subscriptionStartEpoch END,
+            subscriptionEndEpoch = :newEndEpoch,
             maxQuotes = :maxQuotes,
+            quotesUsed = CASE WHEN :resetQuotesUsed THEN 0 ELSE quotesUsed END,
+            pendingQuotesDelta = CASE WHEN :resetQuotesUsed THEN 0 ELSE pendingQuotesDelta END,
             isActive = :isActive,
             allowedVerticals = :allowedVerticals
         WHERE id = :userId
@@ -151,8 +154,39 @@ interface QuotationDao {
         newEndEpoch: Long,
         maxQuotes: Int,
         isActive: Boolean,
-        allowedVerticals: String
+        allowedVerticals: String,
+        newStartEpoch: Long = System.currentTimeMillis(),
+        resetQuotesUsed: Boolean = false
     )
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET quotesUsed = quotesUsed + :delta,
+            pendingQuotesDelta = pendingQuotesDelta + :delta
+        WHERE id = :userId
+        """
+    )
+    suspend fun incrementLocalQuotesUsed(userId: String, delta: Int = 1)
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET quotesUsed = :quotesUsed,
+            pendingQuotesDelta = 0
+        WHERE id = :userId
+        """
+    )
+    suspend fun syncLocalQuotesUsedFromServer(userId: String, quotesUsed: Int)
+
+    @Query(
+        """
+        UPDATE local_accounts
+        SET pendingQuotesDelta = 0
+        WHERE id = :userId
+        """
+    )
+    suspend fun clearLocalPendingDelta(userId: String)
 
     @Query(
         """

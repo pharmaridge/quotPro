@@ -25,6 +25,7 @@ create table if not exists public.artisan_accounts (
     subscription_start timestamptz not null default now(),
     subscription_end timestamptz not null default (now() + interval '30 days'),
     max_quotes integer not null default -1, -- -1 = unlimited quotes within subscription period
+    quotes_used integer not null default 0,
     allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
     is_active boolean not null default true,
     session_token text,
@@ -34,9 +35,14 @@ create table if not exists public.artisan_accounts (
 
 -- Safe idempotent upgrades if upgrading an existing Quote Ridge / NaijaQuote schema
 alter table public.artisan_accounts add column if not exists max_quotes integer not null default -1;
+alter table public.artisan_accounts add column if not exists quotes_used integer not null default 0;
 alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR';
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
+
+-- Production query indexes for fast admin listing & role/status lookups
+create index if not exists idx_artisan_accounts_role_active on public.artisan_accounts (role, is_active);
+create index if not exists idx_artisan_accounts_created_at on public.artisan_accounts (created_at desc);
 
 -- Lock down direct table access from anon/authenticated REST calls.
 -- All access goes exclusively through SECURITY DEFINER RPC functions below.
@@ -64,7 +70,8 @@ begin
               'admin_list_users',
               'admin_create_user',
               'admin_update_subscription',
-              'admin_reset_user_password'
+              'admin_reset_user_password',
+              'increment_my_quote_usage'
           )
     loop
         execute 'drop function if exists ' || fn.sig || ' cascade';
@@ -102,6 +109,7 @@ returns table (
     subscription_start timestamptz,
     subscription_end timestamptz,
     max_quotes integer,
+    quotes_used integer,
     allowed_verticals text,
     is_active boolean,
     session_token text
@@ -142,7 +150,7 @@ begin
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
-        subscription_start, subscription_end, max_quotes, allowed_verticals, is_active, session_token
+        subscription_start, subscription_end, max_quotes, quotes_used, allowed_verticals, is_active, session_token
     )
     values (
         v_clean_email,
@@ -155,6 +163,7 @@ begin
         now(),
         now() + interval '10 years',
         -1,
+        0,
         'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
         true,
         v_token
@@ -164,7 +173,7 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.allowed_verticals, a.is_active, a.session_token
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
     from public.artisan_accounts a
     where a.id = v_id;
 end;
@@ -186,6 +195,7 @@ returns table (
     subscription_start timestamptz,
     subscription_end timestamptz,
     max_quotes integer,
+    quotes_used integer,
     allowed_verticals text,
     is_active boolean,
     session_token text
@@ -224,7 +234,7 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.allowed_verticals, a.is_active, v_token
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, v_token
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
@@ -246,6 +256,7 @@ returns table (
     subscription_start timestamptz,
     subscription_end timestamptz,
     max_quotes integer,
+    quotes_used integer,
     allowed_verticals text,
     is_active boolean,
     session_token text
@@ -256,7 +267,7 @@ set search_path = public, extensions
 as $$
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.allowed_verticals, a.is_active, a.session_token
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
     from public.artisan_accounts a
     where a.id = p_user_id
       and a.session_token = p_session_token;
@@ -282,6 +293,7 @@ returns table (
     subscription_start timestamptz,
     subscription_end timestamptz,
     max_quotes integer,
+    quotes_used integer,
     allowed_verticals text,
     is_active boolean,
     session_token text
@@ -312,7 +324,7 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.allowed_verticals, a.is_active, a.session_token
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -334,6 +346,7 @@ returns table (
     subscription_start timestamptz,
     subscription_end timestamptz,
     max_quotes integer,
+    quotes_used integer,
     allowed_verticals text,
     is_active boolean
 )
@@ -356,7 +369,7 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.allowed_verticals, a.is_active
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active
     from public.artisan_accounts a
     order by a.created_at desc;
 end;
@@ -388,6 +401,7 @@ returns table (
     subscription_start timestamptz,
     subscription_end timestamptz,
     max_quotes integer,
+    quotes_used integer,
     allowed_verticals text,
     is_active boolean
 )
@@ -442,7 +456,7 @@ begin
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
-        subscription_start, subscription_end, max_quotes, allowed_verticals, is_active
+        subscription_start, subscription_end, max_quotes, quotes_used, allowed_verticals, is_active
     )
     values (
         v_clean_email,
@@ -455,6 +469,7 @@ begin
         now(),
         p_subscription_end_iso,
         coalesce(p_max_quotes, -1),
+        0,
         v_clean_verticals,
         true
     )
@@ -463,13 +478,13 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.allowed_verticals, a.is_active
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active
     from public.artisan_accounts a
     where a.id = v_new_id;
 end;
 $$;
 
--- 8. Admin: Update Artisan / Site Engineer subscription date, quote limit, stacked verticals & active status
+-- 8. Admin: Update / re-subscribe Artisan or Site Engineer limits, dates, verticals & optional counter reset
 create or replace function public.admin_update_subscription(
     p_admin_id uuid,
     p_session_token text,
@@ -477,7 +492,8 @@ create or replace function public.admin_update_subscription(
     p_subscription_end_iso timestamptz,
     p_max_quotes integer,
     p_is_active boolean,
-    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
+    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
+    p_reset_quotes_used boolean default false
 )
 returns table (
     id uuid,
@@ -490,6 +506,7 @@ returns table (
     subscription_start timestamptz,
     subscription_end timestamptz,
     max_quotes integer,
+    quotes_used integer,
     allowed_verticals text,
     is_active boolean
 )
@@ -514,8 +531,10 @@ begin
     v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR');
 
     update public.artisan_accounts as a
-    set subscription_end = p_subscription_end_iso,
+    set subscription_start = case when coalesce(p_reset_quotes_used, false) then now() else a.subscription_start end,
+        subscription_end = p_subscription_end_iso,
         max_quotes = coalesce(p_max_quotes, -1),
+        quotes_used = case when coalesce(p_reset_quotes_used, false) then 0 else a.quotes_used end,
         is_active = p_is_active,
         allowed_verticals = v_clean_verticals,
         updated_at = now()
@@ -525,7 +544,7 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.allowed_verticals, a.is_active
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active
     from public.artisan_accounts a
     where a.id = p_target_user_id;
 end;
@@ -577,6 +596,79 @@ begin
 end;
 $$;
 
+-- 10. Subscriber: Record new quotation usage and enforce days/quota ceiling server-side
+create or replace function public.increment_my_quote_usage(
+    p_user_id uuid,
+    p_session_token text,
+    p_delta integer default 1
+)
+returns table (
+    id uuid,
+    email text,
+    full_name text,
+    business_name text,
+    business_phone text,
+    business_address text,
+    role text,
+    subscription_start timestamptz,
+    subscription_end timestamptz,
+    max_quotes integer,
+    quotes_used integer,
+    allowed_verticals text,
+    is_active boolean,
+    session_token text
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+#variable_conflict use_column
+declare
+    v_user public.artisan_accounts%rowtype;
+    v_safe_delta integer;
+begin
+    select a.* into v_user
+    from public.artisan_accounts a
+    where a.id = p_user_id
+      and a.session_token = p_session_token
+    for update;
+
+    if not found then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    if not v_user.is_active then
+        raise exception 'Account is currently suspended.';
+    end if;
+
+    v_safe_delta := greatest(0, coalesce(p_delta, 1));
+
+    if v_user.role <> 'ADMIN' and v_safe_delta > 0 then
+        if v_user.subscription_end <= now() then
+            raise exception 'Subscription days expired. Contact Quote Ridge Admin to re-subscribe.';
+        end if;
+        if v_user.max_quotes > 0 and v_user.quotes_used >= v_user.max_quotes then
+            raise exception 'Quotation quota reached. Contact Quote Ridge Admin to re-subscribe.';
+        end if;
+
+        update public.artisan_accounts as a
+        set quotes_used = case
+                when a.max_quotes > 0 then least(a.max_quotes, a.quotes_used + v_safe_delta)
+                else a.quotes_used + v_safe_delta
+            end,
+            updated_at = now()
+        where a.id = p_user_id;
+    end if;
+
+    return query
+    select a.id, a.email, a.full_name, a.business_name, a.business_phone,
+           a.business_address, a.role, a.subscription_start, a.subscription_end,
+           a.max_quotes, a.quotes_used, a.allowed_verticals, a.is_active, a.session_token
+    from public.artisan_accounts a
+    where a.id = p_user_id;
+end;
+$$;
+
 grant execute on function public.has_any_admin() to anon, authenticated;
 grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.login_user(text, text) to anon, authenticated;
@@ -584,8 +676,9 @@ grant execute on function public.refresh_my_profile(uuid, text) to anon, authent
 grant execute on function public.update_my_branding(uuid, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
 grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean) to anon, authenticated;
 grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
+grant execute on function public.increment_my_quote_usage(uuid, text, integer) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

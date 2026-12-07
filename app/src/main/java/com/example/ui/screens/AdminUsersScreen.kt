@@ -58,7 +58,8 @@ fun AdminUsersScreen(
         newEndEpoch: Long,
         maxQuotes: Int,
         isActive: Boolean,
-        allowedVerticals: List<TradeType>
+        allowedVerticals: List<TradeType>,
+        resetQuotesUsed: Boolean
     ) -> Unit,
     onResetUserPassword: (
         targetUserId: String,
@@ -167,7 +168,8 @@ fun AdminUsersScreen(
                                 user.subscriptionEndEpoch,
                                 user.maxQuotes,
                                 active,
-                                user.enabledTrades()
+                                user.enabledTrades(),
+                                false
                             )
                         },
                         onQuickExtend30Days = {
@@ -178,7 +180,8 @@ fun AdminUsersScreen(
                                 newEnd,
                                 user.maxQuotes,
                                 true,
-                                user.enabledTrades()
+                                user.enabledTrades(),
+                                true
                             )
                         },
                         onOpenManage = { editingSubUser = user },
@@ -245,8 +248,8 @@ fun AdminUsersScreen(
                 editingSubUser = null
                 resetPasswordUser = target
             },
-            onSave = { newEnd, maxQuotes, active, verticals ->
-                onUpdateSubscription(target.id, newEnd, maxQuotes, active, verticals)
+            onSave = { newEnd, maxQuotes, active, verticals, resetQuotesUsed ->
+                onUpdateSubscription(target.id, newEnd, maxQuotes, active, verticals, resetQuotesUsed)
                 editingSubUser = null
             }
         )
