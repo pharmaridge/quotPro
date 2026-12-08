@@ -27,6 +27,7 @@
 | Date | Summary | Files Changed | Root Cause / Context | Verdict |
 |---|---|---|---|---|
 | 2026-12-08 | Added top-of-file Agent Protocol directives | `QuotePdfGenerator.kt`, `QuoteDetailScreen.kt` | Protocol rollout across M3 PDF generator & detail viewer | Worked |
+| 2026-12-08 | Organized `QuoteDetailScreen` with Material 3 `PrimaryTabRow` (`Overview`, `Stage BOQ` + stage filters, `Timeline & Notes`) | `QuoteDetailScreen.kt` | Eliminate long vertical scrolling while keeping branding header, status chips, and PDF bottom bar accessible | Worked |
 
 ## 4. Protected Fixes
 - **Monochrome Stage-Above-Table PDF Layout**: Stage summaries stay outside line-item tables, every stage prints its distinct total plus grand final total, and zero `[]` characters appear anywhere in the generated PDF.

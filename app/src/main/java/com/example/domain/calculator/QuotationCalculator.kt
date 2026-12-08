@@ -148,11 +148,14 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.ALUMINUM.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 25000.0
+        logisticsFee: Double = 25000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimateAluminumFrameQuantities(config)
         val gaugeMult = config.gauge.priceMultiplier
+        val glassUnitPrice = rate(rates, config.glassOption.rateKey) *
+            if (config.glassOption == GlassOption.TEMPERED_6MM) 1.25 else 1.0
 
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
@@ -188,7 +191,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "Aluminum Outer Frame & Track (${config.profileFinish})",
-                        specification = "${config.gauge.label} • ${fmt(qty.standardProfileLengthMeters)}m full lengths (+${config.wastagePercent.toInt()}% offcut)",
+                        specification = "${config.gauge.label} • ${fmt(qty.standardProfileLengthMeters)}m full lengths (+${config.wastagePercent.toInt()}% offcut)" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Buy full 21ft/19ft Tower/Nigalex lengths",
+                                " • Verify frame wall gauge & mitre corners",
+                                " • Micrometer-verified wall gauge & wind-load stiffness"
+                            ),
                         quantity = qty.outerFrameLengths,
                         unit = "lengths",
                         unitPrice = rate(rates, "alum_outer_frame_6m") * gaugeMult,
@@ -210,14 +219,19 @@ object QuotationCalculator {
                 )
             }
             AluminumApproach.PRE_CUT_BY_AREA_SQM -> {
-                val packagedRatePerSqM = (rate(rates, "alum_outer_frame_6m") * 0.72 * gaugeMult) +
-                    rate(rates, config.glassOption.rateKey)
+                val packagedRatePerSqM = (rate(rates, "alum_outer_frame_6m") * 0.72 * gaugeMult) + glassUnitPrice
                 val netArea = max(qty.netGlassAreaSqM, 1.0)
                 rawItems.add(
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "${config.subtype.label} — Pre-Cut Glazed Package (${config.profileFinish})",
-                        specification = "Area-packaged profiles & ${config.glassOption.label} (${config.gauge.label})",
+                        specification = "Area-packaged profiles & ${config.glassOption.label} (${config.gauge.label})" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Priced straight per m² supply & fix",
+                                " • Confirm track gauge & corner cleats",
+                                " • Micrometer-verified wall gauge & EPDM compression"
+                            ),
                         quantity = netArea,
                         unit = "m²",
                         unitPrice = packagedRatePerSqM,
@@ -232,7 +246,13 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.LABOR,
                 name = "Workmanship: Opening Survey, Profile Cutting & Mitre Prep",
-                specification = "${config.subtype.label} • Millimeter sizing & angle mitre cutting",
+                specification = "${config.subtype.label} • Millimeter sizing & angle mitre cutting" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Measure each window opening before cutting",
+                        " • Check diagonal squareness & sash clearance",
+                        " • Plumb/level survey <= 2mm tolerance before fabrication"
+                    ),
                 quantity = qty.totalUnits.toDouble(),
                 unit = "units",
                 unitPrice = round(baseUnitLabor * 0.35),
@@ -247,10 +267,16 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = config.glassOption.label,
-                    specification = "Cut-to-size incl. 8% cutting allowance (${fmt(qty.netGlassAreaSqM)}m² net)",
+                    specification = "Cut-to-size incl. 8% cutting allowance (${fmt(qty.netGlassAreaSqM)}m² net)" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Cut neat glass panes w/ rubber cushion",
+                            " • Use setting blocks & keep spare offcut glass",
+                            " • Arissed safety edges; 6mm tempered for floor-to-ceiling bays"
+                        ),
                     quantity = qty.glassAreaWithAllowanceSqM,
                     unit = "m²",
-                    unitPrice = rate(rates, config.glassOption.rateKey),
+                    unitPrice = glassUnitPrice,
                     stageOrder = s2.stageOrder,
                     stageName = s2.stageName
                 )
@@ -277,7 +303,12 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.MATERIAL,
                 name = alumHardwareName,
-                specification = alumHardwareSpec,
+                specification = alumHardwareSpec + tierSpec(
+                    practitionerTier,
+                    " • Smooth rollers & firm window latches",
+                    " • Heavy-duty bogies & stainless friction stays",
+                    " • Grade 304 stainless stays & multi-point espagnolette hardware"
+                ),
                 quantity = qty.hardwareSets,
                 unit = "sets",
                 unitPrice = rate(rates, "alum_rollers_locks_set"),
@@ -313,6 +344,20 @@ object QuotationCalculator {
                 )
             )
         }
+        if (config.includeBurglaryBars) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Integrated 12mm Security Burglary Grille Bars & Anchor Pins",
+                    specification = "Color-matched aluminum/steel security bars built behind sliding tracks",
+                    quantity = qty.totalUnits.toDouble(),
+                    unit = "sets",
+                    unitPrice = round(rate(rates, "alum_rollers_locks_set") * 1.35),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
         rawItems.add(
             LineItemDraft(
                 category = LineItemCategory.LABOR,
@@ -331,7 +376,13 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.MATERIAL,
                 name = "Rubber Gasket, Wool Pile, Screws & Weather Silicone",
-                specification = "Perimeter waterproofing & installation consumables",
+                specification = "Perimeter waterproofing & installation consumables" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Seal outer wall gaps cleanly",
+                        " • Neutral-cure exterior silicone & full wool pile",
+                        " • EPDM weatherseal compression & water-test perimeter bead"
+                    ),
                 quantity = qty.gasketAndSiliconeSets,
                 unit = "sets",
                 unitPrice = rate(rates, "alum_gasket_silicone_set"),
@@ -381,11 +432,13 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.WELDING.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 30000.0
+        logisticsFee: Double = 30000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimateWeldingQuantities(config)
         val stdLen = config.standardLengthMeters.coerceAtLeast(4.0)
+        val steelGaugeMult = config.steelWallGauge.multiplier
 
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
@@ -421,27 +474,39 @@ object QuotationCalculator {
                 } else {
                     "Primary Frame: ${config.steelSection.label}"
                 },
-                specification = "${config.approach.label} (${fmt(stdLen)}m full lengths, +${config.wastagePercent.toInt()}% offcut)",
+                specification = "${config.steelWallGauge.label} • ${config.approach.label} (${fmt(stdLen)}m full lengths, +${config.wastagePercent.toInt()}% offcut)" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Count 20ft (6m) pipes directly at yard",
+                        " • Check steel wall gauge & weld diagonal gate braces",
+                        " • Vernier caliper gauge check & continuous E6013 bevel welding"
+                    ),
                 quantity = qty.frameLengths,
                 unit = "lengths",
-                unitPrice = rate(rates, config.steelSection.rateKey),
+                unitPrice = round(rate(rates, config.steelSection.rateKey) * steelGaugeMult),
                 stageOrder = s1.stageOrder,
                 stageName = s1.stageName
             ),
             LineItemDraft(
                 category = LineItemCategory.MATERIAL,
                 name = "Infill Pickets / Crossbars (16/20mm Square Pipe)",
-                specification = "Bar spacing ~${config.barSpacingMm.toInt()}mm • ${config.designStyle}",
+                specification = "Bar spacing ~${config.barSpacingMm.toInt()}mm • ${config.steelWallGauge.label} • ${config.designStyle}",
                 quantity = qty.infillBarLengths,
                 unit = "lengths",
-                unitPrice = rate(rates, "weld_infill_bar_6m"),
+                unitPrice = round(rate(rates, "weld_infill_bar_6m") * steelGaugeMult),
                 stageOrder = s1.stageOrder,
                 stageName = s1.stageName
             ),
             LineItemDraft(
                 category = LineItemCategory.LABOR,
                 name = "Workmanship: Steel Marking, Cutting & Frame Jig Tack-Up",
-                specification = "${config.subtype.label} • Diagonal squareness & cut preparation",
+                specification = "${config.subtype.label} • Diagonal squareness & cut preparation" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Measure clear gate opening on site first",
+                        " • Jig-clamp frame flat to prevent gate warp",
+                        " • Diagonal alignment <= 3mm; gusseted corner stiffeners"
+                    ),
                 quantity = qty.totalUnits.toDouble(),
                 unit = "units",
                 unitPrice = round(baseUnitLabor * 0.30),
@@ -456,10 +521,30 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "Mild Steel Sheet 1.5mm (4ft × 8ft)",
-                    specification = "Gate/Door cladding panel",
+                    specification = "Gate/Door cladding panel (${config.steelWallGauge.label})" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Standard 4x8 mild steel sheet",
+                            " • Stagger tack-welds to avoid sheet buckling",
+                            " • Controlled-amp intermittent stitch weld & flat sheet bracing"
+                        ),
                     quantity = qty.sheetPanelsCount,
                     unit = "sheets",
-                    unitPrice = rate(rates, "weld_sheet_4x8"),
+                    unitPrice = round(rate(rates, "weld_sheet_4x8") * steelGaugeMult),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        if (config.includeBodyFillerPutty) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Auto Body Filler Putty, Hardener & Abrasive Paper",
+                    specification = "Flush weld-joint smoothing prior to red-oxide & spray gloss",
+                    quantity = qty.totalUnits.toDouble(),
+                    unit = "tins",
+                    unitPrice = 7500.0,
                     stageOrder = s2.stageOrder,
                     stageName = s2.stageName
                 )
@@ -490,7 +575,13 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.LABOR,
                     name = "Workmanship: Full Arc Welding, Sheet Cladding & Smooth Grinding",
-                    specification = "Continuous seam welds & flush dressing on all joints",
+                    specification = "Continuous seam welds & flush dressing on all joints" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Smooth out visible welds neatly",
+                            " • Clean weld slag & grind joints flush before primer",
+                            " • Calibrated E6013 amp control; flush dress & putty fairing"
+                        ),
                     quantity = qty.totalUnits.toDouble(),
                     unit = "units",
                     unitPrice = round(baseUnitLabor * 0.42),
@@ -534,10 +625,30 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "Red Oxide Anti-Rust Primer & Gloss Finish",
-                    specification = "4L primer/paint tins + thinner",
+                    specification = "4L primer/paint tins + thinner" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Apply red oxide first before final gloss",
+                            " • Wire-brush rust scale & coat dry steel immediately",
+                            " • Degrease mill scale, zinc/red-oxide barrier & dual gloss finish"
+                        ),
                     quantity = qty.paintTins,
                     unit = "tins",
                     unitPrice = rate(rates, "weld_primer_paint_tin"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        if (config.includeSiteGeneratorFuel) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Site Welding Generator Fuel & Oil Allowance",
+                    specification = "Portable arc welding power support on un-electrified site",
+                    quantity = qty.totalUnits.toDouble(),
+                    unit = "days/pts",
+                    unitPrice = 9500.0,
                     stageOrder = s3.stageOrder,
                     stageName = s3.stageName
                 )
@@ -585,7 +696,8 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.BLOCKWORK.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 45000.0
+        logisticsFee: Double = 45000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val qty = MaterialQuantityEstimator.estimateBlockworkQuantities(config)
         val blockUnitRate = rate(rates, config.blockSize.rateKey)
@@ -627,7 +739,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "Setting-Out Timber Pegs, Profile Boards & Mason Lines",
-                        specification = "3-4-5 squareness pegging & trench line marking (${fmt(qty.trenchCenterLineMeters)}m run)",
+                        specification = "3-4-5 squareness pegging & trench line marking (${fmt(qty.trenchCenterLineMeters)}m run)" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Peg corners squarely w/ nylon line",
+                                " • Profile board datum & 3-4-5 diagonal check",
+                                " • Theodolite/3-4-5 squareness & inverted trench datum"
+                            ),
                         quantity = 1.0,
                         unit = "lot",
                         unitPrice = rate(rates, "setting_out_pegs_lot"),
@@ -657,7 +775,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "Footing Portland Cement (50kg Bags)",
-                            specification = "Strip footing concrete blinding (${fmt(qty.trenchWidthMeters)}m × 150mm thick)",
+                            specification = "Strip footing concrete (${fmt(qty.trenchWidthMeters)}m × 150mm) • ${config.concreteMixGrade.specNote}" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Batch clean headpans onto damp trench",
+                                    " • Level & ram trench bed before pouring concrete",
+                                    " • COREN Grade C15/C20 controlled w/c <= 0.50 (42.5N)"
+                                ),
                             quantity = qty.footingCementBags,
                             unit = "bags",
                             unitPrice = rate(rates, "cement_bag_50kg"),
@@ -704,7 +828,13 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "${config.blockSize.label} — Foundation Courses",
-                    specification = "${fmt(qty.foundationWallAreaSqM)}m² substructure walling (${qty.foundationDepthMeters}m depth)",
+                    specification = "${fmt(qty.foundationWallAreaSqM)}m² substructure walling (${qty.foundationDepthMeters}m depth)" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Buy strong vibrated blocks for ground",
+                            " • Inspect ring & vibration density before offload",
+                            " • NIS 87 compliant (>= 3.45 N/mm² for 9\", >= 2.50 N/mm² for 6\")"
+                        ),
                     quantity = qty.foundationBlocks.toDouble(),
                     unit = "blocks",
                     unitPrice = blockUnitRate,
@@ -774,23 +904,58 @@ object QuotationCalculator {
                     )
                 )
             )
+            if (config.includeHardcoreDpmAndOversite) {
+                val floorApproxSqM = ((qty.totalWallRunMeters * 2.2) * 10.0).toInt() / 10.0
+                val dpmRolls = ceil(floorApproxSqM / 120.0).coerceAtLeast(1.0)
+                val oversiteCementBags = ceil(floorApproxSqM / 2.6).coerceAtLeast(8.0)
+                rawItems.addAll(
+                    listOf(
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "Damp-Proof Membrane (DPM 1000G Polythene) & Oversite Hardcore",
+                            specification = "Anti-rising damp polythene barrier & hardcore compacting (~${fmt(floorApproxSqM)}m²)",
+                            quantity = dpmRolls,
+                            unit = "rolls",
+                            unitPrice = 38000.0,
+                            stageOrder = fdnBlockStage.stageOrder,
+                            stageName = fdnBlockStage.stageName
+                        ),
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "German Floor / Oversite Blinding Concrete Cement (50kg)",
+                            specification = "100mm thick oversite slab concrete over DPM",
+                            quantity = oversiteCementBags,
+                            unit = "bags",
+                            unitPrice = rate(rates, "cement_bag_50kg"),
+                            stageOrder = fdnBlockStage.stageOrder,
+                            stageName = fdnBlockStage.stageName
+                        )
+                    )
+                )
+            }
         }
 
         if (config.scope.includesSuperstructure) {
             // Superstructure Blockwork Raising
             val supStage = stages[stageCursor++]
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.MATERIAL,
-                    name = "${config.blockSize.label} — Superstructure Raising",
-                    specification = "${fmt(qty.netSuperstructureAreaSqM)}m² net walls (after ${fmt(config.openingsDeductionSqM)}m² doors/windows)",
-                    quantity = qty.superstructureBlocks.toDouble(),
-                    unit = "blocks",
-                    unitPrice = blockUnitRate,
-                    stageOrder = supStage.stageOrder,
-                    stageName = supStage.stageName
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "${config.blockSize.label} — Superstructure Raising",
+                        specification = "${fmt(qty.netSuperstructureAreaSqM)}m² net walls (after ${fmt(config.openingsDeductionSqM)}m² doors/windows)" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Keep mason line tight & plumb per course",
+                                " • Pre-wet blocks & hold clean half-bond joints",
+                                " • Plumb <= 3mm/m; NIS 87 strength & 7-day curing"
+                            ),
+                        quantity = qty.superstructureBlocks.toDouble(),
+                        unit = "blocks",
+                        unitPrice = blockUnitRate,
+                        stageOrder = supStage.stageOrder,
+                        stageName = supStage.stageName
+                    )
                 )
-            )
             if (qty.superstructurePlusDamagesBlocks > 0) {
                 rawItems.add(
                     LineItemDraft(
@@ -862,7 +1027,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "Lintel & Roof-Beam Portland Cement (50kg Bags)",
-                            specification = "1:2:4 reinforced lintel, corner pillars & roof tie-beam before roofing",
+                            specification = "1:2:4 reinforced lintel, corner pillars & roof tie-beam before roofing" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • 1:2:4 granite mix with Y12 bars & Y8 links",
+                                    " • >= 150mm lintel wall bearing & strong plank props",
+                                    " • Grade C20 1:2:4 poker-vibrated; 25mm cover, 7d cure"
+                                ),
                             quantity = qty.lintelCementBags,
                             unit = "bags",
                             unitPrice = rate(rates, "cement_bag_50kg"),
@@ -962,7 +1133,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "Plastering Cement (50kg Bags)",
-                        specification = "12mm two-face sand-cement rendering (${fmt(qty.plasterAreaSqM)}m²)",
+                        specification = "12mm two-face sand-cement rendering (${fmt(qty.plasterAreaSqM)}m²)" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Smooth screened plaster sand mix",
+                                " • Pre-wet walls & set plumb screed dots",
+                                " • 12-15mm 1:5 render; straight-edge <= 3mm flatness"
+                            ),
                         quantity = qty.plasterCementBags50Kg,
                         unit = "bags",
                         unitPrice = rate(rates, "cement_bag_50kg"),
@@ -1030,10 +1207,14 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.ROOFING_WOOD.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 35000.0
+        logisticsFee: Double = 35000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val qty = MaterialQuantityEstimator.estimateRoofingWoodQuantities(config)
         val timberLen = qty.standardTimberLengthMeters
+        val timberMult = config.timberGrade.priceMultiplier
+        val sheetUnitRate = rate(rates, config.sheetType.rateKey) *
+            if (config.sheetType == RoofingSheetType.LONGSPAN_070) 1.24 else 1.0
 
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
@@ -1205,10 +1386,15 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = config.sheetType.label,
-                    specification = "Slope area incl. overlap & 8% offcut",
+                    specification = "Slope area incl. overlap & 8% offcut" + tierSpec(
+                        practitionerTier,
+                        " • Measure sheet lengths straight from ridge",
+                        " • Verify gauge stamp before roof hoisting",
+                        " • Caliper-tested coil thickness & 2-corrugation side-lap"
+                    ),
                     quantity = qty.roofSlopeAreaSqM,
                     unit = "m²",
-                    unitPrice = rate(rates, config.sheetType.rateKey),
+                    unitPrice = sheetUnitRate,
                     stageOrder = s2.stageOrder,
                     stageName = s2.stageName
                 )
@@ -1281,10 +1467,16 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "3×4 Hardwood Wall Plate (12ft / ${fmt(timberLen)}m)",
-                        specification = "Perimeter wall-top anchor timber on cured roof-beam",
+                        specification = "${config.timberGrade.label} perimeter wall-top anchor on cured roof-beam" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Straight dry hardwood around wall top",
+                                " • Tie wall-plate down w/ hoop iron into concrete",
+                                " • Seasoned Opepe/Iroko bedded over DPC membrane"
+                            ),
                         quantity = qty.wallPlate3x4Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_3x4_12ft"),
+                        unitPrice = round(rate(rates, "wood_3x4_12ft") * timberMult),
                         stageOrder = s1.stageOrder,
                         stageName = s1.stageName
                     )
@@ -1295,7 +1487,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "Solignum Anti-Termite Wood Preservative",
-                        specification = "Timber treatment before truss erection",
+                        specification = "Timber treatment before truss erection" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Coat timber well against termites",
+                                " • Soak cut timber ends & wall-bearing faces",
+                                " • Full brush/spray anti-borer & termite preservation"
+                            ),
                         quantity = qty.preservativeTins4L,
                         unit = "tins (4L)",
                         unitPrice = rate(rates, "wood_preservative_4l"),
@@ -1327,10 +1525,16 @@ object QuotationCalculator {
                         } else {
                             "2×6 Rafters & Tie Beams (12ft / ${fmt(timberLen)}m)"
                         },
-                        specification = "${qty.trussCount} bays @ ${config.trussSpacingMm.toInt()}mm c/c (${config.pitchDegrees.toInt()}° pitch)",
+                        specification = "${config.timberGrade.label} • ${qty.trussCount} bays @ ${config.trussSpacingMm.toInt()}mm c/c (${config.pitchDegrees.toInt()}° pitch)" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Count full 12ft/16ft timber lengths at yard",
+                                " • Line up ridge height & brace kingpost webs tightly",
+                                " • BS 5268 seasoned hardwood span & uplift wind bracing"
+                            ),
                         quantity = qty.rafterAndTieBeam2x6Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_2x6_12ft"),
+                        unitPrice = round(rate(rates, "wood_2x6_12ft") * timberMult),
                         stageOrder = s2.stageOrder,
                         stageName = s2.stageName
                     )
@@ -1344,7 +1548,7 @@ object QuotationCalculator {
                         specification = if (config.approach == RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM) "Minimal collar ties" else "Full internal truss bracing",
                         quantity = qty.kingpostAndStrut2x4Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_2x4_12ft"),
+                        unitPrice = round(rate(rates, "wood_2x4_12ft") * timberMult),
                         stageOrder = s2.stageOrder,
                         stageName = s2.stageName
                     )
@@ -1388,10 +1592,16 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "2×3 Roof Purlins (12ft / ${fmt(timberLen)}m)",
-                    specification = "Spaced @ ${config.purlinSpacingMm.toInt()}mm c/c",
+                    specification = "${config.timberGrade.label} • Spaced @ ${config.purlinSpacingMm.toInt()}mm c/c" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Space roof battens evenly",
+                            " • Reject wet sappy whitewood to prevent sheet sag",
+                            " • Verified purlin spacing matched to tile/sheet module"
+                        ),
                     quantity = qty.purlin2x3Lengths,
                     unit = "lengths",
-                    unitPrice = rate(rates, "wood_2x3_12ft"),
+                    unitPrice = round(rate(rates, "wood_2x3_12ft") * timberMult),
                     stageOrder = s3.stageOrder,
                     stageName = s3.stageName
                 )
@@ -1404,7 +1614,7 @@ object QuotationCalculator {
                         specification = "600×600mm ceiling grid framework",
                         quantity = qty.ceilingNoggin2x2Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_2x2_12ft"),
+                        unitPrice = round(rate(rates, "wood_2x2_12ft") * timberMult),
                         stageOrder = s3.stageOrder,
                         stageName = s3.stageName
                     )
@@ -1418,7 +1628,7 @@ object QuotationCalculator {
                         specification = "Eaves perimeter fascia finish",
                         quantity = qty.fascia1x12Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_fascia_1x12_12ft"),
+                        unitPrice = round(rate(rates, "wood_fascia_1x12_12ft") * timberMult),
                         stageOrder = s3.stageOrder,
                         stageName = s3.stageName
                     )
@@ -1443,10 +1653,15 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = config.sheetType.label,
-                        specification = "Slope area incl. overlap & 8% offcut",
+                        specification = "Slope area incl. overlap & 8% offcut" + tierSpec(
+                            practitionerTier,
+                            " • Bundle lengths checked to eave overhang",
+                            " • Inspect coil thickness before crane/manual hoisting",
+                            " • Caliper-tested coil thickness & 2-corrugation side-lap"
+                        ),
                         quantity = qty.roofSlopeAreaSqM,
                         unit = "m²",
-                        unitPrice = rate(rates, config.sheetType.rateKey),
+                        unitPrice = sheetUnitRate,
                         stageOrder = s4.stageOrder,
                         stageName = s4.stageName
                     ),
@@ -1501,10 +1716,12 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.ELECTRICAL.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 20000.0
+        logisticsFee: Double = 20000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val qty = MaterialQuantityEstimator.estimateElectricalQuantities(config)
         val cableMult = config.cableTier.rateMultiplier
+        val accessoryMult = config.accessoryTier.rateMultiplier
         val isPipingOnly = config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY
         val isSurface = config.approach == ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING
 
@@ -1544,7 +1761,13 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = if (isSurface) "Surface PVC Mini-Trunking & Clips (20mm Eq.)" else "20mm Heavy PVC Conduit Pipes (4m)",
-                    specification = "Lighting & branch circuit routing (${qty.lightingPoints} lights / ${qty.socketPoints13A} sockets)",
+                    specification = "Lighting & branch circuit routing (${qty.lightingPoints} lights / ${qty.socketPoints13A} sockets)" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Use heavy PVC pipe w/ spring bender",
+                            " • Deep wall chase below plaster face; pull draw wire",
+                            " • IEC heavy-gauge PVC; max 3 bends per draw run"
+                        ),
                     quantity = qty.conduitPipes20mm,
                     unit = "lengths",
                     unitPrice = rate(rates, "elec_pvc_pipe_20mm"),
@@ -1634,7 +1857,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "1.5mm² Nigerian Copper Cable (${config.cableTier.label})",
-                        specification = "Lighting loops & switch drops (100-yard coil)",
+                        specification = "Lighting loops & switch drops (100-yard coil)" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Buy 100% pure copper coils",
+                                " • Verify Coleman/Cutix seal & colour coding",
+                                " • SONCAP/NIS pure copper; 6A-10A MCB protected"
+                            ),
                         quantity = qty.cableCoils1_5mm,
                         unit = "coils",
                         unitPrice = rate(rates, "elec_cable_1_5mm_coil") * cableMult,
@@ -1644,7 +1873,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "2.5mm² Nigerian Copper Cable (${config.cableTier.label})",
-                        specification = "13A ring/radial socket outlets (100-yard coil)",
+                        specification = "13A ring/radial socket outlets (100-yard coil)" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Pure copper wire for 13A wall sockets",
+                                " • Continuous ring/radial loop w/ separate earth",
+                                " • SONCAP 100% copper; 20A/32A MCB + 30mA RCCB"
+                            ),
                         quantity = qty.cableCoils2_5mm,
                         unit = "coils",
                         unitPrice = rate(rates, "elec_cable_2_5mm_coil") * cableMult,
@@ -1672,7 +1907,13 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "${config.phase.dbWaysLabel} (Schneider / Hager / Chint)",
-                    specification = "Populated w/ MCB breakers, RCCB & main isolator",
+                    specification = "Populated w/ MCB breakers, RCCB & main isolator" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Label lights, sockets & ACs clearly inside box",
+                            " • Fit 30mA RCCB & separate AC/water heater MCBs",
+                            " • NEMSA-compliant MCB/RCCB discrimination & phase balance"
+                        ),
                     quantity = qty.distributionBoardUnits,
                     unit = "unit",
                     unitPrice = rate(rates, dbKey),
@@ -1680,6 +1921,20 @@ object QuotationCalculator {
                     stageName = s2.stageName
                 )
             )
+            if (config.includeInverterReadySplit) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "Dedicated Inverter / Essential Load Sub-DB Split Busbar",
+                        specification = "Isolates lighting & 13A sockets from ACs/water heaters for clean solar backup",
+                        quantity = 1.0,
+                        unit = "set",
+                        unitPrice = 34000.0,
+                        stageOrder = s2.stageOrder,
+                        stageName = s2.stageName
+                    )
+                )
+            }
             rawItems.add(
                 LineItemDraft(
                     category = LineItemCategory.LABOR,
@@ -1713,10 +1968,10 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "Switches, 13A Sockets & 15A/20A AC/Heater Spurs",
-                        specification = "Original plate accessories across ${config.buildingPreset.label}",
+                        specification = "${config.accessoryTier.label} across ${config.buildingPreset.label}",
                         quantity = qty.switchAndSocketAccessories.toDouble(),
                         unit = "pcs",
-                        unitPrice = rate(rates, "elec_switch_socket_avg"),
+                        unitPrice = round(rate(rates, "elec_switch_socket_avg") * accessoryMult),
                         stageOrder = s3.stageOrder,
                         stageName = s3.stageName
                     ),
@@ -1732,8 +1987,14 @@ object QuotationCalculator {
                     ),
                     LineItemDraft(
                         category = LineItemCategory.LABOR,
-                        name = "Workmanship: Accessories Mounting, Earthing Pit & Megger Test",
-                        specification = "Switches, lights, copper earth sinking & insulation resistance test",
+                        name = "Workmanship: Accessories Mounting, Earthing Pit & Insulation Check",
+                        specification = "Switches, lights, copper earth sinking & circuit safety verification" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Tighten all earth & live terminals cleanly",
+                                " • Salt/charcoal copper earth pit & RCCB trip test",
+                                " (Megger >= 1MOhm, earth <= 2Ohm)"
+                            ),
                         quantity = qty.totalPointsCount.toDouble(),
                         unit = "points",
                         unitPrice = round(basePtRate * 0.25),
@@ -1771,7 +2032,8 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.PLUMBING.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 25000.0
+        logisticsFee: Double = 25000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val qty = MaterialQuantityEstimator.estimatePlumbingQuantities(config)
         val pipeMult = config.pipeGrade.rateMultiplier
@@ -1811,7 +2073,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "50mm / 75mm / 110mm Heavy PVC Waste & Soil Pipes",
-                        specification = "WC soil stacks, floor drains & vent risers",
+                        specification = "WC soil stacks, floor drains & vent risers" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Slope waste pipes evenly to soakaway",
+                                " • Maintain 1:40 gradient fall & fit gully traps",
+                                " • BS EN heavy PVC; 1:40 gradient & external air-vent stack"
+                            ),
                         quantity = qty.pvcWasteSoilPipes,
                         unit = "lengths",
                         unitPrice = rate(rates, "plumb_pvc_waste_soil") * pipeMult,
@@ -1850,7 +2118,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "${config.pipeGrade.label} — 20/25mm Supply Pipes (4m)",
-                            specification = "Hot/cold bathroom & kitchen rough-in distribution",
+                            specification = "Hot/cold bathroom & kitchen rough-in distribution" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Heat-weld PPR joints cleanly",
+                                    " • Calibrated PPR fusion w/o squeezing pipe bore",
+                                    " • PN20 thick-wall PPR; depth-gauge thermal fusion"
+                                ),
                             quantity = qty.pprSupplyPipes20_25mm,
                             unit = "lengths",
                             unitPrice = rate(rates, "plumb_ppr_20_25_len") * pipeMult,
@@ -1880,7 +2154,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.LABOR,
                             name = "Workmanship: PPR Hot-Fusion Piping & 6-Bar Pressure Test",
-                            specification = "Thermal fusion welding & 24-hour pressure gauge check",
+                            specification = "Thermal fusion welding & pressure gauge check" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Test water pressure before tiling wall pipes",
+                                    " • Pump test all concealed PPR lines before plastering",
+                                    " • Mandatory 6-bar 24-hour hydrostatic gauge hold"
+                                ),
                             quantity = qty.totalWetPoints.toDouble(),
                             unit = "points",
                             unitPrice = round(basePtRate * 0.50),
@@ -1919,6 +2199,20 @@ object QuotationCalculator {
                             stageName = s1.stageName
                         )
                     )
+                    if (config.includeTankSteelTower) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "3m Heavy Steel Overhead Tank Stanchion Stand",
+                                specification = "Angle-iron coated support tower anchored on concrete pads",
+                                quantity = 1.0,
+                                unit = "tower",
+                                unitPrice = round(145000.0 * config.tankCapacity.priceMultiplier),
+                                stageOrder = s1.stageOrder,
+                                stageName = s1.stageName
+                            )
+                        )
+                    }
                 }
                 rawItems.add(
                     LineItemDraft(
@@ -2012,7 +2306,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "${config.pipeGrade.label} — 20/25mm Supply Pipes (4m)",
-                            specification = "Hot/cold bathroom & kitchen rough-in distribution",
+                            specification = "Hot/cold bathroom & kitchen rough-in distribution" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Weld PPR joints clean",
+                                    " • Hot-fusion depth w/o narrowing pipe bore",
+                                    " • PN20 thick-wall PPR; 20s thermal fusion soak control"
+                                ),
                             quantity = qty.pprSupplyPipes20_25mm,
                             unit = "lengths",
                             unitPrice = rate(rates, "plumb_ppr_20_25_len") * pipeMult,
@@ -2032,7 +2332,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "50mm / 75mm / 110mm Heavy PVC Waste & Soil Pipes",
-                            specification = "WC soil stacks, floor drains & vent risers",
+                            specification = "WC soil stacks, floor drains & vent risers" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Keep waste pipe slope toward soakaway",
+                                    " • 1:40 slope fall & deep water-seal floor traps",
+                                    " • BS EN heavy PVC; 1:40 gradient & external air-vent stack"
+                                ),
                             quantity = qty.pvcWasteSoilPipes,
                             unit = "lengths",
                             unitPrice = rate(rates, "plumb_pvc_waste_soil") * pipeMult,
@@ -2052,7 +2358,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.LABOR,
                             name = "Workmanship: First-Fix Chasing, PPR Fusion & Drainage Stacks",
-                            specification = "Pipe routing, soil stack venting & 6-bar pressure test",
+                            specification = "Pipe routing, soil stack venting & pressure test" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Pressure-test wall pipes before tiling",
+                                    " • Pump test all hidden PPR joints before screeding",
+                                    " • 6-bar 24-hour hydrostatic gauge hold prior to tiling"
+                                ),
                             quantity = qty.totalWetPoints.toDouble(),
                             unit = "points",
                             unitPrice = round(basePtRate * 0.42),
@@ -2082,7 +2394,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = config.tankCapacity.label,
-                            specification = "Includes brass tank connectors, overflow & ball gauge",
+                            specification = "Includes brass tank connectors, overflow & ball gauge" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Solid flat support under full tank bottom",
+                                    " • Full base steel plate/concrete slab under tank",
+                                    " • Dead-load sized pad + non-return backflow & air-release loop"
+                                ),
                             quantity = qty.overheadTankUnits,
                             unit = "unit",
                             unitPrice = rate(rates, "plumb_tank_2000l") * config.tankCapacity.priceMultiplier,
@@ -2102,6 +2420,20 @@ object QuotationCalculator {
                             stageName = s2.stageName
                         )
                     )
+                    if (config.includeTankSteelTower) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "3m Heavy Steel Overhead Tank Stanchion Stand",
+                                specification = "Angle-iron coated support tower anchored on concrete pads",
+                                quantity = 1.0,
+                                unit = "tower",
+                                unitPrice = round(145000.0 * config.tankCapacity.priceMultiplier),
+                                stageOrder = s2.stageOrder,
+                                stageName = s2.stageName
+                            )
+                        )
+                    }
                 }
                 rawItems.add(
                     LineItemDraft(
@@ -2201,7 +2533,8 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.SOLAR.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 25000.0
+        logisticsFee: Double = 25000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val qty = MaterialQuantityEstimator.estimateSolarQuantities(config)
         val stages = buildStages(
@@ -2361,6 +2694,20 @@ object QuotationCalculator {
                         stageName = s1.stageName
                     )
                 )
+                if (config.includeRoofTiltBrackets) {
+                    rawItems.add(
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "South-Facing Adjustable Angle Tilt Brackets",
+                            specification = "Structural tilt frames for flat decking / east-west roofs",
+                            quantity = qty.aluminumRailSets,
+                            unit = "2-panel sets",
+                            unitPrice = 24000.0,
+                            stageOrder = s1.stageOrder,
+                            stageName = s1.stageName
+                        )
+                    )
+                }
                 rawItems.add(
                     LineItemDraft(
                         category = LineItemCategory.LABOR,
@@ -2423,7 +2770,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = config.panelWattage.label,
-                        specification = "Total array power: ${fmt(qty.totalSolarWatts / 1000.0)} kWp",
+                        specification = "Total array power: ${fmt(qty.totalSolarWatts / 1000.0)} kWp" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Face open sun clear of shade",
+                                " • Avoid parapet/tree shading 9am-4pm on roof",
+                                " • MPPT Voc margin <= inverter max; 4.5-6.0 PSH yield"
+                            ),
                         quantity = qty.panelCount.toDouble(),
                         unit = "panels",
                         unitPrice = rate(rates, config.panelWattage.rateKey),
@@ -2443,6 +2796,20 @@ object QuotationCalculator {
                         stageName = s1.stageName
                     )
                 )
+                if (config.includeRoofTiltBrackets) {
+                    rawItems.add(
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "South-Facing Adjustable Angle Tilt Brackets",
+                            specification = "Structural tilt frames for flat decking / east-west roofs",
+                            quantity = qty.aluminumRailSets,
+                            unit = "2-panel sets",
+                            unitPrice = 24000.0,
+                            stageOrder = s1.stageOrder,
+                            stageName = s1.stageName
+                        )
+                    )
+                }
                 rawItems.add(
                     LineItemDraft(
                         category = LineItemCategory.LABOR,
@@ -2473,7 +2840,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = config.batteryType.label,
-                        specification = "Storage bank sized for ${config.inverterCapacity.label.substringBefore(" ")}",
+                        specification = "Storage bank sized for ${config.inverterCapacity.label.substringBefore(" ")}" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Matched 12V/24V/48V battery bank",
+                                " • Tubular 50% DoD / LiFePO4 80% DoD series strings",
+                                " • Equalized strings; BMS CAN/RS485 closed-loop charge limits"
+                            ),
                         quantity = qty.batteryCount.toDouble(),
                         unit = "units",
                         unitPrice = rate(rates, config.batteryType.rateKey),
@@ -2526,7 +2899,13 @@ object QuotationCalculator {
                         LineItemDraft(
                             category = LineItemCategory.MATERIAL,
                             name = "DC/AC Breakers, Dual SPD Surge Arrestor, MC4 & Earth Kit",
-                            specification = "PV isolator, AC changeover bypass, thunder arrestor & earth rod",
+                            specification = "PV isolator, AC changeover bypass, thunder arrestor & earth rod" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Surge & lightning protection on roof + DB",
+                                    " • Separate DC MCB + thunder SPD + earth pit",
+                                    " • Dual Type-2 DC/AC SPD (< 5Ohm surge earth rod)"
+                                ),
                             quantity = qty.protectionAndEarthingSets,
                             unit = "kit",
                             unitPrice = rate(rates, "solar_protection_spd_kit"),
@@ -2553,7 +2932,13 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.LABOR,
                         name = "Workmanship: Essential Load Separation & System Commissioning",
-                        specification = "DB bypass/heavy-load isolation, BMS sync & full load backup test",
+                        specification = "DB bypass/heavy-load isolation & full load backup test" +
+                            tierSpec(
+                                practitionerTier,
+                                " • Test lights, fans, TV & fridge backup changeover",
+                                " • Isolate heavy ACs/pumps off backup line",
+                                " • BMS handshake, cutoff thresholds & MPPT yield test"
+                            ),
                         quantity = 1.0,
                         unit = "commissioning",
                         unitPrice = round(baseLaborTotal * 0.20),
@@ -2595,10 +2980,12 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.TILING.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 30000.0
+        logisticsFee: Double = 30000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimateTilingQuantities(config)
+        val effectiveWastage = config.wastagePercent + config.layoutPattern.extraWastagePct
         val totalDaysBase = max(3, ceil(qty.netTileAreaSqM / 18.0).toInt())
 
         val stages = buildStages(
@@ -2669,10 +3056,30 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "Polymer Tile Adhesive Gum / Cemfix (20kg Bag)",
-                    specification = "High-bond notched trowel adhesive for heavy porcelain/walls",
+                    specification = "High-bond notched trowel adhesive for heavy porcelain/walls" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Spread gum evenly w/ notched trowel",
+                            " • Back-butter 60x60/80x80 porcelain slabs w/ Cemfix",
+                            " • Polymer C2TE high-bond adhesive over <= 2mm/2m screed"
+                        ),
                     quantity = qty.tileAdhesiveBags20Kg,
                     unit = "bags",
                     unitPrice = rate(rates, "tile_adhesive_gum_20kg"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        if (config.includeWetZoneWaterproofing) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Wet-Zone Waterproof Tanking Slurry Membrane (20kg)",
+                    specification = "Flexible damp-proof coating for toilets, baths & balconies before adhesive/screed",
+                    quantity = ceil(qty.netTileAreaSqM / 14.0).coerceAtLeast(1.0),
+                    unit = "buckets",
+                    unitPrice = 28500.0,
                     stageOrder = s1.stageOrder,
                     stageName = s1.stageName
                 )
@@ -2682,7 +3089,13 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.LABOR,
                 name = "Workmanship: Hacking, Laser Datum & Sub-Floor Screeding",
-                specification = "${config.beddingMethod.label} across ${fmt(qty.floorAreaSqM)}m² floor",
+                specification = "${config.beddingMethod.label} across ${fmt(qty.floorAreaSqM)}m² floor" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Pull level lines cleanly before screeding",
+                        " • Dampen slab & brush cement slurry before screed",
+                        " • Laser datum <= 2mm/2m; 1:80 wet-zone fall to drains"
+                    ),
                 quantity = qty.floorAreaSqM,
                 unit = "m²",
                 unitPrice = round(effectiveRatePerSqM * 0.35),
@@ -2696,7 +3109,13 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.MATERIAL,
                 name = "${config.tileFormat.label} (Main Floor)",
-                specification = "${fmt(qty.floorAreaSqM)}m² net + ${config.wastagePercent.toInt()}% cutting allowance",
+                specification = "${fmt(qty.floorAreaSqM)}m² net + ${fmt(effectiveWastage)}% cutting (${config.layoutPattern.label})" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Buy all cartons for each room at once",
+                        " • Check carton color code & sort cut offcuts",
+                        " • Same batch/caliber carton check"
+                    ),
                 quantity = qty.floorCartons,
                 unit = "cartons",
                 unitPrice = rate(rates, config.tileFormat.rateKey),
@@ -2732,7 +3151,13 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.LABOR,
                 name = "Workmanship: Precision Tile Setting, Slope Control & Cutting",
-                specification = "${config.tileFormat.label} • ${fmt(qty.netTileAreaSqM)}m² laid area",
+                specification = "${config.tileFormat.label} • ${fmt(qty.netTileAreaSqM)}m² laid area" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Tap tiles solid w/ rubber mallet",
+                        " • Check bathroom fall to drain & zero lippage",
+                        " • Zero hollow acoustic voids; leveling clips & 1:80 bath slope"
+                    ),
                 quantity = qty.netTileAreaSqM,
                 unit = "m²",
                 unitPrice = round(effectiveRatePerSqM * 0.48),
@@ -2818,7 +3243,8 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = TradeType.POP.defaultWorkers,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 25000.0
+        logisticsFee: Double = 25000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimatePopQuantities(config)
@@ -2903,7 +3329,13 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "Original P.O.P. Casting Powder (40kg Bag)",
-                    specification = "Includes ceiling design drops, cornices & joint finishing",
+                    specification = "Includes ceiling design drops, cornices & joint finishing" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Buy dry fresh 40kg POP bags without lumps",
+                            " • Confirm roof leak test passes before POP casting",
+                            " • Dry-stored unlumped gypsum; controlled water-plaster ratio"
+                        ),
                     quantity = qty.popCastingBags40Kg,
                     unit = "bags",
                     unitPrice = rate(rates, "pop_casting_powder_40kg"),
@@ -2917,7 +3349,13 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "Filasse / Sisal Fiber Reinforcement",
-                    specification = "High-tensile fiber mesh for cast slabs & hangers",
+                    specification = "High-tensile fiber mesh for cast slabs & hangers" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Mix plenty filasse fiber so cast stays strong",
+                            " • Double-twist filasse hangers into decking/noggins",
+                            " • Sisal fiber ribs anchored @ 600mm galvanized hanger centers"
+                        ),
                     quantity = qty.filasseFiberKg,
                     unit = "kg",
                     unitPrice = rate(rates, "pop_filasse_fiber_kg"),
@@ -2931,7 +3369,13 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "Gypsum Board Sheets 12.5mm (4ft×8ft)",
-                    specification = "${fmt(qty.effectiveDesignAreaSqM)}m² effective suspended ceiling surface",
+                    specification = "${fmt(qty.effectiveDesignAreaSqM)}m² effective suspended ceiling surface" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Stagger board joints & screw tight to metal frame",
+                            " • Use galvanized channels @ 400-600mm & joint mesh tape",
+                            " • 12.5mm BS EN board on galvanized channels w/ bugle screws"
+                        ),
                     quantity = qty.gypsumBoards4x8,
                     unit = "boards",
                     unitPrice = rate(rates, "pop_gypsum_board_4x8"),
@@ -2968,10 +3412,36 @@ object QuotationCalculator {
                 )
             )
         }
+        if (config.includeShadowGapAndMoldTrim) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Perimeter Shadow-Gap Trim & Molded Cornice Corners",
+                    specification = "Precision perimeter shadow-reveal channels & anti-damp edge seal",
+                    quantity = ceil(qty.perimeterMeters / 3.0).coerceAtLeast(2.0),
+                    unit = "lengths",
+                    unitPrice = 4200.0,
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
         val spotlightSpec = if (config.includeSpotlightCutouts) {
-            "LED rope-light lip finishing, spotlight hole coring & fine sanding"
+            "LED rope-light lip finishing, spotlight hole coring & fine sanding" +
+                tierSpec(
+                    practitionerTier,
+                    " • Sand ceiling clean & cut neat spotlight holes",
+                    " • Keep rope-light lip level & driver vents accessible",
+                    " • Laser datum <= 3mm tolerance & P240 sanding QC"
+                )
         } else {
-            "Fine joint blending, sanding & paint-ready inspection"
+            "Fine joint blending, sanding & paint-ready inspection" +
+                tierSpec(
+                    practitionerTier,
+                    " • Smooth fine-sand finish ready for emulsion paint",
+                    " • Fiber-tape all joints & dress corners cleanly",
+                    " • Laser datum <= 3mm tolerance & P240 sanding QC"
+                )
         }
         rawItems.add(
             LineItemDraft(
@@ -3035,18 +3505,19 @@ object QuotationCalculator {
         logisticsFee: Double,
         includeMinorConsumables: Boolean,
         tilingConfig: TilingConfig = TilingConfig(),
-        popConfig: PopConfig = PopConfig()
+        popConfig: PopConfig = PopConfig(),
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val fullDraft = when (tradeType) {
-            TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.WELDING -> calculateWelding(weldingConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.BLOCKWORK -> calculateBlockwork(blockworkConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.ROOFING_WOOD -> calculateRoofingWood(roofingWoodConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.SOLAR -> calculateSolar(solarConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.TILING -> calculateTiling(tilingConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
-            TradeType.POP -> calculatePop(popConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
+            TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.WELDING -> calculateWelding(weldingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.BLOCKWORK -> calculateBlockwork(blockworkConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.ROOFING_WOOD -> calculateRoofingWood(roofingWoodConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.SOLAR -> calculateSolar(solarConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.TILING -> calculateTiling(tilingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.POP -> calculatePop(popConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
         }
 
         val checklist = fullDraft.lineItems
@@ -3121,7 +3592,8 @@ object QuotationCalculator {
         startDateEpoch: Long,
         workerCount: Int = 2,
         customLaborFee: Double? = null,
-        logisticsFee: Double = 15000.0
+        logisticsFee: Double = 15000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
         val allTradeTasks = MaintenanceCatalog.tasksForTrade(tradeType)
         val selectedIds = config.selectedTaskIds.ifEmpty { MaintenanceCatalog.defaultSelectedIds(tradeType) }
@@ -3148,7 +3620,13 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.LABOR,
                 name = "Workmanship: Site Fault Diagnostics & Root-Cause Isolation",
-                specification = "${config.urgency.label} • Inspection across ${activeTasks.size} fault area(s)",
+                specification = "${config.urgency.label} • Inspection across ${activeTasks.size} fault area(s)" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Check faulty point directly w/ client",
+                        " • Trace root cause & isolate bad branch cleanly",
+                        " • Instrumented root-cause isolation & safety lockout"
+                    ),
                 quantity = points.toDouble(),
                 unit = "visits/pts",
                 unitPrice = round(totalBaseLaborPerPoint * 0.25),
@@ -3194,7 +3672,13 @@ object QuotationCalculator {
             LineItemDraft(
                 category = LineItemCategory.LABOR,
                 name = "Workmanship: Post-Repair Performance, Load/Leak Test & Sign-Off",
-                specification = "Operational safety check & warranty handover",
+                specification = "Operational safety check & warranty handover" +
+                    tierSpec(
+                        practitionerTier,
+                        " • Test fixed points working before leaving",
+                        " • Verify seal tightness, balance & safe load",
+                        " • Post-repair compliance verification & QC sign-off"
+                    ),
                 quantity = points.toDouble(),
                 unit = "checks",
                 unitPrice = round(totalBaseLaborPerPoint * 0.20),
@@ -3262,7 +3746,19 @@ object QuotationCalculator {
         }
     }
 
+    private fun tierSpec(
+        tier: PractitionerTier,
+        artisanCue: String,
+        foremanCue: String,
+        engineerSpec: String
+    ): String = when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> artisanCue
+        PractitionerTier.MASTER_FOREMAN -> foremanCue
+        PractitionerTier.ENGINEER_QS_PRO -> engineerSpec
+    }
+
     private fun fmt(v: Double): String {
         return if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.2f", v)
     }
 }
+

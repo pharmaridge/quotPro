@@ -1,6 +1,7 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
@@ -40,6 +42,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.util.Formatters
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileSettingsScreen(
     session: UserSession,
@@ -55,6 +58,7 @@ fun ProfileSettingsScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var profileTab by remember { mutableIntStateOf(0) }
     var showBrandingDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
 
@@ -71,215 +75,257 @@ fun ProfileSettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Card(shape = RoundedCornerShape(18.dp)) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.size(52.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (session.isAdmin) Icons.Default.AdminPanelSettings else Icons.Default.Business,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(session.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(session.businessName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(session.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        StatusPill(
-                            text = session.roleDisplayLabel(),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-
-                    HorizontalDivider()
-
-                    if (session.isAdmin) {
-                        Text(
-                            text = "App Owner Administration",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "You are signed in as the Quote Ridge App Owner. You create Artisan and Site Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Site Engineers use their own business branding on printed PDFs.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PrimaryTabRow(selectedTabIndex = profileTab) {
+                    Tab(
+                        selected = profileTab == 0,
+                        onClick = { profileTab = 0 },
+                        text = {
                             Text(
-                                text = "Personal PDF Business Branding",
+                                text = "Account & Brand",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (profileTab == 0) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("profile_tab_account")
+                    )
+                    Tab(
+                        selected = profileTab == 1,
+                        onClick = { profileTab = 1 },
+                        text = {
+                            Text(
+                                text = "Plan & Theme",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (profileTab == 1) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("profile_tab_plan")
+                    )
+                }
+            }
+
+            if (profileTab == 0) {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (session.isAdmin) Icons.Default.AdminPanelSettings else Icons.Default.Business,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(session.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text(session.businessName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(session.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            StatusPill(
+                                text = session.roleDisplayLabel(),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+
+                        HorizontalDivider()
+
+                        if (session.isAdmin) {
+                            Text(
+                                text = "App Owner Administration",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
-                            TextButton(
-                                onClick = { showBrandingDialog = true },
-                                modifier = Modifier.testTag("edit_branding_btn")
+                            Text(
+                                text = "You are signed in as the Quote Ridge App Owner. You create Artisan and Site Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Site Engineers use their own business branding on printed PDFs.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Edit Branding")
+                                Text(
+                                    text = "Personal PDF Business Branding",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                TextButton(
+                                    onClick = { showBrandingDialog = true },
+                                    modifier = Modifier.testTag("edit_branding_btn")
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Edit Branding")
+                                }
+                            }
+                            Text(
+                                text = "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by Quote Ridge\" in the footer.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (session.businessPhone.isNotBlank()) {
+                                Text("Phone: ${session.businessPhone}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (session.businessAddress.isNotBlank()) {
+                                Text("Address: ${session.businessAddress}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Assigned Business Verticals",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                session.enabledTrades().forEach { trade ->
+                                    val accent = TradeAccentColor(trade)
+                                    StatusPill(
+                                        text = trade.shortTitle,
+                                        containerColor = accent.copy(alpha = 0.14f),
+                                        contentColor = accent
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+            } else {
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Subscription & Build Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        if (session.isAdmin) {
+                            Text("App Owner Plan: Unlimited Administration", style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            Text(
+                                text = "Subscription Period: ${Formatters.formatDate(session.subscriptionStartEpoch)} – ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) left)",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            val quotaLine = if (session.maxQuotes < 0) {
+                                "Cycle Quote Usage: ${session.quotesUsed} created (Unlimited) • Saved on Device: $quoteCount"
+                            } else {
+                                "Cycle Quote Usage: ${session.quotesUsed} / ${session.maxQuotes} used • Saved on Device: $quoteCount"
+                            }
+                            Text(
+                                text = quotaLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val devLimit = if (session.maxDevices < 0) "Unlimited" else "${session.maxDevices}"
+                            Text(
+                                text = "Devices: ${session.activeDevicesCount} / $devLimit active",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            text = "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by Quote Ridge\" in the footer.",
+                            text = "Auth Source: ${session.authSource}  •  Build: ${BuildConfig.BUILD_ENV} v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Button(
+                            onClick = onSyncProfile,
+                            enabled = !isSyncing,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("sync_profile_btn")
+                        ) {
+                            Icon(Icons.Default.Sync, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Sync Subscription Status")
+                        }
+
+                        OutlinedButton(
+                            onClick = { showChangePasswordDialog = true },
+                            enabled = !isSyncing,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_change_password_btn")
+                        ) {
+                            Icon(Icons.Default.LockReset, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Change My Sign-In Password")
+                        }
+                    }
+                }
+
+                // Appearance / Theme Switcher Card
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("App Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = "Choose Light, Dark, or follow your phone's system theme. Note: Exported client PDFs always print on crisp white paper.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (session.businessPhone.isNotBlank()) {
-                            Text("Phone: ${session.businessPhone}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (session.businessAddress.isNotBlank()) {
-                            Text("Address: ${session.businessAddress}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Assigned Business Verticals",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            session.enabledTrades().forEach { trade ->
-                                val accent = TradeAccentColor(trade)
-                                StatusPill(
-                                    text = trade.shortTitle,
-                                    containerColor = accent.copy(alpha = 0.14f),
-                                    contentColor = accent
+                            listOf(
+                                Triple(AppThemeMode.SYSTEM, "System", Icons.Default.BrightnessAuto),
+                                Triple(AppThemeMode.LIGHT, "Light", Icons.Default.LightMode),
+                                Triple(AppThemeMode.DARK, "Dark", Icons.Default.DarkMode)
+                            ).forEach { (mode, label, icon) ->
+                                FilterChip(
+                                    selected = themeMode == mode,
+                                    onClick = { onChangeThemeMode(mode) },
+                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    label = { Text(label) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("theme_mode_${mode.name.lowercase()}")
                                 )
                             }
-                        }
-                    }
-                }
-            }
-
-            Card(shape = RoundedCornerShape(18.dp)) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Subscription & Build Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    if (session.isAdmin) {
-                        Text("App Owner Plan: Unlimited Administration", style = MaterialTheme.typography.bodyMedium)
-                    } else {
-                        Text(
-                            text = "Subscription Period: ${Formatters.formatDate(session.subscriptionStartEpoch)} – ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) left)",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        val quotaLine = if (session.maxQuotes < 0) {
-                            "Cycle Quote Usage: ${session.quotesUsed} created (Unlimited) • Saved on Device: $quoteCount"
-                        } else {
-                            "Cycle Quote Usage: ${session.quotesUsed} / ${session.maxQuotes} used • Saved on Device: $quoteCount"
-                        }
-                        Text(
-                            text = quotaLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        val devLimit = if (session.maxDevices < 0) "Unlimited" else "${session.maxDevices}"
-                        Text(
-                            text = "Devices: ${session.activeDevicesCount} / $devLimit active",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "Auth Source: ${session.authSource}  •  Build: ${BuildConfig.BUILD_ENV} v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Button(
-                        onClick = onSyncProfile,
-                        enabled = !isSyncing,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("sync_profile_btn")
-                    ) {
-                        Icon(Icons.Default.Sync, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sync Subscription Status")
-                    }
-
-                    OutlinedButton(
-                        onClick = { showChangePasswordDialog = true },
-                        enabled = !isSyncing,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_change_password_btn")
-                    ) {
-                        Icon(Icons.Default.LockReset, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Change My Sign-In Password")
-                    }
-                }
-            }
-
-            // Appearance / Theme Switcher Card
-            Card(shape = RoundedCornerShape(18.dp)) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("App Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        text = "Choose Light, Dark, or follow your phone's system theme. Note: Exported client PDFs always print on crisp white paper.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            Triple(AppThemeMode.SYSTEM, "System", Icons.Default.BrightnessAuto),
-                            Triple(AppThemeMode.LIGHT, "Light", Icons.Default.LightMode),
-                            Triple(AppThemeMode.DARK, "Dark", Icons.Default.DarkMode)
-                        ).forEach { (mode, label, icon) ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onChangeThemeMode(mode) },
-                                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text(label) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("theme_mode_${mode.name.lowercase()}")
-                            )
                         }
                     }
                 }

@@ -53,6 +53,7 @@ private enum class DashboardWorkspaceTab(val label: String) {
     CLIENTS("Clients")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     session: UserSession,
@@ -357,31 +358,42 @@ fun DashboardScreen(
                 }
             }
 
-            // 3. Uncluttered Workspace Switcher (Quotes | Projects | Clients)
+            // 3. Uncluttered M3 Workspace Tab Switcher (Quotes | Projects | Clients)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    DashboardWorkspaceTab.entries.forEach { tab ->
-                        val count = when (tab) {
-                            DashboardWorkspaceTab.QUOTES -> quotations.size
-                            DashboardWorkspaceTab.PROJECTS -> projects.size
-                            DashboardWorkspaceTab.CLIENTS -> savedCustomers.size
+                    PrimaryTabRow(selectedTabIndex = activeTab.ordinal) {
+                        DashboardWorkspaceTab.entries.forEach { tab ->
+                            val count = when (tab) {
+                                DashboardWorkspaceTab.QUOTES -> quotations.size
+                                DashboardWorkspaceTab.PROJECTS -> projects.size
+                                DashboardWorkspaceTab.CLIENTS -> savedCustomers.size
+                            }
+                            val tag = when (tab) {
+                                DashboardWorkspaceTab.QUOTES -> "tab_workspace_quotes"
+                                DashboardWorkspaceTab.PROJECTS -> "tab_workspace_projects"
+                                DashboardWorkspaceTab.CLIENTS -> "open_clients_btn"
+                            }
+                            Tab(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                text = {
+                                    Text(
+                                        text = "${tab.label} ($count)",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag(tag)
+                            )
                         }
-                        val tag = when (tab) {
-                            DashboardWorkspaceTab.QUOTES -> "tab_workspace_quotes"
-                            DashboardWorkspaceTab.PROJECTS -> "tab_workspace_projects"
-                            DashboardWorkspaceTab.CLIENTS -> "open_clients_btn"
-                        }
-                        FilterChip(
-                            selected = activeTab == tab,
-                            onClick = { activeTab = tab },
-                            label = { Text("${tab.label} ($count)", maxLines = 1) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(tag)
-                        )
                     }
                 }
             }

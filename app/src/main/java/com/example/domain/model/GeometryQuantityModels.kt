@@ -195,3 +195,18 @@ data class PopQuantityResult(
     val screwAndTapeSets: Double,
     val primerAndFinishingSets: Double
 )
+
+/**
+ * Interactive Nigerian Solar Appliance Load Sizing Assistant output.
+ * Sizes inverter capacity (0.8 PF + 25% surge), battery bank (80% DoD LiFePO4 vs 50% Tubular),
+ * and PV panel count (4.5 peak sun hours @ 0.80 system efficiency).
+ */
+data class SolarLoadEstimate(
+    val totalRunningWatts: Int,
+    val requiredKvaWithSurge: Double,
+    val suggestedCapacity: SolarInverterCapacity,
+    val suggestedBatteryCount: Int,
+    val suggestedPanelCount: Int,
+    val backupEnergyKwhNeeded: Double
+)
+

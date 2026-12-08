@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.MaterialRateEntity
@@ -31,6 +32,7 @@ import com.example.util.Formatters
 import com.example.util.paginateItems
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarketRatesScreen(
     rates: List<MaterialRateEntity>,
@@ -156,19 +158,44 @@ fun MarketRatesScreen(
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = activeTab == 0,
-                        onClick = { activeTab = 0 },
-                        label = { Text("Materials (${rates.size})") },
-                        modifier = Modifier.testTag("tab_materials_catalog")
-                    )
-                    FilterChip(
-                        selected = activeTab == 1,
-                        onClick = { activeTab = 1 },
-                        label = { Text("Extra Services (${services.size})") },
-                        modifier = Modifier.testTag("tab_services_catalog")
-                    )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PrimaryTabRow(selectedTabIndex = activeTab) {
+                        Tab(
+                            selected = activeTab == 0,
+                            onClick = { activeTab = 0 },
+                            text = {
+                                Text(
+                                    text = "Materials (${rates.size})",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("tab_materials_catalog")
+                        )
+                        Tab(
+                            selected = activeTab == 1,
+                            onClick = { activeTab = 1 },
+                            text = {
+                                Text(
+                                    text = "Extra Services (${services.size})",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (activeTab == 1) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("tab_services_catalog")
+                        )
+                    }
                 }
             }
 

@@ -37,6 +37,7 @@ import com.example.util.paginateItems
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminUsersScreen(
     session: UserSession,
@@ -79,6 +80,7 @@ fun AdminUsersScreen(
         onRefreshUsers()
     }
 
+    var adminTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(AdminAccountFilter.ALL) }
     var currentPage by remember { mutableIntStateOf(1) }
@@ -136,78 +138,161 @@ fun AdminUsersScreen(
             }
 
             item {
-                AdminKpiGrid(
-                    stats = stats,
-                    selectedFilter = selectedFilter,
-                    onSelectFilter = { selectedFilter = it }
-                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                ) {
+                    PrimaryTabRow(selectedTabIndex = adminTab) {
+                        Tab(
+                            selected = adminTab == 0,
+                            onClick = { adminTab = 0 },
+                            text = {
+                                Text(
+                                    text = "Accounts (${filteredUsers.size})",
+                                    fontWeight = if (adminTab == 0) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("admin_tab_accounts")
+                        )
+                        Tab(
+                            selected = adminTab == 1,
+                            onClick = { adminTab = 1 },
+                            text = {
+                                Text(
+                                    text = "Overview & KPIs",
+                                    fontWeight = if (adminTab == 1) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("admin_tab_overview")
+                        )
+                    }
+                }
             }
 
-            item {
-                AdminSearchAndFilterBar(
-                    searchQuery = searchQuery,
-                    onSearchChange = { searchQuery = it },
-                    selectedFilter = selectedFilter,
-                    onSelectFilter = { selectedFilter = it },
-                    stats = stats
-                )
-            }
-
-            if (filteredUsers.isEmpty()) {
+            if (adminTab == 0) {
                 item {
-                    AdminEmptyAccountsState(
-                        hasAnyAccounts = stats.totalRegistered > 0,
-                        onClearFilters = {
-                            searchQuery = ""
-                            selectedFilter = AdminAccountFilter.ALL
-                        },
-                        onCreateFirst = { showCreateDialog = true }
+                    AdminSearchAndFilterBar(
+                        searchQuery = searchQuery,
+                        onSearchChange = { searchQuery = it },
+                        selectedFilter = selectedFilter,
+                        onSelectFilter = { selectedFilter = it },
+                        stats = stats
                     )
+                }
+
+                if (filteredUsers.isEmpty()) {
+                    item {
+                        AdminEmptyAccountsState(
+                            hasAnyAccounts = stats.totalRegistered > 0,
+                            onClearFilters = {
+                                searchQuery = ""
+                                selectedFilter = AdminAccountFilter.ALL
+                            },
+                            onCreateFirst = { showCreateDialog = true }
+                        )
+                    }
+                } else {
+                    items(pageSlice.items, key = { it.id }) { user ->
+                        RegisteredAccountCard(
+                            user = user,
+                            isBusy = authUiState.isAdminBusy,
+                            onToggleActive = { active ->
+                                onUpdateSubscription(
+                                    user.id,
+                                    user.subscriptionEndEpoch,
+                                    user.maxQuotes,
+                                    active,
+                                    user.enabledTrades(),
+                                    false,
+                                    user.maxDevices
+                                )
+                            },
+                            onQuickExtend30Days = {
+                                val base = maxOf(System.currentTimeMillis(), user.subscriptionEndEpoch)
+                                val newEnd = base + TimeUnit.DAYS.toMillis(30)
+                                onUpdateSubscription(
+                                    user.id,
+                                    newEnd,
+                                    user.maxQuotes,
+                                    true,
+                                    user.enabledTrades(),
+                                    true,
+                                    user.maxDevices
+                                )
+                            },
+                            onOpenManage = { editingSubUser = user },
+                            onOpenResetPassword = { resetPasswordUser = user }
+                        )
+                    }
+
+                    item {
+                        PaginationBar(
+                            slice = pageSlice,
+                            onPageChange = { newPage ->
+                                currentPage = newPage
+                                coroutineScope.launch { listState.animateScrollToItem(2) }
+                            },
+                            testTagPrefix = "admin_users",
+                            itemLabel = "accounts"
+                        )
+                    }
                 }
             } else {
-                items(pageSlice.items, key = { it.id }) { user ->
-                    RegisteredAccountCard(
-                        user = user,
-                        isBusy = authUiState.isAdminBusy,
-                        onToggleActive = { active ->
-                            onUpdateSubscription(
-                                user.id,
-                                user.subscriptionEndEpoch,
-                                user.maxQuotes,
-                                active,
-                                user.enabledTrades(),
-                                false,
-                                user.maxDevices
-                            )
-                        },
-                        onQuickExtend30Days = {
-                            val base = maxOf(System.currentTimeMillis(), user.subscriptionEndEpoch)
-                            val newEnd = base + TimeUnit.DAYS.toMillis(30)
-                            onUpdateSubscription(
-                                user.id,
-                                newEnd,
-                                user.maxQuotes,
-                                true,
-                                user.enabledTrades(),
-                                true,
-                                user.maxDevices
-                            )
-                        },
-                        onOpenManage = { editingSubUser = user },
-                        onOpenResetPassword = { resetPasswordUser = user }
+                item {
+                    AdminKpiGrid(
+                        stats = stats,
+                        selectedFilter = selectedFilter,
+                        onSelectFilter = {
+                            selectedFilter = it
+                            adminTab = 0
+                        }
                     )
                 }
 
                 item {
-                    PaginationBar(
-                        slice = pageSlice,
-                        onPageChange = { newPage ->
-                            currentPage = newPage
-                            coroutineScope.launch { listState.animateScrollToItem(3) }
-                        },
-                        testTagPrefix = "admin_users",
-                        itemLabel = "accounts"
-                    )
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Subscription & Vertical Health",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Tap any KPI card above to jump straight to that account group. Quote Ridge enforces cycle quote quotas, expiry dates, and active device caps centrally across all 9 trades (${TradeType.entries.joinToString(", ") { it.shortTitle }}).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                            val totalDevicesInUse = remember(authUiState.managedUsers) {
+                                authUiState.managedUsers.sumOf { it.activeDevicesCount }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Total Active Devices", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "$totalDevicesInUse signed in",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

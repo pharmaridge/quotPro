@@ -1,0 +1,928 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.domain.calculator.MaterialQuantityEstimator
+import com.example.domain.model.*
+import com.example.ui.components.DimensionFieldWithUnit
+import com.example.util.Formatters
+
+internal data class QuantityMetricItem(
+    val label: String,
+    val value: String
+)
+
+private data class NigerianTierFieldGuide(
+    val badge: String,
+    val buyingFocus: String,
+    val checkpoints: List<String>
+)
+
+@Composable
+internal fun NigerianTierFieldGuideCard(
+    tradeType: TradeType,
+    practitionerTier: PractitionerTier
+) {
+    val guide = remember(tradeType, practitionerTier) {
+        tierGuideFor(tradeType, practitionerTier)
+    }
+    var expanded by remember(tradeType, practitionerTier) { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.34f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Verified,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = guide.badge,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("tier_guide_toggle_${tradeType.name.lowercase()}")
+                ) {
+                    Text(
+                        text = if (expanded) "Hide Steps" else "Stage Checkpoints",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "Hide stage checkpoints" else "Show stage checkpoints",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = guide.buyingFocus,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    guide.checkpoints.forEachIndexed { idx, line ->
+                        Text(
+                            text = "${idx + 1}. $line",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tierGuideFor(
+    trade: TradeType,
+    tier: PractitionerTier
+): NigerianTierFieldGuide = when (trade) {
+    TradeType.ALUMINUM -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Artisan Aluminum Yard Rule",
+            buyingFocus = "Buy full 21ft (6.4m) Tower/Nigalex lengths, matching EPDM rubber, silicone & 5mm/6mm panes.",
+            checkpoints = listOf(
+                "Stage 1: Count 21ft outer & sliding track bars; inspect finish before leaving shop.",
+                "Stage 2: Cut panes with clearance and check friction stays/rollers operate smoothly.",
+                "Stage 3: Anchor frame plumb to masonry and seal perimeter with neutral silicone."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Foreman Aluminum QA",
+            buyingFocus = "Check Tower/Nigalex gauge markings with hand sample, test 304 stainless casement arms & weatherseal fit.",
+            checkpoints = listOf(
+                "Stage 1 (Procurement): Confirm 1.2mm/1.5mm real wall thickness & color-matched aluminum cleats.",
+                "Stage 2 (Shop Fab): Square miter corners within ±1mm & pre-drill weep drainage slots.",
+                "Stage 3 (Site Fix): Shim plumb, silicone water-barrier around sills, and verify latch tension."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "QS / Engineer Facade Spec",
+            buyingFocus = "Micrometer-verify >=1.2–1.5mm extruded alloy wall (reject 0.8mm under-gauge fakes), tempered/laminated glazing & BS/SON tolerances.",
+            checkpoints = listOf(
+                "Stage 1 (Submittal): Micrometer sample audit, anodizing/powder-coat micron check & BS EN 12150 glass stamp.",
+                "Stage 2 (Shop QA): Hydraulic corner crimping, thermal-break/EPDM gasket compression & drainage routing.",
+                "Stage 3 (Handover): Anchor bolt pull-check, perimeter polyurethane/silicone weatherproofing & water hose leakage test."
+            )
+        )
+    }
+
+    TradeType.WELDING -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Artisan Metalwork Yard Rule",
+            buyingFocus = "Buy full 6m mild-steel lengths (1.5mm gate baseline), E6013 Oerlikon/Afrox rods, cutting discs & Red Oxide.",
+            checkpoints = listOf(
+                "Stage 1: Count 6m square pipes, 4x8ft steel sheets, bullet hinges & deadlock box.",
+                "Stage 2: Weld level with steady amp so pipes don't pierce; chip slag & buff seams.",
+                "Stage 3: Apply Red Oxide primer before gloss spray and weld anchor lugs deep into pillars."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Foreman Fabrication QA",
+            buyingFocus = "Reject light 1.0mm pipes for driveways; keep burglary spacing <=15cm, dress welds with body putty & Red Oxide.",
+            checkpoints = listOf(
+                "Stage 1 (Yard Pick): Weigh pipes / confirm 1.5mm–2.0mm gauge, E6013 packets & heavy bullet hinges.",
+                "Stage 2 (Shop Fab): Tack square across diagonals, full seam welds, wire-brush slag & smooth putty joints.",
+                "Stage 3 (Site Erection): Plumb anchor lugs in cement-granite pockets, clearance-check sweep & final two-coat spray."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "QS / Engineer Steel Spec",
+            buyingFocus = "Vernier-verify RHS/SHS steel wall thickness (1.5–2.0mm), AWS A5.1 E6013 SMAW seams, zinc/red oxide barrier & diagonal bracing.",
+            checkpoints = listOf(
+                "Stage 1 (Mill Cert): Vernier gauge test on mild steel sections, MS plate flatness & hinge load rating.",
+                "Stage 2 (AWS/Fabrication): Penetration seam welding, slag descaling, epoxy/polyester joint dressing & primer DFT.",
+                "Stage 3 (Commissioning): Gate leaf plumb/hinge grease test, deadbolt alignment & baseplate grout cure verification."
+            )
+        )
+    }
+
+    TradeType.BLOCKWORK -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Mason & Digger Site Rule",
+            buyingFocus = "Diggers measure total wall meters; buy vibrated 9\"/6\" blocks with +extra breakage buffer & sharp river sand.",
+            checkpoints = listOf(
+                "Stage 1 (Diggers): Peg out profile boards & pay diggers strictly per centerline meter.",
+                "Stage 2 (Footing): Pour 1:3:6 blinding concrete flat along trench bottom before setting blocks.",
+                "Stage 3–5 (Walls & Lintel): Keep 9\" corners plumb, fill cores at columns, and prop lintel planks 7+ days."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Site Foreman Masonry Control",
+            buyingFocus = "Check block ring & crisp corners on offloading; lock 1:6 cement ratio, 3/4\" washed granite & Y12 starter bars.",
+            checkpoints = listOf(
+                "Stage 1–2 (Setting Out & Trench): Square 3-4-5 corners, level trench depth, pour clean concrete footing.",
+                "Stage 3 (Substructure): Lay damp-proof course/oversite hardcore + DPM nylon cleanly before damp rises.",
+                "Stage 4–6 (Superstructure & Plaster): Stagger vertical joints half-bond, Y12/Y8 stirrup ties @ 200mm & 7-day curing."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "COREN / QS Structural Spec",
+            buyingFocus = "NIS 87 vibrated sandcrete >= 2.5–3.45 N/mm², Grade C15 (1:3:6) blinding & Grade C20 (1:2:4) reinforced columns/lintels.",
+            checkpoints = listOf(
+                "Stage 1–2 (Subgrade): Theodolite/3-4-5 setting out, firm bearing stratum check & 1:3:6 trench blinding.",
+                "Stage 3 (Substructure): NIS 87 block density check, 1000G polythene DPM, BRC/compacted hardcore oversite slab.",
+                "Stage 4–6 (RC Elements): Y12/Y8 bar bending schedule inspection, concrete cube/slump checks & >= 7-day wet curing."
+            )
+        )
+    }
+
+    TradeType.ROOFING_WOOD -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Carpenter & Roofer Yard Rule",
+            buyingFocus = "Pick dry Opepe/Iroko (avoid wet whitewood), soak wall-plates in Solignum, and verify aluminum sheet meterage.",
+            checkpoints = listOf(
+                "Stage 1 (Timber & Treatment): Count 12ft/16ft 2x6, 2x4 & 2x3 lengths and brush Solignum on all wood.",
+                "Stage 2 (Kingpost Trusses): Set trusses evenly (max ~1200mm gap) & tie wall-plate firmly to concrete beam.",
+                "Stage 3–4 (Purlins & Sheets): Nail purlins straight on chalk line; lap sheets one flute over & silicone ridge caps."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Foreman Truss & Gauge QC",
+            buyingFocus = "Reject warped Obeche on main rafters; inspect 0.55mm/0.70mm sheet stamp & keep purlins <= 900mm so sheets don't oil-can.",
+            checkpoints = listOf(
+                "Stage 1 (Sawmill Pick): Straight seasoned Opepe/Iroko hardwood, Solignum dip & galvanized tie straps.",
+                "Stage 2 (Carcass): Hip/valley jacks plumbed to ridge board; hurricane straps anchored into RC roof beam.",
+                "Stage 3–4 (Roof Cover): Digital micrometer sheet gauge check at site gate, EPDM washers & sealed flashing."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "QS / Engineer Timber & Cladding Spec",
+            buyingFocus = "Digital-caliper verify 0.55–0.70mm (SWG 22) coil gauge / stone-coated tile coating; season hardwood trusses @ <=1200mm centers.",
+            checkpoints = listOf(
+                "Stage 1 (Timber QA): BS 5268 stress-grade hardwood inspection, moisture content check & full Solignum treatment.",
+                "Stage 2 (Structural Framing): Gusseted kingpost joints, wall-plate anchor bolts/straps into lintel beam & wind bracing.",
+                "Stage 3–4 (Envelope Test): Micrometer sheet verification, purlin line laser-check, EPDM screws & zero-daylight ridge inspection."
+            )
+        )
+    }
+
+    TradeType.ELECTRICAL -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Electrician Market & Conduit Rule",
+            buyingFocus = "Buy genuine Nigerian pure-copper coils (Coleman/Cutix/Nigerchin): 1.5mm lighting, 2.5mm sockets, 4.0mm AC/heater.",
+            checkpoints = listOf(
+                "Stage 1 (Piping): Bury heavy 20mm/25mm PVC pipes & metal/PVC knockout boxes cleanly before plastering.",
+                "Stage 2 (Wiring): Fish 1.5mm/2.5mm/4.0mm pure-copper cables with clean color codes (no mixed joins inside pipes).",
+                "Stage 3 (Earthing & Finish): Sink copper earth rod in salt/charcoal pit, wire DB breakers & test every socket."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Electrical Foreman Wiring QC",
+            buyingFocus = "Never allow 1.5mm on 13A sockets or 2.5mm on ACs/heaters; enforce 30mA RCCB shock breaker & essential inverter split DB.",
+            checkpoints = listOf(
+                "Stage 1 (First Fix): Heavy-gauge PVC conduit sweeps (no tight bends) & recessed DB enclosures sealed flush.",
+                "Stage 2 (Cable Pull): Verify original Coleman/Cutix coil seals; balance red/yellow/blue phases cleanly at DB.",
+                "Stage 3 (Test & Second Fix): Polarity check, RCCB trip button test, copper earth pit & changeover interlock."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "NEMSA / COREN Electrical Spec",
+            buyingFocus = "SONCAP pure-copper BS/IEC 60227 conductors, 30mA RCCB + surge arrestor protection, copper earth pit < 5 Ohm & Megger test >= 1 MOhm.",
+            checkpoints = listOf(
+                "Stage 1 (Conduit & Containment): Heavy-wall IEC 61386 PVC conduit layout, draw-box spacing & bonding continuity.",
+                "Stage 2 (Termination): SONCAP/NEMSA conductor sizing (1.5/2.5/4.0/6.0mm²), ferrule crimping & phase load balancing.",
+                "Stage 3 (Commissioning): 500V DC Megger insulation test (>= 1 MOhm), earth loop impedance (< 2–5 Ohm) & RCCB < 30ms trip."
+            )
+        )
+    }
+
+    TradeType.PLUMBING -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Plumber Pipe & Pressure Rule",
+            buyingFocus = "Use original PN20 PPR hot-fusion pipes (no cheap brittle pipes inside walls) + Tiger/heavy PVC soil & waste lines.",
+            checkpoints = listOf(
+                "Stage 1 (Rough-In): Chase walls, fuse PPR joints square without overheating, and slope waste pipes nicely to septic.",
+                "Stage 2 (Pressure Check): Pump water into chased PPR lines & watch for drops BEFORE plasterer closes walls.",
+                "Stage 3 (Fittings & Tank): Mount Geepee tank on flat stand/slab, connect pump check-valve & seal WCs leak-free."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Plumbing Foreman Pressure QA",
+            buyingFocus = "Separate hot & cold PN20 PPR manifolds, install ball isolation valves per bathroom, and test before tiler arrives.",
+            checkpoints = listOf(
+                "Stage 1 (Drainage Gradient): 110mm soil stack venting, rodding eyes at bends & inspection chambers before backfill.",
+                "Stage 2 (Hydro Test): 6-bar 24-hour hand-pump test on all concealed PPR runs with pressure gauge sign-off.",
+                "Stage 3 (Tank & Fixtures): 1HP pump non-return valve, tank float shut-off & silicone-sealed mixers/WCs."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "MEP Engineer Hydraulic Spec",
+            buyingFocus = "PN20 PPR polyfusion supply, uPVC BS 4514/5255 drainage @ 1:40–1:60 fall, mandatory 6-bar 24hr hydrostatic test & structural tank stand.",
+            checkpoints = listOf(
+                "Stage 1 (Sub-Slab & Stacks): Bench-slope inspection chambers, vent stack termination & sleeve protection through slabs.",
+                "Stage 2 (Pressure Sign-Off): 6-bar (90 PSI) 24-hour hydrostatic test certificate prior to screed/plaster concealment.",
+                "Stage 3 (Storage & Commissioning): Anchor-bolted galvanized stanchion/slab, pump pressure switch calibration & flow/trap seal test."
+            )
+        )
+    }
+
+    TradeType.SOLAR -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Solar Installer Site Rule",
+            buyingFocus = "Match battery bank to inverter voltage (24V = 2 batteries, 48V = 4 or Lithium), and NEVER skip DC breakers & earthing.",
+            checkpoints = listOf(
+                "Stage 1 (Roof Array): Bolt aluminum rails into rafters/trusses with silicone roof seal; face panels South (~15° tilt).",
+                "Stage 2 (Cabling & Safety): Pull 4mm/6mm solar DC cable through conduit to DC SPD/breaker box & earth rod.",
+                "Stage 3 (Inverter & Test): Torque battery lugs tightly, check DC polarity twice before powering MPPT, and test full load."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Solar Foreman Commissioning QA",
+            buyingFocus = "Keep tubular DoD <=50% or Lithium LiFePO4 DoD @ 80% with BMS cable; protect MPPT with DC/AC SPD arrestors.",
+            checkpoints = listOf(
+                "Stage 1 (Structure): Wind-rated roof rails, MC4 factory crimps (no twisted bare tape) & lightning arrestor earth path.",
+                "Stage 2 (Battery & Busbar): Heavy 25mm²–50mm² copper lugs, steel rack ventilation & balanced series/parallel strings.",
+                "Stage 3 (Commissioning): MPPT Voc window check, CAN/RS485 BMS handshake, change-over sync & night autonomy walk-test."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Solar / Hybrid PV Engineer Spec",
+            buyingFocus = "Size PV array for 4.5–5.0 PSH & 0.8 inverter PF; strict MPPT Voc cold-temp margin, 80% DoD LiFePO4 BMS link & <2 Ohm SPD earth.",
+            checkpoints = listOf(
+                "Stage 1 (Array Engineering): Tilt/azimuth shading audit, string Voc/Isc vs MPPT tolerance & corrosion-proof L-foot sealing.",
+                "Stage 2 (DC/AC Protection): Type-2 DC & AC SPDs, dual-pole DC MCBs, copper busbar lugs & insulated battery rack.",
+                "Stage 3 (IEC Commissioning): Open-circuit Voc/load-drop log, BMS SOC/cutoff calibration & islanding changeover safety check."
+            )
+        )
+    }
+
+    TradeType.TILING -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Tiler Floor & Glue Rule",
+            buyingFocus = "Round up full cartons (60x60 = 1.44m²/box). Use tile gum (Cemfix/Sika) on 60x60 & 80x80 porcelain — never bare cement!",
+            checkpoints = listOf(
+                "Stage 1 (Screed): Brush floor clean, slope bathroom floors toward the floor drain, and screed flat before laying.",
+                "Stage 2 (Laying): Back-butter large tiles, use plastic spacers/leveling clips, and tap rubber mallet to remove air gaps.",
+                "Stage 3 (Grouting): Clean joints after 24 hours, press white/colored grout tight & wipe surface haze cleanly."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Tiling Foreman Acoustic & Level QA",
+            buyingFocus = "Waterproof wet-zone showers with brush-on tanking before adhesive, match batch dye-lot codes & knock-test every tile.",
+            checkpoints = listOf(
+                "Stage 1 (Substrate): Screed flatness <= 3mm under 2m straightedge, verified 1:80 shower drain slope & 2-coat tanking.",
+                "Stage 2 (Adhesive Bed): Polymer-modified porcelain gum (not raw cement), 10mm notched trowel & 2–3mm spacer clips.",
+                "Stage 3 (Handover): Knuckle/coin tap acoustic test for 0% hollow voids, clean mitered trims & sealed silicone wet edges."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Finishing Engineer Ceramic Spec",
+            buyingFocus = "BS 5385 / EN 12004 C2TE polymer adhesive for <=0.5% vitrified porcelain, two-coat polymer tanking in wet zones & dye-lot/caliber match.",
+            checkpoints = listOf(
+                "Stage 1 (Prep & Tanking): Screed moisture check, laser 1:80 bathroom fall & brush-on elastomeric membrane cure test.",
+                "Stage 2 (Installation QA): EN 12004 adhesive full back-buttering (>=80–95% coverage), caliber matching & lippage leveling.",
+                "Stage 3 (Sign-Off): Non-hollow acoustic percussion inspection, movement-joint perimeter gaps & stain-resistant grouting."
+            )
+        )
+    }
+
+    TradeType.POP -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "P.O.P. Artisan Casting Rule",
+            buyingFocus = "Check roof for ANY leak first! Use dry lump-free 40kg POP bags + combed sisal filasse fiber; mix small pans so it doesn't set fast.",
+            checkpoints = listOf(
+                "Stage 1 (Level & Framing): Snap chalk/water-hose ceiling level around every room & hang dense binding wires.",
+                "Stage 2 (Casting/Boarding): Cast strong POP slabs with soaked filasse (or screw gypsum boards flush on metal channels).",
+                "Stage 3 (Dressing & Lights): Join seams smooth, cut recessed spotlight holes neatly & sand cleanly for painter's primer."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Ceiling Foreman Sag-Free QA",
+            buyingFocus = "Confirm roof water test before casting; keep wire hangers <=600mm spacing and lock cove LED troughs straight.",
+            checkpoints = listOf(
+                "Stage 1 (Datum & Drops): Laser datum line around perimeter walls; concrete/noggin hanger anchors @ <=600mm grid.",
+                "Stage 2 (Slabs / Channels): Full filasse reinforcement (or galvanized main-channel & furring stud grid for gypsum).",
+                "Stage 3 (Finish & MEP): Joint-tape skimming, spotlight & AC grill cutouts framed & bright torch graze-light flatness check."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Interior Engineer Ceiling Spec",
+            buyingFocus = "BS EN 13279 casting plaster + continuous sisal mesh OR 12.5mm moisture-grade gypsum on galvanized channels; laser datum <=2mm/3m.",
+            checkpoints = listOf(
+                "Stage 1 (Leak & Datum): Verified water-tight roof slab/truss clearance & laser datum +/-2mm perimeter leveling.",
+                "Stage 2 (Suspension Load): Galvanized wire/threaded rod hangers @ 600mm c/c, independent light/chandelier noggins.",
+                "Stage 3 (Finishing QA): Shadow-gap trim alignment, perforated joint-taping, first-fix spotlight clearance & graze-light inspection."
+            )
+        )
+    }
+}
+
+@Composable
+internal fun LiveQuantitySummaryCard(
+    title: String,
+    practitionerTier: PractitionerTier,
+    metrics: List<QuantityMetricItem>,
+    engineeringTip: String,
+    artisanTip: String = "Quick count: rounded up for direct market purchase."
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Engineering,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = practitionerTier.shortLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                metrics.forEach { metric ->
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = metric.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = metric.value,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            val tierNote = when (practitionerTier) {
+                PractitionerTier.EXPRESS_ARTISAN -> artisanTip
+                PractitionerTier.MASTER_FOREMAN -> "Foreman QA: $engineeringTip"
+                PractitionerTier.ENGINEER_QS_PRO -> "COREN / QS Spec: $engineeringTip"
+            }
+            Text(
+                text = tierNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SolarApplianceLoadAssistantCard(
+    batteryType: SolarBatteryType,
+    panelWattage: SolarPanelWattage,
+    onApplyEstimate: (SolarLoadEstimate) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var lightsFans by remember { mutableIntStateOf(6) }
+    var tvRouter by remember { mutableIntStateOf(2) }
+    var fridgeFreezer by remember { mutableIntStateOf(1) }
+    var heavyAcPump by remember { mutableIntStateOf(0) }
+    var backupHours by remember { mutableIntStateOf(8) }
+
+    val estimate = remember(
+        lightsFans,
+        tvRouter,
+        fridgeFreezer,
+        heavyAcPump,
+        backupHours,
+        batteryType,
+        panelWattage
+    ) {
+        MaterialQuantityEstimator.estimateSolarLoadFromAppliances(
+            lightingAndFansCount = lightsFans,
+            tvAndRouterCount = tvRouter,
+            fridgeOrFreezerCount = fridgeFreezer,
+            pumpingOrInverterAcCount = heavyAcPump,
+            backupHours = backupHours,
+            batteryType = batteryType,
+            panelWattage = panelWattage
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Home Appliance Load Calculator",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Est. ${estimate.totalRunningWatts}W • ${estimate.suggestedCapacity.label.substringBefore(" (")} • ${estimate.suggestedBatteryCount} bat.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("solar_load_toggle")
+                ) {
+                    Text(if (expanded) "Hide" else "Size Load")
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "Collapse load calculator" else "Expand load calculator",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Tick client's appliances to auto-size inverter kVA (0.8 PF + surge), battery bank & panels:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    CountStepperRow(
+                        title = "LED Lights & Ceiling Fans (~65W avg)",
+                        subtitle = "Bulbs, standing & ceiling fans",
+                        value = lightsFans,
+                        minValue = 0,
+                        maxValue = 30,
+                        onValueChange = { lightsFans = it },
+                        testTag = "solar_load_lights"
+                    )
+                    CountStepperRow(
+                        title = "TVs, Decoder & Starlink / Router (~140W)",
+                        subtitle = "Smart TV, DSTV & internet modem",
+                        value = tvRouter,
+                        minValue = 0,
+                        maxValue = 10,
+                        onValueChange = { tvRouter = it },
+                        testTag = "solar_load_tv"
+                    )
+                    CountStepperRow(
+                        title = "Inverter Fridge / Deep Freezer (~220W)",
+                        subtitle = "Continuous compressor duty cycle",
+                        value = fridgeFreezer,
+                        minValue = 0,
+                        maxValue = 6,
+                        onValueChange = { fridgeFreezer = it },
+                        testTag = "solar_load_fridge"
+                    )
+                    CountStepperRow(
+                        title = "1HP Pump / 1.5HP Inverter AC (~1,250W)",
+                        subtitle = "High-surge motor or inverter cooling load",
+                        value = heavyAcPump,
+                        minValue = 0,
+                        maxValue = 6,
+                        onValueChange = { heavyAcPump = it },
+                        testTag = "solar_load_heavy"
+                    )
+                    CountStepperRow(
+                        title = "Night Backup Duration (Hours)",
+                        subtitle = "Usable Wh sized for ${if (batteryType == SolarBatteryType.LIFEPO4_5KWH_48V) "80% DoD LiFePO4" else "50% DoD Tubular"}",
+                        value = backupHours,
+                        minValue = 2,
+                        maxValue = 24,
+                        onValueChange = { backupHours = it },
+                        testTag = "solar_load_hours"
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${estimate.totalRunningWatts}W load • Est. ${estimate.requiredKvaWithSurge} kVA peak",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Suggests ${estimate.suggestedCapacity.label.substringBefore(" (")} • ${estimate.suggestedBatteryCount} battery • ${estimate.suggestedPanelCount} panels (${Formatters.formatQty(estimate.backupEnergyKwhNeeded)} kWh)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { onApplyEstimate(estimate) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("solar_apply_load_btn")
+                        ) {
+                            Text("Apply")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CountStepperRow(
+    title: String,
+    subtitle: String,
+    value: Int,
+    minValue: Int,
+    maxValue: Int,
+    onValueChange: (Int) -> Unit,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilledTonalIconButton(
+                    onClick = { if (value > minValue) onValueChange(value - 1) },
+                    enabled = value > minValue,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTag}_minus")
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = "Decrease $title")
+                }
+                Text(
+                    text = value.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                FilledTonalIconButton(
+                    onClick = { if (value < maxValue) onValueChange(value + 1) },
+                    enabled = value < maxValue,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTag}_plus")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Increase $title")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ToggleSettingRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(testTag)
+        )
+    }
+}
+
+@Composable
+internal fun ApproachHintBanner(text: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+internal fun DimensionEntriesHeader(
+    title: String,
+    onAdd: () -> Unit,
+    addTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        FilledTonalButton(
+            onClick = onAdd,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(addTag)
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Add Item")
+        }
+    }
+}
+
+@Composable
+internal fun DimensionEntryCard(
+    entry: DimensionEntry,
+    canDelete: Boolean,
+    onUpdate: (DimensionEntry) -> Unit,
+    onDelete: () -> Unit,
+    tagPrefix: String
+) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = entry.label,
+                    onValueChange = { onUpdate(entry.copy(label = it)) },
+                    label = { Text("Room / Item Name") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                var qtyFocused by remember { mutableStateOf(false) }
+                var qtyText by remember(entry.id) { mutableStateOf(entry.quantity.toString()) }
+                LaunchedEffect(entry.quantity, qtyFocused) {
+                    if (!qtyFocused) {
+                        qtyText = entry.quantity.toString()
+                    }
+                }
+                OutlinedTextField(
+                    value = qtyText,
+                    onValueChange = { raw ->
+                        qtyText = raw
+                        raw.toIntOrNull()?.let { q ->
+                            if (q >= 1) onUpdate(entry.copy(quantity = q))
+                        }
+                    },
+                    label = { Text("Qty") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .width(76.dp)
+                        .onFocusChanged { qtyFocused = it.isFocused }
+                        .testTag("${tagPrefix}_qty")
+                )
+                if (canDelete) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Remove dimension entry")
+                    }
+                }
+            }
+
+            DimensionFieldWithUnit(
+                label = "Width / Length",
+                value = entry.width,
+                unit = entry.widthUnit,
+                onValueChange = { onUpdate(entry.copy(width = it)) },
+                onUnitChange = { onUpdate(entry.copy(widthUnit = it)) },
+                testTagPrefix = "${tagPrefix}_w"
+            )
+            DimensionFieldWithUnit(
+                label = "Height",
+                value = entry.height,
+                unit = entry.heightUnit,
+                onValueChange = { onUpdate(entry.copy(height = it)) },
+                onUnitChange = { onUpdate(entry.copy(heightUnit = it)) },
+                testTagPrefix = "${tagPrefix}_h"
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> EnumDropdownField(
+    label: String,
+    selectedLabel: String,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    testTag: String
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded }
+    ) {
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                .fillMaxWidth()
+                .testTag(testTag)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(option)) },
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}

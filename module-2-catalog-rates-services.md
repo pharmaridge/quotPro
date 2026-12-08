@@ -22,6 +22,7 @@
 |---|---|---|---|---|
 | 2026-12-08 | Added top-of-file Agent Protocol directive to MarketRatesScreen | `MarketRatesScreen.kt` | Protocol rollout across M2 UI entrypoint | Worked |
 | 2026-12-08 | Seeded `Tiling` (`tile_*`) & `P.O.P. & Ceilings` (`pop_*`) market rates, 4 default artisan services, and dialog categories | `AppDatabase.kt`, `MarketRatesScreen.kt` | Support full rate overrides and custom catalog items for Tiling and P.O.P. | Worked |
+| 2026-12-08 | Upgraded Materials / Extra Services switcher to Material 3 `PrimaryTabRow` | `MarketRatesScreen.kt` | Replace chip toggle row with accessible Material 3 tabbed navigation | Worked |
 
 ## 4. Protected Fixes
 - **Non-Destructive Catalog Seeding**: `ensureSeededCatalog()` preserves user-modified unit prices when seeding missing catalog keys after schema upgrades.

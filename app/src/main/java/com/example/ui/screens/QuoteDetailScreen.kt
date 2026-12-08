@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.local.QuotationItemEntity
@@ -191,401 +193,566 @@ fun QuoteDetailScreen(
                 }
             }
 
+            var detailTab by remember(q.id) { mutableIntStateOf(0) }
+            var stageFilter by remember(q.id) { mutableStateOf<Int?>(null) }
+            val filteredGroupedStageItems = remember(groupedStageItems, stageFilter) {
+                if (stageFilter == null) groupedStageItems
+                else groupedStageItems.filter { it.first == stageFilter }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
                 contentAlignment = Alignment.TopCenter
             ) {
-                LazyColumn(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .widthIn(max = 720.dp),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .widthIn(max = 720.dp)
                 ) {
-                    // Consistent Artisan / Engineer Personal Branding Header
-                    item {
-                        Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.EmeraldDeep)
+                    // Consistent Artisan / Engineer Personal Branding Header (compact, stays pinned above tabs)
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = com.example.ui.theme.EmeraldDeep),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = activeBrandBiz.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BrassGold,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                Text(
+                                    text = Formatters.formatNaira(q.grandTotal),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = BrassGold,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text(
-                                    text = q.title,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Prepared by: $activeBrandName • $tradeTitle • Powered by Quote Ridge",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.88f)
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("DRAFT", "SENT", "APPROVED").forEach { statusOpt ->
-                                        FilterChip(
-                                            selected = q.status == statusOpt,
-                                            onClick = { onUpdateStatus(q.id, statusOpt) },
-                                            label = { Text(statusOpt) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = BrassGold,
-                                                selectedLabelColor = Color(0xFF211600),
-                                                labelColor = Color.White
-                                            )
+                            }
+                            Text(
+                                text = q.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Prepared by: $activeBrandName • $tradeTitle • Powered by Quote Ridge",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("DRAFT", "SENT", "APPROVED").forEach { statusOpt ->
+                                    FilterChip(
+                                        selected = q.status == statusOpt,
+                                        onClick = { onUpdateStatus(q.id, statusOpt) },
+                                        label = { Text(statusOpt) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BrassGold,
+                                            selectedLabelColor = Color(0xFF211600),
+                                            labelColor = Color.White
                                         )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Client & Scope Card
-                    item {
-                        Card(shape = RoundedCornerShape(16.dp)) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text("Client & Job Sizes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                details.project?.let { proj ->
-                                    Text(
-                                        "Project: ${proj.title} (${proj.status.replace('_', ' ')})",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                val customer = details.customerProfile
-                                val displayClient = customer?.fullName?.takeIf { it.isNotBlank() } ?: q.clientName
-                                Text("Client: $displayClient", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                customer?.companyOrLabel?.takeIf { it.isNotBlank() }?.let {
-                                    Text("Organization: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                }
-                                if (q.clientPhone.isNotBlank()) Text("Phone: ${q.clientPhone}", style = MaterialTheme.typography.bodySmall)
-                                customer?.email?.takeIf { it.isNotBlank() }?.let {
-                                    Text("Email: $it", style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (q.clientAddress.isNotBlank()) Text("Site: ${q.clientAddress}", style = MaterialTheme.typography.bodySmall)
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                Text("Scope: ${q.scopeSummary}", style = MaterialTheme.typography.bodySmall)
-                                Text("Dimensions: ${q.dimensionSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Team: ${q.workerCount} worker(s) • Start: ${Formatters.formatDate(q.projectStartDateEpoch)}", style = MaterialTheme.typography.bodySmall)
-                                if (q.notes.isNotBlank()) {
-                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                    Text("Notes: ${q.notes}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
                             }
                         }
                     }
 
-                    // Blockwork (+/-) Damages Summary
-                    if (blockSummary != null) {
-                        item {
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text("Block Count & (+/-) Damages Breakdown", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column {
-                                            Text("Net Wall Blocks", style = MaterialTheme.typography.labelSmall)
-                                            Text("${blockSummary.netBlocksRequired}", fontWeight = FontWeight.Bold)
-                                            Text("Fdn ${blockSummary.foundationBlocks} / Sup ${blockSummary.superstructureBlocks}", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        Column {
-                                            Text("+Damages Buffer", style = MaterialTheme.typography.labelSmall)
-                                            Text("+${blockSummary.plusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text("Gross: ${blockSummary.grossRecommendedPurchase}", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        Column {
-                                            Text("-Est. Breakage", style = MaterialTheme.typography.labelSmall)
-                                            Text("-${blockSummary.minusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                                            Text("Usable: ${blockSummary.netUsableAfterDamage}", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Client-Supplied Materials Readiness Checklist (Labor-Only quotes)
-                    if (clientChecklist.isNotEmpty()) {
-                        item {
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
+                    // Material 3 Tab Organization (Overview | Stage BOQ | Timeline & Notes)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        PrimaryTabRow(selectedTabIndex = detailTab) {
+                            Tab(
+                                selected = detailTab == 0,
+                                onClick = { detailTab = 0 },
+                                text = {
                                     Text(
-                                        "Client-Supplied Materials Readiness Checklist",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
+                                        text = "Overview",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (detailTab == 0) FontWeight.Bold else FontWeight.Medium
                                     )
-                                    Text(
-                                        "Ensure these items are on site before commencement:",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    clientChecklist.forEach { entry ->
-                                        Text("• $entry", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Stage-by-Stage Materials, Workmanship & Services Breakdown
-                    item {
-                        Text(
-                            if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
-                                "Stage-by-Stage Workmanship Price List"
-                            } else {
-                                "Stage-by-Stage Price List (Materials & Labor)"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    groupedStageItems.forEach { (stageOrder, stageItems) ->
-                        val stageMeta = stageLookup[stageOrder]
-                        val stageTitle = when {
-                            stageMeta != null -> "Stage ${stageMeta.stageOrder}: ${stageMeta.stageName}"
-                            stageOrder == 0 -> "Optional Site & Engineering Services"
-                            else -> stageItems.firstOrNull { it.stageName.isNotBlank() }?.stageName ?: "Stage $stageOrder"
-                        }
-                        val stageSubtotal = stageItems.sumOf { entry ->
-                            if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
-                        }
-                        item(key = "stage_header_$stageOrder") {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                },
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                        Text(
-                                            text = stageTitle,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        if (stageMeta != null) {
-                                            Text(
-                                                text = "${stageMeta.durationDays} day(s) • Est. ${Formatters.formatDate(stageMeta.estimatedCompletionEpoch)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                            )
-                                        }
-                                    }
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("detail_tab_overview")
+                            )
+                            Tab(
+                                selected = detailTab == 1,
+                                onClick = { detailTab = 1 },
+                                text = {
                                     Text(
-                                        text = Formatters.formatNaira(stageSubtotal),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        text = "Stage BOQ (${details.items.size})",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (detailTab == 1) FontWeight.Bold else FontWeight.Medium
                                     )
-                                }
-                            }
-                        }
-                        items(stageItems, key = { it.id }) { item ->
-                            val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
-                            val isService = item.category == LineItemCategory.SERVICE.name
-                            val isLabor = item.category == LineItemCategory.LABOR.name
-                            val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    when {
-                                        isLabor -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                        isService -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-                                        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                    }
-                                ),
+                                },
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { editingSavedItem = item }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("detail_tab_boq")
+                            )
+                            Tab(
+                                selected = detailTab == 2,
+                                onClick = { detailTab = 2 },
+                                text = {
+                                    Text(
+                                        text = "Timeline & Notes",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (detailTab == 2) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("detail_tab_timeline")
+                            )
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        when (detailTab) {
+                            0 -> {
+                                // Client & Scope Card
+                                item {
+                                    Card(shape = RoundedCornerShape(16.dp)) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Text(
-                                                text = item.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            if (isService) {
-                                                StatusPill(
-                                                    text = "Service",
-                                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                            Text("Client & Job Sizes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            details.project?.let { proj ->
+                                                Text(
+                                                    "Project: ${proj.title} (${proj.status.replace('_', ' ')})",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.SemiBold
                                                 )
-                                            } else if (isLabor) {
-                                                StatusPill(
-                                                    text = "Labor",
-                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            }
+                                            val customer = details.customerProfile
+                                            val displayClient = customer?.fullName?.takeIf { it.isNotBlank() } ?: q.clientName
+                                            Text("Client: $displayClient", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                            customer?.companyOrLabel?.takeIf { it.isNotBlank() }?.let {
+                                                Text("Organization: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                            if (q.clientPhone.isNotBlank()) Text("Phone: ${q.clientPhone}", style = MaterialTheme.typography.bodySmall)
+                                            customer?.email?.takeIf { it.isNotBlank() }?.let {
+                                                Text("Email: $it", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            if (q.clientAddress.isNotBlank()) Text("Site: ${q.clientAddress}", style = MaterialTheme.typography.bodySmall)
+                                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                            Text("Scope: ${q.scopeSummary}", style = MaterialTheme.typography.bodySmall)
+                                            Text("Dimensions: ${q.dimensionSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Team: ${q.workerCount} worker(s) • Start: ${Formatters.formatDate(q.projectStartDateEpoch)}", style = MaterialTheme.typography.bodySmall)
+                                            if (q.notes.isNotBlank()) {
+                                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                                Text("Notes: ${q.notes}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Blockwork (+/-) Damages Summary
+                                if (blockSummary != null) {
+                                    item {
+                                        Card(
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text("Block Count & (+/-) Damages Breakdown", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Column {
+                                                        Text("Net Wall Blocks", style = MaterialTheme.typography.labelSmall)
+                                                        Text("${blockSummary.netBlocksRequired}", fontWeight = FontWeight.Bold)
+                                                        Text("Fdn ${blockSummary.foundationBlocks} / Sup ${blockSummary.superstructureBlocks}", style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                    Column {
+                                                        Text("+Damages Buffer", style = MaterialTheme.typography.labelSmall)
+                                                        Text("+${blockSummary.plusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                        Text("Gross: ${blockSummary.grossRecommendedPurchase}", style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                    Column {
+                                                        Text("-Est. Breakage", style = MaterialTheme.typography.labelSmall)
+                                                        Text("-${blockSummary.minusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                                        Text("Usable: ${blockSummary.netUsableAfterDamage}", style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Client-Supplied Materials Readiness Checklist (Labor-Only quotes)
+                                if (clientChecklist.isNotEmpty()) {
+                                    item {
+                                        Card(
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    "Client-Supplied Materials Readiness Checklist",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
                                                 )
-                                            } else if (isPlus) {
-                                                StatusPill(
-                                                    text = "+Buffer",
-                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                Text(
+                                                    "Ensure these items are on site before commencement:",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                clientChecklist.forEach { entry ->
+                                                    Text("• $entry", style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Stage-by-Stage Totals & Final Financial Summary
+                                item {
+                                    val itemizedLaborSum = details.items
+                                        .filter { it.category == LineItemCategory.LABOR.name }
+                                        .sumOf { it.totalPrice }
+                                    val allStagesSubtotal = groupedStageItems.sumOf { (_, stageItems) ->
+                                        stageItems.sumOf { entry ->
+                                            if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
+                                        }
+                                    }
+                                    val laborAdj = q.laborFee - itemizedLaborSum
+
+                                    Card(
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text("Stage Totals & Final Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            groupedStageItems.forEach { (stageOrder, stageItems) ->
+                                                val stageMeta = stageLookup[stageOrder]
+                                                val stageTitle = when {
+                                                    stageMeta != null -> "Stage ${stageMeta.stageOrder}: ${stageMeta.stageName}"
+                                                    stageOrder == 0 -> "Extra Site Services"
+                                                    else -> stageItems.firstOrNull { it.stageName.isNotBlank() }?.stageName ?: "Stage $stageOrder"
+                                                }
+                                                val stageSub = stageItems.sumOf { entry ->
+                                                    if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
+                                                }
+                                                SummaryRow(stageTitle, Formatters.formatNaira(stageSub))
+                                            }
+                                            HorizontalDivider()
+                                            SummaryRow("All Stages Combined Total", Formatters.formatNaira(allStagesSubtotal))
+                                            SummaryRow("Materials Portion", Formatters.formatNaira(q.materialsSubtotal))
+                                            if (q.servicesSubtotal > 0) {
+                                                SummaryRow("Extra Services Portion", Formatters.formatNaira(q.servicesSubtotal))
+                                            }
+                                            if (q.damagesPlusTotal > 0 || q.damagesMinusTotal > 0) {
+                                                val net = q.damagesPlusTotal - q.damagesMinusTotal
+                                                SummaryRow("Damages (+/-) Adjustment", (if (net >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(net)))
+                                            }
+                                            SummaryRow("Workmanship Portion (${q.workerCount} workers)", Formatters.formatNaira(q.laborFee))
+                                            if (kotlin.math.abs(laborAdj) >= 1.0) {
+                                                SummaryRow(
+                                                    "Custom Labor Rate Adjustment",
+                                                    (if (laborAdj >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(laborAdj))
+                                                )
+                                            }
+                                            SummaryRow("Transport & Logistics", Formatters.formatNaira(q.logisticsFee))
+                                            HorizontalDivider()
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("FINAL GRAND TOTAL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = Formatters.formatNaira(q.grandTotal),
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold
                                                 )
                                             }
                                         }
-                                        if (item.specification.isNotBlank()) {
-                                            Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Text(
-                                            text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
                                     }
-                                    Text(
-                                        text = (if (isMinus) "-" else "") + Formatters.formatNaira(item.totalPrice),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isMinus) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                                    )
                                 }
                             }
-                        }
-                    }
 
-                    // Stages Timeline
-                    item {
-                        Spacer(Modifier.height(4.dp))
-                        Text("Work Stages & Finish Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    items(details.stages.sortedBy { it.stageOrder }) { stage ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${stage.stageOrder}. ${stage.stageName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    Text("${stage.durationDays} day(s) • ${stage.milestonePercent}% milestone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            1 -> {
+                                // Stage-by-Stage Materials, Workmanship & Services Breakdown
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
+                                                "Stage-by-Stage Workmanship Price List"
+                                            } else {
+                                                "Stage-by-Stage Price List (Materials & Labor)"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Tap any line item to adjust quantity or Naira rate directly.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (groupedStageItems.size > 1) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                item {
+                                                    FilterChip(
+                                                        selected = stageFilter == null,
+                                                        onClick = { stageFilter = null },
+                                                        label = { Text("All Stages (${details.items.size})") },
+                                                        modifier = Modifier.testTag("detail_stage_filter_all")
+                                                    )
+                                                }
+                                                items(groupedStageItems) { (order, sItems) ->
+                                                    val label = if (order == 0) "Services (${sItems.size})" else "Stage $order (${sItems.size})"
+                                                    FilterChip(
+                                                        selected = stageFilter == order,
+                                                        onClick = { stageFilter = if (stageFilter == order) null else order },
+                                                        label = { Text(label) },
+                                                        modifier = Modifier.testTag("detail_stage_filter_$order")
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                StatusPill(
-                                    text = Formatters.formatDate(stage.estimatedCompletionEpoch),
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                    }
 
-                    // Stage-by-Stage Totals & Final Financial Summary
-                    item {
-                        val itemizedLaborSum = details.items
-                            .filter { it.category == LineItemCategory.LABOR.name }
-                            .sumOf { it.totalPrice }
-                        val allStagesSubtotal = groupedStageItems.sumOf { (_, stageItems) ->
-                            stageItems.sumOf { entry ->
-                                if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
-                            }
-                        }
-                        val laborAdj = q.laborFee - itemizedLaborSum
-
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("Stage Totals & Final Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                groupedStageItems.forEach { (stageOrder, stageItems) ->
+                                filteredGroupedStageItems.forEach { (stageOrder, stageItems) ->
                                     val stageMeta = stageLookup[stageOrder]
                                     val stageTitle = when {
                                         stageMeta != null -> "Stage ${stageMeta.stageOrder}: ${stageMeta.stageName}"
-                                        stageOrder == 0 -> "Extra Site Services"
+                                        stageOrder == 0 -> "Optional Site & Engineering Services"
                                         else -> stageItems.firstOrNull { it.stageName.isNotBlank() }?.stageName ?: "Stage $stageOrder"
                                     }
-                                    val stageSub = stageItems.sumOf { entry ->
+                                    val stageSubtotal = stageItems.sumOf { entry ->
                                         if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
                                     }
-                                    SummaryRow(stageTitle, Formatters.formatNaira(stageSub))
+                                    item(key = "stage_header_$stageOrder") {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    Text(
+                                                        text = stageTitle,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                    if (stageMeta != null) {
+                                                        Text(
+                                                            text = "${stageMeta.durationDays} day(s) • Est. ${Formatters.formatDate(stageMeta.estimatedCompletionEpoch)}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = Formatters.formatNaira(stageSubtotal),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
+                                        }
+                                    }
+                                    items(stageItems, key = { it.id }) { item ->
+                                        val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
+                                        val isService = item.category == LineItemCategory.SERVICE.name
+                                        val isLabor = item.category == LineItemCategory.LABOR.name
+                                        val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                when {
+                                                    isLabor -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                                    isService -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                                }
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { editingSavedItem = item }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = item.name,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            modifier = Modifier.weight(1f, fill = false)
+                                                        )
+                                                        if (isService) {
+                                                            StatusPill(
+                                                                text = "Service",
+                                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                                                            )
+                                                        } else if (isLabor) {
+                                                            StatusPill(
+                                                                text = "Labor",
+                                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                            )
+                                                        } else if (isPlus) {
+                                                            StatusPill(
+                                                                text = "+Buffer",
+                                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                            )
+                                                        }
+                                                    }
+                                                    if (item.specification.isNotBlank()) {
+                                                        Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    Text(
+                                                        text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                                Text(
+                                                    text = (if (isMinus) "-" else "") + Formatters.formatNaira(item.totalPrice),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isMinus) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                                HorizontalDivider()
-                                SummaryRow("All Stages Combined Total", Formatters.formatNaira(allStagesSubtotal))
-                                SummaryRow("Materials Portion", Formatters.formatNaira(q.materialsSubtotal))
-                                if (q.servicesSubtotal > 0) {
-                                    SummaryRow("Extra Services Portion", Formatters.formatNaira(q.servicesSubtotal))
+                            }
+
+                            else -> {
+                                // Stages Timeline & Dedicated Notes Card
+                                item {
+                                    Text("Work Stages & Finish Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 }
-                                if (q.damagesPlusTotal > 0 || q.damagesMinusTotal > 0) {
-                                    val net = q.damagesPlusTotal - q.damagesMinusTotal
-                                    SummaryRow("Damages (+/-) Adjustment", (if (net >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(net)))
+                                items(details.stages.sortedBy { it.stageOrder }) { stage ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("${stage.stageOrder}. ${stage.stageName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                                Text("${stage.durationDays} day(s) • ${stage.milestonePercent}% milestone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            StatusPill(
+                                                text = Formatters.formatDate(stage.estimatedCompletionEpoch),
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
                                 }
-                                SummaryRow("Workmanship Portion (${q.workerCount} workers)", Formatters.formatNaira(q.laborFee))
-                                if (kotlin.math.abs(laborAdj) >= 1.0) {
-                                    SummaryRow(
-                                        "Custom Labor Rate Adjustment",
-                                        (if (laborAdj >= 0) "+" else "-") + Formatters.formatNaira(kotlin.math.abs(laborAdj))
-                                    )
-                                }
-                                SummaryRow("Transport & Logistics", Formatters.formatNaira(q.logisticsFee))
-                                HorizontalDivider()
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("FINAL GRAND TOTAL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = Formatters.formatNaira(q.grandTotal),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                item {
+                                    Card(
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Quotation Notes & Terms",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                TextButton(
+                                                    onClick = { showEditNotesDialog = true },
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("detail_notes_card_edit_btn")
+                                                ) {
+                                                    Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Edit Notes")
+                                                }
+                                            }
+                                            HorizontalDivider()
+                                            Text(
+                                                text = q.notes.ifBlank { "No custom payment terms or site notes added yet. Tap Edit Notes to include mobilization terms and quotation validity." },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (q.notes.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

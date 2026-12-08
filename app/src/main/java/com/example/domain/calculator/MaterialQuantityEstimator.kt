@@ -114,15 +114,16 @@ object MaterialQuantityEstimator {
             config.includeFootingConcreteAndLintel
 
         if (includeConcreteAndRebar) {
+            val cementGradeMult = config.concreteMixGrade.cementMultiplier
             if (config.scope.includesFoundation) {
                 val footingVolM3 = totalWallRunM * trenchWidthM * 0.15
-                footingCement = ceil(footingVolM3 * 6.5).coerceAtLeast(2.0)
+                footingCement = ceil(footingVolM3 * 6.5 * cementGradeMult).coerceAtLeast(2.0)
                 footingSand = ceil(footingVolM3 * 0.75).coerceAtLeast(1.0)
                 footingGranite = ceil(footingVolM3 * 1.15).coerceAtLeast(1.0)
             }
             if (config.scope.includesSuperstructure) {
                 val lintelVolM3 = totalWallRunM * 0.225 * 0.225 * 1.15
-                lintelCement = ceil(lintelVolM3 * 7.0).coerceAtLeast(2.0)
+                lintelCement = ceil(lintelVolM3 * 7.0 * cementGradeMult).coerceAtLeast(2.0)
                 lintelSand = ceil(lintelVolM3 * 0.7).coerceAtLeast(1.0)
                 lintelGranite = ceil(lintelVolM3 * 1.1).coerceAtLeast(1.0)
                 rebarY12Lengths = ceil((totalWallRunM * 4.2) / 12.0).coerceAtLeast(2.0)
@@ -492,7 +493,8 @@ object MaterialQuantityEstimator {
                 config.skirtingOrWallMeters.coerceAtLeast(0.0) * config.wallHeightMeters.coerceIn(1.2, 3.6)
         }
 
-        val wastageFactor = 1.0 + (config.wastagePercent.coerceAtLeast(0.0) / 100.0)
+        val effectiveWastagePct = config.wastagePercent.coerceAtLeast(0.0) + config.layoutPattern.extraWastagePct
+        val wastageFactor = 1.0 + (effectiveWastagePct / 100.0)
         val netArea = floorArea + skirtingOrWallArea
         val grossFloorArea = floorArea * wastageFactor
         val grossWallArea = skirtingOrWallArea * wastageFactor
@@ -591,4 +593,73 @@ object MaterialQuantityEstimator {
             primerAndFinishingSets = primerSets
         )
     }
+
+    /**
+     * Interactive Nigerian Solar Load Sizing calculator:
+     * - Power factor = 0.8 + 25% motor/surge headroom -> picks matching SolarInverterCapacity
+     * - Backup battery sizing: LiFePO4 5kWh (80% DoD, 0.90 eff -> 3.6kWh usable) vs Tubular 220Ah 12V (50% DoD, 0.85 eff -> 1.12kWh usable)
+     * - Nigerian Peak Sun Hours = 4.5 hrs/day @ 0.80 array efficiency
+     */
+    fun estimateSolarLoadFromAppliances(
+        lightingAndFansCount: Int,
+        tvAndRouterCount: Int,
+        fridgeOrFreezerCount: Int,
+        pumpingOrInverterAcCount: Int,
+        backupHours: Int,
+        batteryType: SolarBatteryType,
+        panelWattage: SolarPanelWattage
+    ): SolarLoadEstimate {
+        val lightsW = lightingAndFansCount.coerceAtLeast(0) * 65
+        val tvW = tvAndRouterCount.coerceAtLeast(0) * 140
+        val fridgeW = fridgeOrFreezerCount.coerceAtLeast(0) * 220
+        val heavyW = pumpingOrInverterAcCount.coerceAtLeast(0) * 1250
+        val runningWatts = (lightsW + tvW + fridgeW + heavyW).coerceAtLeast(150)
+
+        val requiredKva = ((runningWatts / (1000.0 * 0.80)) * 1.25 * 10.0).roundToInt() / 10.0
+        val capacity = when {
+            requiredKva <= 1.5 -> SolarInverterCapacity.KVA_1_5_12V
+            requiredKva <= 3.5 -> SolarInverterCapacity.KVA_3_5_24V
+            requiredKva <= 5.0 -> SolarInverterCapacity.KVA_5_0_48V
+            else -> SolarInverterCapacity.KVA_10_0_48V
+        }
+
+        val hours = backupHours.coerceIn(2, 24)
+        val dutyFactor = 0.65
+        val backupKwhNeeded = ((runningWatts * hours * dutyFactor / 1000.0) * 10.0).roundToInt() / 10.0
+
+        val suggestedBatt = when (batteryType) {
+            SolarBatteryType.LIFEPO4_5KWH_48V -> {
+                val usablePerPack = 5.0 * 0.80 * 0.90 // 3.6 kWh usable
+                ceil(backupKwhNeeded / usablePerPack).toInt().coerceAtLeast(capacity.suggestedLithiumCount)
+            }
+            SolarBatteryType.TUBULAR_220AH_12V -> {
+                val usablePerCell = (220.0 * 12.0 / 1000.0) * 0.50 * 0.85 // ~1.12 kWh usable
+                val rawCount = ceil(backupKwhNeeded / usablePerCell).toInt()
+                val stringVoltageCount = when (capacity) {
+                    SolarInverterCapacity.KVA_1_5_12V -> 1
+                    SolarInverterCapacity.KVA_3_5_24V -> 2
+                    SolarInverterCapacity.KVA_5_0_48V, SolarInverterCapacity.KVA_10_0_48V -> 4
+                }
+                val strings = ceil(rawCount.coerceAtLeast(capacity.suggestedTubularCount).toDouble() / stringVoltageCount).toInt().coerceAtLeast(1)
+                strings * stringVoltageCount
+            }
+        }
+
+        val dailyEnergyWh = backupKwhNeeded * 1000.0 * 1.25
+        val panelWattsNeeded = dailyEnergyWh / (4.5 * 0.80)
+        val suggestedPanels = max(
+            ceil(panelWattsNeeded / panelWattage.watts).toInt(),
+            capacity.suggestedPanels550W
+        ).coerceAtLeast(2)
+
+        return SolarLoadEstimate(
+            totalRunningWatts = runningWatts,
+            requiredKvaWithSurge = requiredKva,
+            suggestedCapacity = capacity,
+            suggestedBatteryCount = suggestedBatt,
+            suggestedPanelCount = suggestedPanels,
+            backupEnergyKwhNeeded = backupKwhNeeded
+        )
+    }
 }
+

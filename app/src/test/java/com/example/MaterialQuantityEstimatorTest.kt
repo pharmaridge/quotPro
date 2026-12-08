@@ -244,4 +244,68 @@ class MaterialQuantityEstimatorTest {
         assertTrue(gypsumQty.screwAndTapeSets >= 2.0)
         assertEquals(0.0, gypsumQty.filasseFiberKg, 0.01)
     }
+
+    @Test
+    fun solarApplianceLoadCalculatorSizesInverterBatteriesAndPanels() {
+        val midSizing = MaterialQuantityEstimator.estimateSolarLoadFromAppliances(
+            lightingAndFansCount = 8,
+            tvAndRouterCount = 2,
+            fridgeOrFreezerCount = 1,
+            pumpingOrInverterAcCount = 1,
+            backupHours = 8,
+            batteryType = SolarBatteryType.LIFEPO4_5KWH_48V,
+            panelWattage = SolarPanelWattage.MONO_550W
+        )
+        assertEquals(2270, midSizing.totalRunningWatts)
+        assertEquals(3.5, midSizing.requiredKvaWithSurge, 0.01)
+        assertEquals(SolarInverterCapacity.KVA_3_5_24V, midSizing.suggestedCapacity)
+
+        val lithiumSizing = MaterialQuantityEstimator.estimateSolarLoadFromAppliances(
+            lightingAndFansCount = 8,
+            tvAndRouterCount = 4,
+            fridgeOrFreezerCount = 2,
+            pumpingOrInverterAcCount = 1,
+            backupHours = 10,
+            batteryType = SolarBatteryType.LIFEPO4_5KWH_48V,
+            panelWattage = SolarPanelWattage.MONO_550W
+        )
+        assertEquals(2770, lithiumSizing.totalRunningWatts)
+        assertTrue(lithiumSizing.requiredKvaWithSurge > 3.5)
+        assertEquals(SolarInverterCapacity.KVA_5_0_48V, lithiumSizing.suggestedCapacity)
+        assertTrue(lithiumSizing.suggestedBatteryCount >= 1)
+        assertTrue(lithiumSizing.suggestedPanelCount >= 8)
+
+        val tubularSizing = MaterialQuantityEstimator.estimateSolarLoadFromAppliances(
+            lightingAndFansCount = 8,
+            tvAndRouterCount = 4,
+            fridgeOrFreezerCount = 2,
+            pumpingOrInverterAcCount = 1,
+            backupHours = 10,
+            batteryType = SolarBatteryType.TUBULAR_220AH_12V,
+            panelWattage = SolarPanelWattage.MONO_550W
+        )
+        assertEquals(0, tubularSizing.suggestedBatteryCount % 4)
+        assertTrue(tubularSizing.suggestedBatteryCount > lithiumSizing.suggestedBatteryCount)
+    }
+
+    @Test
+    fun diagonalTileLayoutAndStructuralConcreteMixScaleQuantities() {
+        val straight = MaterialQuantityEstimator.estimateTilingQuantities(
+            TilingConfig(layoutPattern = TileLayoutPattern.STRAIGHT_GRID)
+        )
+        val diagonal = MaterialQuantityEstimator.estimateTilingQuantities(
+            TilingConfig(layoutPattern = TileLayoutPattern.DIAGONAL_BRICKBOND)
+        )
+        assertTrue(diagonal.grossTileAreaSqM > straight.grossTileAreaSqM)
+        assertTrue(diagonal.totalCartons >= straight.totalCartons)
+
+        val standardMix = MaterialQuantityEstimator.estimateBlockworkQuantities(
+            BlockworkConfig(concreteMixGrade = ConcreteMixGrade.STANDARD_1_3_6)
+        )
+        val richMix = MaterialQuantityEstimator.estimateBlockworkQuantities(
+            BlockworkConfig(concreteMixGrade = ConcreteMixGrade.STRUCTURAL_1_2_4)
+        )
+        assertTrue(richMix.footingCementBags > standardMix.footingCementBags)
+        assertTrue(richMix.lintelCementBags >= standardMix.lintelCementBags)
+    }
 }

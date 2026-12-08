@@ -28,6 +28,32 @@ data class DimensionEntry(
     val areaSqMeters: Double get() = widthMeters * heightMeters * quantity.coerceAtLeast(1)
 }
 
+enum class PractitionerTier(
+    val shortLabel: String,
+    val title: String,
+    val subtitle: String,
+    val siteNote: String
+) {
+    EXPRESS_ARTISAN(
+        shortLabel = "Quick Artisan",
+        title = "Express / Artisan Mode",
+        subtitle = "Plain market counts (bags, bars, cartons, points) for fast quoting",
+        siteNote = "Plain Nigerian market names & fast standard site defaults"
+    ),
+    MASTER_FOREMAN(
+        shortLabel = "Master Foreman",
+        title = "Site Foreman Standard",
+        subtitle = "Nigerian site sequence, offcut/damage buffers & proven brands",
+        siteNote = "Balances practical site offcuts, local market brands & clear milestones"
+    ),
+    ENGINEER_QS_PRO(
+        shortLabel = "Engineer / QS Pro",
+        title = "Site Engineer / QS BOQ",
+        subtitle = "Full engineering specs: mix ratios, caliper gauges, hydro & Megger QC",
+        siteNote = "COREN/NIOB tolerances, caliper check, 6-bar pressure, Megger & BMS CAN/RS485 specs"
+    )
+}
+
 enum class QuoteExecutionMode(
     val shortLabel: String,
     val title: String,
@@ -148,7 +174,8 @@ enum class GlassOption(val label: String, val rateKey: String) {
     CLEAR_5MM("Clear Glass 5mm", "alum_glass_clear_sqm"),
     TINTED_5MM("Tinted Glass 5mm (Green / Blue / Bronze)", "alum_glass_tinted_sqm"),
     REFLECTIVE_6MM("Reflective Stopsol Glass 6mm", "alum_glass_reflective_sqm"),
-    FROSTED_5MM("Frosted / Obscure Glass 5mm (Toilet)", "alum_glass_tinted_sqm")
+    FROSTED_5MM("Frosted / Obscure Glass 5mm (Toilet)", "alum_glass_tinted_sqm"),
+    TEMPERED_6MM("Tempered / Toughened Safety Glass 6mm", "alum_glass_reflective_sqm")
 }
 
 data class AluminumConfig(
@@ -158,6 +185,7 @@ data class AluminumConfig(
     val glassOption: GlassOption = GlassOption.TINTED_5MM,
     val profileFinish: String = "Powder-Coated Black",
     val includeMosquitoNet: Boolean = true,
+    val includeBurglaryBars: Boolean = false,
     val standardLengthMeters: Double = 6.4,
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
@@ -198,13 +226,22 @@ enum class SteelSectionType(val label: String, val rateKey: String) {
     ANGLE_IRON_40("40×40mm Angle Iron", "weld_angle_40_6m")
 }
 
+enum class SteelWallGauge(val label: String, val multiplier: Double) {
+    LIGHT_1_2MM("1.2mm Light Market Gauge", 0.88),
+    STANDARD_1_5MM("1.5mm Standard Fabrication Gauge", 1.0),
+    HEAVY_2_0MM("2.0mm Heavy Full-Gauge Mill Steel", 1.18)
+}
+
 data class WeldingConfig(
     val approach: WeldingApproach = WeldingApproach.HEAVY_CUSTOM_FULL_CLAD,
     val subtype: WeldingWorkSubtype = WeldingWorkSubtype.DOUBLE_SWING_GATE,
     val steelSection: SteelSectionType = SteelSectionType.SQUARE_PIPE_50,
+    val steelWallGauge: SteelWallGauge = SteelWallGauge.STANDARD_1_5MM,
     val barSpacingMm: Double = 125.0,
     val designStyle: String = "Modern Geometric + Anti-Rust",
     val includeAntiRustAndPaint: Boolean = true,
+    val includeBodyFillerPutty: Boolean = false,
+    val includeSiteGeneratorFuel: Boolean = false,
     val standardLengthMeters: Double = 6.0,
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
@@ -246,6 +283,11 @@ enum class BlockSize(val label: String, val lengthM: Double, val heightM: Double
     FIVE_INCH("5-Inch Partition Block (125×225×450mm)", 0.45, 0.225, 0.125, "block_5_inch")
 }
 
+enum class ConcreteMixGrade(val label: String, val cementMultiplier: Double, val specNote: String) {
+    STANDARD_1_3_6("Standard 1:3:6 Footing / 1:2:4 Lintel", 1.0, "1:3:6 footing blinding & 1:2:4 reinforced lintels (Grade 42.5 cement)"),
+    STRUCTURAL_1_2_4("Heavy 1:2:4 Structural Concrete Mix", 1.18, "Rich 1:2:4 Grade C20 structural mix (<=0.5 w/c ratio, 42.5 cement)")
+}
+
 data class WallSegmentEntry(
     val id: String = UUID.randomUUID().toString(),
     val label: String = "Main Outside Walls",
@@ -259,6 +301,7 @@ data class WallSegmentEntry(
 data class BlockworkConfig(
     val approach: BlockworkApproach = BlockworkApproach.STANDARD_MORTAR_WITH_REBAR,
     val mortarMixRatio: MortarMixRatio = MortarMixRatio.STANDARD_1_6,
+    val concreteMixGrade: ConcreteMixGrade = ConcreteMixGrade.STANDARD_1_3_6,
     val scope: BlockworkScope = BlockworkScope.WHOLE_BUILDING,
     val blockSize: BlockSize = BlockSize.NINE_INCH,
     val wallSegments: List<WallSegmentEntry> = listOf(
@@ -275,7 +318,8 @@ data class BlockworkConfig(
     val openingsDeductionSqM: Double = 18.0,
     val plusDamagesPercent: Double = 8.0,
     val minusDamagesPercent: Double = 3.0,
-    val includeFootingConcreteAndLintel: Boolean = true
+    val includeFootingConcreteAndLintel: Boolean = true,
+    val includeHardcoreDpmAndOversite: Boolean = false
 )
 
 // --- Woodwork & Roofing Config ---
@@ -304,14 +348,21 @@ enum class RoofingScope(val label: String, val pitchMultiplierFactor: Double) {
 enum class RoofingSheetType(val label: String, val rateKey: String) {
     LONGSPAN_045("Long-Span Aluminium (0.45mm Gauge)", "roof_longspan_045_sqm"),
     LONGSPAN_055("Long-Span Aluminium (0.55mm Heavy)", "roof_longspan_055_sqm"),
+    LONGSPAN_070("Long-Span Aluminium (0.70mm Caliper Heavy)", "roof_longspan_055_sqm"),
     STONE_COATED("Stone-Coated Roof Tiles (Gerard / Milano)", "roof_stone_coated_sqm"),
     CORRUGATED_ZINC("Galvanized Corrugated Zinc Sheets", "roof_zinc_sqm")
+}
+
+enum class TimberSpeciesGrade(val label: String, val priceMultiplier: Double) {
+    TREATED_OBECHE("Treated Obeche / Whitewood (Standard)", 1.0),
+    HEAVY_IROKO_MAHOGANY("Seasoned Iroko / Mahogany Hardwood", 1.32)
 }
 
 data class RoofingWoodConfig(
     val approach: RoofingApproach = RoofingApproach.TIMBER_KINGPOST_TRUSS,
     val scope: RoofingScope = RoofingScope.HIP_ROOF,
     val sheetType: RoofingSheetType = RoofingSheetType.LONGSPAN_055,
+    val timberGrade: TimberSpeciesGrade = TimberSpeciesGrade.TREATED_OBECHE,
     val buildingWidth: Double = 10.5,
     val buildingWidthUnit: DimensionUnit = DimensionUnit.M,
     val buildingLength: Double = 14.0,
@@ -364,16 +415,23 @@ enum class NigerianCableTier(val label: String, val rateMultiplier: Double) {
     COMMERCIAL_STANDARD("Standard Nigerian Copper Coil", 0.86)
 }
 
+enum class ElectricalAccessoryTier(val label: String, val rateMultiplier: Double) {
+    STANDARD_NIGERIAN("Standard Brass/PVC Plate (Sniper / Duravolt)", 1.0),
+    EXECUTIVE_SCHNEIDER("Executive Brand (Schneider / Panasonic / Legrand)", 1.48)
+}
+
 data class ElectricalConfig(
     val approach: ElectricalApproach = ElectricalApproach.FULL_FIRST_AND_SECOND_FIX,
     val buildingPreset: ElectricalBuildingPreset = ElectricalBuildingPreset.THREE_BEDROOM_BUNGALOW,
     val phase: ElectricalPhase = ElectricalPhase.SINGLE_PHASE,
     val cableTier: NigerianCableTier = NigerianCableTier.COLEMAN_CUTIX_ORIGINAL,
+    val accessoryTier: ElectricalAccessoryTier = ElectricalAccessoryTier.STANDARD_NIGERIAN,
     val lightingPoints: Int = 24,
     val socketPoints13A: Int = 22,
     val heavyPointsAcHeaterCooker: Int = 6,
     val includeCopperEarthingAndSurge: Boolean = true,
-    val includeChangeoverSwitch: Boolean = true
+    val includeChangeoverSwitch: Boolean = true,
+    val includeInverterReadySplit: Boolean = false
 )
 
 // --- Plumbing & Waterworks Config (Nigerian Standard) ---
@@ -400,7 +458,8 @@ enum class PlumbingPipeGrade(val label: String, val rateMultiplier: Double) {
 enum class TankCapacityOption(val label: String, val priceMultiplier: Double) {
     GEEPEE_1500L("1,500L Geepee / Storex Tank", 0.85),
     GEEPEE_2000L("2,000L Geepee / Storex Tank", 1.0),
-    GEEPEE_3000L("3,000L Twin / Heavy Tank", 1.38)
+    GEEPEE_3000L("3,000L Twin / Heavy Tank", 1.38),
+    GEEPEE_5000L("5,000L Heavy Estate Tank", 1.95)
 }
 
 data class PlumbingConfig(
@@ -411,6 +470,7 @@ data class PlumbingConfig(
     val storeysCount: Int = 1,
     val tankCapacity: TankCapacityOption = TankCapacityOption.GEEPEE_2000L,
     val includeOverheadTankAndPump: Boolean = true,
+    val includeTankSteelTower: Boolean = false,
     val includeWaterHeaters: Boolean = true,
     val includeSepticTieInAndChambers: Boolean = true
 )
@@ -464,7 +524,8 @@ data class SolarConfig(
     val panelCount: Int = 8,
     val panelCableRunMeters: Double = 25.0,
     val includeDcAcProtectionAndEarthing: Boolean = true,
-    val includeSteelBatteryRack: Boolean = true
+    val includeSteelBatteryRack: Boolean = true,
+    val includeRoofTiltBrackets: Boolean = false
 )
 
 // --- Tiling & Floor Screeding Config (Nigerian Standard) ---
@@ -500,13 +561,20 @@ enum class TileBeddingMethod(val label: String, val summary: String) {
     TILE_ADHESIVE_GUM("Tile Adhesive Gum / Cemfix (Strong Hold)", "Uses 20kg polymer tile gum adhesive over leveled screed.")
 }
 
+enum class TileLayoutPattern(val label: String, val extraWastagePct: Double) {
+    STRAIGHT_GRID("Straight Square Grid", 0.0),
+    DIAGONAL_BRICKBOND("Diagonal / Herringbone (+4% Cuts)", 4.0)
+}
+
 data class TilingConfig(
     val approach: TilingApproach = TilingApproach.FULL_FLOOR_AND_WALL_TILING,
     val tileFormat: TileFormatOption = TileFormatOption.PORCELAIN_60X60,
     val beddingMethod: TileBeddingMethod = TileBeddingMethod.SAND_CEMENT_SCREED,
+    val layoutPattern: TileLayoutPattern = TileLayoutPattern.STRAIGHT_GRID,
     val skirtingOrWallMeters: Double = 36.0,
     val wallHeightMeters: Double = 2.4,
     val includeTileTrimsAndSpacers: Boolean = true,
+    val includeWetZoneWaterproofing: Boolean = false,
     val wastagePercent: Double = 10.0,
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Parlour & Dining", width = 6.0, widthUnit = DimensionUnit.M, height = 4.5, heightUnit = DimensionUnit.M, quantity = 1),
@@ -541,6 +609,7 @@ data class PopConfig(
     val complexity: PopDesignComplexity = PopDesignComplexity.COVE_ROPE_LIGHT_STEPPED,
     val wallSkimAreaSqM: Double = 0.0,
     val includeSpotlightCutouts: Boolean = true,
+    val includeShadowGapAndMoldTrim: Boolean = false,
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Living Room & Dining", width = 5.5, widthUnit = DimensionUnit.M, height = 4.2, heightUnit = DimensionUnit.M, quantity = 1),

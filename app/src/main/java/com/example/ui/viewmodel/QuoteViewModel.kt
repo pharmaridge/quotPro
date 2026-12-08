@@ -35,6 +35,7 @@ data class SelectedArtisanService(
 data class QuoteBuilderState(
     val selectedTrade: TradeType = TradeType.ALUMINUM,
     val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+    val practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
     val includeMinorConsumablesInLaborOnly: Boolean = false,
     val selectedCustomerId: Long? = null,
     val selectedProjectId: Long? = null,
@@ -245,6 +246,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         _builderState.value = cleaned
         val calcInputsChanged = tradeChanged ||
             modeChanged ||
+            prev.practitionerTier != cleaned.practitionerTier ||
             prev.includeMinorConsumablesInLaborOnly != cleaned.includeMinorConsumablesInLaborOnly ||
             prev.projectStartDateEpoch != cleaned.projectStartDateEpoch ||
             prev.workerCount != cleaned.workerCount ||
@@ -477,7 +479,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 startDateEpoch = state.projectStartDateEpoch,
                 workerCount = state.workerCount,
                 customLaborFee = state.customLaborFee,
-                logisticsFee = state.logisticsFee
+                logisticsFee = state.logisticsFee,
+                practitionerTier = state.practitionerTier
             )
             QuoteExecutionMode.LABOR_ONLY -> QuotationCalculator.calculateLaborOnly(
                 tradeType = state.selectedTrade,
@@ -495,7 +498,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 logisticsFee = state.logisticsFee,
                 includeMinorConsumables = state.includeMinorConsumablesInLaborOnly,
                 tilingConfig = state.tilingConfig,
-                popConfig = state.popConfig
+                popConfig = state.popConfig,
+                practitionerTier = state.practitionerTier
             )
             QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
                 TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
@@ -504,7 +508,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.WELDING -> QuotationCalculator.calculateWelding(
                     config = state.weldingConfig,
@@ -512,7 +517,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.BLOCKWORK -> QuotationCalculator.calculateBlockwork(
                     config = state.blockworkConfig,
@@ -520,7 +526,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.ROOFING_WOOD -> QuotationCalculator.calculateRoofingWood(
                     config = state.roofingWoodConfig,
@@ -528,7 +535,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.ELECTRICAL -> QuotationCalculator.calculateElectrical(
                     config = state.electricalConfig,
@@ -536,7 +544,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.PLUMBING -> QuotationCalculator.calculatePlumbing(
                     config = state.plumbingConfig,
@@ -544,7 +553,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.SOLAR -> QuotationCalculator.calculateSolar(
                     config = state.solarConfig,
@@ -552,7 +562,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.TILING -> QuotationCalculator.calculateTiling(
                     config = state.tilingConfig,
@@ -560,7 +571,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
                 TradeType.POP -> QuotationCalculator.calculatePop(
                     config = state.popConfig,
@@ -568,7 +580,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
-                    logisticsFee = state.logisticsFee
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier
                 )
             }
         }

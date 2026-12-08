@@ -613,4 +613,198 @@ class QuotationCalculatorTest {
         assertTrue(popLaborOnly.clientSuppliedChecklist.any { it.contains("Casting Powder") })
         assertTrue(popLaborOnly.itemizedLaborSubtotal > 0.0)
     }
+
+    @Test
+    fun practitionerTiersEnrichEngineeringSpecsWithoutChangingStageTotals() {
+        val artisanDraft = QuotationCalculator.calculateElectrical(
+            config = ElectricalConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            practitionerTier = PractitionerTier.EXPRESS_ARTISAN
+        )
+        val engineerDraft = QuotationCalculator.calculateElectrical(
+            config = ElectricalConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            practitionerTier = PractitionerTier.ENGINEER_QS_PRO
+        )
+        assertTrue(artisanDraft.lineItems.none { it.specification.contains("Megger") })
+        assertTrue(engineerDraft.lineItems.any { it.specification.contains("Megger") })
+        assertEquals(artisanDraft.grandTotal, engineerDraft.grandTotal, 0.01)
+    }
+
+    @Test
+    fun newNigerianMarketGradesAndTogglesProduceExpectedBoqLinesAcrossAllNineVerticals() {
+        val alumDraft = QuotationCalculator.calculateAluminum(
+            AluminumConfig(glassOption = GlassOption.TEMPERED_6MM, includeBurglaryBars = true),
+            defaultRates,
+            startEpoch,
+            practitionerTier = PractitionerTier.ENGINEER_QS_PRO
+        )
+        assertTrue(alumDraft.lineItems.any { it.name.contains("Burglary Grille Bars") })
+        assertTrue(alumDraft.lineItems.any { it.specification.contains("Micrometer") })
+
+        val weldStd = QuotationCalculator.calculateWelding(
+            WeldingConfig(steelWallGauge = SteelWallGauge.STANDARD_1_5MM),
+            defaultRates,
+            startEpoch
+        )
+        val weldHeavy = QuotationCalculator.calculateWelding(
+            WeldingConfig(
+                steelWallGauge = SteelWallGauge.HEAVY_2_0MM,
+                includeBodyFillerPutty = true,
+                includeSiteGeneratorFuel = true
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(weldHeavy.lineItems.any { it.name.contains("Body Filler Putty") })
+        assertTrue(weldHeavy.lineItems.any { it.name.contains("Generator Fuel") })
+        assertTrue(weldHeavy.grandTotal > weldStd.grandTotal)
+
+        val blockOversite = QuotationCalculator.calculateBlockwork(
+            BlockworkConfig(
+                concreteMixGrade = ConcreteMixGrade.STRUCTURAL_1_2_4,
+                includeHardcoreDpmAndOversite = true
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(blockOversite.lineItems.any { it.name.contains("Hardcore") || it.name.contains("DPM") || it.name.contains("Oversite") })
+
+        val roofHeavy = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(
+                sheetType = RoofingSheetType.LONGSPAN_070,
+                timberGrade = TimberSpeciesGrade.HEAVY_IROKO_MAHOGANY
+            ),
+            defaultRates,
+            startEpoch,
+            practitionerTier = PractitionerTier.ENGINEER_QS_PRO
+        )
+        val roofStd = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(
+                sheetType = RoofingSheetType.LONGSPAN_045,
+                timberGrade = TimberSpeciesGrade.TREATED_OBECHE
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(roofHeavy.grandTotal > roofStd.grandTotal)
+        assertTrue(roofHeavy.lineItems.any { it.specification.contains("Caliper") })
+
+        val elecExec = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(
+                accessoryTier = ElectricalAccessoryTier.EXECUTIVE_SCHNEIDER,
+                includeInverterReadySplit = true
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(elecExec.lineItems.any { it.name.contains("Split Busbar") })
+
+        val plumbTower = QuotationCalculator.calculatePlumbing(
+            PlumbingConfig(
+                tankCapacity = TankCapacityOption.GEEPEE_5000L,
+                includeTankSteelTower = true
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(plumbTower.lineItems.any { it.name.contains("Tank Stanchion Stand") })
+
+        val solarTilt = QuotationCalculator.calculateSolar(
+            SolarConfig(includeRoofTiltBrackets = true),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(solarTilt.lineItems.any { it.name.contains("Tilt Brackets") })
+
+        val tileWet = QuotationCalculator.calculateTiling(
+            TilingConfig(
+                layoutPattern = TileLayoutPattern.DIAGONAL_BRICKBOND,
+                includeWetZoneWaterproofing = true
+            ),
+            defaultRates,
+            startEpoch,
+            practitionerTier = PractitionerTier.ENGINEER_QS_PRO
+        )
+        assertTrue(tileWet.lineItems.any { it.name.contains("Waterproof Tanking") })
+        assertTrue(tileWet.lineItems.any { it.specification.contains("caliber") })
+
+        val popShadow = QuotationCalculator.calculatePop(
+            PopConfig(includeShadowGapAndMoldTrim = true),
+            defaultRates,
+            startEpoch,
+            practitionerTier = PractitionerTier.ENGINEER_QS_PRO
+        )
+        assertTrue(popShadow.lineItems.any { it.name.contains("Shadow-Gap") })
+        assertTrue(popShadow.lineItems.any { it.specification.contains("Laser datum") })
+    }
+
+    @Test
+    fun allNineVerticalsDifferentiateLowMidHighNigerianReasoning() {
+        val fullCalculators: List<Pair<TradeType, (PractitionerTier) -> CalculatedQuoteDraft>> = listOf(
+            TradeType.ALUMINUM to { tier -> QuotationCalculator.calculateAluminum(AluminumConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.WELDING to { tier -> QuotationCalculator.calculateWelding(WeldingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.BLOCKWORK to { tier -> QuotationCalculator.calculateBlockwork(BlockworkConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.ROOFING_WOOD to { tier -> QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.ELECTRICAL to { tier -> QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.PLUMBING to { tier -> QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.SOLAR to { tier -> QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.TILING to { tier -> QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.POP to { tier -> QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch, practitionerTier = tier) }
+        )
+
+        fullCalculators.forEach { (trade, runCalc) ->
+            val low = runCalc(PractitionerTier.EXPRESS_ARTISAN)
+            val mid = runCalc(PractitionerTier.MASTER_FOREMAN)
+            val high = runCalc(PractitionerTier.ENGINEER_QS_PRO)
+
+            assertEquals("Total must remain invariant across tiers for $trade", low.grandTotal, mid.grandTotal, 0.01)
+            assertEquals("Total must remain invariant across tiers for $trade", mid.grandTotal, high.grandTotal, 0.01)
+
+            val lowSpecs = low.lineItems.map { it.specification }
+            val midSpecs = mid.lineItems.map { it.specification }
+            val highSpecs = high.lineItems.map { it.specification }
+
+            assertNotEquals("Expected Artisan vs Foreman spec differentiation for $trade", lowSpecs, midSpecs)
+            assertNotEquals("Expected Foreman vs Engineer spec differentiation for $trade", midSpecs, highSpecs)
+            assertNotEquals("Expected Artisan vs Engineer spec differentiation for $trade", lowSpecs, highSpecs)
+        }
+
+        // Verify trade-specific Nigerian engineering benchmarks on high tier
+        val elecHigh = QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch, practitionerTier = PractitionerTier.ENGINEER_QS_PRO)
+        val elecMid = QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch, practitionerTier = PractitionerTier.MASTER_FOREMAN)
+        assertTrue(elecHigh.lineItems.any { it.specification.contains("Megger") })
+        assertTrue(elecMid.lineItems.none { it.specification.contains("Megger") })
+
+        val blockHigh = QuotationCalculator.calculateBlockwork(BlockworkConfig(), defaultRates, startEpoch, practitionerTier = PractitionerTier.ENGINEER_QS_PRO)
+        assertTrue(blockHigh.lineItems.any { it.specification.contains("NIS 87") })
+
+        val plumbHigh = QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch, practitionerTier = PractitionerTier.ENGINEER_QS_PRO)
+        assertTrue(plumbHigh.lineItems.any { it.specification.contains("6-bar") })
+
+        val solarHigh = QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch, practitionerTier = PractitionerTier.ENGINEER_QS_PRO)
+        assertTrue(solarHigh.lineItems.any { it.specification.contains("Voc") })
+
+        val weldHigh = QuotationCalculator.calculateWelding(WeldingConfig(), defaultRates, startEpoch, practitionerTier = PractitionerTier.ENGINEER_QS_PRO)
+        assertTrue(weldHigh.lineItems.any { it.specification.contains("Vernier") })
+
+        // Verify Maintenance tier differentiation too
+        val maintLow = QuotationCalculator.calculateMaintenance(
+            tradeType = TradeType.ELECTRICAL,
+            config = MaintenanceConfig(),
+            startDateEpoch = startEpoch,
+            practitionerTier = PractitionerTier.EXPRESS_ARTISAN
+        )
+        val maintHigh = QuotationCalculator.calculateMaintenance(
+            tradeType = TradeType.ELECTRICAL,
+            config = MaintenanceConfig(),
+            startDateEpoch = startEpoch,
+            practitionerTier = PractitionerTier.ENGINEER_QS_PRO
+        )
+        assertEquals(maintLow.grandTotal, maintHigh.grandTotal, 0.01)
+        assertNotEquals(maintLow.lineItems.map { it.specification }, maintHigh.lineItems.map { it.specification })
+        assertTrue(maintHigh.lineItems.any { it.specification.contains("compliance verification") || it.specification.contains("QC sign-off") })
+    }
 }
