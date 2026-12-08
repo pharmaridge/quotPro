@@ -297,10 +297,17 @@ fun ManageSubscriptionDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        user.email,
+                        text = listOf(user.email, user.businessPhone).filter { it.isNotBlank() }.joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (user.businessAddress.isNotBlank()) {
+                        Text(
+                            text = "Address: ${user.businessAddress}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Surface(

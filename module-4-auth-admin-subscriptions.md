@@ -33,6 +33,7 @@
 |---|---|---|---|---|
 | 2026-12-08 | Enforced strict Setup-Only (`0` admins) vs Login-Only (`>=1` admin) UI gating + `isCheckingSetup` state + server-first `has_any_admin` + `login_user` 2-param PGRST202 fallback | `AuthScreens.kt`, `AuthViewModel.kt`, `AuthRepository.kt`, `SupabaseApi.kt`, `SessionPreferences.kt` | Stale local `adminSetupCompleted` & 2-tab Setup/Login toggle allowed Login screen when 0 admins existed; 4-param `LoginRpcRequest` failed with `function login_user was not found` against older 2-param DB deployments | Worked |
 | 2026-12-08 | Added password visibility toggles across setup/login/reset/profile & admin password editor + pagination controls | `AuthScreens.kt`, `AdminUserDialogs.kt`, `AdminUsersScreen.kt`, `ProfileSettingsScreen.kt` | Improve password entry UX and allow admin recovery of subscriber passwords | Worked |
+| 2026-12-08 | Surfaced subscriber `businessAddress`, `subscriptionStartEpoch` window, and 9-vertical copy across Admin/Profile/Auth screens | `AuthScreens.kt`, `ProfileSettingsScreen.kt`, `AdminDashboardCards.kt`, `AdminUserDialogs.kt` | Complete end-to-end schema-to-UI parity across subscription & account governance | Worked |
 
 ## 4. Protected Fixes
 - **Mutually Exclusive Auth Gate**: Never show a "Sign In" tab during first-run setup when `0` admins exist, and never allow creating a second Admin after setup is complete. Clear `admin_setup_completed` when live Supabase `has_any_admin` returns `false`.

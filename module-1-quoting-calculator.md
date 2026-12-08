@@ -13,9 +13,9 @@
   - `app/src/main/java/com/example/ui/screens/TradeConfigSections.kt`
 
 ## 2. Invariants & Nigerian Market Domain Rules
-1. **Ten Construction & Maintenance Verticals (`TradeType`)**:
-   - Building/Structural Construction (stages: Setting Out & Centerline Trench Digging per linear meter, Foundation Footing Concrete Mix, Foundation Blockwork (+/- breakage), Superstructure Blockwork, Lintel & First-Floor Slab Concrete Casting, Maintenance/Repairs).
-   - Aluminum Fabrication, Window Glasswork, Glazing, POP & Suspended Ceilings, Steel Truss & Roofing, Welding & Metalwork, Painting & Finishing, Carpentry & Woodwork, Electrical Installations, Plumbing Installations, Solar & Inverter Systems.
+1. **Nine Construction & Maintenance Verticals (`TradeType`)**:
+   - `BLOCKWORK` (Blockwork, Digging & Concrete — stages: Setting Out & Centerline Trench Digging per linear meter, Foundation Footing Concrete Mix, Foundation Blockwork (+/- breakage), Superstructure Blockwork, Lintel & Slab Concrete Casting, Plastering).
+   - `ALUMINUM`, `WELDING`, `ROOFING_WOOD`, `ELECTRICAL`, `PLUMBING`, `SOLAR`, `TILING` (Tiling & Floor Screeding — screed/adhesive gum bedding, 60×60/80×80/60×120/30×60/40×40 cartons, grouting, spacers & trims), and `POP` (P.O.P. & Suspended Ceilings — classic 40kg POP + filasse fiber, gypsum board + furring channels, wall skimming, cove/spotlight prep).
 2. **Execution Modes (`QuoteExecutionMode`)**:
    - `MATERIALS_AND_LABOR`: full BOQ (Materials + Site Services + Labor).
    - `LABOR_ONLY`: workmanship-only quotation (`materialsSubtotal == 0.0`, `damages` omitted) with generated Client-Supplied Materials Readiness Checklist stored cleanly in `blockSummaryJson` (rendered with vector squares, never literal `[]`).
@@ -30,6 +30,7 @@
 | 2026-12-08 | Added focus-aware numeric inputs across builder & vertical trade forms | `QuoteBuilderScreen.kt`, `TradeConfigSections.kt` | Immediate numeric coercion prevented clearing/retyping quantities | Worked |
 | 2026-12-08 | Reset stale builder/saved-quote flags cleanly when switching projects | `QuoteViewModel.kt` | Re-opening a project retained old `lastSavedQuoteId` state | Worked |
 | 2026-12-08 | Added top-of-file Agent Protocol directives to builder & calculator UI/VM | `QuoteViewModel.kt`, `QuoteBuilderScreen.kt`, `TradeConfigSections.kt` | Protocol rollout across all M1 presentation/VM entrypoints | Worked |
+| 2026-12-08 | Added Tiling (`TILING`) & P.O.P. (`POP`) verticals across models, Nigerian estimators, stage BOQs, Labor-Only mode, Maintenance tasks, and Compose configurators | `TradeModels.kt`, `GeometryQuantityModels.kt`, `MaterialQuantityEstimator.kt`, `QuotationCalculator.kt`, `QuoteViewModel.kt`, `TradeConfigSections.kt`, `QuoteBuilderScreen.kt`, `QuotationCalculatorTest.kt`, `MaterialQuantityEstimatorTest.kt` | Expand platform from 7 to 9 Nigerian construction trades with full stage metadata and unit tests | Worked |
 
 ## 4. Protected Fixes
 - **Centerline Foundation Trench Formula**: Diggers charge per **linear centerline meter** (`totalCenterlineMeters * ratePerMeter`), separate from foundation footing concrete mixing and blockwork stages.

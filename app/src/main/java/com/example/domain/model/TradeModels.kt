@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.domain.model
 
 import java.util.UUID
@@ -96,6 +97,18 @@ enum class TradeType(
         shortTitle = "Solar & Power",
         subtitle = "Hybrid inverters, tubular/lithium batteries, panels & arrestor",
         defaultWorkers = 2
+    ),
+    TILING(
+        title = "Tiling & Floor Screeding",
+        shortTitle = "Tiling",
+        subtitle = "Porcelain, Spanish & ceramic tiles, adhesive gum & screeding",
+        defaultWorkers = 2
+    ),
+    POP(
+        title = "P.O.P. & Suspended Ceilings",
+        shortTitle = "P.O.P.",
+        subtitle = "Cast POP designs, filasse fiber, cove lighting & gypsum board",
+        defaultWorkers = 3
     )
 }
 
@@ -454,6 +467,87 @@ data class SolarConfig(
     val includeSteelBatteryRack: Boolean = true
 )
 
+// --- Tiling & Floor Screeding Config (Nigerian Standard) ---
+enum class TilingApproach(val label: String, val summary: String) {
+    FULL_FLOOR_AND_WALL_TILING(
+        "Full Floor Tiling + Skirting / Wall Drops",
+        "Floor screeding or adhesive gum, floor tile cartons, perimeter skirting/walls, white cement grout & spacers."
+    ),
+    FLOOR_TILING_ONLY(
+        "Floor Tiling Only (Parlour, Bedrooms & Passage)",
+        "Floor preparation, screed or adhesive gum, vitrified floor cartons, grouting & aluminum trims."
+    ),
+    BATHROOM_KITCHEN_WALL_TILING(
+        "Toilet, Bath & Kitchen Wall + Anti-Slip Floor",
+        "Waterproofed wet-zone wall tiling (full height), anti-slip floor cartons, adhesive gum & silicone trim."
+    )
+}
+
+enum class TileFormatOption(
+    val label: String,
+    val coverageSqMPerCarton: Double,
+    val rateKey: String
+) {
+    PORCELAIN_60X60("60×60cm Vitrified Porcelain (1.44 m²/ctn)", 1.44, "tile_porcelain_60x60_ctn"),
+    PORCELAIN_80X80("80×80cm Royal Floor Tile (1.92 m²/ctn)", 1.92, "tile_porcelain_80x80_ctn"),
+    SPANISH_60X120("60×120cm Spanish Big Slab (1.44 m²/ctn)", 1.44, "tile_spanish_60x120_ctn"),
+    WALL_30X60("30×60cm Ceramic Wall Tile (1.44 m²/ctn)", 1.44, "tile_wall_30x60_ctn"),
+    OUTDOOR_40X40("40×40cm Compound / Rustic Floor (1.92 m²/ctn)", 1.92, "tile_outdoor_40x40_ctn")
+}
+
+enum class TileBeddingMethod(val label: String, val summary: String) {
+    SAND_CEMENT_SCREED("Sand + Portland Cement Screeding", "Uses 50kg Portland cement + sharp sand wet screed bed."),
+    TILE_ADHESIVE_GUM("Tile Adhesive Gum / Cemfix (Strong Hold)", "Uses 20kg polymer tile gum adhesive over leveled screed.")
+}
+
+data class TilingConfig(
+    val approach: TilingApproach = TilingApproach.FULL_FLOOR_AND_WALL_TILING,
+    val tileFormat: TileFormatOption = TileFormatOption.PORCELAIN_60X60,
+    val beddingMethod: TileBeddingMethod = TileBeddingMethod.SAND_CEMENT_SCREED,
+    val skirtingOrWallMeters: Double = 36.0,
+    val wallHeightMeters: Double = 2.4,
+    val includeTileTrimsAndSpacers: Boolean = true,
+    val wastagePercent: Double = 10.0,
+    val entries: List<DimensionEntry> = listOf(
+        DimensionEntry(label = "Parlour & Dining", width = 6.0, widthUnit = DimensionUnit.M, height = 4.5, heightUnit = DimensionUnit.M, quantity = 1),
+        DimensionEntry(label = "Bedroom", width = 3.6, widthUnit = DimensionUnit.M, height = 3.6, heightUnit = DimensionUnit.M, quantity = 2)
+    )
+)
+
+// --- P.O.P. & Suspended Ceilings Config (Nigerian Standard) ---
+enum class PopApproach(val label: String, val summary: String) {
+    CLASSIC_CAST_POP_DESIGN(
+        "Classic Cast P.O.P. Design (Bag + Filasse Fiber)",
+        "Nigerian cast plaster ceiling with 40kg POP bags, filasse hemp fiber, binding primer & cove drops."
+    ),
+    GYPSUM_BOARD_SUSPENDED(
+        "Gypsum Board / Drywall P.O.P. (Channels + Boards)",
+        "Galvanized furring channels, 4ft×8ft gypsum boards, joint tape, screws & POP skim coat."
+    ),
+    WALL_SKIMMING_AND_CORNICE(
+        "P.O.P. Satin Wall Skimming & Cornices Only",
+        "Smooth mirror-finish interior wall screeding/skimming plus neat perimeter cornices."
+    )
+}
+
+enum class PopDesignComplexity(val label: String, val materialAndLaborMultiplier: Double) {
+    FLAT_SIMPLE_CORNICE("Neat Flat Ceiling + Perimeter Cornice", 1.0),
+    COVE_ROPE_LIGHT_STEPPED("Stepped Cove Lighting Trough + Center Dome", 1.32),
+    LUXURY_3D_COFFERED("3D Coffered Parlour Ceiling + Wall Mouldings", 1.58)
+}
+
+data class PopConfig(
+    val approach: PopApproach = PopApproach.CLASSIC_CAST_POP_DESIGN,
+    val complexity: PopDesignComplexity = PopDesignComplexity.COVE_ROPE_LIGHT_STEPPED,
+    val wallSkimAreaSqM: Double = 0.0,
+    val includeSpotlightCutouts: Boolean = true,
+    val wastagePercent: Double = 8.0,
+    val entries: List<DimensionEntry> = listOf(
+        DimensionEntry(label = "Living Room & Dining", width = 5.5, widthUnit = DimensionUnit.M, height = 4.2, heightUnit = DimensionUnit.M, quantity = 1),
+        DimensionEntry(label = "Bedroom", width = 3.8, widthUnit = DimensionUnit.M, height = 3.6, heightUnit = DimensionUnit.M, quantity = 2)
+    )
+)
+
 // --- Maintenance & Repairs Section for Every Vertical ---
 enum class MaintenanceUrgency(val label: String, val laborMultiplier: Double) {
     STANDARD("Normal Schedule (1-2 Days)", 1.0),
@@ -512,7 +606,19 @@ object MaintenanceCatalog {
         MaintenanceTaskSpec("m_solar_clean", TradeType.SOLAR, "PV Array Washing, Tilt Check & MC4 Inspection", "Clean dust/harmattan film off panels & inspect roof connectors", 5000.0, 14000.0, "array"),
         MaintenanceTaskSpec("m_solar_batt", TradeType.SOLAR, "Battery Equalization, Acid/BMS Health Audit", "Top-up tubular electrolyte / BMS cell balancing & lug torque", 8500.0, 16000.0, "bank"),
         MaintenanceTaskSpec("m_solar_diag", TradeType.SOLAR, "Inverter Fault Code / Surge Protection Servicing", "Check DC/AC SPD cartridges, cooling fans & MPPT charging", 18000.0, 20000.0, "inverter"),
-        MaintenanceTaskSpec("m_solar_cable", TradeType.SOLAR, "Battery Lug Crimping & 25mm² Terminal Upgrade", "Replace overheated battery terminals & heat-shrink insulation", 11500.0, 12000.0, "bank")
+        MaintenanceTaskSpec("m_solar_cable", TradeType.SOLAR, "Battery Lug Crimping & 25mm² Terminal Upgrade", "Replace overheated battery terminals & heat-shrink insulation", 11500.0, 12000.0, "bank"),
+
+        // TILING
+        MaintenanceTaskSpec("m_tile_hollow", TradeType.TILING, "Hollow / Popped Floor Tile Lifting & Re-Bed", "Carefully lift loose tiles, chisel old screed & reset with adhesive gum", 12500.0, 14000.0, "zone"),
+        MaintenanceTaskSpec("m_tile_grout", TradeType.TILING, "Bathroom Tile Regrouting & Waterproof Silicone Seal", "Scrape darkened grout lines, apply waterproof white cement & seal joints", 7500.0, 9500.0, "bathroom"),
+        MaintenanceTaskSpec("m_tile_crack", TradeType.TILING, "Cracked Porcelain Slab Cut-Out & Replacement", "Diamond-cut damaged tile cleanly without cracking neighbours & fit new slab", 16000.0, 12000.0, "tile"),
+        MaintenanceTaskSpec("m_tile_trim", TradeType.TILING, "Stair Nosing / Edge Trim & Threshold Re-Fixing", "Replace bent aluminum edge trims & level marble door thresholds", 9500.0, 10000.0, "edge"),
+
+        // P.O.P.
+        MaintenanceTaskSpec("m_pop_leak", TradeType.POP, "Water-Stained / Sagging P.O.P. Patch & Recasting", "Cut moisture-damaged section, re-anchor hangers & cast fresh POP blend", 16500.0, 18000.0, "zone"),
+        MaintenanceTaskSpec("m_pop_crack", TradeType.POP, "Ceiling Joint Hairline Crack Tape & Skim Coat", "Open ceiling hairline cracks, fiber-tape joints & sand smooth for paint", 8500.0, 11000.0, "room"),
+        MaintenanceTaskSpec("m_pop_cornice", TradeType.POP, "Broken Perimeter Cornice & Center Dome Molding", "Cast matching cornice profile lengths & blend invisible joints", 13000.0, 14500.0, "room"),
+        MaintenanceTaskSpec("m_pop_light", TradeType.POP, "Spotlight Cutouts & Cove Rope-Light Trough Modification", "Core clean recessed LED holes & rebuild crooked cove LED lips", 7000.0, 12000.0, "room")
     )
 
     fun tasksForTrade(tradeType: TradeType): List<MaintenanceTaskSpec> {

@@ -10,8 +10,8 @@
 
 ## 2. Invariants & Domain Rules
 1. **Default Seeded Nigerian Market Rates**:
-   - Covers 100+ real Nigerian construction, electrical, plumbing, solar, glazing, aluminum, steel, carpentry, painting, and POP material rates in Naira (NGN), plus trade-specific maintenance rates.
-   - `ensureSeededCatalog()` uses deterministic `itemKey` identifiers and merges newly introduced defaults on Room schema upgrades without clobbering artisan edits.
+   - Covers Nigerian construction, electrical, plumbing, solar, aluminum, welding, roofing, tiling (`tile_*`), and P.O.P. (`pop_*`) material/labor rates in Naira (NGN), plus trade-specific maintenance and site services.
+   - `ensureSeededCatalog()` uses deterministic `itemKey` / `rateKey` and `serviceCode` identifiers and merges newly introduced defaults on Room schema upgrades (`version = 8`) without clobbering artisan edits.
 2. **Artisan / Site Services**:
    - Users can add, toggle, and re-price extra engineering/site services (`ArtisanServiceEntity`) scoped per `TradeType` and included dynamically in **M1** quotations.
 3. **Inline Price Updates**:
@@ -21,6 +21,7 @@
 | Date | Summary | Files Changed | Root Cause / Context | Verdict |
 |---|---|---|---|---|
 | 2026-12-08 | Added top-of-file Agent Protocol directive to MarketRatesScreen | `MarketRatesScreen.kt` | Protocol rollout across M2 UI entrypoint | Worked |
+| 2026-12-08 | Seeded `Tiling` (`tile_*`) & `P.O.P. & Ceilings` (`pop_*`) market rates, 4 default artisan services, and dialog categories | `AppDatabase.kt`, `MarketRatesScreen.kt` | Support full rate overrides and custom catalog items for Tiling and P.O.P. | Worked |
 
 ## 4. Protected Fixes
 - **Non-Destructive Catalog Seeding**: `ensureSeededCatalog()` preserves user-modified unit prices when seeding missing catalog keys after schema upgrades.

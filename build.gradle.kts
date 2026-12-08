@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 plugins {
   alias(libs.plugins.android.application) apply false

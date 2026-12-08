@@ -23,6 +23,7 @@
 | Date | Summary | Files Changed | Root Cause / Context | Verdict |
 |---|---|---|---|---|
 | 2026-12-08 | Added top-of-file Agent Protocol directives to Dashboard & Project/Client dialogs | `DashboardScreen.kt`, `ProjectAndClientDialogs.kt` | Protocol rollout across M5 UI entrypoints | Worked |
+| 2026-12-08 | Rendered Project start date, linked client & description, Client notes, and Quote site address / project tag on Dashboard cards | `DashboardScreen.kt` | Surface all persisted Room project, customer, and quotation fields cleanly in the UI | Worked |
 
 ## 4. Protected Fixes
 - **Page Clamping Pagination**: `DashboardScreen` and `AdminUsersScreen` keep pagination controls interactive and clamp stale page numbers when filtered counts shrink.

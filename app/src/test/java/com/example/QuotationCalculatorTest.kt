@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example
 
 import com.example.domain.calculator.QuotationCalculator
@@ -420,7 +421,9 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch),
-            QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch)
+            QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch)
         )
 
         fullDrafts.forEach { draft ->
@@ -555,5 +558,59 @@ class QuotationCalculatorTest {
             startEpoch
         )
         assertTrue(stdPpr.lineItems.any { it.name.contains("Standard Green PPR") && it.name.contains("32mm") })
+    }
+
+    @Test
+    fun tilingAndPopCalculateStageWiseNigerianBoqAndLaborOnly() {
+        val tilingDraft = QuotationCalculator.calculateTiling(
+            TilingConfig(
+                approach = TilingApproach.FULL_FLOOR_AND_WALL_TILING,
+                tileFormat = TileFormatOption.PORCELAIN_80X80,
+                beddingMethod = TileBeddingMethod.TILE_ADHESIVE_GUM
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(TradeType.TILING, tilingDraft.tradeType)
+        assertEquals(3, tilingDraft.stages.size)
+        assertTrue(tilingDraft.lineItems.any { it.name.contains("Adhesive Gum") })
+        assertTrue(tilingDraft.lineItems.any { it.name.contains("80×80cm Royal Floor Tile") })
+        assertTrue(tilingDraft.grandTotal > 400_000.0)
+
+        val popDraft = QuotationCalculator.calculatePop(
+            PopConfig(
+                approach = PopApproach.CLASSIC_CAST_POP_DESIGN,
+                complexity = PopDesignComplexity.LUXURY_3D_COFFERED
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(TradeType.POP, popDraft.tradeType)
+        assertEquals(3, popDraft.stages.size)
+        assertTrue(popDraft.lineItems.any { it.name.contains("Casting Powder") })
+        assertTrue(popDraft.lineItems.any { it.name.contains("Filasse") })
+        assertTrue(popDraft.grandTotal > 300_000.0)
+
+        val popLaborOnly = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.POP,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(),
+            roofingWoodConfig = RoofingWoodConfig(),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(),
+            tilingConfig = TilingConfig(),
+            popConfig = PopConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 3,
+            customLaborFee = null,
+            logisticsFee = 20000.0,
+            includeMinorConsumables = false
+        )
+        assertEquals(0.0, popLaborOnly.materialsSubtotal, 0.01)
+        assertTrue(popLaborOnly.clientSuppliedChecklist.any { it.contains("Casting Powder") })
+        assertTrue(popLaborOnly.itemizedLaborSubtotal > 0.0)
     }
 }

@@ -1071,6 +1071,276 @@ fun SolarConfigSection(
 }
 
 @Composable
+fun TilingConfigSection(
+    config: TilingConfig,
+    isLaborOnly: Boolean = false,
+    onChange: (TilingConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EnumDropdownField(
+            label = "Type of Tiling Job",
+            selectedLabel = config.approach.label,
+            options = TilingApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "tile_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        EnumDropdownField(
+            label = "Tile Size & Carton Coverage",
+            selectedLabel = config.tileFormat.label,
+            options = TileFormatOption.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(tileFormat = it)) },
+            testTag = "tile_format_dropdown"
+        )
+
+        EnumDropdownField(
+            label = "Floor Bedding Method",
+            selectedLabel = config.beddingMethod.label,
+            options = TileBeddingMethod.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(beddingMethod = it)) },
+            testTag = "tile_bedding_dropdown"
+        )
+
+        if (config.approach != TilingApproach.FLOOR_TILING_ONLY) {
+            val lengthLabel = if (config.approach == TilingApproach.BATHROOM_KITCHEN_WALL_TILING) {
+                "Wet-Zone Wall Perimeter Length (meters)"
+            } else {
+                "Skirting Perimeter Length (meters)"
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                var periFocused by remember { mutableStateOf(false) }
+                var periText by remember { mutableStateOf(Formatters.formatQty(config.skirtingOrWallMeters)) }
+                LaunchedEffect(config.skirtingOrWallMeters, periFocused) {
+                    if (!periFocused) periText = Formatters.formatQty(config.skirtingOrWallMeters)
+                }
+                OutlinedTextField(
+                    value = periText,
+                    onValueChange = { raw ->
+                        periText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v >= 0.0) onChange(config.copy(skirtingOrWallMeters = v))
+                        }
+                    },
+                    label = { Text(lengthLabel) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { periFocused = it.isFocused }
+                        .testTag("tile_skirting_input")
+                )
+
+                if (config.approach == TilingApproach.BATHROOM_KITCHEN_WALL_TILING) {
+                    var wallHFocused by remember { mutableStateOf(false) }
+                    var wallHText by remember { mutableStateOf(Formatters.formatQty(config.wallHeightMeters)) }
+                    LaunchedEffect(config.wallHeightMeters, wallHFocused) {
+                        if (!wallHFocused) wallHText = Formatters.formatQty(config.wallHeightMeters)
+                    }
+                    OutlinedTextField(
+                        value = wallHText,
+                        onValueChange = { raw ->
+                            wallHText = raw
+                            raw.toDoubleOrNull()?.let { v ->
+                                if (v >= 0.5) onChange(config.copy(wallHeightMeters = v.coerceIn(1.2, 3.6)))
+                            }
+                        },
+                        label = { Text("Wall Height (m)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .width(128.dp)
+                            .onFocusChanged { wallHFocused = it.isFocused }
+                            .testTag("tile_wall_height_input")
+                    )
+                }
+            }
+        }
+
+        if (!isLaborOnly) {
+            Column {
+                Text(
+                    text = "Cutting & Breakage Allowance: ${config.wastagePercent.toInt()}%",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Slider(
+                    value = config.wastagePercent.toFloat(),
+                    onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                    valueRange = 5f..20f,
+                    steps = 14,
+                    modifier = Modifier.testTag("tile_wastage_slider")
+                )
+            }
+        }
+
+        ToggleSettingRow(
+            title = "Add Tile Spacers, Wedges & Edge Trims",
+            subtitle = "Includes leveling spacers & aluminum pillar/doorway trims",
+            checked = config.includeTileTrimsAndSpacers,
+            onCheckedChange = { onChange(config.copy(includeTileTrimsAndSpacers = it)) },
+            testTag = "tile_trims_switch"
+        )
+
+        HorizontalDivider()
+        DimensionEntriesHeader(
+            title = "Rooms & Floor Areas (Any Unit)",
+            onAdd = {
+                val next = config.entries + DimensionEntry(
+                    label = "Room ${config.entries.size + 1}",
+                    width = 3.6,
+                    widthUnit = DimensionUnit.M,
+                    height = 3.6,
+                    heightUnit = DimensionUnit.M,
+                    quantity = 1
+                )
+                onChange(config.copy(entries = next))
+            },
+            addTag = "tile_add_room"
+        )
+
+        config.entries.forEachIndexed { idx, entry ->
+            DimensionEntryCard(
+                entry = entry,
+                canDelete = config.entries.size > 1,
+                onUpdate = { updated ->
+                    val list = config.entries.toMutableList().apply { set(idx, updated) }
+                    onChange(config.copy(entries = list))
+                },
+                onDelete = {
+                    val list = config.entries.toMutableList().apply { removeAt(idx) }
+                    onChange(config.copy(entries = list))
+                },
+                tagPrefix = "tile_entry_$idx"
+            )
+        }
+    }
+}
+
+@Composable
+fun PopConfigSection(
+    config: PopConfig,
+    isLaborOnly: Boolean = false,
+    onChange: (PopConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EnumDropdownField(
+            label = "Type of P.O.P. Job",
+            selectedLabel = config.approach.label,
+            options = PopApproach.entries,
+            optionLabel = { it.label },
+            onSelect = { onChange(config.copy(approach = it)) },
+            testTag = "pop_approach_dropdown"
+        )
+        ApproachHintBanner(text = config.approach.summary)
+
+        if (config.approach != PopApproach.WALL_SKIMMING_AND_CORNICE) {
+            EnumDropdownField(
+                label = "Ceiling Design & Cove Pattern",
+                selectedLabel = config.complexity.label,
+                options = PopDesignComplexity.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(complexity = it)) },
+                testTag = "pop_complexity_dropdown"
+            )
+        }
+
+        var skimFocused by remember { mutableStateOf(false) }
+        var skimText by remember { mutableStateOf(Formatters.formatQty(config.wallSkimAreaSqM)) }
+        LaunchedEffect(config.wallSkimAreaSqM, skimFocused) {
+            if (!skimFocused) skimText = Formatters.formatQty(config.wallSkimAreaSqM)
+        }
+        OutlinedTextField(
+            value = skimText,
+            onValueChange = { raw ->
+                skimText = raw
+                raw.toDoubleOrNull()?.let { v ->
+                    if (v >= 0.0) onChange(config.copy(wallSkimAreaSqM = v))
+                }
+            },
+            label = {
+                Text(
+                    if (config.approach == PopApproach.WALL_SKIMMING_AND_CORNICE) {
+                        "Wall Skimming Area (m²) — 0 auto-estimates from room perimeter"
+                    } else {
+                        "Extra Wall Skimming Area (m², Optional)"
+                    }
+                )
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { skimFocused = it.isFocused }
+                .testTag("pop_wall_skim_input")
+        )
+
+        if (!isLaborOnly) {
+            Column {
+                Text(
+                    text = "Mix & Board Offcut Allowance: ${config.wastagePercent.toInt()}%",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Slider(
+                    value = config.wastagePercent.toFloat(),
+                    onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                    valueRange = 4f..18f,
+                    steps = 13,
+                    modifier = Modifier.testTag("pop_wastage_slider")
+                )
+            }
+        }
+
+        ToggleSettingRow(
+            title = "Include Spotlight Cutouts & Cove LED Lips",
+            subtitle = "Includes recessed lighting coring & hidden rope-light troughs",
+            checked = config.includeSpotlightCutouts,
+            onCheckedChange = { onChange(config.copy(includeSpotlightCutouts = it)) },
+            testTag = "pop_spotlight_switch"
+        )
+
+        HorizontalDivider()
+        DimensionEntriesHeader(
+            title = if (config.approach == PopApproach.WALL_SKIMMING_AND_CORNICE) {
+                "Rooms for Cornices & Wall Skimming (Any Unit)"
+            } else {
+                "Rooms & Ceilings to Cast (Any Unit)"
+            },
+            onAdd = {
+                val next = config.entries + DimensionEntry(
+                    label = "Room ${config.entries.size + 1}",
+                    width = 3.8,
+                    widthUnit = DimensionUnit.M,
+                    height = 3.6,
+                    heightUnit = DimensionUnit.M,
+                    quantity = 1
+                )
+                onChange(config.copy(entries = next))
+            },
+            addTag = "pop_add_room"
+        )
+
+        config.entries.forEachIndexed { idx, entry ->
+            DimensionEntryCard(
+                entry = entry,
+                canDelete = config.entries.size > 1,
+                onUpdate = { updated ->
+                    val list = config.entries.toMutableList().apply { set(idx, updated) }
+                    onChange(config.copy(entries = list))
+                },
+                onDelete = {
+                    val list = config.entries.toMutableList().apply { removeAt(idx) }
+                    onChange(config.copy(entries = list))
+                },
+                tagPrefix = "pop_entry_$idx"
+            )
+        }
+    }
+}
+
+@Composable
 fun MaintenanceConfigSection(
     tradeType: TradeType,
     config: MaintenanceConfig,

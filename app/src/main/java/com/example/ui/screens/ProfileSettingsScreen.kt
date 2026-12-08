@@ -189,7 +189,7 @@ fun ProfileSettingsScreen(
                         Text("App Owner Plan: Unlimited Administration", style = MaterialTheme.typography.bodyMedium)
                     } else {
                         Text(
-                            text = "Subscription Valid Until: ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) remaining)",
+                            text = "Subscription Period: ${Formatters.formatDate(session.subscriptionStartEpoch)} – ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) left)",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         val quotaLine = if (session.maxQuotes < 0) {

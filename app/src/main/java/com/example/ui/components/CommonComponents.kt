@@ -21,7 +21,9 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Domain
 import androidx.compose.material.icons.outlined.Fence
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HouseSiding
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Plumbing
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.*
@@ -150,6 +152,8 @@ fun TradeAccentColor(tradeType: TradeType): Color {
         TradeType.ELECTRICAL -> if (isDark) TradeElectricalDark else TradeElectricalColor
         TradeType.PLUMBING -> if (isDark) TradePlumbingDark else TradePlumbingColor
         TradeType.SOLAR -> if (isDark) TradeSolarDark else TradeSolarColor
+        TradeType.TILING -> if (isDark) TradeTilingDark else TradeTilingColor
+        TradeType.POP -> if (isDark) TradePopDark else TradePopColor
     }
 }
 
@@ -161,6 +165,8 @@ fun tradeIconFor(tradeType: TradeType): ImageVector = when (tradeType) {
     TradeType.ELECTRICAL -> Icons.Outlined.Bolt
     TradeType.PLUMBING -> Icons.Outlined.Plumbing
     TradeType.SOLAR -> Icons.Outlined.WbSunny
+    TradeType.TILING -> Icons.Outlined.GridView
+    TradeType.POP -> Icons.Outlined.Layers
 }
 
 @Composable

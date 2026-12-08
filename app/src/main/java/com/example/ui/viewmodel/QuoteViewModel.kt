@@ -54,6 +54,8 @@ data class QuoteBuilderState(
     val electricalConfig: ElectricalConfig = ElectricalConfig(),
     val plumbingConfig: PlumbingConfig = PlumbingConfig(),
     val solarConfig: SolarConfig = SolarConfig(),
+    val tilingConfig: TilingConfig = TilingConfig(),
+    val popConfig: PopConfig = PopConfig(),
     val maintenanceConfig: MaintenanceConfig = MaintenanceConfig(
         selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(TradeType.ALUMINUM)
     ),
@@ -175,6 +177,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             TradeType.ELECTRICAL -> 20000.0
             TradeType.PLUMBING -> 25000.0
             TradeType.SOLAR -> 25000.0
+            TradeType.TILING -> 30000.0
+            TradeType.POP -> 25000.0
         }
         return if (mode == QuoteExecutionMode.LABOR_ONLY) (base * 0.6).coerceAtLeast(15000.0) else base
     }
@@ -253,6 +257,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             prev.electricalConfig != cleaned.electricalConfig ||
             prev.plumbingConfig != cleaned.plumbingConfig ||
             prev.solarConfig != cleaned.solarConfig ||
+            prev.tilingConfig != cleaned.tilingConfig ||
+            prev.popConfig != cleaned.popConfig ||
             prev.maintenanceConfig != cleaned.maintenanceConfig ||
             prev.selectedServices != cleaned.selectedServices
         if (calcInputsChanged) {
@@ -487,7 +493,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 workerCount = state.workerCount,
                 customLaborFee = state.customLaborFee,
                 logisticsFee = state.logisticsFee,
-                includeMinorConsumables = state.includeMinorConsumablesInLaborOnly
+                includeMinorConsumables = state.includeMinorConsumablesInLaborOnly,
+                tilingConfig = state.tilingConfig,
+                popConfig = state.popConfig
             )
             QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
                 TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
@@ -540,6 +548,22 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 )
                 TradeType.SOLAR -> QuotationCalculator.calculateSolar(
                     config = state.solarConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.TILING -> QuotationCalculator.calculateTiling(
+                    config = state.tilingConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee
+                )
+                TradeType.POP -> QuotationCalculator.calculatePop(
+                    config = state.popConfig,
                     rates = rates,
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,

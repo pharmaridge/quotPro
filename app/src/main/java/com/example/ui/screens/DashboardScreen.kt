@@ -578,11 +578,27 @@ fun DashboardScreen(
                                         }
                                     }
                                     Text(proj.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    val linkedClientName = pwq.customerProfile?.fullName?.takeIf { it.isNotBlank() }
+                                    val projectMeta = buildString {
+                                        append("${pwq.quotations.size} quote(s)")
+                                        append(" • ${proj.siteAddress.ifBlank { "On-site" }}")
+                                        append(" • Start ${Formatters.formatDate(proj.startDateEpoch)}")
+                                        if (linkedClientName != null) append(" • $linkedClientName")
+                                    }
                                     Text(
-                                        text = "${pwq.quotations.size} quote(s) • ${proj.siteAddress.ifBlank { "On-site" }}",
+                                        text = projectMeta,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (proj.description.isNotBlank()) {
+                                        Text(
+                                            text = proj.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     val nextStatus = when (proj.status) {
                                         "PLANNING" -> "IN_PROGRESS"
                                         "IN_PROGRESS" -> "COMPLETED"
@@ -714,6 +730,15 @@ fun DashboardScreen(
                                     }
                                     if (c.siteAddress.isNotBlank()) {
                                         Text("Site: ${c.siteAddress}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (c.notes.isNotBlank()) {
+                                        Text(
+                                            text = "Note: ${c.notes}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     if (cwq.quotations.isNotEmpty()) {
                                         Text(
@@ -1025,11 +1050,23 @@ private fun SavedQuoteCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val projectTag = details.project?.title?.takeIf { it.isNotBlank() }?.let { "  •  Project: $it" }.orEmpty()
             Text(
-                text = "Client: ${q.clientName}  •  ${details.items.size} items  •  ${details.stages.size} stages",
+                text = "Client: ${q.clientName}  •  ${details.items.size} items  •  ${details.stages.size} stages$projectTag",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
+            if (q.clientAddress.isNotBlank()) {
+                Text(
+                    text = "Site: ${q.clientAddress}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
             Row(
                 modifier = Modifier.fillMaxWidth(),

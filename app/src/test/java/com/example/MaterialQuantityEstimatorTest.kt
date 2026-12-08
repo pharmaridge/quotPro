@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example
 
 import com.example.domain.calculator.MaterialQuantityEstimator
@@ -174,5 +175,73 @@ class MaterialQuantityEstimatorTest {
         assertEquals(8, upgradeQty.panelCount)
         assertEquals(4400, upgradeQty.totalSolarWatts)
         assertEquals(4.0, upgradeQty.aluminumRailSets, 0.01)
+    }
+
+    @Test
+    fun tilingQuantitiesCalculateCartonsAdhesiveAndWhiteCement() {
+        val floorWithGum = TilingConfig(
+            approach = TilingApproach.FULL_FLOOR_AND_WALL_TILING,
+            tileFormat = TileFormatOption.PORCELAIN_60X60,
+            beddingMethod = TileBeddingMethod.TILE_ADHESIVE_GUM,
+            skirtingOrWallMeters = 40.0,
+            includeTileTrimsAndSpacers = true,
+            wastagePercent = 10.0,
+            entries = listOf(
+                DimensionEntry(label = "Parlour", width = 6.0, widthUnit = DimensionUnit.M, height = 5.0, heightUnit = DimensionUnit.M, quantity = 1)
+            )
+        )
+        val floorQty = MaterialQuantityEstimator.estimateTilingQuantities(floorWithGum)
+        assertEquals(30.0, floorQty.floorAreaSqM, 0.01)
+        assertEquals(6.0, floorQty.skirtingOrWallAreaSqM, 0.01) // 40m * 0.15m
+        assertEquals(36.0, floorQty.netTileAreaSqM, 0.01)
+        assertTrue(floorQty.floorCartons >= 23.0)
+        assertTrue(floorQty.wallOrSkirtingCartons >= 5.0)
+        assertEquals(floorQty.floorCartons + floorQty.wallOrSkirtingCartons, floorQty.totalCartons, 0.01)
+        assertTrue(floorQty.tileAdhesiveBags20Kg >= 9.0)
+        assertTrue(floorQty.whiteCementPacks5Kg >= 2.0)
+        assertTrue(floorQty.spacerAndTrimSets >= 2.0)
+
+        val wetWall = TilingConfig(
+            approach = TilingApproach.BATHROOM_KITCHEN_WALL_TILING,
+            tileFormat = TileFormatOption.WALL_30X60,
+            beddingMethod = TileBeddingMethod.SAND_CEMENT_SCREED,
+            skirtingOrWallMeters = 10.0,
+            wallHeightMeters = 2.4,
+            entries = listOf(DimensionEntry(label = "Bath", width = 2.5, widthUnit = DimensionUnit.M, height = 2.0, heightUnit = DimensionUnit.M, quantity = 1))
+        )
+        val wetQty = MaterialQuantityEstimator.estimateTilingQuantities(wetWall)
+        assertEquals(24.0, wetQty.skirtingOrWallAreaSqM, 0.01)
+        assertEquals(0.0, wetQty.tileAdhesiveBags20Kg, 0.01)
+        assertTrue(wetQty.cementBags50Kg >= 5.0)
+    }
+
+    @Test
+    fun popQuantitiesSupportCastPopAndGypsumBoard() {
+        val castPop = PopConfig(
+            approach = PopApproach.CLASSIC_CAST_POP_DESIGN,
+            complexity = PopDesignComplexity.COVE_ROPE_LIGHT_STEPPED,
+            wallSkimAreaSqM = 12.0,
+            entries = listOf(
+                DimensionEntry(label = "Living Room", width = 6.0, widthUnit = DimensionUnit.M, height = 5.0, heightUnit = DimensionUnit.M, quantity = 1)
+            )
+        )
+        val castQty = MaterialQuantityEstimator.estimatePopQuantities(castPop)
+        assertEquals(30.0, castQty.ceilingAreaSqM, 0.01)
+        assertTrue(castQty.popCastingBags40Kg >= 10.0)
+        assertTrue(castQty.filasseFiberKg >= 10.0)
+        assertEquals(0.0, castQty.gypsumBoards4x8, 0.01)
+
+        val gypsum = PopConfig(
+            approach = PopApproach.GYPSUM_BOARD_SUSPENDED,
+            complexity = PopDesignComplexity.FLAT_SIMPLE_CORNICE,
+            entries = listOf(
+                DimensionEntry(label = "Office", width = 6.0, widthUnit = DimensionUnit.M, height = 5.0, heightUnit = DimensionUnit.M, quantity = 1)
+            )
+        )
+        val gypsumQty = MaterialQuantityEstimator.estimatePopQuantities(gypsum)
+        assertTrue(gypsumQty.gypsumBoards4x8 >= 10.0)
+        assertTrue(gypsumQty.metalChannelLengths >= 20.0)
+        assertTrue(gypsumQty.screwAndTapeSets >= 2.0)
+        assertEquals(0.0, gypsumQty.filasseFiberKg, 0.01)
     }
 }

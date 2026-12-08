@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example
 
 import com.example.data.remote.AdminCreateUserRpcRequest
@@ -259,5 +260,34 @@ class SupabaseRpcSerializationTest {
         assertEquals("2026-05-01T12:00:00Z", dto.serverNowIso)
         assertEquals("BLOCKWORK,ROOFING_WOOD", dto.allowedVerticals)
         assertEquals("hex-token", dto.sessionToken)
+    }
+
+    @Test
+    fun defaultVerticalsPropagateAcrossSupabaseRequestsAndDtos() {
+        val createReq = AdminCreateUserRpcRequest(
+            adminId = "a1",
+            sessionToken = "t1",
+            email = "tile@quoteridge.app",
+            password = "pw123456",
+            fullName = "Musa Tiler",
+            businessName = "Musa Finishes",
+            businessPhone = "08012345678",
+            businessAddress = "Abuja",
+            role = "ARTISAN",
+            subscriptionEndIso = "2026-12-31T00:00:00Z"
+        )
+        assertTrue(createReq.allowedVerticals.contains("TILING"))
+        assertTrue(createReq.allowedVerticals.contains("POP"))
+
+        val updateReq = AdminUpdateSubscriptionRpcRequest(
+            adminId = "a1",
+            sessionToken = "t1",
+            targetUserId = "u1",
+            subscriptionEndIso = "2026-12-31T00:00:00Z",
+            maxQuotes = 30,
+            isActive = true
+        )
+        assertTrue(updateReq.allowedVerticals.contains("TILING"))
+        assertTrue(updateReq.allowedVerticals.contains("POP"))
     }
 }

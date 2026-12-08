@@ -28,13 +28,13 @@ Mandatory. This protocol governs every task on the **Quote Ridge** Android codeb
 
 ## 1. The Six Modules of Quote Ridge
 
-Quote Ridge is a Nigerian construction, artisan, and engineering quotation platform built in **Kotlin + Jetpack Compose (Material 3)** with **Room (`version = 7`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, and **Supabase PostgreSQL `SECURITY DEFINER` RPCs (Retrofit/Moshi)**.
+Quote Ridge is a Nigerian construction, artisan, and engineering quotation platform built in **Kotlin + Jetpack Compose (Material 3)** with **Room (`version = 8`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, and **Supabase PostgreSQL `SECURITY DEFINER` RPCs (Retrofit/Moshi)**.
 
 ### Quick Map (Use for Step 2)
 
 | # | Module | Typical Triggers in a Prompt | Knowledge File |
 |---|---|---|---|
-| **M1** | Quoting & BOQ Calculator ("Front Office") | quotes, stages, labor-only, centerline trenches, blocks/damages, aluminum, tiling, POP, steel, welding, painting, carpentry, electrical, plumbing, solar, maintenance, worker days, geometry dimensions | `/module-1-quoting-calculator.md` |
+| **M1** | Quoting & BOQ Calculator ("Front Office") | quotes, stages, labor-only, centerline trenches, blocks/damages, aluminum, welding, blockwork, roofing, electrical, plumbing, solar, tiling, P.O.P., maintenance, worker days, geometry dimensions | `/module-1-quoting-calculator.md` |
 | **M2** | Market Catalog, Services & Rates ("Warehouse") | Nigerian market prices, catalog rates, artisan/engineer service presets, seeding, unit prices, rate overrides | `/module-2-catalog-rates-services.md` |
 | **M3** | Quotation PDF & Print Reporting ("Back Office") | PDF layout, A4 pagination, PrintManager, Share FileProvider, monochrome slate styling, stage subtotals, status chips, Naira formatting | `/module-3-pdf-reporting.md` |
 | **M4** | Auth, Admin, Subscriptions & Devices ("Governance") | first-run owner setup, login, `login_user`, `bootstrap_first_admin`, PBKDF2, password visibility toggle, admin password reset, active/suspended switches, expiry dates, quote limits, device limits | `/module-4-auth-admin-subscriptions.md` |
@@ -44,10 +44,10 @@ Quote Ridge is a Nigerian construction, artisan, and engineering quotation platf
 ### Detailed File Ownership
 
 - **M1 (`com.example.domain.*`, `ui.viewmodel.QuoteViewModel`, `QuoteBuilderScreen.kt`, `TradeConfigSections.kt`)**:
-  - `domain/model/TradeModels.kt` — `TradeType`, `QuoteExecutionMode` (Materials+Labor vs Labor-Only), `ConcreteMixSpec`, `ClientMaterialChecklist`, vertical inputs & configs.
-  - `domain/model/GeometryQuantityModels.kt` — `CenterlineWallSpec`, `SlabRoomSpec`, `ElectricalPointCount`, `PlumbingFixtureCount`, `SolarSystemSpec`, `MaintenanceWorkSpec`.
-  - `domain/calculator/QuotationCalculator.kt` — deterministic stage-by-stage BOQ builder across all 10 verticals.
-  - `domain/calculator/MaterialQuantityEstimator.kt` — Nigerian quantity estimators (centerline foundation diggers per linear meter, concrete footing mixes, 6"/9" sandcrete blocks with `(+/-)` damage buffers, cement/sharp sand/granite, cables/breakers, PPR/PVC runs, PV arrays/inverters/LiFePO4 banks).
+  - `domain/model/TradeModels.kt` — `TradeType` (9 verticals: Aluminum, Welding, Blockwork, Roofing & Wood, Electrical, Plumbing, Solar, Tiling, P.O.P.), `QuoteExecutionMode` (Materials+Labor, Labor-Only, Maintenance), vertical inputs & configs, `MaintenanceCatalog`.
+  - `domain/model/GeometryQuantityModels.kt` — pure geometric/quantity results for Blockwork, Roofing & Wood, Aluminum, Welding, Electrical, Plumbing, Solar, Tiling, and P.O.P.
+  - `domain/calculator/QuotationCalculator.kt` — deterministic stage-by-stage BOQ builder across all 9 verticals, Labor-Only, and Maintenance workflows.
+  - `domain/calculator/MaterialQuantityEstimator.kt` — Nigerian quantity estimators (centerline foundation diggers per linear meter, concrete footing mixes, 5"/6"/9" sandcrete blocks with `(+/-)` damage buffers, cement/sharp sand/granite, cables/breakers, PPR/PVC runs, PV arrays/inverters/LiFePO4 banks, porcelain/ceramic tile cartons + adhesive/screed, POP casting powder/filasse/gypsum boards).
   - `ui/viewmodel/QuoteViewModel.kt`, `ui/screens/QuoteBuilderScreen.kt`, `ui/screens/TradeConfigSections.kt`.
 
 - **M2 (`MarketRatesScreen.kt`, Catalog & Service DAOs)**:
@@ -75,7 +75,7 @@ Quote Ridge is a Nigerian construction, artisan, and engineering quotation platf
 
 - **M6 (`MainActivity.kt`, `AppDatabase.kt`, `Entities.kt`, `SessionPreferences.kt`, `Supabase*`, `QuotationRepository.kt`, `supabase/schema.sql`, `ui/theme/*`, `ui/components/*`)**:
   - `MainActivity.kt` — root navigation state (`Screen`), `BackHandler`, offline/quota enforcement dialog triggers, theme mode wiring.
-  - `data/local/Entities.kt` & `AppDatabase.kt` (`version = 7`, `fallbackToDestructiveMigration`).
+  - `data/local/Entities.kt` & `AppDatabase.kt` (`version = 8`, `MIGRATION_3_4` through `MIGRATION_7_8`, `fallbackToDestructiveMigration`).
   - `data/local/SessionPreferences.kt` — `user_id`, `session_token`, `is_admin`, `quotes_used`, `pending_offline_quote_count`, `admin_setup_completed`, `dark_theme`.
   - `data/remote/SupabaseApi.kt`, `data/remote/SupabaseClient.kt`, `data/remote/SupabaseModels.kt`.
   - `data/repository/QuotationRepository.kt` — transactional Room persistence + server quota consumption (`consume_quote_quota`) + offline delta buffer sync.
@@ -133,6 +133,7 @@ Check whether previous work on this area was marked `Worked`, `Partial`, or `Fai
 ### Step 7 — Fix Without Regressions
 - Re-read the target file sections before editing.
 - Keep edits scoped cleanly to the task; preserve all `testTag` attributes and Protected Fixes.
+- **When creating any new file** (Kotlin source, test, SQL script, Gradle config, or helper script), **ensure the new file immediately carries the top-of-file commented instruction** (§9) directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications.
 - Make sure Kotlin compiles cleanly and pure-JVM tests pass.
 
 ### Step 8 — Document
@@ -146,7 +147,7 @@ Output the concise user-facing verification report strictly between `<I>` and `<
 
 ### Step 10 — Pre-Check Verification Gate
 Before writing the final `<I>...</I/>` output, confirm:
-1. All mapped files carry the `// AGENT PROTOCOL:` header and are consistent with `module-*.md`.
+1. All mapped existing files AND any newly created files carry the `// AGENT PROTOCOL:` (or language-appropriate) top-of-file directive and are consistent with `module-*.md`.
 2. `./gradlew` / `gradle` compilation succeeded and unit tests ran after the final edit.
 3. All `Protected Fixes` remained intact and no secrets/passwords/tokens were printed or hardcoded.
 
@@ -241,8 +242,10 @@ The cloud build container runs offline during verification. Robolectric tests at
 
 ## 9. Top-of-File Agent Directive
 
-All primary screens, ViewModels, repositories, `MainActivity.kt`, and `QuotePdfGenerator.kt` must carry this exact header at line 1 above `package ...`:
+Every existing AND **newly created** functional source, schema, build/team script, and test file must carry the Agent Protocol commented instruction at the very top of the file (above `package ...` in Kotlin files, line 1 in SQL/PowerShell/Gradle files, or immediately below `#!/usr/bin/env bash` in shell scripts), directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications:
 
 ```kotlin
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 ```
+
+> **New File Creation Rule:** Whenever creating a new file in this repository, you MUST insert this exact top-of-file commented directive before writing any declarations or code, and register the new file under the appropriate `module-*.md` §1 Scope & Ownership table.

@@ -1,13 +1,17 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example
 
+import com.example.data.local.DEFAULT_VERTICALS_CSV
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
 import com.example.data.local.computeAuthoritativeNowEpoch
+import com.example.data.local.parseAllowedVerticalsCsv
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.ManagedUserAccount
 import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.filterManagedAccounts
+import com.example.domain.model.TradeType
 import com.example.ui.viewmodel.AuthUiState
 import com.example.util.paginateItems
 import org.junit.Assert.assertEquals
@@ -311,5 +315,16 @@ class AdminDashboardLogicTest {
         val signInMode = initial.copy(isCheckingSetup = false, needsFirstRunSetup = false)
         assertFalse(signInMode.isCheckingSetup)
         assertFalse(signInMode.needsFirstRunSetup)
+    }
+
+    @Test
+    fun defaultVerticalsCsvAndParserIncludeAllNineVerticals() {
+        val parsed = parseAllowedVerticalsCsv(DEFAULT_VERTICALS_CSV)
+        assertEquals(TradeType.entries.size, parsed.size)
+        assertTrue(parsed.contains("TILING"))
+        assertTrue(parsed.contains("POP"))
+
+        val subset = parseAllowedVerticalsCsv("tiling, pop, unknown_trade")
+        assertEquals(listOf("TILING", "POP"), subset)
     }
 }

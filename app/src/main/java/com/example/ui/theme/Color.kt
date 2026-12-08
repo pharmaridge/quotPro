@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
@@ -55,3 +56,9 @@ val TradePlumbingDark = Color(0xFF6CB4F5)
 
 val TradeSolarColor = Color(0xFF1F6E43)
 val TradeSolarDark = Color(0xFF66DF9A)
+
+val TradeTilingColor = Color(0xFF0E7490)
+val TradeTilingDark = Color(0xFF5EEAD4)
+
+val TradePopColor = Color(0xFF6B4C9A)
+val TradePopDark = Color(0xFFC4B5FD)

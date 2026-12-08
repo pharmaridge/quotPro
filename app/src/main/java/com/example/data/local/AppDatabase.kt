@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.data.local
 
 import android.content.Context
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
         ArtisanServiceEntity::class,
         LocalAccountEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -159,6 +160,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE `local_accounts`
+                    SET `allowedVerticals` = '$DEFAULT_VERTICALS_CSV'
+                    WHERE `role` = 'ADMIN'
+                       OR TRIM(`allowedVerticals`) = ''
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -172,7 +187,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
@@ -208,20 +224,24 @@ abstract class AppDatabase : RoomDatabase() {
                         key.startsWith("elec_") -> "Electrical"
                         key.startsWith("plumb_") -> "Plumbing"
                         key.startsWith("solar_") -> "Solar & Power"
+                        key.startsWith("tile_") -> "Tiling"
+                        key.startsWith("pop_") -> "P.O.P. & Ceilings"
                         else -> "Blockwork & Masonry"
                     }
                     val unit = when {
                         key.endsWith("_6m") || key.endsWith("_12ft") || key.endsWith("_12m") || key.endsWith("_len") || key.endsWith("_riser") || key.endsWith("_20mm") || key.endsWith("_25mm") -> "length"
                         key.endsWith("_sqm") -> "m²"
+                        key.endsWith("_ctn") -> "carton"
                         key.endsWith("_set") -> "set"
                         key.endsWith("_pkt") -> "packet"
                         key.endsWith("_tin") || key.endsWith("_4l") -> "tin"
                         key.endsWith("_tonne") -> "tonne"
-                        key.endsWith("_50kg") -> "bag"
+                        key.endsWith("_kg") -> "kg"
+                        key.endsWith("_50kg") || key.endsWith("_40kg") || key.endsWith("_20kg") || key.endsWith("_bag") -> "bag"
                         key.endsWith("_roll") -> "roll"
-                        key.endsWith("_bag") -> "bag"
-                        key.endsWith("_pack") -> "pack"
+                        key.endsWith("_5kg") || key.endsWith("_pack") -> "pack"
                         key.endsWith("_coil") -> "coil"
+                        key == "pop_gypsum_board_4x8" -> "board"
                         key.endsWith("_4x8") -> "sheet"
                         key.endsWith("_lot") -> "lot"
                         key.endsWith("_m") -> "meter"
@@ -366,6 +386,46 @@ abstract class AppDatabase : RoomDatabase() {
                     description = "DB essential-load split so ACs/heaters bypass inverter bank",
                     unitLabel = "project",
                     unitPriceNgn = 28000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_tiling_screed_level",
+                    name = "Laser-Datum Floor Leveling & Slope Screeding",
+                    tradeCategory = "Tiling",
+                    description = "Laser check across rooms & wet-zone drainage fall preparation",
+                    unitLabel = "m²",
+                    unitPriceNgn = 1600.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_tiling_wet_waterproof",
+                    name = "Bathroom / Balcony Waterproof Membrane Tanking",
+                    tradeCategory = "Tiling",
+                    description = "Two-coat flexible cementitious waterproofing under wet wall/floor tiles",
+                    unitLabel = "bathroom",
+                    unitPriceNgn = 24000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_pop_casting_bench",
+                    name = "Custom P.O.P. Medallion / 3D TV Console Moulding",
+                    tradeCategory = "P.O.P. & Ceilings",
+                    description = "On-site cast floating TV wall shelf, arches & indirect LED channels",
+                    unitLabel = "feature",
+                    unitPriceNgn = 48000.0,
+                    estimatedDays = 2
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_pop_cove_lighting_prep",
+                    name = "Recessed Cove Rope-Light & Spotlight Coring Prep",
+                    tradeCategory = "P.O.P. & Ceilings",
+                    description = "Clean LED lip plastering & precision core holes wired w/ electrician",
+                    unitLabel = "room",
+                    unitPriceNgn = 18000.0,
                     estimatedDays = 1
                 ),
                 ArtisanServiceEntity(

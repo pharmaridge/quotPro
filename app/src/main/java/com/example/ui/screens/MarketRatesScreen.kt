@@ -479,7 +479,9 @@ private fun AddCustomMaterialDialog(
                             "Woodwork & Roofing",
                             "Electrical",
                             "Plumbing",
-                            "Solar & Power"
+                            "Solar & Power",
+                            "Tiling",
+                            "P.O.P. & Ceilings"
                         )
                     ) { cat ->
                         FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
@@ -562,6 +564,8 @@ private fun AddCustomServiceDialog(
                             "Electrical",
                             "Plumbing",
                             "Solar & Power",
+                            "Tiling",
+                            "P.O.P. & Ceilings",
                             "Site Engineering"
                         )
                     ) { cat ->

@@ -1,5 +1,7 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.data.remote
 
+import com.example.data.local.DEFAULT_VERTICALS_CSV
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
@@ -66,7 +68,7 @@ data class AdminCreateUserRpcRequest(
     @Json(name = "p_role") val role: String,
     @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
     @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
-    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR",
+    @Json(name = "p_allowed_verticals") val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     @Json(name = "p_max_devices") val maxDevices: Int = 1
 )
 
@@ -78,7 +80,7 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
     @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
     @Json(name = "p_is_active") val isActive: Boolean,
-    @Json(name = "p_allowed_verticals") val allowedVerticals: String = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR",
+    @Json(name = "p_allowed_verticals") val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     @Json(name = "p_reset_quotes_used") val resetQuotesUsed: Boolean = false,
     @Json(name = "p_max_devices") val maxDevices: Int? = null
 )
@@ -122,7 +124,7 @@ data class SupabaseUserDto(
     @Json(name = "quotes_used") val quotesUsed: Int = 0,
     @Json(name = "max_devices") val maxDevices: Int = 1,
     @Json(name = "active_devices_count") val activeDevicesCount: Int = 1,
-    @Json(name = "allowed_verticals") val allowedVerticals: String? = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR",
+    @Json(name = "allowed_verticals") val allowedVerticals: String? = DEFAULT_VERTICALS_CSV,
     @Json(name = "is_active") val isActive: Boolean = true,
     @Json(name = "session_token") val sessionToken: String? = null,
     @Json(name = "server_now") val serverNowIso: String? = null

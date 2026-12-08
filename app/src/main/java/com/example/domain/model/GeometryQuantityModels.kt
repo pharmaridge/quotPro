@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.domain.model
 
 /**
@@ -159,4 +160,38 @@ data class SolarQuantityResult(
     val batteryCable25mmMeters: Double,
     val protectionAndEarthingSets: Double,
     val batteryRackUnits: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Tiling & Floor Screeding estimation.
+ */
+data class TilingQuantityResult(
+    val floorAreaSqM: Double,
+    val skirtingOrWallAreaSqM: Double,
+    val netTileAreaSqM: Double,
+    val grossTileAreaSqM: Double,
+    val floorCartons: Double,
+    val wallOrSkirtingCartons: Double,
+    val totalCartons: Double,
+    val cementBags50Kg: Double,
+    val sharpSandTonnes: Double,
+    val tileAdhesiveBags20Kg: Double,
+    val whiteCementPacks5Kg: Double,
+    val spacerAndTrimSets: Double
+)
+
+/**
+ * Physical quantity output for Nigerian P.O.P. & Suspended Ceiling estimation.
+ */
+data class PopQuantityResult(
+    val ceilingAreaSqM: Double,
+    val effectiveDesignAreaSqM: Double,
+    val wallSkimAreaSqM: Double,
+    val perimeterMeters: Double,
+    val popCastingBags40Kg: Double,
+    val filasseFiberKg: Double,
+    val gypsumBoards4x8: Double,
+    val metalChannelLengths: Double,
+    val screwAndTapeSets: Double,
+    val primerAndFinishingSets: Double
 )

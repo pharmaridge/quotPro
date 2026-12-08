@@ -294,6 +294,15 @@ fun RegisteredAccountCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (user.businessAddress.isNotBlank()) {
+                        Text(
+                            text = user.businessAddress,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 StatusPill(
@@ -332,9 +341,9 @@ fun RegisteredAccountCard(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = if (user.isExpired()) {
-                                "Expired on ${Formatters.formatDate(user.subscriptionEndEpoch)}"
+                                "Expired ${Formatters.formatDate(user.subscriptionEndEpoch)} (started ${Formatters.formatDate(user.subscriptionStartEpoch)})"
                             } else {
-                                "Valid until ${Formatters.formatDate(user.subscriptionEndEpoch)} (${daysLeft}d left)"
+                                "Started ${Formatters.formatDate(user.subscriptionStartEpoch)} • Ends ${Formatters.formatDate(user.subscriptionEndEpoch)} (${daysLeft}d left)"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,

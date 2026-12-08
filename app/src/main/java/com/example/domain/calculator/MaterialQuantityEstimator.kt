@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.domain.calculator
 
 import com.example.domain.model.*
@@ -16,6 +17,8 @@ import kotlin.math.tan
  * 5. Electrical Installations
  * 6. Plumbing & Waterworks
  * 7. Solar & Inverter Systems
+ * 8. Tiling & Floor Screeding
+ * 9. P.O.P. & Suspended Ceilings
  */
 object MaterialQuantityEstimator {
 
@@ -476,6 +479,116 @@ object MaterialQuantityEstimator {
             batteryCable25mmMeters = battCableM,
             protectionAndEarthingSets = protectionSets,
             batteryRackUnits = rackUnits
+        )
+    }
+
+    fun estimateTilingQuantities(config: TilingConfig): TilingQuantityResult {
+        val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
+        val floorArea = validEntries.sumOf { it.areaSqMeters }.coerceAtLeast(1.0)
+        val skirtingOrWallArea = when (config.approach) {
+            TilingApproach.FLOOR_TILING_ONLY -> 0.0
+            TilingApproach.FULL_FLOOR_AND_WALL_TILING -> (config.skirtingOrWallMeters.coerceAtLeast(0.0) * 0.15)
+            TilingApproach.BATHROOM_KITCHEN_WALL_TILING ->
+                config.skirtingOrWallMeters.coerceAtLeast(0.0) * config.wallHeightMeters.coerceIn(1.2, 3.6)
+        }
+
+        val wastageFactor = 1.0 + (config.wastagePercent.coerceAtLeast(0.0) / 100.0)
+        val netArea = floorArea + skirtingOrWallArea
+        val grossFloorArea = floorArea * wastageFactor
+        val grossWallArea = skirtingOrWallArea * wastageFactor
+        val grossTotalArea = ((netArea * wastageFactor) * 10.0).roundToInt() / 10.0
+
+        val coverage = config.tileFormat.coverageSqMPerCarton.coerceAtLeast(1.0)
+        val floorCartons = ceil(grossFloorArea / coverage).coerceAtLeast(1.0)
+        val wallOrSkirtingCartons = if (grossWallArea > 0.0) ceil(grossWallArea / coverage).coerceAtLeast(1.0) else 0.0
+        val totalCartons = floorCartons + wallOrSkirtingCartons
+
+        val useAdhesive = config.beddingMethod == TileBeddingMethod.TILE_ADHESIVE_GUM
+        val screedCementBags = if (useAdhesive) {
+            ceil(floorArea / 7.5).coerceAtLeast(1.0) // Base leveling screed before gum
+        } else {
+            ceil(netArea / 4.2).coerceAtLeast(2.0) // Full sand-cement wet bedding
+        }
+        val sharpSandTonnes = ceil(screedCementBags * 0.16).coerceAtLeast(1.0)
+        val adhesiveBags20Kg = if (useAdhesive) ceil(netArea / 3.8).coerceAtLeast(2.0) else 0.0
+
+        val whiteCementPacks = ceil(netArea / 22.0).coerceAtLeast(1.0)
+        val spacerTrimSets = if (config.includeTileTrimsAndSpacers) {
+            ceil(netArea / 18.0).coerceAtLeast(1.0)
+        } else 0.0
+
+        return TilingQuantityResult(
+            floorAreaSqM = ((floorArea * 10.0).roundToInt()) / 10.0,
+            skirtingOrWallAreaSqM = ((skirtingOrWallArea * 10.0).roundToInt()) / 10.0,
+            netTileAreaSqM = ((netArea * 10.0).roundToInt()) / 10.0,
+            grossTileAreaSqM = grossTotalArea,
+            floorCartons = floorCartons,
+            wallOrSkirtingCartons = wallOrSkirtingCartons,
+            totalCartons = totalCartons,
+            cementBags50Kg = screedCementBags,
+            sharpSandTonnes = sharpSandTonnes,
+            tileAdhesiveBags20Kg = adhesiveBags20Kg,
+            whiteCementPacks5Kg = whiteCementPacks,
+            spacerAndTrimSets = spacerTrimSets
+        )
+    }
+
+    fun estimatePopQuantities(config: PopConfig): PopQuantityResult {
+        val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
+        val ceilingArea = if (config.approach == PopApproach.WALL_SKIMMING_AND_CORNICE) {
+            0.0
+        } else {
+            validEntries.sumOf { it.areaSqMeters }.coerceAtLeast(1.0)
+        }
+        val perimeterM = validEntries.sumOf { 2.0 * (it.widthMeters + it.heightMeters) * it.quantity }.coerceAtLeast(4.0)
+        val wallSkimArea = if (config.approach == PopApproach.WALL_SKIMMING_AND_CORNICE) {
+            max(config.wallSkimAreaSqM, validEntries.sumOf { it.areaSqMeters } * 2.1).coerceAtLeast(10.0)
+        } else {
+            config.wallSkimAreaSqM.coerceAtLeast(0.0)
+        }
+
+        val wastageFactor = 1.0 + (config.wastagePercent.coerceAtLeast(0.0) / 100.0)
+        val complexityMult = config.complexity.materialAndLaborMultiplier
+        val effectiveDesignArea = ((ceilingArea * complexityMult * wastageFactor) * 10.0).roundToInt() / 10.0
+
+        var popBags = 0.0
+        var filasseKg = 0.0
+        var gypsumBoards = 0.0
+        var metalChannels = 0.0
+        var screwSets = 0.0
+
+        when (config.approach) {
+            PopApproach.CLASSIC_CAST_POP_DESIGN -> {
+                popBags = ceil((effectiveDesignArea + wallSkimArea * 0.45) / 3.4).coerceAtLeast(2.0)
+                filasseKg = ceil(popBags * 1.1).coerceAtLeast(2.0)
+            }
+            PopApproach.GYPSUM_BOARD_SUSPENDED -> {
+                val boardAreaSqM = 2.9768 // 4ft x 8ft sheet
+                gypsumBoards = ceil((effectiveDesignArea * 0.92) / boardAreaSqM).coerceAtLeast(2.0)
+                metalChannels = ceil((ceilingArea * 2.4 * complexityMult) / 3.0).coerceAtLeast(4.0)
+                screwSets = ceil(gypsumBoards / 8.0).coerceAtLeast(1.0)
+                popBags = ceil((ceilingArea * 0.25 + wallSkimArea * 0.45) / 3.4).coerceAtLeast(1.0)
+            }
+            PopApproach.WALL_SKIMMING_AND_CORNICE -> {
+                popBags = ceil(((wallSkimArea * 0.50) + (perimeterM * 0.45)) / 3.5).coerceAtLeast(2.0)
+                filasseKg = ceil((perimeterM * 0.35)).coerceAtLeast(1.0)
+            }
+        }
+
+        val primerArea = ceilingArea + wallSkimArea
+        val primerSets = ceil(primerArea / 40.0).coerceAtLeast(1.0)
+
+        return PopQuantityResult(
+            ceilingAreaSqM = ((ceilingArea * 10.0).roundToInt()) / 10.0,
+            effectiveDesignAreaSqM = effectiveDesignArea,
+            wallSkimAreaSqM = ((wallSkimArea * 10.0).roundToInt()) / 10.0,
+            perimeterMeters = ((perimeterM * 10.0).roundToInt()) / 10.0,
+            popCastingBags40Kg = popBags,
+            filasseFiberKg = filasseKg,
+            gypsumBoards4x8 = gypsumBoards,
+            metalChannelLengths = metalChannels,
+            screwAndTapeSets = screwSets,
+            primerAndFinishingSets = primerSets
         )
     }
 }

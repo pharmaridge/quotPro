@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.domain.calculator
 
 import com.example.domain.model.*
@@ -110,7 +111,27 @@ object QuotationCalculator {
         "solar_batt_cable_25mm_m" to ("25mm² Copper Battery Cable + Lugs (per meter)" to 14500.0),
         "solar_protection_spd_kit" to ("DC/AC Breakers, Dual SPD Arrestor, MC4 & Earth Kit" to 95000.0),
         "solar_battery_rack" to ("Heavy Steel Battery Rack / Cabinet" to 65000.0),
-        "solar_labor_base" to ("Solar Array, Inverter & Earthing Installation Labor" to 95000.0)
+        "solar_labor_base" to ("Solar Array, Inverter & Earthing Installation Labor" to 95000.0),
+
+        // Tiling & Floor Screeding rates (NGN)
+        "tile_porcelain_60x60_ctn" to ("60×60cm Vitrified Porcelain Floor Tile (1.44m² Carton)" to 18500.0),
+        "tile_porcelain_80x80_ctn" to ("80×80cm Royal Polished Floor Tile (1.92m² Carton)" to 32000.0),
+        "tile_spanish_60x120_ctn" to ("60×120cm Spanish Big Slab Tile (1.44m² Carton)" to 42000.0),
+        "tile_wall_30x60_ctn" to ("30×60cm Glazed Ceramic Wall Tile (1.44m² Carton)" to 14500.0),
+        "tile_outdoor_40x40_ctn" to ("40×40cm Compound / Rustic Anti-Slip Tile (1.92m² Carton)" to 12500.0),
+        "tile_adhesive_gum_20kg" to ("Polymer Tile Adhesive Gum / Cemfix (20kg Bag)" to 7500.0),
+        "tile_white_cement_5kg" to ("White Grout Cement & Tile Pigment (5kg Pack)" to 4500.0),
+        "tile_spacer_trim_set" to ("Tile Spacers, Leveling Wedges & Aluminum Edge Trim (Set)" to 3800.0),
+        "tile_labor_per_sqm" to ("Tiling, Floor Screeding & Grouting Labor (per m²)" to 3500.0),
+
+        // P.O.P. & Suspended Ceilings rates (NGN)
+        "pop_casting_powder_40kg" to ("Original P.O.P. Casting Powder / Plaster (40kg Bag)" to 13500.0),
+        "pop_filasse_fiber_kg" to ("Cast P.O.P. Filasse / Sisal Reinforcement Fiber (per kg)" to 4200.0),
+        "pop_gypsum_board_4x8" to ("Gypsum Plasterboard Sheet 12.5mm (4ft×8ft Board)" to 14500.0),
+        "pop_metal_channel_len" to ("Galvanized Furring / Stud Ceiling Channel (3m Length)" to 3800.0),
+        "pop_screw_tape_set" to ("Drywall Screws, Anchor Bolts & Fiber Joint Tape (Set)" to 6500.0),
+        "pop_binding_primer_set" to ("P.O.P. Binding Agent, Mold Oil & Sanding Paper (Set)" to 5500.0),
+        "pop_labor_per_sqm" to ("P.O.P. Casting, Molding & Ceiling Fixing Labor (per m²)" to 4500.0)
     )
 
     fun rate(rates: Map<String, Double>, key: String): Double {
@@ -2565,7 +2586,437 @@ object QuotationCalculator {
     }
 
     // -------------------------------------------------------------------------
-    // 8. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 7 VERTICALS
+    // 8. TILING & FLOOR SCREEDING (STAGE-BY-STAGE)
+    // -------------------------------------------------------------------------
+
+    fun calculateTiling(
+        config: TilingConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.TILING.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 30000.0
+    ): CalculatedQuoteDraft {
+        val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
+        val qty = MaterialQuantityEstimator.estimateTilingQuantities(config)
+        val totalDaysBase = max(3, ceil(qty.netTileAreaSqM / 18.0).toInt())
+
+        val stages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = when (config.approach) {
+                TilingApproach.FLOOR_TILING_ONLY -> listOf(
+                    Triple("Sub-Floor Cleaning, Datum Leveling & Screeding Bed", max(1, totalDaysBase / 3), 30),
+                    Triple("Floor Tile Layout, Wet/Adhesive Bedding & Cutting", max(1, totalDaysBase / 2), 50),
+                    Triple("White Cement Grouting, Cleaning & Handover", 1, 20)
+                )
+                TilingApproach.BATHROOM_KITCHEN_WALL_TILING -> listOf(
+                    Triple("Wall Hacking, Floor Slope Screeding & Wet-Zone Prep", max(1, totalDaysBase / 3), 25),
+                    Triple("Wall & Anti-Slip Floor Tiling + Plumbing Cutouts", max(1, totalDaysBase / 2), 55),
+                    Triple("Waterproof Grouting, Silicone Edge Trim & Handover", 1, 20)
+                )
+                TilingApproach.FULL_FLOOR_AND_WALL_TILING -> listOf(
+                    Triple("Sub-Floor Leveling & Sand-Cement / Adhesive Screed Bed", max(1, totalDaysBase / 3), 30),
+                    Triple("Main Floor Tile Laying & Perimeter Skirting Cutting", max(1, totalDaysBase / 2), 50),
+                    Triple("Grouting, Aluminum Trims & Final Polishing", 1, 20)
+                )
+            }
+        )
+        val s1 = stages[0]
+        val s2 = stages[1]
+        val s3 = stages[2]
+
+        val formatLaborFactor = when (config.tileFormat) {
+            TileFormatOption.SPANISH_60X120 -> 1.28
+            TileFormatOption.PORCELAIN_80X80 -> 1.15
+            else -> 1.0
+        }
+        val approachLaborFactor = when (config.approach) {
+            TilingApproach.BATHROOM_KITCHEN_WALL_TILING -> 1.18
+            TilingApproach.FULL_FLOOR_AND_WALL_TILING -> 1.08
+            TilingApproach.FLOOR_TILING_ONLY -> 1.0
+        }
+        val effectiveRatePerSqM = rate(rates, "tile_labor_per_sqm") * formatLaborFactor * approachLaborFactor
+
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        // Stage 1: Floor Screeding / Adhesive Bedding Preparation
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Portland Cement 50kg (${if (config.beddingMethod == TileBeddingMethod.TILE_ADHESIVE_GUM) "Leveling Screed" else "Floor Screed Bedding"})",
+                specification = "${fmt(qty.netTileAreaSqM)}m² net area base screed prep",
+                quantity = qty.cementBags50Kg,
+                unit = "bags",
+                unitPrice = rate(rates, "cement_bag_50kg"),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Sharp River Sand (Screed & Mortar Bed)",
+                specification = "Washed sharp sand for flat laser-level screed",
+                quantity = qty.sharpSandTonnes,
+                unit = "tonnes",
+                unitPrice = rate(rates, "sharp_sand_tonne"),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+        if (qty.tileAdhesiveBags20Kg > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Polymer Tile Adhesive Gum / Cemfix (20kg Bag)",
+                    specification = "High-bond notched trowel adhesive for heavy porcelain/walls",
+                    quantity = qty.tileAdhesiveBags20Kg,
+                    unit = "bags",
+                    unitPrice = rate(rates, "tile_adhesive_gum_20kg"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Workmanship: Hacking, Laser Datum & Sub-Floor Screeding",
+                specification = "${config.beddingMethod.label} across ${fmt(qty.floorAreaSqM)}m² floor",
+                quantity = qty.floorAreaSqM,
+                unit = "m²",
+                unitPrice = round(effectiveRatePerSqM * 0.35),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+
+        // Stage 2: Tile Laying & Cutting
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "${config.tileFormat.label} (Main Floor)",
+                specification = "${fmt(qty.floorAreaSqM)}m² net + ${config.wastagePercent.toInt()}% cutting allowance",
+                quantity = qty.floorCartons,
+                unit = "cartons",
+                unitPrice = rate(rates, config.tileFormat.rateKey),
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName
+            )
+        )
+        if (qty.wallOrSkirtingCartons > 0.0) {
+            val wallRateKey = if (config.approach == TilingApproach.BATHROOM_KITCHEN_WALL_TILING) {
+                TileFormatOption.WALL_30X60.rateKey
+            } else {
+                config.tileFormat.rateKey
+            }
+            val wallTileTitle = if (config.approach == TilingApproach.BATHROOM_KITCHEN_WALL_TILING) {
+                "30×60cm Ceramic Wall Tiles (Wet Zones)"
+            } else {
+                "Floor Tile Allowance for Perimeter Skirting Drops"
+            }
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = wallTileTitle,
+                    specification = "${fmt(qty.skirtingOrWallAreaSqM)}m² net wall/skirting coverage",
+                    quantity = qty.wallOrSkirtingCartons,
+                    unit = "cartons",
+                    unitPrice = rate(rates, wallRateKey),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Workmanship: Precision Tile Setting, Slope Control & Cutting",
+                specification = "${config.tileFormat.label} • ${fmt(qty.netTileAreaSqM)}m² laid area",
+                quantity = qty.netTileAreaSqM,
+                unit = "m²",
+                unitPrice = round(effectiveRatePerSqM * 0.48),
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName
+            )
+        )
+
+        // Stage 3: Grouting, Edge Trims & Handover
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "White Cement Grout & Pigmented Joint Sealer (5kg Pack)",
+                specification = "Waterproof joint filling & stain-resistant grout seal",
+                quantity = qty.whiteCementPacks5Kg,
+                unit = "packs",
+                unitPrice = rate(rates, "tile_white_cement_5kg"),
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName
+            )
+        )
+        if (qty.spacerAndTrimSets > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Tile Leveling Spacers, Wedges & Aluminum Corner Trims",
+                    specification = "Lippage-free alignment spacers & doorway/pillar trims",
+                    quantity = qty.spacerAndTrimSets,
+                    unit = "sets",
+                    unitPrice = rate(rates, "tile_spacer_trim_set"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Workmanship: Joint Grouting, Edge Trimming & Sponge Cleaning",
+                specification = "Uniform 2mm joint grouting & cement film wash-down",
+                quantity = qty.netTileAreaSqM,
+                unit = "m²",
+                unitPrice = round(effectiveRatePerSqM * 0.17),
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName
+            )
+        )
+
+        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val dimSummary = buildString {
+            append("${fmt(qty.floorAreaSqM)}m² floor")
+            if (qty.skirtingOrWallAreaSqM > 0.0) append(" + ${fmt(qty.skirtingOrWallAreaSqM)}m² wall/skirting")
+            append(" (${qty.totalCartons.toInt()} cartons)")
+            if (validEntries.isNotEmpty()) {
+                append(" • ")
+                append(validEntries.joinToString("; ") {
+                    "${it.label}: ${fmt(it.width)}${it.widthUnit.shortLabel}×${fmt(it.height)}${it.heightUnit.shortLabel} ×${it.quantity}"
+                })
+            }
+        }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.TILING,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.approach.label} • ${config.tileFormat.label}",
+            dimensionSummary = dimSummary,
+            lineItems = finalItems,
+            stages = stages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. P.O.P. & SUSPENDED CEILINGS (STAGE-BY-STAGE)
+    // -------------------------------------------------------------------------
+
+    fun calculatePop(
+        config: PopConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.POP.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 25000.0
+    ): CalculatedQuoteDraft {
+        val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
+        val qty = MaterialQuantityEstimator.estimatePopQuantities(config)
+        val totalWorkArea = (qty.ceilingAreaSqM + qty.wallSkimAreaSqM).coerceAtLeast(10.0)
+        val totalDaysBase = max(3, ceil(totalWorkArea / 22.0).toInt())
+
+        val stages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = when (config.approach) {
+                PopApproach.CLASSIC_CAST_POP_DESIGN -> listOf(
+                    Triple("Scaffold Setup, Casting Bench & Ceiling Leveling", max(1, totalDaysBase / 3), 25),
+                    Triple("Slab Casting, Filasse Hanging & Cove/Cornice Molding", max(1, totalDaysBase / 2), 55),
+                    Triple("Joint Skimming, Spotlight Cutouts & Fine Sanding", 1, 20)
+                )
+                PopApproach.GYPSUM_BOARD_SUSPENDED -> listOf(
+                    Triple("Laser Datum, Metal Furring Channel & Stud Framing", max(1, totalDaysBase / 3), 30),
+                    Triple("Gypsum Board Fixing, Screw Setting & Drop Bulkheads", max(1, totalDaysBase / 2), 45),
+                    Triple("Fiber Tape Jointing, Skim Coat & Lighting Cutouts", 1, 25)
+                )
+                PopApproach.WALL_SKIMMING_AND_CORNICE -> listOf(
+                    Triple("Wall Scraping, Dust Priming & Surface Prep", 1, 25),
+                    Triple("Two-Coat P.O.P. Satin Wall Skimming & Cornices", max(1, totalDaysBase / 2), 55),
+                    Triple("Fine Grade Sanding & Paint-Ready Inspection", 1, 20)
+                )
+            }
+        )
+        val s1 = stages[0]
+        val s2 = stages[1]
+        val s3 = stages[2]
+
+        val basePopLaborPerSqM = rate(rates, "pop_labor_per_sqm") * when (config.approach) {
+            PopApproach.CLASSIC_CAST_POP_DESIGN -> config.complexity.materialAndLaborMultiplier
+            PopApproach.GYPSUM_BOARD_SUSPENDED -> config.complexity.materialAndLaborMultiplier * 0.92
+            PopApproach.WALL_SKIMMING_AND_CORNICE -> 0.55
+        }
+
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        // Stage 1: Framing / Bench / Primer Prep
+        if (qty.metalChannelLengths > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Galvanized Ceiling Furring & Perimeter Channels (3m)",
+                    specification = "Suspension grid framing for ${fmt(qty.ceilingAreaSqM)}m² ceiling",
+                    quantity = qty.metalChannelLengths,
+                    unit = "lengths",
+                    unitPrice = rate(rates, "pop_metal_channel_len"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "P.O.P. Binding Agent, Mold Oil & Prep Sanding Set",
+                specification = "Ceiling/wall adhesion prep & mold release consumables",
+                quantity = qty.primerAndFinishingSets,
+                unit = "sets",
+                unitPrice = rate(rates, "pop_binding_primer_set"),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Workmanship: Water-Level Datum, Hangers & Grid/Bench Prep",
+                specification = "${config.complexity.label} • Setting ceiling drops & cove levels",
+                quantity = totalWorkArea,
+                unit = "m²",
+                unitPrice = round(basePopLaborPerSqM * 0.25),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+
+        // Stage 2: Main Casting / Gypsum Boards & Hanging
+        if (qty.popCastingBags40Kg > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Original P.O.P. Casting Powder (40kg Bag)",
+                    specification = "Includes ceiling design drops, cornices & joint finishing",
+                    quantity = qty.popCastingBags40Kg,
+                    unit = "bags",
+                    unitPrice = rate(rates, "pop_casting_powder_40kg"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        if (qty.filasseFiberKg > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Filasse / Sisal Fiber Reinforcement",
+                    specification = "High-tensile fiber mesh for cast slabs & hangers",
+                    quantity = qty.filasseFiberKg,
+                    unit = "kg",
+                    unitPrice = rate(rates, "pop_filasse_fiber_kg"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        if (qty.gypsumBoards4x8 > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Gypsum Board Sheets 12.5mm (4ft×8ft)",
+                    specification = "${fmt(qty.effectiveDesignAreaSqM)}m² effective suspended ceiling surface",
+                    quantity = qty.gypsumBoards4x8,
+                    unit = "boards",
+                    unitPrice = rate(rates, "pop_gypsum_board_4x8"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Workmanship: ${if (config.approach == PopApproach.GYPSUM_BOARD_SUSPENDED) "Board Fixing & Cove Drop Framing" else if (config.approach == PopApproach.WALL_SKIMMING_AND_CORNICE) "Two-Coat Satin Wall Skimming & Cornice" else "Cast Slab Hanging, Dome & Cove Molding"}",
+                specification = "${config.approach.label} across ${fmt(totalWorkArea)}m²",
+                quantity = totalWorkArea,
+                unit = "m²",
+                unitPrice = round(basePopLaborPerSqM * 0.55),
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName
+            )
+        )
+
+        // Stage 3: Joint Finishing, Cutouts & Sanding
+        if (qty.screwAndTapeSets > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Drywall Screws, Fisher Anchor Bolts & Fiber Joint Tape",
+                    specification = "Anti-crack seam tape & mechanical suspension fasteners",
+                    quantity = qty.screwAndTapeSets,
+                    unit = "sets",
+                    unitPrice = rate(rates, "pop_screw_tape_set"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        val spotlightSpec = if (config.includeSpotlightCutouts) {
+            "LED rope-light lip finishing, spotlight hole coring & fine sanding"
+        } else {
+            "Fine joint blending, sanding & paint-ready inspection"
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Workmanship: Skim Jointing, Cutouts & Fine Sanding",
+                specification = spotlightSpec,
+                quantity = totalWorkArea,
+                unit = "m²",
+                unitPrice = round(basePopLaborPerSqM * 0.20),
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName
+            )
+        )
+
+        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val dimSummary = buildString {
+            if (qty.ceilingAreaSqM > 0.0) append("${fmt(qty.ceilingAreaSqM)}m² ceiling (${config.complexity.label})")
+            if (qty.wallSkimAreaSqM > 0.0) {
+                if (isNotEmpty()) append(" + ")
+                append("${fmt(qty.wallSkimAreaSqM)}m² wall skim")
+            }
+            if (validEntries.isNotEmpty()) {
+                append(" • ")
+                append(validEntries.joinToString("; ") {
+                    "${it.label}: ${fmt(it.width)}${it.widthUnit.shortLabel}×${fmt(it.height)}${it.heightUnit.shortLabel} ×${it.quantity}"
+                })
+            }
+        }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.POP,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.approach.label} • ${config.complexity.label}",
+            dimensionSummary = dimSummary,
+            lineItems = finalItems,
+            stages = stages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 9 VERTICALS
     // -------------------------------------------------------------------------
 
     fun calculateLaborOnly(
@@ -2582,7 +3033,9 @@ object QuotationCalculator {
         workerCount: Int,
         customLaborFee: Double? = null,
         logisticsFee: Double,
-        includeMinorConsumables: Boolean
+        includeMinorConsumables: Boolean,
+        tilingConfig: TilingConfig = TilingConfig(),
+        popConfig: PopConfig = PopConfig()
     ): CalculatedQuoteDraft {
         val fullDraft = when (tradeType) {
             TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
@@ -2592,6 +3045,8 @@ object QuotationCalculator {
             TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
             TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
             TradeType.SOLAR -> calculateSolar(solarConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
+            TradeType.TILING -> calculateTiling(tilingConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
+            TradeType.POP -> calculatePop(popConfig, rates, startDateEpoch, workerCount, null, logisticsFee)
         }
 
         val checklist = fullDraft.lineItems
@@ -2641,6 +3096,8 @@ object QuotationCalculator {
             TradeType.ELECTRICAL -> Triple("Minor Site Consumables (Insulation Tape, Cable Ties, Screws & Draw Wire)", "Termination & fixing sundry consumables", 12000.0)
             TradeType.PLUMBING -> Triple("Minor Site Consumables (PTFE Thread Tape, Tangit Gum & Clips)", "Joint sealing sundries", 11500.0)
             TradeType.SOLAR -> Triple("Minor Site Consumables (MC4 Connectors, Cable Ties, Rawl Bolts & Ferrule)", "Roof waterproof & DC termination sundries", 16000.0)
+            TradeType.TILING -> Triple("Minor Site Consumables (Tile Spacers, Diamond Blade Wear & Sponge)", "Alignment spacers & cutting disc consumables", 10500.0)
+            TradeType.POP -> Triple("Minor Site Consumables (Cast Mold Oil, Sandpaper & Water-Level Hose)", "Casting bench & smoothing consumables", 9500.0)
         }
         return LineItemDraft(
             category = LineItemCategory.MATERIAL,

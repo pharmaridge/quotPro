@@ -1,3 +1,4 @@
+# AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 param(
     [ValidateSet("all", "debug", "staging", "release", "test")]
     [string]$Variant = "all"

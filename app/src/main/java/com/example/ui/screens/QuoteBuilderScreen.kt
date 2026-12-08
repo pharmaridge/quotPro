@@ -590,6 +590,16 @@ private fun BuilderStepTwoSpecsAndScope(
                         isLaborOnly = isLaborOnly,
                         onChange = { cfg -> onUpdateState { it.copy(solarConfig = cfg) } }
                     )
+                    TradeType.TILING -> TilingConfigSection(
+                        config = state.tilingConfig,
+                        isLaborOnly = isLaborOnly,
+                        onChange = { cfg -> onUpdateState { it.copy(tilingConfig = cfg) } }
+                    )
+                    TradeType.POP -> PopConfigSection(
+                        config = state.popConfig,
+                        isLaborOnly = isLaborOnly,
+                        onChange = { cfg -> onUpdateState { it.copy(popConfig = cfg) } }
+                    )
                 }
             }
         }

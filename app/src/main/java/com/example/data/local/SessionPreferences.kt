@@ -18,7 +18,7 @@ import java.util.UUID
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "quoteridge_session")
 
-const val DEFAULT_VERTICALS_CSV = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR"
+const val DEFAULT_VERTICALS_CSV = "ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP"
 const val CLOCK_ROLLBACK_TOLERANCE_MS = 300_000L // 5 minutes tolerance for normal device clock drift
 
 enum class AppThemeMode(val label: String) {

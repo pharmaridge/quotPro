@@ -1,3 +1,4 @@
+-- AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 -- ============================================================================
 -- Quote Ridge Supabase Schema (USER ACCOUNTS, DEVICES & QUOTA ENFORCEMENT)
 -- ============================================================================
@@ -27,7 +28,7 @@ create table if not exists public.artisan_accounts (
     max_quotes integer not null default -1, -- -1 = unlimited quotes within subscription period
     quotes_used integer not null default 0,
     max_devices integer not null default 1, -- 1 = single active device, -1 = unlimited devices
-    allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
+    allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP',
     is_active boolean not null default true,
     session_token text,
     created_at timestamptz not null default now(),
@@ -38,9 +39,18 @@ create table if not exists public.artisan_accounts (
 alter table public.artisan_accounts add column if not exists max_quotes integer not null default -1;
 alter table public.artisan_accounts add column if not exists quotes_used integer not null default 0;
 alter table public.artisan_accounts add column if not exists max_devices integer not null default 1;
-alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR';
+alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP';
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
+
+-- Backfill existing App Owners and default-vertical subscribers with TILING and POP while preserving custom restricted stacks
+update public.artisan_accounts
+set allowed_verticals = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP',
+    updated_at = now()
+where allowed_verticals is null
+   or trim(allowed_verticals) = ''
+   or role = 'ADMIN'
+   or allowed_verticals = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR';
 
 -- Track individual device sessions so multi-device logins cannot silently cheat limits
 create table if not exists public.subscriber_devices (
@@ -204,7 +214,7 @@ begin
         -1,
         0,
         -1,
-        'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
+        'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP',
         true,
         v_token
     )
@@ -623,7 +633,7 @@ create or replace function public.admin_create_user(
     p_role text,
     p_subscription_end_iso timestamptz,
     p_max_quotes integer default -1,
-    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
+    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP',
     p_max_devices integer default 1
 )
 returns table (
@@ -698,7 +708,7 @@ begin
         else 'ARTISAN'
     end;
 
-    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR');
+    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP');
     v_safe_max_devices := case when coalesce(p_max_devices, 1) < 0 then -1 else greatest(1, coalesce(p_max_devices, 1)) end;
 
     insert into public.artisan_accounts as a (
@@ -741,7 +751,7 @@ create or replace function public.admin_update_subscription(
     p_subscription_end_iso timestamptz,
     p_max_quotes integer,
     p_is_active boolean,
-    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR',
+    p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP',
     p_reset_quotes_used boolean default false,
     p_max_devices integer default null
 )
@@ -790,7 +800,7 @@ begin
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
-    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR');
+    v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP');
     v_safe_max_devices := case
         when p_max_devices is null then null
         when p_max_devices < 0 then -1
