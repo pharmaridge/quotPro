@@ -1,0 +1,33 @@
+# Module 5 — Projects & Client Directory ("Client Ops")
+
+## 1. Scope & Ownership
+- **UI**:
+  - `app/src/main/java/com/example/ui/screens/DashboardScreen.kt`
+  - `app/src/main/java/com/example/ui/screens/ProjectAndClientDialogs.kt`
+- **Local DAOs & Utilities**:
+  - `app/src/main/java/com/example/data/local/ProjectDao.kt`
+  - `app/src/main/java/com/example/data/local/CustomerProfileDao.kt`
+  - `app/src/main/java/com/example/util/Pagination.kt`
+
+## 2. Invariants & UX Rules
+1. **Role-Aware Dashboard**:
+   - Artisans & Site Engineers see active subscription status badges, quote usage meter, warning/blocked subscription banners, vertical project shortcut cards, active local Room projects, and paginated quotation history (`PAGE_SIZE = 10`).
+   - App Owner (`ADMIN`) sees platform administration entrypoints while still able to inspect sample workflow without clobbering subscriber personal business branding.
+2. **Client & Project Persistence**:
+   - `CustomerProfileEntity` stores full name, company/estate label, phone, email, site address, and notes locally in Room and links to `QuotationEntity` and `ProjectEntity`.
+   - `ProjectEntity` links multiple quotations across stages/verticals under a shared site job (`PLANNING`, `IN_PROGRESS`, `ON_HOLD`, `COMPLETED`).
+3. **Pagination Safety**:
+   - Quote lists and Admin user lists paginate deterministically using `Pagination.kt` (`10` items per page), automatically clamping the current page index if deletions/filters shrink total pages.
+
+## 3. Change Register
+| Date | Summary | Files Changed | Root Cause / Context | Verdict |
+|---|---|---|---|---|
+| 2026-12-08 | Added top-of-file Agent Protocol directives to Dashboard & Project/Client dialogs | `DashboardScreen.kt`, `ProjectAndClientDialogs.kt` | Protocol rollout across M5 UI entrypoints | Worked |
+
+## 4. Protected Fixes
+- **Page Clamping Pagination**: `DashboardScreen` and `AdminUsersScreen` keep pagination controls interactive and clamp stale page numbers when filtered counts shrink.
+- **Clean Quote State Reset on Navigation**: `MainActivity` clears `savedQuoteId` / `pendingOpenQuoteId` and `QuoteViewModel` resets builder state cleanly when opening or leaving projects.
+
+## 5. Cross-Module Impact
+- Uses `CustomerProfileEntity` and `ProjectEntity` headers when creating quotes in **M1** and stamping client details in **M3** PDFs.
+- Queries quota/expiry banners from **M4/M6** `UserSession`.

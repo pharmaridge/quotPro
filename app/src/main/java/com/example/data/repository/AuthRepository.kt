@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.data.repository
 
 import android.os.Build
@@ -239,13 +240,6 @@ class AuthRepository(
     suspend fun needsFirstRunAdminSetup(): Boolean = checkFirstRunSetup().needsSetup
 
     suspend fun checkFirstRunSetup(): FirstRunCheckResult {
-        if (sessionPrefs.adminSetupCompletedFlow.first()) {
-            return FirstRunCheckResult(needsSetup = false, schemaMissing = false)
-        }
-        if (dao.countLocalAdmins() > 0 || dao.countLocalAccounts() > 0) {
-            sessionPrefs.markAdminSetupCompleted()
-            return FirstRunCheckResult(needsSetup = false, schemaMissing = false)
-        }
         val api = SupabaseClient.api
         if (api != null) {
             try {
@@ -254,6 +248,9 @@ class AuthRepository(
                     val hasAdmin = resp.body() == true
                     if (hasAdmin) {
                         sessionPrefs.markAdminSetupCompleted()
+                    } else {
+                        // Never let stale local setup preferences hide Create Admin when remote Supabase has 0 admins.
+                        sessionPrefs.clearAdminSetupCompleted()
                     }
                     return FirstRunCheckResult(needsSetup = !hasAdmin, schemaMissing = false)
                 }
@@ -264,6 +261,10 @@ class AuthRepository(
             } catch (_: Exception) {
                 // Offline fallback check below
             }
+        }
+        if (isAdminSetupLocked()) {
+            sessionPrefs.markAdminSetupCompleted()
+            return FirstRunCheckResult(needsSetup = false, schemaMissing = false)
         }
         return FirstRunCheckResult(needsSetup = dao.countLocalAdmins() == 0, schemaMissing = false)
     }
@@ -447,7 +448,7 @@ class AuthRepository(
             try {
                 val deviceId = sessionPrefs.getOrCreateDeviceId()
                 val deviceName = buildDeviceLabel()
-                val resp = api.loginUser(
+                var resp = api.loginUser(
                     LoginRpcRequest(
                         email = cleanEmail,
                         password = password,
@@ -455,6 +456,39 @@ class AuthRepository(
                         deviceName = deviceName
                     )
                 )
+                var errCode = resp.code()
+                var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
+
+                // Compatibility fallback if remote Supabase hosts an older login_user signature
+                if (!resp.isSuccessful && isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                    val legacyCandidates = listOf(
+                        mapOf(
+                            "p_email" to cleanEmail,
+                            "p_password" to password,
+                            "p_device_id" to deviceId
+                        ),
+                        mapOf(
+                            "p_email" to cleanEmail,
+                            "p_password" to password
+                        )
+                    )
+                    for (candidate in legacyCandidates) {
+                        val fallbackResp = api.loginUserWithParams(candidate)
+                        if (fallbackResp.isSuccessful && fallbackResp.body()?.firstOrNull() != null) {
+                            resp = fallbackResp
+                            errCode = fallbackResp.code()
+                            rawErr = null
+                            break
+                        }
+                        rawErr = fallbackResp.errorBody()?.string()
+                        errCode = fallbackResp.code()
+                        if (!isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                            resp = fallbackResp
+                            break
+                        }
+                    }
+                }
+
                 val user = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && user != null) {
                     syncServerClockFromDto(user)
@@ -463,9 +497,8 @@ class AuthRepository(
                     sessionPrefs.saveSession(session)
                     sessionPrefs.markAdminSetupCompleted()
                     return Result.success(session)
-                } else if (resp.code() in 400..499) {
-                    val rawErr = resp.errorBody()?.string()
-                    if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                } else if (errCode in 400..499) {
+                    if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
                         return Result.failure(
                             IllegalStateException(
                                 "Supabase database setup is incomplete: function login_user was not found. Run supabase/schema.sql in your Supabase SQL Editor."

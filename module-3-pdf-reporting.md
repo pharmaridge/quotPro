@@ -1,0 +1,37 @@
+# Module 3 — Quotation PDF & Print Reporting ("Back Office")
+
+## 1. Scope & Ownership
+- **PDF & Print Engines**:
+  - `app/src/main/java/com/example/pdf/QuotePdfGenerator.kt`
+  - `app/src/main/java/com/example/pdf/QuotationPdfPrintService.kt`
+- **UI**: `app/src/main/java/com/example/ui/screens/QuoteDetailScreen.kt`
+- **Formatting & FileProvider**:
+  - `app/src/main/java/com/example/util/Formatters.kt`
+  - `app/src/main/res/xml/file_paths.xml`
+
+## 2. Invariants & Layout Rules
+1. **Monochrome Executive Styling**:
+   - Mature monochrome-slate palette (`COLOR_CHARCOAL`, `COLOR_SLATE_DARK`, `COLOR_BORDER`, `COLOR_SURFACE_SUBTLE`) — minimal color, clear hierarchy, high-contrast typography.
+2. **Stage Headings Above Tables**:
+   - Each construction/trade stage renders its title, duration, target completion date, milestone %, and stage subtotal **strictly above** its line-item table (`drawStageHeadingAboveTable`), never inside table rows.
+   - Multi-page overflows repeat `(Continued)` headings + table column headers cleanly above remaining rows.
+3. **Zero Raw Bracket Artifacts (`[]`)**:
+   - `stripBrackets(...)` strips any `[` or `]` artifacts from BOQ item descriptions/specs.
+   - Client-Supplied Material Readiness Checklists draw crisp vector checkboxes via Android `Canvas` instead of literal `[]` text.
+4. **Personal Business Branding Stamp**:
+   - Stamped with the signed-in **Artisan / Site Engineer** `businessName`, `fullName`, `businessPhone`, `businessAddress` (never overwriting with App Owner/Admin identity unless no subscriber brand is present).
+5. **Quote Lifecycle & Actions**:
+   - `QuoteDetailScreen` supports native `PdfRenderer` multi-page preview, Android `PrintManager` print/save, `FileProvider` external PDF sharing, status transitions (`DRAFT`, `SENT`, `APPROVED`), inline item qty/price overrides, notes editing, and quote duplication (subject to remaining subscriber quota).
+
+## 3. Change Register
+| Date | Summary | Files Changed | Root Cause / Context | Verdict |
+|---|---|---|---|---|
+| 2026-12-08 | Added top-of-file Agent Protocol directives | `QuotePdfGenerator.kt`, `QuoteDetailScreen.kt` | Protocol rollout across M3 PDF generator & detail viewer | Worked |
+
+## 4. Protected Fixes
+- **Monochrome Stage-Above-Table PDF Layout**: Stage summaries stay outside line-item tables, every stage prints its distinct total plus grand final total, and zero `[]` characters appear anywhere in the generated PDF.
+- **Subscriber Branding Isolation**: Generated PDFs display the Artisan/Site Engineer's business identity rather than the platform owner's details.
+
+## 5. Cross-Module Impact
+- Reads `QuotationWithDetails`, `CustomerProfileEntity`, `ProjectEntity`, `QuoteStageEntity`, and `QuotationItemEntity` produced by **M1/M5/M6**.
+- Respects **M4** `UserSession.hasRemainingQuoteCapacity()` before offering quote duplication.

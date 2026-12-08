@@ -1,0 +1,47 @@
+# Module 6 — Platform, Room & Supabase Sync ("Infrastructure")
+
+## 1. Scope & Ownership
+- **App Entrypoint & Theme**:
+  - `app/src/main/java/com/example/MainActivity.kt`
+  - `app/src/main/java/com/example/ui/theme/*`
+  - `app/src/main/java/com/example/ui/components/CommonComponents.kt`
+- **Local Database & Preferences**:
+  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 7`)
+  - `app/src/main/java/com/example/data/local/Entities.kt`
+  - `app/src/main/java/com/example/data/local/SessionPreferences.kt`
+- **Remote Supabase API & Schema**:
+  - `app/src/main/java/com/example/data/remote/SupabaseApi.kt`
+  - `app/src/main/java/com/example/data/remote/SupabaseClient.kt`
+  - `app/src/main/java/com/example/data/remote/SupabaseModels.kt`
+  - `supabase/schema.sql`
+- **Repositories**:
+  - `app/src/main/java/com/example/data/repository/QuotationRepository.kt`
+  - `app/src/main/java/com/example/data/repository/AuthRepository.kt`
+
+## 2. Invariants & Sync Rules
+1. **Multi-Device Quota Sync Without Double-Counting**:
+   - `SessionPreferences` tracks `quotes_used` (confirmed server baseline) separately from `pending_offline_quote_count` (quotes saved locally while offline).
+   - `QuotationRepository.syncPendingOfflineQuota()`:
+     - When online, reconciles queued offline increments via `consume_quote_quota` (`delta`), drains `pending_offline_quote_count`, and calls `persistQuotesUsedFromServer(...)`.
+     - If online `consume_quote_quota` succeeds immediately during `saveQuotation()`, updates the server total without leaving a duplicate entry in `pending_offline_quote_count`.
+2. **First-Run Admin Setup Flag Hygiene**:
+   - `SessionPreferences.clearAdminSetupCompleted()` clears `admin_setup_completed` whenever live Supabase `has_any_admin` returns `false`, preventing stale local DataStore state from masking an empty database.
+3. **Supabase Schema Security Model**:
+   - `/supabase/schema.sql` revokes direct `anon` / `authenticated` table access to `app_users`, `user_devices`, and `quote_usage_log`, routing all reads/writes through `SECURITY DEFINER` RPCs (`has_any_admin`, `bootstrap_first_admin`, `login_user`, `validate_user_session`, `consume_quote_quota`, `admin_*`) and runs `NOTIFY pgrst, 'reload schema'`.
+4. **Build & Key Safety**:
+   - Supabase URL and anon key load exclusively via `BuildConfig.SUPABASE_URL` and `BuildConfig.SUPABASE_ANON_KEY` (managed via Secrets / `.env`). Never hardcode keys in Kotlin or docs.
+
+## 3. Change Register
+| Date | Summary | Files Changed | Root Cause / Context | Verdict |
+|---|---|---|---|---|
+| 2026-12-08 | Prevented multi-device offline buffer double-counting | `SessionPreferences.kt`, `QuotationRepository.kt`, `AdminDashboardLogicTest.kt` | Re-syncing cached offline deltas doubled `quotesUsed` when server total had already incremented | Worked |
+| 2026-12-08 | Added `clearAdminSetupCompleted()` and `loginUserWithParams` RPC overload fallback + `SupabaseRpcSerializationTest` coverage | `SessionPreferences.kt`, `SupabaseApi.kt`, `AuthRepository.kt`, `SupabaseRpcSerializationTest.kt` | Ensure fresh Supabase DBs reset local setup lock & support 2-param `login_user` RPCs cleanly | Worked |
+| 2026-12-08 | Updated `scripts/setup_team.sh` to include all 5 pure-JVM unit test suites | `scripts/setup_team.sh` | Two test files (`AdminDashboardLogicTest`, `SupabaseRpcSerializationTest`) were omitted from pre-push check | Worked |
+
+## 4. Protected Fixes
+- **Offline Delta Accounting**: `pending_offline_quote_count` only increments when a quote is actually saved without network confirmation and decrements atomically per synced quote.
+- **No `fallback` Double-Writes**: `MainActivity` keeps `savedQuoteId` and `pendingOpenQuoteId` synchronized so returning from QuoteDetail does not re-open stale quotes.
+- **Test Tags & Theme Support**: Preserve `DarkMode` toggle via `SessionPreferences.isDarkModeFlow` and `CommonComponents.kt` (`PasswordOutlinedTextField`, `StatusPill`, `DatePickerField`, `PaginationBar`).
+
+## 5. Cross-Module Impact
+- Bedrock dependency for **M1, M2, M3, M4, M5**. Every Room entity change or RPC parameter change requires cross-checking `AppDatabase` version, `SupabaseApi`, and `supabase/schema.sql`.

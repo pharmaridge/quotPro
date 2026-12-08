@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
 import androidx.compose.foundation.Image
@@ -41,8 +42,6 @@ fun AuthGateScreen(
     onDismissForcedLogout: () -> Unit = {},
     onRecheckSetup: () -> Unit = {}
 ) {
-    var forceSetupTab by remember(uiState.needsFirstRunSetup) { mutableStateOf(uiState.needsFirstRunSetup) }
-
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
@@ -167,7 +166,7 @@ fun AuthGateScreen(
                                 )
                             }
                             Text(
-                                text = "Run supabase/schema.sql in your Supabase SQL Editor to install bootstrap_first_admin and reload the schema cache, then tap Recheck.",
+                                text = "Run supabase/schema.sql in your Supabase SQL Editor to install bootstrap_first_admin and login_user and reload the schema cache, then tap Recheck.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -256,35 +255,26 @@ fun AuthGateScreen(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        if (uiState.needsFirstRunSetup) {
+                        if (uiState.isCheckingSetup && uiState.errorMessage == null && !uiState.isSupabaseSchemaMissing) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp)
+                                    .testTag("checking_setup_indicator"),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                FilterChip(
-                                    selected = forceSetupTab,
-                                    onClick = {
-                                        forceSetupTab = true
-                                        onClearMessages()
-                                    },
-                                    label = { Text("Setup App Owner") },
-                                    modifier = Modifier.testTag("tab_setup_admin")
-                                )
-                                FilterChip(
-                                    selected = !forceSetupTab,
-                                    onClick = {
-                                        forceSetupTab = false
-                                        onClearMessages()
-                                    },
-                                    label = { Text("Artisan / Engineer Sign In") },
-                                    modifier = Modifier.testTag("tab_sign_in")
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = "Checking account setup...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
-
-                        if (forceSetupTab && uiState.needsFirstRunSetup) {
+                        } else if (uiState.needsFirstRunSetup) {
                             Text(
-                                text = "Claim App Owner (Admin) Account",
+                                text = "Create App Owner (Admin)",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -353,7 +343,7 @@ fun AuthGateScreen(
                                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                                 fieldTestTag = "setup_password",
                                 toggleTestTag = "toggle_setup_password_visibility",
-                                visibilityResetKey = forceSetupTab,
+                                visibilityResetKey = uiState.needsFirstRunSetup,
                                 modifier = Modifier.fillMaxWidth()
                             )
 
@@ -403,7 +393,7 @@ fun AuthGateScreen(
                                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                                 fieldTestTag = "login_password",
                                 toggleTestTag = "toggle_login_password_visibility",
-                                visibilityResetKey = forceSetupTab,
+                                visibilityResetKey = uiState.needsFirstRunSetup,
                                 modifier = Modifier.fillMaxWidth()
                             )
 

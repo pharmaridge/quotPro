@@ -59,7 +59,7 @@ if [ "$VARIANT" = "release" ] || [ "$VARIANT" = "all" ]; then
 fi
 
 echo "==> [4/5] Running unit tests..."
-$GRADLE_CMD :app:testDebugUnitTest --tests "com.example.MaterialQuantityEstimatorTest" --tests "com.example.QuotationCalculatorTest" --tests "com.example.ExampleUnitTest"
+$GRADLE_CMD :app:testDebugUnitTest --tests "com.example.MaterialQuantityEstimatorTest" --tests "com.example.QuotationCalculatorTest" --tests "com.example.AdminDashboardLogicTest" --tests "com.example.SupabaseRpcSerializationTest" --tests "com.example.ExampleUnitTest"
 
 echo "==> [5/5] Building Android APK/AAB variants ($VARIANT)..."
 case "$VARIANT" in

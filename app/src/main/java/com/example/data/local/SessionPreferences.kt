@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.data.local
 
 import android.content.Context
@@ -321,6 +322,12 @@ class SessionPreferences(private val context: Context) {
     suspend fun markAdminSetupCompleted() {
         context.sessionDataStore.edit { prefs ->
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
+        }
+    }
+
+    suspend fun clearAdminSetupCompleted() {
+        context.sessionDataStore.edit { prefs ->
+            prefs.remove(Keys.ADMIN_SETUP_COMPLETED)
         }
     }
 

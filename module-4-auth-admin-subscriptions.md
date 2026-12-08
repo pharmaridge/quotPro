@@ -1,0 +1,47 @@
+# Module 4 — Auth, Admin, Subscriptions & Devices ("Governance")
+
+## 1. Scope & Ownership
+- **UI**:
+  - `app/src/main/java/com/example/ui/screens/AuthScreens.kt`
+  - `app/src/main/java/com/example/ui/screens/AdminUsersScreen.kt`
+  - `app/src/main/java/com/example/ui/screens/AdminDashboardCards.kt`
+  - `app/src/main/java/com/example/ui/screens/AdminUserDialogs.kt`
+  - `app/src/main/java/com/example/ui/screens/ProfileSettingsScreen.kt`
+- **ViewModel & Repository**:
+  - `app/src/main/java/com/example/ui/viewmodel/AuthViewModel.kt`
+  - `app/src/main/java/com/example/data/repository/AuthRepository.kt`
+
+## 2. Invariants & Governance Rules
+1. **Mutually Exclusive First-Run Owner Setup vs. Login Gate**:
+   - When `has_any_admin` indicates `0` App Owners (`ADMIN`) exist: render **only** the Create Admin (App Owner) form (`needsFirstRunSetup == true`), with **no** Login toggle/tab.
+   - Once an App Owner exists or finishes setup (`needsFirstRunSetup == false`): render **only** the Sign-In form (`login_email_input`, `login_password_input`, `login_submit_button`), with no Create Admin form.
+   - `AuthUiState.isCheckingSetup` defaults to `true` on launch so the user sees a clean loading indicator (`"Checking account setup..."`) instead of a brief Login flash while `has_any_admin` runs.
+   - Server-first truth: `checkFirstRunSetup()` always queries Supabase `api.hasAnyAdmin()` first when `SupabaseClient.api != null`, and clears any stale local `admin_setup_completed` DataStore flag if remote returns `false`. Offline local fallback runs **only** on network failure or missing Supabase credentials.
+2. **Password Security & Visibility Toggles**:
+   - All password fields (`AuthScreens`, `AdminUserDialogs`, `ProfileSettingsScreen`) use `PasswordOutlinedTextField` with an accessible visibility eye toggle (`Icons.Default.Visibility` / `VisibilityOff`).
+   - Passwords are hashed client-side/RPC-side and checked securely via PostgreSQL `crypt(...)` in `SECURITY DEFINER` RPCs; never store plaintext passwords or log hashes/session tokens.
+   - App Owner (`ADMIN`) can create subscribers, edit subscriber passwords (`admin_reset_user_password`), toggle active/paused access, adjust expiry dates, reset cycle `quotes_used`, and configure vertical stacks + device limits.
+3. **Multi-Device Quota & Date Enforcement**:
+   - Every sign-in binds `p_device_id` + `p_device_name` into `user_devices`, enforcing `max_devices`.
+   - Subscriptions block both at sign-in and mid-session (`validateUserSession` / `consume_quote_quota`) when `is_active == false`, `now > subscription_end_epoch`, or `quotes_used >= max_quotes`, until the Admin re-subscribes the account.
+4. **Supabase `login_user` Schema Compatibility**:
+   - `login()` tries 4-param `LoginRpcRequest` (`p_email`, `p_password`, `p_device_id`, `p_device_name`) first, and if PostgREST returns schema-cache function-not-found (`HTTP 404` / `PGRST202`), automatically falls back to 2-param `loginUserWithParams(mapOf("p_email" to ..., "p_password" to ...))`.
+   - If `login_user` is still absent from Supabase schema cache, `AuthViewModel.login()` surfaces `isSupabaseSchemaMissing = true` so `AuthScreens.kt` shows the SQL setup remediation card + `"Recheck Connection"` button.
+
+## 3. Change Register
+| Date | Summary | Files Changed | Root Cause / Context | Verdict |
+|---|---|---|---|---|
+| 2026-12-08 | Enforced strict Setup-Only (`0` admins) vs Login-Only (`>=1` admin) UI gating + `isCheckingSetup` state + server-first `has_any_admin` + `login_user` 2-param PGRST202 fallback | `AuthScreens.kt`, `AuthViewModel.kt`, `AuthRepository.kt`, `SupabaseApi.kt`, `SessionPreferences.kt` | Stale local `adminSetupCompleted` & 2-tab Setup/Login toggle allowed Login screen when 0 admins existed; 4-param `LoginRpcRequest` failed with `function login_user was not found` against older 2-param DB deployments | Worked |
+| 2026-12-08 | Added password visibility toggles across setup/login/reset/profile & admin password editor + pagination controls | `AuthScreens.kt`, `AdminUserDialogs.kt`, `AdminUsersScreen.kt`, `ProfileSettingsScreen.kt` | Improve password entry UX and allow admin recovery of subscriber passwords | Worked |
+
+## 4. Protected Fixes
+- **Mutually Exclusive Auth Gate**: Never show a "Sign In" tab during first-run setup when `0` admins exist, and never allow creating a second Admin after setup is complete. Clear `admin_setup_completed` when live Supabase `has_any_admin` returns `false`.
+- **Backward-Compatible `login_user` & `bootstrap_first_admin` Fallbacks**: Both RPCs handle PGRST202 schema-cache mismatches gracefully while surfacing `isSupabaseSchemaMissing` diagnostics if `/supabase/schema.sql` has not been applied at all.
+- **Admin Password Edit & Device Revocation**: Keep `ResetUserPasswordDialog` and `"Sign Out All Active Devices"` wired to `admin_reset_user_password` and `admin_revoke_user_devices`.
+
+## 5. Cross-Module Impact
+- Calls **M6** (`SupabaseApi`, `SessionPreferences`, `AppDatabase.userDao`).
+- Supplies `UserSession` (`enabledTrades`, quota & expiry status) to **M1, M2, M3, M5**.
+
+## 6. Research Notes
+- **2026-12-08 (PostgREST PGRST202 RPC Overload Resolution)**: Verified via Supabase/PostgREST documentation (`search_web` 2026-12-08): PostgREST resolves PostgreSQL functions by matching incoming JSON object keys strictly against SQL argument names (`p_*`). Sending extra keys (`p_device_id`, `p_device_name`) to a 2-argument SQL function `login_user(p_email text, p_password text)` triggers `PGRST202` ("Could not find the function public.login_user(...) in the schema cache"). Resolved via 2-param fallback + ensuring `/supabase/schema.sql` is applied and schema cache reloaded (`NOTIFY pgrst, 'reload schema'`).

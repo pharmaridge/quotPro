@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.data.remote
 
 import retrofit2.Response
@@ -17,6 +18,9 @@ interface SupabaseApi {
 
     @POST("rest/v1/rpc/login_user")
     suspend fun loginUser(@Body request: LoginRpcRequest): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/login_user")
+    suspend fun loginUserWithParams(@Body params: Map<String, String>): Response<List<SupabaseUserDto>>
 
     @POST("rest/v1/rpc/refresh_my_profile")
     suspend fun refreshMyProfile(@Body request: RefreshProfileRpcRequest): Response<List<SupabaseUserDto>>

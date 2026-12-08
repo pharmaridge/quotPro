@@ -1,3 +1,4 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.viewmodel
 
 import android.os.SystemClock
@@ -18,6 +19,7 @@ import kotlinx.coroutines.launch
 
 data class AuthUiState(
     val isLoading: Boolean = false,
+    val isCheckingSetup: Boolean = true,
     val needsFirstRunSetup: Boolean = false,
     val isSupabaseConfigured: Boolean = false,
     val isSupabaseSchemaMissing: Boolean = false,
@@ -77,15 +79,12 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
     fun checkInitialSetupAndSync() {
         viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingSetup = true) }
             evaluateClockTick()
-            val lockedLocally = authRepository.isAdminSetupLocked()
-            val setupCheck = if (lockedLocally) {
-                AuthRepository.FirstRunCheckResult(needsSetup = false, schemaMissing = false)
-            } else {
-                authRepository.checkFirstRunSetup()
-            }
+            val setupCheck = authRepository.checkFirstRunSetup()
             _uiState.update {
                 it.copy(
+                    isCheckingSetup = false,
                     needsFirstRunSetup = setupCheck.needsSetup,
                     isSupabaseSchemaMissing = setupCheck.schemaMissing,
                     isSupabaseConfigured = authRepository.isSupabaseConfigured()
@@ -112,7 +111,16 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                     }
                 },
                 onFailure = { err ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = err.message ?: "Login failed") }
+                    val msg = err.message ?: "Login failed"
+                    val schemaMissing = msg.contains("was not found", ignoreCase = true) ||
+                        msg.contains("schema cache", ignoreCase = true)
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isSupabaseSchemaMissing = schemaMissing || it.isSupabaseSchemaMissing,
+                            errorMessage = msg
+                        )
+                    }
                 }
             )
         }
@@ -151,10 +159,13 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 onFailure = { err ->
                     val msg = err.message ?: "Failed to create owner admin account"
                     val alreadyExists = msg.contains("already exists", ignoreCase = true)
+                    val schemaMissing = msg.contains("was not found", ignoreCase = true) ||
+                        msg.contains("schema cache", ignoreCase = true)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             needsFirstRunSetup = if (alreadyExists) false else it.needsFirstRunSetup,
+                            isSupabaseSchemaMissing = schemaMissing || it.isSupabaseSchemaMissing,
                             errorMessage = msg
                         )
                     }

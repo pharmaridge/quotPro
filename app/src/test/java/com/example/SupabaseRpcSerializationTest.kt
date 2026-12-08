@@ -71,6 +71,31 @@ class SupabaseRpcSerializationTest {
     }
 
     @Test
+    fun loginFallbackMapPayloadMatchesLegacyTwoAndThreeParamSignatures() {
+        val stringMapAdapter = moshi.adapter<Map<String, String>>(
+            Types.newParameterizedType(Map::class.java, String::class.java, String::class.java)
+        )
+        val twoParamMap = stringMapAdapter.fromJson(
+            stringMapAdapter.toJson(
+                mapOf("p_email" to "owner@quoteridge.app", "p_password" to "pw123456")
+            )
+        )!!
+        assertEquals(setOf("p_email", "p_password"), twoParamMap.keys)
+        assertEquals("owner@quoteridge.app", twoParamMap["p_email"])
+
+        val threeParamMap = stringMapAdapter.fromJson(
+            stringMapAdapter.toJson(
+                mapOf(
+                    "p_email" to "owner@quoteridge.app",
+                    "p_password" to "pw123456",
+                    "p_device_id" to "dev-uuid-1"
+                )
+            )
+        )!!
+        assertEquals(setOf("p_email", "p_password", "p_device_id"), threeParamMap.keys)
+    }
+
+    @Test
     fun adminAndProfileRpcRequestsMatchSchemaParameterNames() {
         val createJson = moshi.adapter(AdminCreateUserRpcRequest::class.java).toJson(
             AdminCreateUserRpcRequest(

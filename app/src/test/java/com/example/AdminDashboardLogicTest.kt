@@ -8,6 +8,7 @@ import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.ManagedUserAccount
 import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.filterManagedAccounts
+import com.example.ui.viewmodel.AuthUiState
 import com.example.util.paginateItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -294,5 +295,21 @@ class AdminDashboardLogicTest {
         assertEquals(2, after1Offline.offlineBufferLimit(pendingOfflineCount = 1))
         val after2Offline = base.copy(maxQuotes = 10, quotesUsed = 8, activeDevicesCount = 2)
         assertEquals(2, after2Offline.offlineBufferLimit(pendingOfflineCount = 2))
+    }
+
+    @Test
+    fun authUiStateDefaultsToCheckingSetupBeforeShowingCreateAdminOrSignIn() {
+        val initial = AuthUiState()
+        assertTrue(initial.isCheckingSetup)
+        assertFalse(initial.needsFirstRunSetup)
+        assertFalse(initial.isSupabaseSchemaMissing)
+
+        val setupMode = initial.copy(isCheckingSetup = false, needsFirstRunSetup = true)
+        assertFalse(setupMode.isCheckingSetup)
+        assertTrue(setupMode.needsFirstRunSetup)
+
+        val signInMode = initial.copy(isCheckingSetup = false, needsFirstRunSetup = false)
+        assertFalse(signInMode.isCheckingSetup)
+        assertFalse(signInMode.needsFirstRunSetup)
     }
 }
