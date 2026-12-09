@@ -839,7 +839,8 @@ object QuotePdfGenerator {
         val stagesHeight = stageSummaryRows.size * 15f
         val dividerGap = if (stageSummaryRows.isNotEmpty()) 10f else 0f
         val breakdownHeight = breakdownRows.size * 16f
-        val boxH = 26f + stagesHeaderH + stagesHeight + dividerGap + breakdownHeight + 38f
+        val totalBannerH = 50f
+        val boxH = 26f + stagesHeaderH + stagesHeight + dividerGap + breakdownHeight + totalBannerH + 8f
 
         val (canvas, drawY) = prepareSpace(boxH + 14f)
 
@@ -899,21 +900,26 @@ object QuotePdfGenerator {
             rowY += 16f
         }
 
-        val totalRect = RectF(MARGIN_X, drawY + boxH - 34f, PAGE_WIDTH - MARGIN_X, drawY + boxH)
-        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = COLOR_CHARCOAL })
+        val totalRect = RectF(MARGIN_X, drawY + boxH - totalBannerH, PAGE_WIDTH - MARGIN_X, drawY + boxH)
+        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = Color.BLACK })
         val totalLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 9.8f
+            textSize = 11.4f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val totalVal = Paint(totalLabel).apply {
+        val totalSubLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E5E7EB")
+            textSize = 7.8f
+        }
+        val totalVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 11.4f
+            textSize = 16.0f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText("FINAL GRAND TOTAL (ALL STAGES)", MARGIN_X + 12f, drawY + boxH - 13f, totalLabel)
-        canvas.drawText(Formatters.formatNairaPdf(q.grandTotal), PAGE_WIDTH - MARGIN_X - 12f, drawY + boxH - 12f, totalVal)
+        canvas.drawText("FINAL GRAND TOTAL (ALL STAGES)", MARGIN_X + 14f, drawY + boxH - 27f, totalLabel)
+        canvas.drawText("Materials + Workmanship + Logistics (Net Payable)", MARGIN_X + 14f, drawY + boxH - 13f, totalSubLabel)
+        canvas.drawText(Formatters.formatNairaPdf(q.grandTotal), PAGE_WIDTH - MARGIN_X - 14f, drawY + boxH - 18f, totalVal)
 
         return drawY + boxH + 14f
     }

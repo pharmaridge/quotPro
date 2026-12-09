@@ -262,255 +262,553 @@ fun CreateUserDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+data class AdminSubscriptionUpdatePayload(
+    val targetUserId: String,
+    val newEndEpoch: Long,
+    val maxQuotes: Int,
+    val isActive: Boolean,
+    val allowedVerticals: List<TradeType>,
+    val resetQuotesUsed: Boolean,
+    val maxDevices: Int,
+    val role: String,
+    val fullName: String,
+    val businessName: String,
+    val businessPhone: String,
+    val businessAddress: String,
+    val quotesUsedOverride: Int? = null
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ManageSubscriptionDialog(
     user: ManagedUserAccount,
     onDismiss: () -> Unit,
     onOpenResetPassword: () -> Unit = {},
     onRevokeDevices: () -> Unit = {},
-    onSave: (Long, Int, Boolean, List<TradeType>, Boolean, Int) -> Unit
+    onSave: (AdminSubscriptionUpdatePayload) -> Unit
 ) {
+    val initialVerticals = remember(user.id) { user.enabledTrades() }
+    var dialogTab by remember(user.id) { mutableIntStateOf(0) }
     var selectedEnd by remember(user.id) { mutableStateOf(user.subscriptionEndEpoch) }
     var maxQuotes by remember(user.id) { mutableStateOf(user.maxQuotes) }
+    var editedQuotesUsed by remember(user.id) { mutableStateOf(user.quotesUsed) }
     var maxDevices by remember(user.id) { mutableStateOf(user.maxDevices) }
-    var customLimitText by remember(user.id) { mutableStateOf(if (user.maxQuotes > 0) user.maxQuotes.toString() else "") }
+    var customLimitText by remember(user.id) {
+        mutableStateOf(if (user.maxQuotes >= 0) user.maxQuotes.toString() else "")
+    }
     var isActive by remember(user.id) { mutableStateOf(user.isActive) }
     var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired() || user.isQuotaExhausted()) }
-    var selectedVerticals by remember(user.id) { mutableStateOf(user.enabledTrades()) }
+    var selectedVerticals by remember(user.id) { mutableStateOf(initialVerticals) }
+    var role by remember(user.id) {
+        mutableStateOf(if (user.isSiteEngineer) "SITE_ENGINEER" else "ARTISAN")
+    }
+    var fullName by remember(user.id) { mutableStateOf(user.fullName) }
+    var businessName by remember(user.id) { mutableStateOf(user.businessName) }
+    var businessPhone by remember(user.id) { mutableStateOf(user.businessPhone) }
+    var businessAddress by remember(user.id) { mutableStateOf(user.businessAddress) }
+    var validationError by remember(user.id) { mutableStateOf<String?>(null) }
+
+    val nowEpoch = remember { System.currentTimeMillis() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Subscription & Usage Limits") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Admin Subscriber Control")
+                Text(
+                    text = "${fullName.ifBlank { user.fullName }} • ${selectedVerticals.size} vertical(s) • ${if (role == "SITE_ENGINEER") "Site Engineer" else "Artisan"}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState())
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.heightIn(max = 500.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(user.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "${user.businessName} • ${user.roleDisplayLabel()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = listOf(user.email, user.businessPhone).filter { it.isNotBlank() }.joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (user.businessAddress.isNotBlank()) {
-                        Text(
-                            text = "Address: ${user.businessAddress}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isActive) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
+                SecondaryTabRow(selectedTabIndex = dialogTab) {
+                    Tab(
+                        selected = dialogTab == 0,
+                        onClick = { dialogTab = 0 },
+                        text = { Text("Limits & Days") },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("Subscription Status", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                StatusPill(
-                                    text = if (isActive) "ACTIVE" else "SUSPENDED",
-                                    containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                                )
-                            }
-                            Text(
-                                text = if (isActive) "User can sign in and build quotes within limits." else "Account is paused; user is blocked at sign-in.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = isActive,
-                            onCheckedChange = { isActive = it },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("dialog_sub_active_switch")
-                        )
-                    }
+                            .minimumInteractiveComponentSize()
+                            .testTag("manage_tab_limits")
+                    )
+                    Tab(
+                        selected = dialogTab == 1,
+                        onClick = { dialogTab = 1 },
+                        text = { Text("Verticals & Role") },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("manage_tab_verticals")
+                    )
+                    Tab(
+                        selected = dialogTab == 2,
+                        onClick = { dialogTab = 2 },
+                        text = { Text("Devices & Brand") },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("manage_tab_devices")
+                    )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = if (user.maxQuotes < 0) {
-                            "Quotes Used This Cycle: ${user.quotesUsed} (Unlimited plan)"
-                        } else {
-                            "Quotes Used This Cycle: ${user.quotesUsed} / ${user.maxQuotes}"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (user.isQuotaExhausted()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
+                if (validationError != null) {
                     Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Start Fresh Cycle (Reset usage to 0)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
+                        Text(
+                            text = validationError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    when (dialogTab) {
+                        0 -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isActive) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text("Account Access", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                            StatusPill(
+                                                text = if (isActive) "ACTIVE" else "SUSPENDED",
+                                                containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                                                contentColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isActive) "Subscriber can sign in and quote within limits." else "Account paused; blocked immediately.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isActive,
+                                        onCheckedChange = { isActive = it },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("dialog_sub_active_switch")
+                                    )
+                                }
+                            }
+
+                            val currentPlanLabel = when {
+                                maxQuotes < 0 -> "Unlimited"
+                                maxQuotes == 0 -> "0 (Blocked)"
+                                else -> "$maxQuotes quotes"
+                            }
+                            val effectiveUsedPreview = if (resetQuotesUsed) 0 else editedQuotesUsed
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Plan Limit: $currentPlanLabel",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (maxQuotes == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = if (maxQuotes < 0) "Used: $effectiveUsedPreview" else "Used: $effectiveUsedPreview / $maxQuotes",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                Text("Increase / Reduce Quote Limit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(-10, -5, -1, 1, 5, 10, 25).forEach { delta ->
+                                        val lbl = if (delta > 0) "+$delta" else "$delta"
+                                        AssistChip(
+                                            onClick = {
+                                                val updated = com.example.data.repository.adjustAdminQuoteLimit(maxQuotes, delta)
+                                                maxQuotes = updated
+                                                customLimitText = updated.toString()
+                                            },
+                                            label = { Text(lbl) },
+                                            modifier = Modifier.testTag("dialog_limit_step_${if (delta > 0) "plus_$delta" else "minus_${-delta}"}")
+                                        )
+                                    }
+                                    AssistChip(
+                                        onClick = {
+                                            maxQuotes = 0
+                                            customLimitText = "0"
+                                        },
+                                        label = { Text("Block (0)") },
+                                        modifier = Modifier.testTag("dialog_limit_block_zero")
+                                    )
+                                }
+
+                                Text("Quick Quota Presets", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(10 to "10", 25 to "25", 50 to "50", 100 to "100", -1 to "Unlimited").forEach { (limit, lbl) ->
+                                        FilterChip(
+                                            selected = maxQuotes == limit,
+                                            onClick = {
+                                                maxQuotes = limit
+                                                customLimitText = if (limit >= 0) limit.toString() else ""
+                                            },
+                                            label = { Text(lbl) },
+                                            modifier = Modifier.testTag("dialog_limit_${if (limit < 0) "unlimited" else limit}")
+                                        )
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = customLimitText,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }
+                                        customLimitText = digits
+                                        val parsed = digits.toIntOrNull()
+                                        maxQuotes = if (digits.isEmpty() || parsed == null) -1 else parsed.coerceAtLeast(0)
+                                    },
+                                    label = { Text("Custom Max Quotes (0 = block, blank = Unlimited)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("dialog_custom_limit_input")
                                 )
-                                Text(
-                                    text = "Resets ${user.quotesUsed} used quote(s) back to 0 when re-subscribing.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Start Fresh Cycle (Reset usage to 0)",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = "Resets ${user.quotesUsed} used quote(s) back to 0 when renewing.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = resetQuotesUsed,
+                                                onCheckedChange = { resetQuotesUsed = it },
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("dialog_reset_quota_switch")
+                                            )
+                                        }
+                                        if (!resetQuotesUsed) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Manual Cycle Usage: $editedQuotesUsed",
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    FilledTonalButton(
+                                                        onClick = {
+                                                            editedQuotesUsed = com.example.data.repository.adjustAdminCycleUsage(editedQuotesUsed, -1, maxQuotes)
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 10.dp),
+                                                        modifier = Modifier.height(34.dp)
+                                                    ) { Text("-1 Used") }
+                                                    FilledTonalButton(
+                                                        onClick = {
+                                                            editedQuotesUsed = com.example.data.repository.adjustAdminCycleUsage(editedQuotesUsed, 1, maxQuotes)
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 10.dp),
+                                                        modifier = Modifier.height(34.dp)
+                                                    ) { Text("+1 Used") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider()
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val deltaDaysVsCurrent = TimeUnit.MILLISECONDS.toDays(selectedEnd - user.subscriptionEndEpoch)
+                                val deltaLabel = when {
+                                    selectedEnd <= nowEpoch -> "Will be Expired / Blocked"
+                                    deltaDaysVsCurrent > 0 -> "+${deltaDaysVsCurrent}d from current expiry"
+                                    deltaDaysVsCurrent < 0 -> "${deltaDaysVsCurrent}d reduced from current expiry"
+                                    else -> "Unchanged"
+                                }
+                                Text("Adjust Expiry Days ($deltaLabel)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(-30 to "-30d", -7 to "-7d", 7 to "+7d", 30 to "+30d", 90 to "+90d", 365 to "+1Yr").forEach { (d, lbl) ->
+                                        AssistChip(
+                                            onClick = {
+                                                selectedEnd = com.example.data.repository.adjustAdminExpiryEpoch(selectedEnd, d, nowEpoch)
+                                            },
+                                            label = { Text(lbl) },
+                                            modifier = Modifier.testTag("dialog_expiry_step_${if (d > 0) "plus_$d" else "minus_${-d}"}")
+                                        )
+                                    }
+                                    AssistChip(
+                                        onClick = {
+                                            selectedEnd = nowEpoch - TimeUnit.HOURS.toMillis(1)
+                                        },
+                                        label = { Text("Expire Now") },
+                                        modifier = Modifier.testTag("dialog_expiry_expire_now")
+                                    )
+                                }
+                                DatePickerField(
+                                    label = "Subscription End Date",
+                                    dateEpoch = selectedEnd,
+                                    onDateSelected = { selectedEnd = it }
                                 )
                             }
-                            Switch(
-                                checked = resetQuotesUsed,
-                                onCheckedChange = { resetQuotesUsed = it },
+                        }
+
+                        1 -> {
+                            Text("Account Role", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                FilterChip(
+                                    selected = role == "ARTISAN",
+                                    onClick = { role = "ARTISAN" },
+                                    label = { Text("Artisan / Workshop") },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("manage_role_artisan")
+                                )
+                                FilterChip(
+                                    selected = role == "SITE_ENGINEER",
+                                    onClick = { role = "SITE_ENGINEER" },
+                                    label = { Text("Site Engineer / QS") },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("manage_role_engineer")
+                                )
+                            }
+
+                            HorizontalDivider()
+
+                            Text("Quick Vertical Stack Bundles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                com.example.data.repository.AdminVerticalPreset.entries.forEach { preset ->
+                                    AssistChip(
+                                        onClick = { selectedVerticals = preset.trades },
+                                        label = { Text(preset.label) },
+                                        modifier = Modifier.testTag("vertical_preset_${preset.name.lowercase()}")
+                                    )
+                                }
+                            }
+
+                            VerticalStackSelector(
+                                selectedVerticals = selectedVerticals,
+                                onToggle = { trade ->
+                                    selectedVerticals = toggleVerticalSelection(selectedVerticals, trade)
+                                }
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = com.example.data.repository.summarizeVerticalDelta(initialVerticals, selectedVerticals),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        else -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val devLimitText = if (maxDevices < 0) "Unlimited" else "$maxDevices"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Device Cap: $devLimitText (In use: ${user.activeDevicesCount})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1)
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp),
+                                            modifier = Modifier.height(32.dp)
+                                        ) { Text("-1 Dev") }
+                                        FilledTonalButton(
+                                            onClick = {
+                                                maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1)
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp),
+                                            modifier = Modifier.height(32.dp)
+                                        ) { Text("+1 Dev") }
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(1 to "1 Device", 2 to "2 Devices", 3 to "3 Devices", -1 to "Unlimited").forEach { (limit, lbl) ->
+                                        FilterChip(
+                                            selected = maxDevices == limit,
+                                            onClick = { maxDevices = limit },
+                                            label = { Text(lbl) },
+                                            modifier = Modifier.testTag("manage_device_limit_${if (limit < 0) "unlimited" else limit}")
+                                        )
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onRevokeDevices,
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("dialog_revoke_devices_btn")
+                                ) {
+                                    Icon(Icons.Default.Devices, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Sign Out All Active Devices")
+                                }
+                            }
+
+                            HorizontalDivider()
+
+                            Text("Subscriber Profile & PDF Branding", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = fullName,
+                                onValueChange = { fullName = it; validationError = null },
+                                label = { Text("Full Name *") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("manage_full_name_input")
+                            )
+                            OutlinedTextField(
+                                value = businessName,
+                                onValueChange = { businessName = it; validationError = null },
+                                label = { Text("PDF Business Name *") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("manage_business_name_input")
+                            )
+                            OutlinedTextField(
+                                value = businessPhone,
+                                onValueChange = { businessPhone = it },
+                                label = { Text("Business Phone") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = businessAddress,
+                                onValueChange = { businessAddress = it },
+                                label = { Text("Office / Workshop Address") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedButton(
+                                onClick = onOpenResetPassword,
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
-                                    .testTag("dialog_reset_quota_switch")
-                            )
+                                    .testTag("dialog_open_reset_pw_btn")
+                            ) {
+                                Icon(Icons.Default.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Change / Reset Subscriber Password")
+                            }
                         }
                     }
-                    Text("Quote Usage Limit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(10 to "10", 25 to "25", 50 to "50", 100 to "100", -1 to "Unlimited").forEach { (limit, lbl) ->
-                            FilterChip(
-                                selected = maxQuotes == limit,
-                                onClick = {
-                                    maxQuotes = limit
-                                    customLimitText = if (limit > 0) limit.toString() else ""
-                                },
-                                label = { Text(lbl) },
-                                modifier = Modifier.testTag("dialog_limit_${if (limit < 0) "unlimited" else limit}")
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = customLimitText,
-                        onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }
-                            customLimitText = digits
-                            val parsed = digits.toIntOrNull()
-                            maxQuotes = if (parsed != null && parsed > 0) parsed else -1
-                        },
-                        label = { Text("Custom Max Quotes (blank = Unlimited)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("dialog_custom_limit_input")
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Set Expiry from Today", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(30 to "+30d", 90 to "+90d", 180 to "+6M", 365 to "+1Yr").forEach { (d, lbl) ->
-                            AssistChip(
-                                onClick = { selectedEnd = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(d.toLong()) },
-                                label = { Text(lbl) }
-                            )
-                        }
-                    }
-                    DatePickerField(
-                        label = "Subscription End",
-                        dateEpoch = selectedEnd,
-                        onDateSelected = { selectedEnd = it }
-                    )
-                }
-
-                VerticalStackSelector(
-                    selectedVerticals = selectedVerticals,
-                    onToggle = { trade ->
-                        selectedVerticals = toggleVerticalSelection(selectedVerticals, trade)
-                    }
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val devLimitText = if (user.maxDevices < 0) "Unlimited" else "${user.maxDevices}"
-                    Text(
-                        text = "Device Limit (Active now: ${user.activeDevicesCount} / $devLimitText)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(1 to "1 Device", 2 to "2 Devices", 3 to "3 Devices", -1 to "Unlimited").forEach { (limit, lbl) ->
-                            FilterChip(
-                                selected = maxDevices == limit,
-                                onClick = { maxDevices = limit },
-                                label = { Text(lbl) },
-                                modifier = Modifier.testTag("manage_device_limit_${if (limit < 0) "unlimited" else limit}")
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onRevokeDevices,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("dialog_revoke_devices_btn")
-                    ) {
-                        Icon(Icons.Default.Devices, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sign Out All Active Devices")
-                    }
-                }
-
-                HorizontalDivider()
-
-                OutlinedButton(
-                    onClick = onOpenResetPassword,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("dialog_open_reset_pw_btn")
-                ) {
-                    Icon(Icons.Default.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Change / Reset Subscriber Password")
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(selectedEnd, maxQuotes, isActive, selectedVerticals, resetQuotesUsed, maxDevices) },
+                onClick = {
+                    if (fullName.isBlank() || businessName.isBlank()) {
+                        validationError = "Full Name and PDF Business Name are required."
+                        dialogTab = 2
+                    } else {
+                        val usageOverride = if (!resetQuotesUsed && editedQuotesUsed != user.quotesUsed) {
+                            editedQuotesUsed
+                        } else null
+                        onSave(
+                            AdminSubscriptionUpdatePayload(
+                                targetUserId = user.id,
+                                newEndEpoch = selectedEnd,
+                                maxQuotes = maxQuotes,
+                                isActive = isActive,
+                                allowedVerticals = selectedVerticals,
+                                resetQuotesUsed = resetQuotesUsed,
+                                maxDevices = maxDevices,
+                                role = role,
+                                fullName = fullName.trim(),
+                                businessName = businessName.trim(),
+                                businessPhone = businessPhone.trim(),
+                                businessAddress = businessAddress.trim(),
+                                quotesUsedOverride = usageOverride
+                            )
+                        )
+                    }
+                },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("dialog_save_sub_btn")
@@ -536,7 +834,7 @@ fun VerticalStackSelector(
     onToggle: (TradeType) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Stacked Business Verticals (min 1)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        Text("Stacked Business Verticals (${selectedVerticals.size}/${TradeType.entries.size}, min 1)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)

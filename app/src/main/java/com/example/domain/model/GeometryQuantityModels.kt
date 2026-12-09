@@ -46,6 +46,18 @@ data class BlockworkQuantityResult(
     val plasterAreaSqM: Double = 0.0,
     val plasterCementBags50Kg: Double = 0.0,
     val plasterSandTonnes: Double = 0.0,
+    val columnCementBags: Double = 0.0,
+    val columnSandTonnes: Double = 0.0,
+    val columnGraniteTonnes: Double = 0.0,
+    val columnRebarY12Lengths12m: Double = 0.0,
+    val columnRebarY8Lengths12m: Double = 0.0,
+    val columnBindingWireRolls: Double = 0.0,
+    val columnFormworkPlanksCount: Double = 0.0,
+    val upperCoursesBlocks: Int = 0,
+    val upperCoursesPlusDamagesBlocks: Int = 0,
+    val upperCoursesMinusDamagesBlocks: Int = 0,
+    val upperCoursesMortarCementBags: Double = 0.0,
+    val upperCoursesMortarSandTonnes: Double = 0.0,
     val damageSummary: BlockDamageSummary
 )
 

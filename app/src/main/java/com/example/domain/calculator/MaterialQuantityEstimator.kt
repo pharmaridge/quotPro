@@ -56,13 +56,21 @@ object MaterialQuantityEstimator {
         val trenchWidthM = toMeters(config.trenchWidth, config.trenchWidthUnit).coerceAtLeast(0.30)
         val superH = toMeters(config.superstructureHeight, config.superstructureHeightUnit)
 
-        val foundationArea = if (config.scope.includesFoundation) totalWallRunM * foundationH else 0.0
-        val trenchCenterLineM = if (config.scope.includesFoundation) ((totalWallRunM * 100.0).roundToInt() / 100.0) else 0.0
-        val trenchExcavationSqM = if (config.scope.includesFoundation) {
+        val includeFdnGeometry = config.scope.includesFoundation ||
+            BlockworkPhase.SETTING_OUT_DIGGING in config.customPhases ||
+            BlockworkPhase.FOOTING_CONCRETE in config.customPhases ||
+            BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases
+        val includeSupGeometry = config.scope.includesSuperstructure ||
+            BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK in config.customPhases ||
+            BlockworkPhase.LINTEL_BEAM_CONCRETE in config.customPhases
+
+        val foundationArea = if (includeFdnGeometry) totalWallRunM * foundationH else 0.0
+        val trenchCenterLineM = if (includeFdnGeometry) ((totalWallRunM * 100.0).roundToInt() / 100.0) else 0.0
+        val trenchExcavationSqM = if (includeFdnGeometry) {
             ((totalWallRunM * (trenchWidthM + foundationH)) * 10.0).roundToInt() / 10.0
         } else 0.0
-        val grossSuperArea = if (config.scope.includesSuperstructure) totalWallRunM * superH else 0.0
-        val netSuperArea = if (config.scope.includesSuperstructure) {
+        val grossSuperArea = if (includeSupGeometry) totalWallRunM * superH else 0.0
+        val netSuperArea = if (includeSupGeometry) {
             (grossSuperArea - config.openingsDeductionSqM).coerceAtLeast(0.0)
         } else 0.0
 
@@ -76,26 +84,26 @@ object MaterialQuantityEstimator {
         val netUsableAfterBreakage = (grossPurchaseBlocks - minusDamagesCount).coerceAtLeast(0)
 
         val fdnPlusDamages = when {
-            !config.scope.includesFoundation -> 0
-            !config.scope.includesSuperstructure -> plusDamagesCount
+            !includeFdnGeometry -> 0
+            !includeSupGeometry -> plusDamagesCount
             else -> ceil(plusDamagesCount * (foundationBlocks.toDouble() / netBlocks)).toInt().coerceAtMost(plusDamagesCount)
         }
         val supPlusDamages = plusDamagesCount - fdnPlusDamages
 
         val fdnMinusDamages = when {
-            !config.scope.includesFoundation -> 0
-            !config.scope.includesSuperstructure -> minusDamagesCount
+            !includeFdnGeometry -> 0
+            !includeSupGeometry -> minusDamagesCount
             else -> ceil(minusDamagesCount * (foundationBlocks.toDouble() / netBlocks)).toInt().coerceAtMost(minusDamagesCount)
         }
         val supMinusDamages = minusDamagesCount - fdnMinusDamages
 
         val blocksPerBag = config.mortarMixRatio.blocksPerBag.coerceAtLeast(20.0)
-        val fdnMortarCement = if (config.scope.includesFoundation && foundationBlocks > 0) {
+        val fdnMortarCement = if (includeFdnGeometry && foundationBlocks > 0) {
             ceil(foundationBlocks / blocksPerBag)
         } else 0.0
         val fdnMortarSand = if (fdnMortarCement > 0.0) ceil(fdnMortarCement * 0.14).coerceAtLeast(1.0) else 0.0
 
-        val supMortarCement = if (config.scope.includesSuperstructure && superstructureBlocks > 0) {
+        val supMortarCement = if (includeSupGeometry && superstructureBlocks > 0) {
             ceil(superstructureBlocks / blocksPerBag)
         } else 0.0
         val supMortarSand = if (supMortarCement > 0.0) ceil(supMortarCement * 0.14).coerceAtLeast(1.0) else 0.0
@@ -113,15 +121,19 @@ object MaterialQuantityEstimator {
         val includeConcreteAndRebar = config.approach != BlockworkApproach.MASONRY_LAYING_ONLY &&
             config.includeFootingConcreteAndLintel
 
-        if (includeConcreteAndRebar) {
+        val hasCustomFooting = BlockworkPhase.FOOTING_CONCRETE in config.customPhases
+        val hasCustomLintel = BlockworkPhase.LINTEL_BEAM_CONCRETE in config.customPhases
+        val hasCustomPlaster = BlockworkPhase.PLASTERING in config.customPhases
+
+        if (includeConcreteAndRebar || hasCustomFooting || hasCustomLintel) {
             val cementGradeMult = config.concreteMixGrade.cementMultiplier
-            if (config.scope.includesFoundation) {
+            if (config.scope.includesFoundation || hasCustomFooting) {
                 val footingVolM3 = totalWallRunM * trenchWidthM * 0.15
                 footingCement = ceil(footingVolM3 * 6.5 * cementGradeMult).coerceAtLeast(2.0)
                 footingSand = ceil(footingVolM3 * 0.75).coerceAtLeast(1.0)
                 footingGranite = ceil(footingVolM3 * 1.15).coerceAtLeast(1.0)
             }
-            if (config.scope.includesSuperstructure) {
+            if (config.scope.includesSuperstructure || hasCustomLintel) {
                 val lintelVolM3 = totalWallRunM * 0.225 * 0.225 * 1.15
                 lintelCement = ceil(lintelVolM3 * 7.0 * cementGradeMult).coerceAtLeast(2.0)
                 lintelSand = ceil(lintelVolM3 * 0.7).coerceAtLeast(1.0)
@@ -132,6 +144,28 @@ object MaterialQuantityEstimator {
             }
         }
 
+        // RC Columns / Pillars (225x225mm Nigerian concrete column take-off)
+        val pillarCnt = config.pillarCount.coerceAtLeast(1)
+        val pillarH = config.pillarHeightMeters.coerceIn(1.5, 6.0)
+        val colVolM3 = pillarCnt * 0.225 * 0.225 * pillarH * 1.10
+        val cementGradeMult = config.concreteMixGrade.cementMultiplier
+        val colCement = ceil(colVolM3 * 7.2 * cementGradeMult).coerceAtLeast(1.0)
+        val colSand = ceil(colVolM3 * 0.72).coerceAtLeast(1.0)
+        val colGranite = ceil(colVolM3 * 1.15).coerceAtLeast(1.0)
+        val colY12 = ceil((pillarCnt * (pillarH + 0.6) * 4.0) / 12.0).coerceAtLeast(2.0)
+        val colY8 = ceil((pillarCnt * (pillarH / 0.175) * 0.85) / 12.0).coerceAtLeast(1.0)
+        val colBindingWire = ceil(colY12 / 18.0).coerceAtLeast(1.0)
+        val colFormworkPlanks = ceil((pillarCnt * pillarH * 2.0) / 3.66).coerceAtLeast(2.0)
+
+        // Block courses above lintel (typical 1 to 6 courses before roof wall-plate)
+        val coursesCnt = config.coursesAboveLintel.coerceIn(1, 6)
+        val upperCoursesArea = totalWallRunM * (coursesCnt * 0.225)
+        val upperCoursesBlocks = ceil(upperCoursesArea * BLOCKS_PER_SQ_METER).toInt().coerceAtLeast(1)
+        val upperPlusDamages = ceil(upperCoursesBlocks * (config.plusDamagesPercent.coerceAtLeast(0.0) / 100.0)).toInt()
+        val upperMinusDamages = ceil(upperCoursesBlocks * (config.minusDamagesPercent.coerceAtLeast(0.0) / 100.0)).toInt()
+        val upperMortarCement = ceil(upperCoursesBlocks / blocksPerBag).coerceAtLeast(1.0)
+        val upperMortarSand = ceil(upperMortarCement * 0.14).coerceAtLeast(1.0)
+
         val totalCementBags = fdnMortarCement + supMortarCement + footingCement + lintelCement
         val totalSharpSand = (fdnMortarSand + supMortarSand + footingSand + lintelSand).coerceAtLeast(2.0)
         val totalGranite = footingGranite + lintelGranite
@@ -139,8 +173,9 @@ object MaterialQuantityEstimator {
         var plasterArea = 0.0
         var plasterCement = 0.0
         var plasterSand = 0.0
-        if (config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING) {
-            plasterArea = ((max(netSuperArea * 2.0, foundationArea).coerceAtLeast(10.0)) * 10.0).roundToInt() / 10.0
+        if (config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING || hasCustomPlaster) {
+            val baseWallForPlaster = max(netSuperArea, totalWallRunM * superH).coerceAtLeast(10.0)
+            plasterArea = ((max(baseWallForPlaster * 2.0, foundationArea).coerceAtLeast(10.0)) * 10.0).roundToInt() / 10.0
             plasterCement = ceil(plasterArea / 11.5).coerceAtLeast(1.0)
             plasterSand = ceil(plasterCement * 0.16).coerceAtLeast(1.0)
         }
@@ -198,6 +233,18 @@ object MaterialQuantityEstimator {
             plasterAreaSqM = plasterArea,
             plasterCementBags50Kg = plasterCement,
             plasterSandTonnes = plasterSand,
+            columnCementBags = colCement,
+            columnSandTonnes = colSand,
+            columnGraniteTonnes = colGranite,
+            columnRebarY12Lengths12m = colY12,
+            columnRebarY8Lengths12m = colY8,
+            columnBindingWireRolls = colBindingWire,
+            columnFormworkPlanksCount = colFormworkPlanks,
+            upperCoursesBlocks = upperCoursesBlocks,
+            upperCoursesPlusDamagesBlocks = upperPlusDamages,
+            upperCoursesMinusDamagesBlocks = upperMinusDamages,
+            upperCoursesMortarCementBags = upperMortarCement,
+            upperCoursesMortarSandTonnes = upperMortarSand,
             damageSummary = summary
         )
     }

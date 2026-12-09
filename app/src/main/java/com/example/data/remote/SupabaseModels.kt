@@ -82,7 +82,13 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_is_active") val isActive: Boolean,
     @Json(name = "p_allowed_verticals") val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     @Json(name = "p_reset_quotes_used") val resetQuotesUsed: Boolean = false,
-    @Json(name = "p_max_devices") val maxDevices: Int? = null
+    @Json(name = "p_max_devices") val maxDevices: Int? = null,
+    @Json(name = "p_role") val role: String? = null,
+    @Json(name = "p_full_name") val fullName: String? = null,
+    @Json(name = "p_business_name") val businessName: String? = null,
+    @Json(name = "p_business_phone") val businessPhone: String? = null,
+    @Json(name = "p_business_address") val businessAddress: String? = null,
+    @Json(name = "p_quotes_used_override") val quotesUsedOverride: Int? = null
 )
 
 @JsonClass(generateAdapter = true)

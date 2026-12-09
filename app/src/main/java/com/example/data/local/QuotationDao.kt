@@ -143,13 +143,23 @@ interface QuotationDao {
         SET subscriptionStartEpoch = CASE WHEN :resetQuotesUsed THEN :newStartEpoch ELSE subscriptionStartEpoch END,
             subscriptionEndEpoch = :newEndEpoch,
             maxQuotes = :maxQuotes,
-            quotesUsed = CASE WHEN :resetQuotesUsed THEN 0 ELSE quotesUsed END,
+            quotesUsed = CASE
+                WHEN :resetQuotesUsed THEN 0
+                WHEN :quotesUsedOverride IS NOT NULL THEN :quotesUsedOverride
+                ELSE quotesUsed
+            END,
             pendingQuotesDelta = CASE WHEN :resetQuotesUsed THEN 0 ELSE pendingQuotesDelta END,
             pendingQuoteUidsCsv = CASE WHEN :resetQuotesUsed THEN '' ELSE pendingQuoteUidsCsv END,
             maxDevices = CASE WHEN :maxDevices IS NOT NULL THEN :maxDevices ELSE maxDevices END,
+            role = CASE WHEN :role IS NOT NULL THEN :role ELSE role END,
+            fullName = CASE WHEN :fullName IS NOT NULL THEN :fullName ELSE fullName END,
+            businessName = CASE WHEN :businessName IS NOT NULL THEN :businessName ELSE businessName END,
+            businessPhone = CASE WHEN :businessPhone IS NOT NULL THEN :businessPhone ELSE businessPhone END,
+            businessAddress = CASE WHEN :businessAddress IS NOT NULL THEN :businessAddress ELSE businessAddress END,
             isActive = :isActive,
             allowedVerticals = :allowedVerticals
         WHERE id = :userId
+          AND role <> 'ADMIN'
         """
     )
     suspend fun updateLocalSubscription(
@@ -160,7 +170,13 @@ interface QuotationDao {
         allowedVerticals: String,
         newStartEpoch: Long = System.currentTimeMillis(),
         resetQuotesUsed: Boolean = false,
-        maxDevices: Int? = null
+        maxDevices: Int? = null,
+        role: String? = null,
+        fullName: String? = null,
+        businessName: String? = null,
+        businessPhone: String? = null,
+        businessAddress: String? = null,
+        quotesUsedOverride: Int? = null
     )
 
     @Query(

@@ -8,9 +8,15 @@ import com.example.data.local.computeAuthoritativeNowEpoch
 import com.example.data.local.parseAllowedVerticalsCsv
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
+import com.example.data.repository.AdminVerticalPreset
 import com.example.data.repository.ManagedUserAccount
+import com.example.data.repository.adjustAdminCycleUsage
+import com.example.data.repository.adjustAdminDeviceLimit
+import com.example.data.repository.adjustAdminExpiryEpoch
+import com.example.data.repository.adjustAdminQuoteLimit
 import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.filterManagedAccounts
+import com.example.data.repository.summarizeVerticalDelta
 import com.example.domain.model.TradeType
 import com.example.ui.viewmodel.AuthUiState
 import com.example.util.paginateItems
@@ -326,5 +332,46 @@ class AdminDashboardLogicTest {
 
         val subset = parseAllowedVerticalsCsv("tiling, pop, unknown_trade")
         assertEquals(listOf("TILING", "POP"), subset)
+    }
+
+    @Test
+    fun adminSubscriptionQuotaDeviceExpiryAndVerticalDeltaHelpersWorkBiDirectionally() {
+        // Increasing and reducing quote limits (including transitioning from Unlimited -1)
+        assertEquals(30, adjustAdminQuoteLimit(currentMax = -1, delta = 5))
+        assertEquals(20, adjustAdminQuoteLimit(currentMax = -1, delta = -5))
+        assertEquals(0, adjustAdminQuoteLimit(currentMax = 3, delta = -10))
+        assertEquals(25, adjustAdminQuoteLimit(currentMax = 15, delta = 10))
+
+        // Cycle usage adjustment clamps safely between 0 and finite maxQuotes
+        assertEquals(4, adjustAdminCycleUsage(currentUsed = 2, delta = 2, maxQuotes = 10))
+        assertEquals(10, adjustAdminCycleUsage(currentUsed = 8, delta = 5, maxQuotes = 10))
+        assertEquals(0, adjustAdminCycleUsage(currentUsed = 1, delta = -4, maxQuotes = 10))
+        assertEquals(12, adjustAdminCycleUsage(currentUsed = 10, delta = 2, maxQuotes = -1))
+
+        // Device limit cannot fall below 1
+        assertEquals(1, adjustAdminDeviceLimit(currentMaxDevices = 1, delta = -2))
+        assertEquals(4, adjustAdminDeviceLimit(currentMaxDevices = 2, delta = 2))
+        assertEquals(2, adjustAdminDeviceLimit(currentMaxDevices = -1, delta = -1))
+
+        // Expiry date delta: extending expired account starts from nowEpoch; reducing trims from currentEndEpoch
+        val expiredEnd = now - TimeUnit.DAYS.toMillis(5)
+        assertEquals(
+            now + TimeUnit.DAYS.toMillis(30),
+            adjustAdminExpiryEpoch(currentEndEpoch = expiredEnd, deltaDays = 30, nowEpoch = now)
+        )
+        val futureEnd = now + TimeUnit.DAYS.toMillis(20)
+        assertEquals(
+            now + TimeUnit.DAYS.toMillis(13),
+            adjustAdminExpiryEpoch(currentEndEpoch = futureEnd, deltaDays = -7, nowEpoch = now)
+        )
+
+        // Vertical presets & delta summary
+        assertEquals(TradeType.entries.size, AdminVerticalPreset.ALL_VERTICALS.trades.size)
+        val prev = listOf(TradeType.BLOCKWORK, TradeType.WELDING)
+        val next = listOf(TradeType.BLOCKWORK, TradeType.TILING, TradeType.POP)
+        val summary = summarizeVerticalDelta(prev, next)
+        assertTrue(summary.contains("+2 added"))
+        assertTrue(summary.contains("-1 removed"))
+        assertTrue(summarizeVerticalDelta(prev, prev).contains("unchanged"))
     }
 }

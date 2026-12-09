@@ -753,7 +753,13 @@ create or replace function public.admin_update_subscription(
     p_is_active boolean,
     p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP',
     p_reset_quotes_used boolean default false,
-    p_max_devices integer default null
+    p_max_devices integer default null,
+    p_role text default null,
+    p_full_name text default null,
+    p_business_name text default null,
+    p_business_phone text default null,
+    p_business_address text default null,
+    p_quotes_used_override integer default null
 )
 returns table (
     id uuid,
@@ -781,6 +787,8 @@ as $$
 declare
     v_clean_verticals text;
     v_safe_max_devices integer;
+    v_safe_role text;
+    v_safe_quotes_used integer;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
@@ -806,13 +814,32 @@ begin
         when p_max_devices < 0 then -1
         else greatest(1, p_max_devices)
     end;
+    v_safe_role := case
+        when p_role is null or trim(p_role) = '' then null
+        when upper(trim(p_role)) = 'SITE_ENGINEER' then 'SITE_ENGINEER'
+        when upper(trim(p_role)) = 'ARTISAN' then 'ARTISAN'
+        else null
+    end;
+    v_safe_quotes_used := case
+        when p_quotes_used_override is null then null
+        else greatest(0, p_quotes_used_override)
+    end;
 
     update public.artisan_accounts as a
     set subscription_start = case when coalesce(p_reset_quotes_used, false) then now() else a.subscription_start end,
         subscription_end = p_subscription_end_iso,
         max_quotes = coalesce(p_max_quotes, -1),
-        quotes_used = case when coalesce(p_reset_quotes_used, false) then 0 else a.quotes_used end,
+        quotes_used = case
+            when coalesce(p_reset_quotes_used, false) then 0
+            when v_safe_quotes_used is not null then v_safe_quotes_used
+            else a.quotes_used
+        end,
         max_devices = coalesce(v_safe_max_devices, a.max_devices),
+        role = coalesce(v_safe_role, a.role),
+        full_name = coalesce(nullif(trim(p_full_name), ''), a.full_name),
+        business_name = coalesce(nullif(trim(p_business_name), ''), a.business_name),
+        business_phone = coalesce(p_business_phone, a.business_phone),
+        business_address = coalesce(p_business_address, a.business_address),
         is_active = p_is_active,
         allowed_verticals = v_clean_verticals,
         updated_at = now()
@@ -1105,7 +1132,7 @@ grant execute on function public.update_my_branding(uuid, text, text, text, text
 grant execute on function public.change_my_password(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
 grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer) to anon, authenticated;
 grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
 grant execute on function public.admin_revoke_user_devices(uuid, text, uuid) to anon, authenticated;
 grant execute on function public.increment_my_quote_usage(uuid, text, integer, text, text) to anon, authenticated;

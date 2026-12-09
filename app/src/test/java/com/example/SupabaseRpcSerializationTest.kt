@@ -290,4 +290,35 @@ class SupabaseRpcSerializationTest {
         assertTrue(updateReq.allowedVerticals.contains("TILING"))
         assertTrue(updateReq.allowedVerticals.contains("POP"))
     }
+
+    @Test
+    fun adminUpdateSubscriptionSerializesOptionalRoleProfileAndCycleOverrideFields() {
+        val req = AdminUpdateSubscriptionRpcRequest(
+            adminId = "admin-1",
+            sessionToken = "tok-1",
+            targetUserId = "u-9",
+            subscriptionEndIso = "2027-01-15T00:00:00Z",
+            maxQuotes = 60,
+            isActive = true,
+            allowedVerticals = "BLOCKWORK,TILING",
+            resetQuotesUsed = false,
+            maxDevices = 3,
+            role = "SITE_ENGINEER",
+            fullName = "Engr. Musa",
+            businessName = "Musa Build Ltd",
+            businessPhone = "+2348099990000",
+            businessAddress = "Wuse II, Abuja",
+            quotesUsedOverride = 4
+        )
+        val json = moshi.adapter(AdminUpdateSubscriptionRpcRequest::class.java).toJson(req)
+        val map = mapAdapter.fromJson(json)!!
+
+        assertEquals("SITE_ENGINEER", map["p_role"])
+        assertEquals("Engr. Musa", map["p_full_name"])
+        assertEquals("Musa Build Ltd", map["p_business_name"])
+        assertEquals("+2348099990000", map["p_business_phone"])
+        assertEquals("Wuse II, Abuja", map["p_business_address"])
+        assertEquals(3.0, map["p_max_devices"])
+        assertEquals(4.0, map["p_quotes_used_override"])
+    }
 }

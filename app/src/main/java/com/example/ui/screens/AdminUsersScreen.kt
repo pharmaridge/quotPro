@@ -56,15 +56,7 @@ fun AdminUsersScreen(
         maxDevices: Int,
         allowedVerticals: List<TradeType>
     ) -> Unit,
-    onUpdateSubscription: (
-        targetUserId: String,
-        newEndEpoch: Long,
-        maxQuotes: Int,
-        isActive: Boolean,
-        allowedVerticals: List<TradeType>,
-        resetQuotesUsed: Boolean,
-        maxDevices: Int
-    ) -> Unit,
+    onUpdateSubscription: (AdminSubscriptionUpdatePayload) -> Unit,
     onResetUserPassword: (
         targetUserId: String,
         targetName: String,
@@ -203,26 +195,40 @@ fun AdminUsersScreen(
                             isBusy = authUiState.isAdminBusy,
                             onToggleActive = { active ->
                                 onUpdateSubscription(
-                                    user.id,
-                                    user.subscriptionEndEpoch,
-                                    user.maxQuotes,
-                                    active,
-                                    user.enabledTrades(),
-                                    false,
-                                    user.maxDevices
+                                    AdminSubscriptionUpdatePayload(
+                                        targetUserId = user.id,
+                                        newEndEpoch = user.subscriptionEndEpoch,
+                                        maxQuotes = user.maxQuotes,
+                                        isActive = active,
+                                        allowedVerticals = user.enabledTrades(),
+                                        resetQuotesUsed = false,
+                                        maxDevices = user.maxDevices,
+                                        role = user.role,
+                                        fullName = user.fullName,
+                                        businessName = user.businessName,
+                                        businessPhone = user.businessPhone,
+                                        businessAddress = user.businessAddress
+                                    )
                                 )
                             },
                             onQuickExtend30Days = {
                                 val base = maxOf(System.currentTimeMillis(), user.subscriptionEndEpoch)
                                 val newEnd = base + TimeUnit.DAYS.toMillis(30)
                                 onUpdateSubscription(
-                                    user.id,
-                                    newEnd,
-                                    user.maxQuotes,
-                                    true,
-                                    user.enabledTrades(),
-                                    true,
-                                    user.maxDevices
+                                    AdminSubscriptionUpdatePayload(
+                                        targetUserId = user.id,
+                                        newEndEpoch = newEnd,
+                                        maxQuotes = user.maxQuotes,
+                                        isActive = true,
+                                        allowedVerticals = user.enabledTrades(),
+                                        resetQuotesUsed = true,
+                                        maxDevices = user.maxDevices,
+                                        role = user.role,
+                                        fullName = user.fullName,
+                                        businessName = user.businessName,
+                                        businessPhone = user.businessPhone,
+                                        businessAddress = user.businessAddress
+                                    )
                                 )
                             },
                             onOpenManage = { editingSubUser = user },
@@ -346,8 +352,8 @@ fun AdminUsersScreen(
                 onRevokeUserDevices(target.id, target.fullName)
                 editingSubUser = null
             },
-            onSave = { newEnd, maxQuotes, active, verticals, resetQuotesUsed, maxDevices ->
-                onUpdateSubscription(target.id, newEnd, maxQuotes, active, verticals, resetQuotesUsed, maxDevices)
+            onSave = { payload ->
+                onUpdateSubscription(payload)
                 editingSubUser = null
             }
         )

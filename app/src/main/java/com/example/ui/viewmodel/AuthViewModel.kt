@@ -338,7 +338,13 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         isActive: Boolean,
         allowedVerticals: List<TradeType>,
         resetQuotesUsed: Boolean = false,
-        maxDevices: Int = 1
+        maxDevices: Int = 1,
+        role: String? = null,
+        fullName: String? = null,
+        businessName: String? = null,
+        businessPhone: String? = null,
+        businessAddress: String? = null,
+        quotesUsedOverride: Int? = null
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -351,16 +357,26 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 isActive = isActive,
                 allowedVerticals = allowedVerticals,
                 resetQuotesUsed = resetQuotesUsed,
-                maxDevices = maxDevices
+                maxDevices = maxDevices,
+                role = role,
+                fullName = fullName,
+                businessName = businessName,
+                businessPhone = businessPhone,
+                businessAddress = businessAddress,
+                quotesUsedOverride = quotesUsedOverride
             ).fold(
                 onSuccess = {
-                    val limitLabel = if (maxQuotes < 0) "Unlimited" else "$maxQuotes quotes"
+                    val limitLabel = when {
+                        maxQuotes < 0 -> "Unlimited"
+                        maxQuotes == 0 -> "0 quotes (Blocked)"
+                        else -> "$maxQuotes quotes"
+                    }
                     val devLabel = if (maxDevices < 0) "Unlimited devices" else "$maxDevices device(s)"
                     val resetSuffix = if (resetQuotesUsed) " (usage counter reset)" else ""
                     val statusMsg = if (!isActive) {
                         "Account subscription suspended."
                     } else {
-                        "Subscription active • $limitLabel • $devLabel$resetSuffix."
+                        "Updated • $limitLabel • ${allowedVerticals.size} vertical(s) • $devLabel$resetSuffix."
                     }
                     _uiState.update {
                         it.copy(isAdminBusy = false, successMessage = statusMsg)

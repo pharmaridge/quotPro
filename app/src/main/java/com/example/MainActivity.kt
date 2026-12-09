@@ -384,7 +384,23 @@ private fun AuthenticatedAppShell(
                                 authUiState = authUiState,
                                 onRefreshUsers = authViewModel::loadManagedUsers,
                                 onCreateUser = authViewModel::createManagedUser,
-                                onUpdateSubscription = authViewModel::updateSubscription,
+                                onUpdateSubscription = { payload ->
+                                    authViewModel.updateSubscription(
+                                        targetUserId = payload.targetUserId,
+                                        newEndEpoch = payload.newEndEpoch,
+                                        maxQuotes = payload.maxQuotes,
+                                        isActive = payload.isActive,
+                                        allowedVerticals = payload.allowedVerticals,
+                                        resetQuotesUsed = payload.resetQuotesUsed,
+                                        maxDevices = payload.maxDevices,
+                                        role = payload.role,
+                                        fullName = payload.fullName,
+                                        businessName = payload.businessName,
+                                        businessPhone = payload.businessPhone,
+                                        businessAddress = payload.businessAddress,
+                                        quotesUsedOverride = payload.quotesUsedOverride
+                                    )
+                                },
                                 onResetUserPassword = authViewModel::resetManagedUserPassword,
                                 onRevokeUserDevices = authViewModel::revokeManagedUserDevices
                             )

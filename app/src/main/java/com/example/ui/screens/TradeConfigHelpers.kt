@@ -4,16 +4,20 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -880,6 +884,196 @@ internal fun DimensionEntryCard(
                 onUnitChange = { onUpdate(entry.copy(heightUnit = it)) },
                 testTagPrefix = "${tagPrefix}_h"
             )
+        }
+    }
+}
+
+@Composable
+internal fun <P : Enum<P>> ModularPhaseSelectorCard(
+    allPhases: List<P>,
+    selectedPhases: Set<P>,
+    phaseLabel: (P) -> String,
+    phaseHint: (P) -> String,
+    onSelectionChange: (Set<P>) -> Unit,
+    testTagPrefix: String,
+    title: String = "Quote Scope: Full Job or Specific Phase(s)",
+    headerExtraContent: (@Composable () -> Unit)? = null
+) {
+    var expanded by remember(testTagPrefix) { mutableStateOf(selectedPhases.isNotEmpty()) }
+    val statusBadge = if (selectedPhases.isEmpty()) {
+        "Full Standard (${allPhases.size} phases)"
+    } else {
+        "Custom: ${selectedPhases.size} of ${allPhases.size}"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selectedPhases.isEmpty()) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
+        } else {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selectedPhases.isEmpty()) {
+                MaterialTheme.colorScheme.outlineVariant
+            } else {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = statusBadge,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (selectedPhases.isEmpty()) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTagPrefix}_toggle")
+                ) {
+                    Text(if (expanded) "Hide" else "Pick Phase")
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "Collapse phase selector" else "Expand phase selector",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (headerExtraContent != null) {
+                        headerExtraContent()
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item(key = "${testTagPrefix}_all") {
+                            FilterChip(
+                                selected = selectedPhases.isEmpty(),
+                                onClick = { onSelectionChange(emptySet()) },
+                                label = { Text("All Phases (Standard)") },
+                                leadingIcon = if (selectedPhases.isEmpty()) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("${testTagPrefix}_all")
+                            )
+                        }
+                        items(allPhases, key = { it.name }) { phase ->
+                            val isSelected = phase in selectedPhases
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    val updated = if (isSelected) {
+                                        selectedPhases - phase
+                                    } else {
+                                        selectedPhases + phase
+                                    }
+                                    onSelectionChange(updated)
+                                },
+                                label = { Text(phaseLabel(phase)) },
+                                leadingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("${testTagPrefix}_${phase.name.lowercase()}")
+                            )
+                        }
+                    }
+                    val activeHints = if (selectedPhases.isEmpty()) {
+                        "Full-scope quote: every phase of this trade is calculated in standard site sequence."
+                    } else {
+                        allPhases.filter { it in selectedPhases }
+                            .joinToString(" • ") { "${phaseLabel(it)}: ${phaseHint(it)}" }
+                    }
+                    Text(
+                        text = activeHints,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BlockworkPhasePresetRow(
+    selectedPhases: Set<BlockworkPhase>,
+    onApplyPreset: (BlockworkPhasePreset) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = "Quick Artisan Callout Presets",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(BlockworkPhasePreset.entries, key = { it.name }) { preset ->
+                val isCurrent = selectedPhases == preset.phases
+                FilterChip(
+                    selected = isCurrent,
+                    onClick = { onApplyPreset(preset) },
+                    label = { Text(preset.label) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("block_preset_${preset.name.lowercase()}")
+                )
+            }
         }
     }
 }

@@ -40,6 +40,9 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/admin_update_subscription")
     suspend fun adminUpdateSubscription(@Body request: AdminUpdateSubscriptionRpcRequest): Response<List<SupabaseUserDto>>
 
+    @POST("rest/v1/rpc/admin_update_subscription")
+    suspend fun adminUpdateSubscriptionWithParams(@Body params: Map<String, @JvmSuppressWildcards Any?>): Response<List<SupabaseUserDto>>
+
     @POST("rest/v1/rpc/admin_reset_user_password")
     suspend fun adminResetUserPassword(@Body request: AdminResetPasswordRpcRequest): Response<Boolean>
 

@@ -52,6 +52,14 @@ fun AluminumConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.ALUMINUM, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = AluminumPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "alum_phase"
+            )
 
             EnumDropdownField(
                 label = "Window or Door Style",
@@ -207,6 +215,14 @@ fun WeldingConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.WELDING, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = WeldingPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "weld_phase"
+            )
 
             EnumDropdownField(
                 label = "Metalwork Item",
@@ -378,15 +394,63 @@ fun BlockworkConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.BLOCKWORK, practitionerTier = practitionerTier)
-
-            EnumDropdownField(
-                label = "Part of Building",
-                selectedLabel = config.scope.label,
-                options = BlockworkScope.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(scope = it)) },
-                testTag = "block_scope_dropdown"
+            ModularPhaseSelectorCard(
+                allPhases = BlockworkPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { phases ->
+                    val needsConcrete = phases.any {
+                        it == BlockworkPhase.FOOTING_CONCRETE ||
+                            it == BlockworkPhase.COLUMNS_PILLARS ||
+                            it == BlockworkPhase.LINTEL_BEAM_CONCRETE
+                    }
+                    onChange(
+                        config.copy(
+                            customPhases = phases,
+                            includeFootingConcreteAndLintel = if (needsConcrete) true else config.includeFootingConcreteAndLintel
+                        )
+                    )
+                },
+                testTagPrefix = "block_phase",
+                headerExtraContent = {
+                    BlockworkPhasePresetRow(
+                        selectedPhases = config.customPhases,
+                        onApplyPreset = { preset ->
+                            val updatedApproach = if (preset == BlockworkPhasePreset.PLASTERING_ONLY &&
+                                config.approach != BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING
+                            ) {
+                                BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING
+                            } else {
+                                config.approach
+                            }
+                            onChange(
+                                config.copy(
+                                    customPhases = preset.phases,
+                                    approach = updatedApproach,
+                                    includeFootingConcreteAndLintel = if (preset.phases.isEmpty() || preset.phases.any {
+                                            it == BlockworkPhase.FOOTING_CONCRETE ||
+                                                it == BlockworkPhase.COLUMNS_PILLARS ||
+                                                it == BlockworkPhase.LINTEL_BEAM_CONCRETE
+                                        }
+                                    ) true else config.includeFootingConcreteAndLintel
+                                )
+                            )
+                        }
+                    )
+                }
             )
+
+            if (config.customPhases.isEmpty()) {
+                EnumDropdownField(
+                    label = "Part of Building",
+                    selectedLabel = config.scope.label,
+                    options = BlockworkScope.entries,
+                    optionLabel = { it.label },
+                    onSelect = { onChange(config.copy(scope = it)) },
+                    testTag = "block_scope_dropdown"
+                )
+            }
             EnumDropdownField(
                 label = "Block Size",
                 selectedLabel = config.blockSize.label,
@@ -507,20 +571,105 @@ fun BlockworkConfigSection(
         }
 
         if (showSizes) {
-            LiveQuantitySummaryCard(
-                title = "Live Masonry & Concrete Take-Off",
-                practitionerTier = practitionerTier,
-                metrics = listOf(
+            val isPillarsOnly = config.customPhases == setOf(BlockworkPhase.COLUMNS_PILLARS)
+            val isLintelOnly = config.customPhases == setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE)
+            val isUpperCoursesMode = BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL in config.customPhases &&
+                BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK !in config.customPhases &&
+                BlockworkPhase.FOUNDATION_BLOCKWORK !in config.customPhases
+
+            val metrics = when {
+                isPillarsOnly -> listOf(
+                    QuantityMetricItem("Pillars", "${config.pillarCount}"),
+                    QuantityMetricItem("Cement", "${qty.columnCementBags.toInt()} bags"),
+                    QuantityMetricItem("Granite", "${Formatters.formatQty(qty.columnGraniteTonnes)} t"),
+                    QuantityMetricItem("Y12 / Y8", "${qty.columnRebarY12Lengths12m.toInt()}/${qty.columnRebarY8Lengths12m.toInt()}")
+                )
+                isLintelOnly -> listOf(
+                    QuantityMetricItem("Lintel Run", "${Formatters.formatQty(qty.totalWallRunMeters)} m"),
+                    QuantityMetricItem("Cement", "${qty.lintelCementBags.toInt()} bags"),
+                    QuantityMetricItem("Granite", "${Formatters.formatQty(qty.lintelGraniteTonnes)} t"),
+                    QuantityMetricItem("Y12 Bars", "${qty.rebarY12Lengths12m.toInt()}")
+                )
+                isUpperCoursesMode -> listOf(
+                    QuantityMetricItem("Courses", "${config.coursesAboveLintel}"),
+                    QuantityMetricItem("Upper Blks", "${qty.upperCoursesPlusDamagesBlocks}"),
+                    QuantityMetricItem("Lintel Cem", "${qty.lintelCementBags.toInt()} bags"),
+                    QuantityMetricItem("Y12 Bars", "${qty.rebarY12Lengths12m.toInt()}")
+                )
+                else -> listOf(
                     QuantityMetricItem("Buy Blocks", "${qty.grossRecommendedPurchaseBlocks}"),
                     QuantityMetricItem("Cement", "${qty.cementBags50Kg.toInt()} bags"),
                     QuantityMetricItem("Sand", "${qty.sharpSandTonnes.toInt()} t"),
                     QuantityMetricItem("Y12 Bars", "${qty.rebarY12Lengths12m.toInt()}")
-                ),
+                )
+            }
+
+            LiveQuantitySummaryCard(
+                title = "Live Masonry & Concrete Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = metrics,
                 engineeringTip = "${config.concreteMixGrade.specNote}. Vibrated sandcrete blocks >= 2.5 N/mm²; cure concrete & mortar >= 7 days.",
                 artisanTip = "Site rule: center-line total sets digger pay; order +${config.plusDamagesPercent.toInt()}% extra blocks for offloading cuts."
             )
 
-            if (config.scope.includesFoundation) {
+            val showPillarInputs = BlockworkPhase.COLUMNS_PILLARS in config.customPhases ||
+                (config.customPhases.isEmpty() && config.includeFootingConcreteAndLintel && config.scope.includesSuperstructure)
+            if (showPillarInputs && BlockworkPhase.COLUMNS_PILLARS in config.customPhases) {
+                CountStepperRow(
+                    title = "Number of RC Pillars / Columns",
+                    subtitle = "Standard 225×225mm structural columns (4×Y12 bars + Y8 stirrups @ 175mm)",
+                    value = config.pillarCount,
+                    minValue = 1,
+                    maxValue = 60,
+                    onValueChange = { onChange(config.copy(pillarCount = it)) },
+                    testTag = "block_pillar_count"
+                )
+                var pillarHFocused by remember { mutableStateOf(false) }
+                var pillarHText by remember { mutableStateOf(Formatters.formatQty(config.pillarHeightMeters)) }
+                LaunchedEffect(config.pillarHeightMeters, pillarHFocused) {
+                    if (!pillarHFocused) pillarHText = Formatters.formatQty(config.pillarHeightMeters)
+                }
+                OutlinedTextField(
+                    value = pillarHText,
+                    onValueChange = { raw ->
+                        pillarHText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v in 0.5..12.0) onChange(config.copy(pillarHeightMeters = v))
+                        }
+                    },
+                    label = { Text("Each Pillar Height (meters)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { pillarHFocused = it.isFocused }
+                        .testTag("block_pillar_height")
+                )
+            }
+
+            if (BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL in config.customPhases) {
+                CountStepperRow(
+                    title = "Block Courses Above Lintel Beam",
+                    subtitle = "1–6 courses of ${config.blockSize.label.substringBefore(" (")} blocks laid over lintel",
+                    value = config.coursesAboveLintel,
+                    minValue = 1,
+                    maxValue = 6,
+                    onValueChange = { onChange(config.copy(coursesAboveLintel = it)) },
+                    testTag = "block_upper_courses"
+                )
+            }
+
+            val showFoundationInputs = if (config.customPhases.isNotEmpty()) {
+                config.customPhases.any {
+                    it == BlockworkPhase.SETTING_OUT_DIGGING ||
+                        it == BlockworkPhase.FOOTING_CONCRETE ||
+                        it == BlockworkPhase.FOUNDATION_BLOCKWORK
+                }
+            } else {
+                config.scope.includesFoundation
+            }
+
+            if (showFoundationInputs) {
                 DimensionFieldWithUnit(
                     label = "Foundation Depth (Trench Depth)",
                     value = config.foundationDepth,
@@ -539,7 +688,16 @@ fun BlockworkConfigSection(
                 )
             }
 
-            if (config.scope.includesSuperstructure) {
+            val showSuperInputs = if (config.customPhases.isNotEmpty()) {
+                config.customPhases.any {
+                    it == BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK ||
+                        it == BlockworkPhase.PLASTERING
+                }
+            } else {
+                config.scope.includesSuperstructure
+            }
+
+            if (showSuperInputs) {
                 DimensionFieldWithUnit(
                     label = "Wall Height (DPC to Roof Beam)",
                     value = config.superstructureHeight,
@@ -594,7 +752,7 @@ fun BlockworkConfigSection(
                 config.wallSegments.sumOf { it.totalLengthMeters }
             }
             DimensionEntriesHeader(
-                title = "Wall Center-Line Lengths (Diggers & Blocks)",
+                title = "Wall Center-Line Lengths (Diggers, Lintel & Blocks)",
                 onAdd = {
                     val next = config.wallSegments + WallSegmentEntry(
                         label = "Wall Line ${config.wallSegments.size + 1}",
@@ -725,6 +883,14 @@ fun RoofingWoodConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.ROOFING_WOOD, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = RoofingPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "roof_phase"
+            )
 
             val availableScopes = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
                 RoofingScope.entries.filter { it != RoofingScope.CEILING_WOODWORK_ONLY }
@@ -884,6 +1050,14 @@ fun ElectricalConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.ELECTRICAL, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = ElectricalWorkPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "elec_phase"
+            )
 
             EnumDropdownField(
                 label = "Power Phase & DB Box",
@@ -1028,6 +1202,14 @@ fun PlumbingConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.PLUMBING, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = PlumbingPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "plumb_phase"
+            )
 
             if (!isLaborOnly) {
                 EnumDropdownField(
@@ -1159,6 +1341,14 @@ fun SolarConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.SOLAR, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = SolarPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "solar_phase"
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Inverter Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -1346,6 +1536,14 @@ fun TilingConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.TILING, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = TilingPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "tile_phase"
+            )
 
             EnumDropdownField(
                 label = "Tile Size & Carton Coverage",
@@ -1538,6 +1736,14 @@ fun PopConfigSection(
             )
             ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.POP, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = PopPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "pop_phase"
+            )
 
             if (config.approach != PopApproach.WALL_SKIMMING_AND_CORNICE) {
                 EnumDropdownField(

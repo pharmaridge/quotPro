@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 object QuotationCalculator {
 
@@ -403,19 +404,32 @@ object QuotationCalculator {
             )
         )
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = listOf(
+            AluminumPhase.SURVEY_CUTTING,
+            AluminumPhase.ASSEMBLY_GLAZING_NETTING,
+            AluminumPhase.SITE_ANCHORING_SEALING
+        )
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = validEntries.joinToString("; ") {
             "${it.label}: ${fmt(it.width)}${it.widthUnit.shortLabel} × ${fmt(it.height)}${it.heightUnit.shortLabel} (${fmt(it.widthMeters)}m×${fmt(it.heightMeters)}m) ×${it.quantity}"
         }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.ALUMINUM,
             executionMode = if (config.approach == AluminumApproach.LABOR_AND_ACCESSORIES_ONLY) QuoteExecutionMode.LABOR_ONLY else QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.approach.label} • ${config.subtype.label} • ${config.gauge.label}",
+            scopeSummary = "${config.approach.label} • ${config.subtype.label} • ${config.gauge.label}$phaseNote",
             dimensionSummary = dimSummary.ifBlank { "No dimensions entered" },
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -667,19 +681,32 @@ object QuotationCalculator {
             )
         )
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = listOf(
+            WeldingPhase.CUTTING_FRAMING,
+            WeldingPhase.INFILL_WELDING_CLADDING,
+            WeldingPhase.SITE_ANCHORING_PAINTING
+        )
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = validEntries.joinToString("; ") {
             "${it.label}: ${fmt(it.width)}${it.widthUnit.shortLabel} × ${fmt(it.height)}${it.heightUnit.shortLabel} (${fmt(it.widthMeters)}m×${fmt(it.heightMeters)}m) ×${it.quantity}"
         }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.WELDING,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.approach.label} • ${config.subtype.label} • ${config.steelSection.label}",
+            scopeSummary = "${config.approach.label} • ${config.subtype.label} • ${config.steelSection.label}$phaseNote",
             dimensionSummary = dimSummary.ifBlank { "No dimensions entered" },
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -699,6 +726,17 @@ object QuotationCalculator {
         logisticsFee: Double = 45000.0,
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
+        if (config.customPhases.isNotEmpty()) {
+            return calculateBlockworkCustomPhases(
+                config = config,
+                rates = rates,
+                startDateEpoch = startDateEpoch,
+                workerCount = workerCount,
+                customLaborFee = customLaborFee,
+                logisticsFee = logisticsFee,
+                practitionerTier = practitionerTier
+            )
+        }
         val qty = MaterialQuantityEstimator.estimateBlockworkQuantities(config)
         val blockUnitRate = rate(rates, config.blockSize.rateKey)
         val includeConcreteAndRebar = config.approach != BlockworkApproach.MASONRY_LAYING_ONLY &&
@@ -1210,21 +1248,36 @@ object QuotationCalculator {
         logisticsFee: Double = 35000.0,
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
-        val qty = MaterialQuantityEstimator.estimateRoofingWoodQuantities(config)
+        val needsFullRoofModel = config.customPhases.isNotEmpty() && (
+            (config.scope == RoofingScope.CEILING_WOODWORK_ONLY &&
+                (RoofingPhase.TRUSS_ERECTION in config.customPhases || RoofingPhase.ROOF_SHEETS_FLASHING in config.customPhases)) ||
+                (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
+                    (RoofingPhase.WALL_PLATE_TREATMENT in config.customPhases || RoofingPhase.TRUSS_ERECTION in config.customPhases))
+            )
+        val effectiveConfig = if (needsFullRoofModel) {
+            config.copy(
+                approach = RoofingApproach.TIMBER_KINGPOST_TRUSS,
+                scope = if (config.scope == RoofingScope.CEILING_WOODWORK_ONLY) RoofingScope.HIP_ROOF else config.scope
+            )
+        } else {
+            config
+        }
+
+        val qty = MaterialQuantityEstimator.estimateRoofingWoodQuantities(effectiveConfig)
         val timberLen = qty.standardTimberLengthMeters
-        val timberMult = config.timberGrade.priceMultiplier
-        val sheetUnitRate = rate(rates, config.sheetType.rateKey) *
-            if (config.sheetType == RoofingSheetType.LONGSPAN_070) 1.24 else 1.0
+        val timberMult = effectiveConfig.timberGrade.priceMultiplier
+        val sheetUnitRate = rate(rates, effectiveConfig.sheetType.rateKey) *
+            if (effectiveConfig.sheetType == RoofingSheetType.LONGSPAN_070) 1.24 else 1.0
 
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
             specs = when {
-                config.scope == RoofingScope.CEILING_WOODWORK_ONLY -> listOf(
+                effectiveConfig.scope == RoofingScope.CEILING_WOODWORK_ONLY -> listOf(
                     Triple("Wall Plate Anchoring & Anti-Termite Treatment", 2, 30),
                     Triple("Ceiling Noggin Framing & Laser Leveling", 3, 45),
                     Triple("Fascia Board Installation & Handover", 2, 25)
                 )
-                config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY -> listOf(
+                effectiveConfig.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY -> listOf(
                     Triple("Old Sheet Stripping & Purlin Inspection/Patch", 2, 30),
                     Triple("New Roofing Sheet Laying & Fastening", max(2, (qty.planAreaSqM / 65.0).toInt() + 1), 45),
                     Triple("Ridge Cap Flashing, Silicone & Cleanup", 1, 25)
@@ -1238,7 +1291,7 @@ object QuotationCalculator {
             }
         )
 
-        val basePerSqm = rate(rates, "carpenter_labor_sqm") * when (config.approach) {
+        val basePerSqm = rate(rates, "carpenter_labor_sqm") * when (effectiveConfig.approach) {
             RoofingApproach.TIMBER_KINGPOST_TRUSS -> 1.0
             RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM -> 0.88
             RoofingApproach.RE_ROOF_SHEETS_ONLY -> 0.45
@@ -1246,7 +1299,7 @@ object QuotationCalculator {
         val slopeArea = qty.roofSlopeAreaSqM.coerceAtLeast(10.0)
         val rawItems = mutableListOf<LineItemDraft>()
 
-        if (config.scope == RoofingScope.CEILING_WOODWORK_ONLY) {
+        if (effectiveConfig.scope == RoofingScope.CEILING_WOODWORK_ONLY) {
             val s1 = stages[0]
             val s2 = stages[1]
             val s3 = stages[2]
@@ -1354,7 +1407,7 @@ object QuotationCalculator {
                     stageName = s3.stageName
                 )
             )
-        } else if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
+        } else if (effectiveConfig.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
             val s1 = stages[0]
             val s2 = stages[1]
             val s3 = stages[2]
@@ -1689,17 +1742,43 @@ object QuotationCalculator {
             )
         }
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = when {
+            effectiveConfig.scope == RoofingScope.CEILING_WOODWORK_ONLY -> listOf(
+                RoofingPhase.WALL_PLATE_TREATMENT,
+                RoofingPhase.PURLINS_NOGGIN_FASCIA,
+                RoofingPhase.PURLINS_NOGGIN_FASCIA
+            )
+            effectiveConfig.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY -> listOf(
+                RoofingPhase.PURLINS_NOGGIN_FASCIA,
+                RoofingPhase.ROOF_SHEETS_FLASHING,
+                RoofingPhase.ROOF_SHEETS_FLASHING
+            )
+            else -> listOf(
+                RoofingPhase.WALL_PLATE_TREATMENT,
+                RoofingPhase.TRUSS_ERECTION,
+                RoofingPhase.PURLINS_NOGGIN_FASCIA,
+                RoofingPhase.ROOF_SHEETS_FLASHING
+            )
+        }
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = "Plan: ${fmt(config.buildingWidth)}${config.buildingWidthUnit.shortLabel} × ${fmt(config.buildingLength)}${config.buildingLengthUnit.shortLabel} (${fmt(qty.buildingWidthMeters)}m × ${fmt(qty.buildingLengthMeters)}m) • Eaves: ${fmt(config.eavesOverhang)}${config.eavesOverhangUnit.shortLabel} • Pitch: ${config.pitchDegrees.toInt()}°"
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.ROOFING_WOOD,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.approach.label} • ${config.scope.label} • ${config.sheetType.label}",
+            scopeSummary = "${effectiveConfig.approach.label} • ${effectiveConfig.scope.label} • ${effectiveConfig.sheetType.label}$phaseNote",
             dimensionSummary = dimSummary,
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -1719,15 +1798,25 @@ object QuotationCalculator {
         logisticsFee: Double = 20000.0,
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
-        val qty = MaterialQuantityEstimator.estimateElectricalQuantities(config)
-        val cableMult = config.cableTier.rateMultiplier
-        val accessoryMult = config.accessoryTier.rateMultiplier
-        val isPipingOnly = config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY
-        val isSurface = config.approach == ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING
+        val effectiveApproach = if (config.customPhases.isNotEmpty() &&
+            config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY &&
+            config.customPhases.any { it != ElectricalWorkPhase.CONDUIT_PIPING }
+        ) {
+            ElectricalApproach.FULL_FIRST_AND_SECOND_FIX
+        } else {
+            config.approach
+        }
+        val effectiveConfig = if (effectiveApproach == config.approach) config else config.copy(approach = effectiveApproach)
+
+        val qty = MaterialQuantityEstimator.estimateElectricalQuantities(effectiveConfig)
+        val cableMult = effectiveConfig.cableTier.rateMultiplier
+        val accessoryMult = effectiveConfig.accessoryTier.rateMultiplier
+        val isPipingOnly = effectiveConfig.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY
+        val isSurface = effectiveConfig.approach == ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING
 
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
-            specs = when (config.approach) {
+            specs = when (effectiveConfig.approach) {
                 ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY -> listOf(
                     Triple("Wall Marking, Chasing & Decking Pipe Drops", max(1, qty.totalPointsCount / 18 + 1), 50),
                     Triple("Knockout Boxes, Draw Wire & Continuity Check", max(1, qty.totalPointsCount / 22 + 1), 50)
@@ -1745,11 +1834,11 @@ object QuotationCalculator {
             }
         )
 
-        val basePtRate = rate(rates, "elec_labor_per_point") * when (config.approach) {
+        val basePtRate = rate(rates, "elec_labor_per_point") * when (effectiveConfig.approach) {
             ElectricalApproach.FULL_FIRST_AND_SECOND_FIX -> 1.0
             ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY -> 0.42
             ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING -> 0.85
-        } * (if (config.phase == ElectricalPhase.THREE_PHASE) 1.15 else 1.0)
+        } * (if (effectiveConfig.phase == ElectricalPhase.THREE_PHASE) 1.15 else 1.0)
 
         val s1 = stages[0]
         val s2 = stages[1]
@@ -2005,17 +2094,34 @@ object QuotationCalculator {
             )
         }
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = if (isPipingOnly) {
+            listOf(ElectricalWorkPhase.CONDUIT_PIPING, ElectricalWorkPhase.CONDUIT_PIPING)
+        } else {
+            listOf(
+                ElectricalWorkPhase.CONDUIT_PIPING,
+                ElectricalWorkPhase.CABLE_PULLING,
+                ElectricalWorkPhase.DB_EARTHING_ACCESSORIES
+            )
+        }
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = "${config.buildingPreset.label} • ${qty.lightingPoints} Lights • ${qty.socketPoints13A} Sockets (13A) • ${qty.heavyPoints15A} Heavy AC/Heater Points"
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.ELECTRICAL,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.approach.label} • ${config.phase.label} • ${config.cableTier.label}",
+            scopeSummary = "${effectiveConfig.approach.label} • ${config.phase.label} • ${config.cableTier.label}$phaseNote",
             dimensionSummary = dimSummary,
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -2035,12 +2141,19 @@ object QuotationCalculator {
         logisticsFee: Double = 25000.0,
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
-        val qty = MaterialQuantityEstimator.estimatePlumbingQuantities(config)
-        val pipeMult = config.pipeGrade.rateMultiplier
+        val effectiveApproach = if (config.customPhases.isNotEmpty() && config.approach != PlumbingApproach.FULL_FIRST_AND_SECOND_FIX) {
+            PlumbingApproach.FULL_FIRST_AND_SECOND_FIX
+        } else {
+            config.approach
+        }
+        val effectiveConfig = if (effectiveApproach == config.approach) config else config.copy(approach = effectiveApproach)
+
+        val qty = MaterialQuantityEstimator.estimatePlumbingQuantities(effectiveConfig)
+        val pipeMult = effectiveConfig.pipeGrade.rateMultiplier
 
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
-            specs = when (config.approach) {
+            specs = when (effectiveConfig.approach) {
                 PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY -> listOf(
                     Triple("Wall Chasing, PVC Drainage & Inspection Chambers", max(2, qty.bathroomsCount), 50),
                     Triple("PPR Hot-Fusion Piping & 6-Bar Pressure Test", max(2, qty.bathroomsCount), 50)
@@ -2057,7 +2170,7 @@ object QuotationCalculator {
             }
         )
 
-        val basePtRate = rate(rates, "plumb_labor_per_point") * when (config.approach) {
+        val basePtRate = rate(rates, "plumb_labor_per_point") * when (effectiveConfig.approach) {
             PlumbingApproach.FULL_FIRST_AND_SECOND_FIX -> 1.0
             PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY -> 0.55
             PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK -> 0.50
@@ -2065,7 +2178,7 @@ object QuotationCalculator {
 
         val rawItems = mutableListOf<LineItemDraft>()
 
-        when (config.approach) {
+        when (effectiveConfig.approach) {
             PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY -> {
                 val s1 = stages[0]
                 val s2 = stages[1]
@@ -2506,17 +2619,34 @@ object QuotationCalculator {
             }
         }
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = when (effectiveConfig.approach) {
+            PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY -> listOf(PlumbingPhase.FIRST_FIX_PIPING, PlumbingPhase.FIRST_FIX_PIPING)
+            PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK -> listOf(PlumbingPhase.CHAMBERS_TANK_PUMP, PlumbingPhase.SANITARY_WARES_HEATERS)
+            PlumbingApproach.FULL_FIRST_AND_SECOND_FIX -> listOf(
+                PlumbingPhase.FIRST_FIX_PIPING,
+                PlumbingPhase.CHAMBERS_TANK_PUMP,
+                PlumbingPhase.SANITARY_WARES_HEATERS
+            )
+        }
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = "${qty.bathroomsCount} Bathroom(s) • ${qty.kitchensCount} Kitchen/Utility • ${qty.storeysCount} Storey(s) • ${qty.totalWetPoints} Wet Points"
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.PLUMBING,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.approach.label} • ${config.pipeGrade.label}",
+            scopeSummary = "${effectiveConfig.approach.label} • ${config.pipeGrade.label}$phaseNote",
             dimensionSummary = dimSummary,
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -2536,10 +2666,17 @@ object QuotationCalculator {
         logisticsFee: Double = 25000.0,
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
     ): CalculatedQuoteDraft {
-        val qty = MaterialQuantityEstimator.estimateSolarQuantities(config)
+        val effectiveApproach = if (config.customPhases.isNotEmpty() && config.approach != SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM) {
+            SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM
+        } else {
+            config.approach
+        }
+        val effectiveConfig = if (effectiveApproach == config.approach) config else config.copy(approach = effectiveApproach)
+
+        val qty = MaterialQuantityEstimator.estimateSolarQuantities(effectiveConfig)
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
-            specs = when (config.approach) {
+            specs = when (effectiveConfig.approach) {
                 SolarApproach.INVERTER_BATTERY_BACKUP_ONLY -> listOf(
                     Triple("Inverter & Battery Rack Mounting", 1, 50),
                     Triple("DB Essential Load Separation & Backup Test", 1, 50)
@@ -2556,13 +2693,13 @@ object QuotationCalculator {
             }
         )
 
-        val kvaScale = when (config.inverterCapacity) {
+        val kvaScale = when (effectiveConfig.inverterCapacity) {
             SolarInverterCapacity.KVA_1_5_12V -> 0.70
             SolarInverterCapacity.KVA_3_5_24V -> 0.90
             SolarInverterCapacity.KVA_5_0_48V -> 1.15
             SolarInverterCapacity.KVA_10_0_48V -> 1.85
         }
-        val approachMult = when (config.approach) {
+        val approachMult = when (effectiveConfig.approach) {
             SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM -> 1.0
             SolarApproach.INVERTER_BATTERY_BACKUP_ONLY -> 0.58
             SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE -> 0.65
@@ -2571,7 +2708,7 @@ object QuotationCalculator {
 
         val rawItems = mutableListOf<LineItemDraft>()
 
-        when (config.approach) {
+        when (effectiveConfig.approach) {
             SolarApproach.INVERTER_BATTERY_BACKUP_ONLY -> {
                 val s1 = stages[0]
                 val s2 = stages[1]
@@ -2949,21 +3086,38 @@ object QuotationCalculator {
             }
         }
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = when (effectiveConfig.approach) {
+            SolarApproach.INVERTER_BATTERY_BACKUP_ONLY -> listOf(SolarPhase.INVERTER_BATTERY_SPD, SolarPhase.COMMISSIONING_LOAD_SPLIT)
+            SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE -> listOf(SolarPhase.PV_ARRAY_RAILS, SolarPhase.COMMISSIONING_LOAD_SPLIT)
+            SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM -> listOf(
+                SolarPhase.PV_ARRAY_RAILS,
+                SolarPhase.INVERTER_BATTERY_SPD,
+                SolarPhase.COMMISSIONING_LOAD_SPLIT
+            )
+        }
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = buildString {
             if (qty.inverterUnits > 0) append("${config.inverterCapacity.label.substringBefore(" ")} Inverter")
             if (qty.batteryCount > 0) append(" • ${qty.batteryCount}× ${config.batteryType.unitDesc}")
             if (qty.panelCount > 0) append(" • ${qty.panelCount}× ${config.panelWattage.watts}W Panels (${fmt(qty.totalSolarWatts / 1000.0)}kWp)")
         }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.SOLAR,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = config.approach.label,
+            scopeSummary = "${effectiveConfig.approach.label}$phaseNote",
             dimensionSummary = dimSummary.ifBlank { "Solar Configuration" },
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -3206,7 +3360,19 @@ object QuotationCalculator {
             )
         )
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = listOf(
+            TilingPhase.SCREEDING_WATERPROOFING,
+            TilingPhase.TILE_LAYING,
+            TilingPhase.GROUTING_TRIMS
+        )
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = buildString {
             append("${fmt(qty.floorAreaSqM)}m² floor")
@@ -3219,14 +3385,15 @@ object QuotationCalculator {
                 })
             }
         }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.TILING,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.approach.label} • ${config.tileFormat.label}",
+            scopeSummary = "${config.approach.label} • ${config.tileFormat.label}$phaseNote",
             dimensionSummary = dimSummary,
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -3456,7 +3623,19 @@ object QuotationCalculator {
             )
         )
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val phaseMap = listOf(
+            PopPhase.DATUM_HANGERS_FRAMING,
+            PopPhase.CASTING_OR_BOARDING,
+            PopPhase.FINISHING_LIGHTS_SKIM
+        )
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
         val dimSummary = buildString {
             if (qty.ceilingAreaSqM > 0.0) append("${fmt(qty.ceilingAreaSqM)}m² ceiling (${config.complexity.label})")
@@ -3471,14 +3650,15 @@ object QuotationCalculator {
                 })
             }
         }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.POP,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.approach.label} • ${config.complexity.label}",
+            scopeSummary = "${config.approach.label} • ${config.complexity.label}$phaseNote",
             dimensionSummary = dimSummary,
             lineItems = finalItems,
-            stages = stages,
+            stages = filteredStages,
             workerCount = workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee
@@ -3726,6 +3906,789 @@ object QuotationCalculator {
                 item
             }
         }
+    }
+
+    private fun <P : Enum<P>> applyPhaseFilter(
+        startDateEpoch: Long,
+        rawStages: List<StageEstimateDraft>,
+        stagePhases: List<P>,
+        rawItems: List<LineItemDraft>,
+        selectedPhases: Set<P>,
+        customLaborFee: Double?
+    ): Pair<List<StageEstimateDraft>, List<LineItemDraft>> {
+        if (selectedPhases.isEmpty()) {
+            return rawStages to applyCustomLaborOverride(rawItems, customLaborFee)
+        }
+        val indexedSelected = rawStages.mapIndexedNotNull { idx, stage ->
+            val phase = stagePhases.getOrNull(idx) ?: return@mapIndexedNotNull null
+            if (phase in selectedPhases) stage else null
+        }.ifEmpty { rawStages }
+
+        val totalWeight = indexedSelected.sumOf { it.milestonePercent.coerceAtLeast(1) }.coerceAtLeast(1)
+        var cumulativeDays = 0
+        var runningPct = 0
+        val oldToNew = LinkedHashMap<Int, StageEstimateDraft>()
+        val normalizedStages = indexedSelected.mapIndexed { idx, oldStage ->
+            cumulativeDays += oldStage.durationDays.coerceAtLeast(1)
+            val pct = if (idx == indexedSelected.lastIndex) {
+                (100 - runningPct).coerceAtLeast(1)
+            } else {
+                val p = ((oldStage.milestonePercent.coerceAtLeast(1).toDouble() / totalWeight) * 100.0)
+                    .roundToInt()
+                    .coerceAtLeast(1)
+                runningPct += p
+                p
+            }
+            val newStage = oldStage.copy(
+                stageOrder = idx + 1,
+                milestonePercent = pct,
+                estimatedCompletionEpoch = startDateEpoch + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
+            )
+            oldToNew[oldStage.stageOrder] = newStage
+            newStage
+        }
+        val filteredItems = rawItems.mapNotNull { item ->
+            val mapped = oldToNew[item.stageOrder] ?: return@mapNotNull null
+            item.copy(stageOrder = mapped.stageOrder, stageName = mapped.stageName)
+        }
+        return normalizedStages to applyCustomLaborOverride(filteredItems, customLaborFee)
+    }
+
+    private fun <P : Enum<P>> phaseSuffix(
+        selectedPhases: Set<P>,
+        label: (P) -> String
+    ): String {
+        if (selectedPhases.isEmpty()) return ""
+        return " • Custom Phases: ${selectedPhases.joinToString(" + ", transform = label)}"
+    }
+
+    private fun calculateBlockworkCustomPhases(
+        config: BlockworkConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int,
+        customLaborFee: Double?,
+        logisticsFee: Double,
+        practitionerTier: PractitionerTier
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateBlockworkQuantities(config)
+        val blockUnitRate = rate(rates, config.blockSize.rateKey)
+        val masons = max(1, (workerCount + 1) / 2)
+        val totalLayingDays = ceil(qty.netBlocksRequired / (95.0 * masons)).toInt().coerceAtLeast(2)
+
+        val orderedPhases = BlockworkPhase.entries.filter { it in config.customPhases }
+        val rawSpecs = orderedPhases.map { phase ->
+            when (phase) {
+                BlockworkPhase.SETTING_OUT_DIGGING ->
+                    Triple("Site Setting Out & Trench Excavation (Diggers)", max(2, totalLayingDays / 5), 12)
+                BlockworkPhase.FOOTING_CONCRETE ->
+                    Triple("Foundation Footing Concrete Mixing & Casting", max(1, totalLayingDays / 6), 14)
+                BlockworkPhase.FOUNDATION_BLOCKWORK ->
+                    Triple("Foundation Blockwork & Backfilling", max(2, totalLayingDays / 3), 24)
+                BlockworkPhase.COLUMNS_PILLARS ->
+                    Triple(
+                        "Reinforced Concrete Columns / Pillars (${config.pillarCount} pcs × ${fmt(config.pillarHeightMeters)}m)",
+                        max(1, ceil(config.pillarCount / 4.0).toInt()),
+                        16
+                    )
+                BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK ->
+                    Triple("Superstructure Blockwork Raising (DPC to Lintel)", max(3, totalLayingDays / 2), 26)
+                BlockworkPhase.LINTEL_BEAM_CONCRETE ->
+                    Triple("Lintel & Roof-Beam Concrete Casting", max(2, totalLayingDays / 3), 14)
+                BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL ->
+                    Triple(
+                        "Block Courses Above Lintel (${config.coursesAboveLintel} courses)",
+                        max(1, ceil(qty.upperCoursesBlocks / (95.0 * masons)).toInt()),
+                        12
+                    )
+                BlockworkPhase.PLASTERING ->
+                    Triple("12mm Two-Face Wall Rendering / Plastering", max(3, totalLayingDays / 2), 10)
+            }
+        }
+
+        val totalWeight = rawSpecs.sumOf { it.third }.coerceAtLeast(1)
+        var pctRunning = 0
+        val normalizedSpecs = rawSpecs.mapIndexed { idx, (name, days, weight) ->
+            val pct = if (idx == rawSpecs.lastIndex) {
+                (100 - pctRunning).coerceAtLeast(1)
+            } else {
+                val p = ((weight.toDouble() / totalWeight) * 100.0).roundToInt().coerceAtLeast(1)
+                pctRunning += p
+                p
+            }
+            Triple(name, days, pct)
+        }
+        val stages = buildStages(startDateEpoch, normalizedSpecs)
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        orderedPhases.forEachIndexed { idx, phase ->
+            val stage = stages[idx]
+            when (phase) {
+                BlockworkPhase.SETTING_OUT_DIGGING -> {
+                    if (config.settingOutIncluded) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Setting-Out Timber Pegs, Profile Boards & Mason Lines",
+                                specification = "3-4-5 squareness pegging & trench line marking (${fmt(qty.trenchCenterLineMeters)}m run)" +
+                                    tierSpec(
+                                        practitionerTier,
+                                        " • Peg corners squarely w/ nylon line",
+                                        " • Profile board datum & 3-4-5 diagonal check",
+                                        " • Theodolite/3-4-5 squareness & inverted trench datum"
+                                    ),
+                                quantity = 1.0,
+                                unit = "lot",
+                                unitPrice = rate(rates, "setting_out_pegs_lot"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    }
+                    rawItems.add(
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Foundation Trench Diggers Workmanship (Center-Line)",
+                            specification = "Center-line run: ${fmt(qty.trenchCenterLineMeters)}m total length (${fmt(qty.trenchWidthMeters)}m wide × ${fmt(qty.foundationDepthMeters)}m deep)",
+                            quantity = qty.trenchCenterLineMeters,
+                            unit = "meters",
+                            unitPrice = rate(rates, "diggers_trench_m"),
+                            stageOrder = stage.stageOrder,
+                            stageName = stage.stageName
+                        )
+                    )
+                }
+
+                BlockworkPhase.FOOTING_CONCRETE -> {
+                    rawItems.addAll(
+                        listOf(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Footing Portland Cement (50kg Bags)",
+                                specification = "Strip footing concrete (${fmt(qty.trenchWidthMeters)}m × 150mm) • ${config.concreteMixGrade.specNote}",
+                                quantity = qty.footingCementBags,
+                                unit = "bags",
+                                unitPrice = rate(rates, "cement_bag_50kg"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Footing Sharp River Sand",
+                                specification = "Washed sharp sand for foundation concrete base",
+                                quantity = qty.footingSandTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "sharp_sand_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Footing Crushed Granite (3/4 Inch)",
+                                specification = "Strip footing aggregate pour before foundation block laying",
+                                quantity = qty.footingGraniteTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "granite_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: Foundation Footing Concrete Mixing & Casting",
+                                specification = "Batching cement, sharp sand & granite, trench leveling & compaction",
+                                quantity = qty.footingCementBags,
+                                unit = "bags mixed",
+                                unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    )
+                }
+
+                BlockworkPhase.FOUNDATION_BLOCKWORK -> {
+                    rawItems.add(
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "${config.blockSize.label} — Foundation Courses",
+                            specification = "${fmt(qty.foundationWallAreaSqM)}m² substructure walling (${qty.foundationDepthMeters}m depth)" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Buy strong vibrated blocks for ground",
+                                    " • Inspect ring & vibration density before offload",
+                                    " • NIS 87 compliant (>= 3.45 N/mm² for 9\", >= 2.50 N/mm² for 6\")"
+                                ),
+                            quantity = qty.foundationBlocks.toDouble(),
+                            unit = "blocks",
+                            unitPrice = blockUnitRate,
+                            stageOrder = stage.stageOrder,
+                            stageName = stage.stageName
+                        )
+                    )
+                    if (qty.foundationPlusDamagesBlocks > 0) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.DAMAGES_PLUS,
+                                name = "Foundation Block Breakage Buffer (+${fmt(config.plusDamagesPercent)}%)",
+                                specification = "Offloading & foundation corner cut buffer",
+                                quantity = qty.foundationPlusDamagesBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = blockUnitRate,
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    }
+                    if (qty.foundationMinusDamagesBlocks > 0) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.DAMAGES_MINUS,
+                                name = "Foundation Breakage Deduction (-${fmt(config.minusDamagesPercent)}%)",
+                                specification = "Expected site breakage salvage allowance",
+                                quantity = qty.foundationMinusDamagesBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = blockUnitRate,
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    }
+                    rawItems.addAll(
+                        listOf(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Foundation Mortar Cement (50kg Bags)",
+                                specification = "${config.mortarMixRatio.label} for foundation block laying",
+                                quantity = qty.foundationMortarCementBags,
+                                unit = "bags",
+                                unitPrice = rate(rates, "cement_bag_50kg"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Foundation Mortar Sharp Sand",
+                                specification = "Bedding & jointing mortar sand",
+                                quantity = qty.foundationMortarSandTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "sharp_sand_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: Foundation Block Laying & Trench Backfilling",
+                                specification = "Mason gang foundation courses to DPC level + earth backfill",
+                                quantity = qty.foundationBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = rate(rates, "mason_labor_per_block"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    )
+                    if (config.includeHardcoreDpmAndOversite) {
+                        val floorApproxSqM = ((qty.totalWallRunMeters * 2.2) * 10.0).toInt() / 10.0
+                        val dpmRolls = ceil(floorApproxSqM / 120.0).coerceAtLeast(1.0)
+                        val oversiteCementBags = ceil(floorApproxSqM / 2.6).coerceAtLeast(8.0)
+                        rawItems.addAll(
+                            listOf(
+                                LineItemDraft(
+                                    category = LineItemCategory.MATERIAL,
+                                    name = "Damp-Proof Membrane (DPM 1000G Polythene) & Oversite Hardcore",
+                                    specification = "Anti-rising damp polythene barrier & hardcore compacting (~${fmt(floorApproxSqM)}m²)",
+                                    quantity = dpmRolls,
+                                    unit = "rolls",
+                                    unitPrice = 38000.0,
+                                    stageOrder = stage.stageOrder,
+                                    stageName = stage.stageName
+                                ),
+                                LineItemDraft(
+                                    category = LineItemCategory.MATERIAL,
+                                    name = "German Floor / Oversite Blinding Concrete Cement (50kg)",
+                                    specification = "100mm thick oversite slab concrete over DPM",
+                                    quantity = oversiteCementBags,
+                                    unit = "bags",
+                                    unitPrice = rate(rates, "cement_bag_50kg"),
+                                    stageOrder = stage.stageOrder,
+                                    stageName = stage.stageName
+                                )
+                            )
+                        )
+                    }
+                }
+
+                BlockworkPhase.COLUMNS_PILLARS -> {
+                    val totalPillarMeters = config.pillarCount.coerceAtLeast(1) * config.pillarHeightMeters.coerceIn(1.5, 6.0)
+                    rawItems.addAll(
+                        listOf(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "RC Column / Pillar Portland Cement (50kg Bags)",
+                                specification = "Grade C20 1:2:4 mix for ${config.pillarCount} pillars (${fmt(config.pillarHeightMeters)}m × 225×225mm)" +
+                                    tierSpec(
+                                        practitionerTier,
+                                        " • Strong 1:2:4 granite concrete mix for pillars",
+                                        " • Rod/poker vibrate pillars cleanly so no honeycombing",
+                                        " • Grade C20 1:2:4 poker-vibrated; 25mm rebar cover, 7d cure"
+                                    ),
+                                quantity = qty.columnCementBags,
+                                unit = "bags",
+                                unitPrice = rate(rates, "cement_bag_50kg"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "RC Column / Pillar Sharp River Sand",
+                                specification = "Washed structural sand for concrete pillars",
+                                quantity = qty.columnSandTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "sharp_sand_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "RC Column / Pillar Crushed Granite (3/4 Inch)",
+                                specification = "Coarse 3/4\" granite aggregate for concrete pillars",
+                                quantity = qty.columnGraniteTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "granite_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Y12 High-Yield Column Rebar (12m)",
+                                specification = "4-bar vertical reinforcement cage per pillar (${config.pillarCount} pillars)",
+                                quantity = qty.columnRebarY12Lengths12m,
+                                unit = "lengths",
+                                unitPrice = rate(rates, "rebar_y12_12m"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Y8 Column Stirrup Link Rod (12m)",
+                                specification = "Closed column links spaced @ 175mm centers",
+                                quantity = qty.columnRebarY8Lengths12m,
+                                unit = "lengths",
+                                unitPrice = rate(rates, "rebar_y8_12m"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Binding Wire (Columns)",
+                                specification = "Stirrup & vertical Y12 tying",
+                                quantity = qty.columnBindingWireRolls,
+                                unit = "rolls",
+                                unitPrice = rate(rates, "binding_wire_roll"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "1×12 Column Boxing Formwork Planks (12ft)",
+                                specification = "Plumb column shuttering boards, battens & props",
+                                quantity = qty.columnFormworkPlanksCount,
+                                unit = "lengths",
+                                unitPrice = rate(rates, "lintel_formwork_12ft"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: Column Rebar Basket & Formwork Boxing",
+                                specification = "Iron-bender Y12/Y8 pillar cages + plumb column boarding",
+                                quantity = totalPillarMeters,
+                                unit = "meters",
+                                unitPrice = rate(rates, "iron_bender_labor_m"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: RC Column / Pillar Concrete Mixing & Pouring",
+                                specification = "Mixing, lifting, rodding/poker vibration & column pouring",
+                                quantity = qty.columnCementBags,
+                                unit = "bags mixed",
+                                unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    )
+                }
+
+                BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK -> {
+                    rawItems.add(
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "${config.blockSize.label} — Superstructure Raising",
+                            specification = "${fmt(qty.netSuperstructureAreaSqM)}m² net walls (after ${fmt(config.openingsDeductionSqM)}m² doors/windows)" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Keep mason line tight & plumb per course",
+                                    " • Pre-wet blocks & hold clean half-bond joints",
+                                    " • Plumb <= 3mm/m; NIS 87 strength & 7-day curing"
+                                ),
+                            quantity = qty.superstructureBlocks.toDouble(),
+                            unit = "blocks",
+                            unitPrice = blockUnitRate,
+                            stageOrder = stage.stageOrder,
+                            stageName = stage.stageName
+                        )
+                    )
+                    if (qty.superstructurePlusDamagesBlocks > 0) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.DAMAGES_PLUS,
+                                name = "Superstructure Block Breakage Buffer (+${fmt(config.plusDamagesPercent)}%)",
+                                specification = "Scaffolding & lintel-to-eaves cutting buffer",
+                                quantity = qty.superstructurePlusDamagesBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = blockUnitRate,
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    }
+                    if (qty.superstructureMinusDamagesBlocks > 0) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.DAMAGES_MINUS,
+                                name = "Superstructure Breakage Deduction (-${fmt(config.minusDamagesPercent)}%)",
+                                specification = "Expected handling breakage salvage adjustment",
+                                quantity = qty.superstructureMinusDamagesBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = blockUnitRate,
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    }
+                    rawItems.addAll(
+                        listOf(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Superstructure Mortar Cement (50kg Bags)",
+                                specification = "${config.mortarMixRatio.label} for wall raising",
+                                quantity = qty.superstructureMortarCementBags,
+                                unit = "bags",
+                                unitPrice = rate(rates, "cement_bag_50kg"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Superstructure Mortar Sharp Sand",
+                                specification = "Walling mortar aggregate",
+                                quantity = qty.superstructureMortarSandTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "sharp_sand_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: Superstructure Block Laying (Wall Raising)",
+                                specification = "Plumb alignment from DPC through window sill & lintel level",
+                                quantity = qty.superstructureBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = rate(rates, "mason_labor_per_block"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    )
+                }
+
+                BlockworkPhase.LINTEL_BEAM_CONCRETE -> {
+                    rawItems.addAll(
+                        listOf(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Lintel & Roof-Beam Portland Cement (50kg Bags)",
+                                specification = "1:2:4 reinforced lintel & roof tie-beam across ${fmt(qty.totalWallRunMeters)}m wall run" +
+                                    tierSpec(
+                                        practitionerTier,
+                                        " • 1:2:4 granite mix with Y12 bars & Y8 links",
+                                        " • >= 150mm lintel wall bearing & strong plank props",
+                                        " • Grade C20 1:2:4 poker-vibrated; 25mm cover, 7d cure"
+                                    ),
+                                quantity = qty.lintelCementBags,
+                                unit = "bags",
+                                unitPrice = rate(rates, "cement_bag_50kg"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Lintel & Beam Sharp River Sand",
+                                specification = "Structural concrete casting sand",
+                                quantity = qty.lintelSandTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "sharp_sand_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Lintel & Beam Crushed Granite (3/4 Inch)",
+                                specification = "Structural coarse aggregate for lintels & tie-beams",
+                                quantity = qty.lintelGraniteTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "granite_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Y12 High-Yield Reinforcement Rod (12m)",
+                                specification = "4-bar continuous beam & lintel steel",
+                                quantity = qty.rebarY12Lengths12m,
+                                unit = "lengths",
+                                unitPrice = rate(rates, "rebar_y12_12m"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Y8 Stirrup Link Iron Rod (12m)",
+                                specification = "Beam stirrup rings spaced @ 200mm centers",
+                                quantity = qty.rebarY8Lengths12m,
+                                unit = "lengths",
+                                unitPrice = rate(rates, "rebar_y8_12m"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Binding Wire",
+                                specification = "Rebar cage & stirrup tying",
+                                quantity = qty.bindingWireRolls,
+                                unit = "rolls",
+                                unitPrice = rate(rates, "binding_wire_roll"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "1×12 Lintel & Beam Formwork Planks (12ft)",
+                                specification = "Carpentry shuttering boards before upper block courses / roof wall-plate",
+                                quantity = qty.formworkPlanksCount,
+                                unit = "lengths",
+                                unitPrice = rate(rates, "lintel_formwork_12ft"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: Iron Bending & Lintel Formwork Shuttering",
+                                specification = "Steel cage cutting/tying + carpentry props & formwork boarding",
+                                quantity = qty.totalWallRunMeters,
+                                unit = "meters",
+                                unitPrice = rate(rates, "iron_bender_labor_m"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: Lintel & Roof-Beam Concrete Casting",
+                                specification = "Concrete mixing, lifting, poker vibration & pouring",
+                                quantity = qty.lintelCementBags,
+                                unit = "bags mixed",
+                                unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    )
+                }
+
+                BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL -> {
+                    rawItems.add(
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "${config.blockSize.label} — Courses Above Lintel (${config.coursesAboveLintel} courses)",
+                            specification = "Top wall courses from lintel soffit/top up to roof wall-plate across ${fmt(qty.totalWallRunMeters)}m" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Keep top beam level for carpenter wall plate",
+                                    " • Level final course straight & grout top pocket cores",
+                                    " • Laser-leveled soffit course; <= 3mm eaves tolerance"
+                                ),
+                            quantity = qty.upperCoursesBlocks.toDouble(),
+                            unit = "blocks",
+                            unitPrice = blockUnitRate,
+                            stageOrder = stage.stageOrder,
+                            stageName = stage.stageName
+                        )
+                    )
+                    if (qty.upperCoursesPlusDamagesBlocks > 0) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.DAMAGES_PLUS,
+                                name = "Upper Courses Block Breakage Buffer (+${fmt(config.plusDamagesPercent)}%)",
+                                specification = "Scaffold hoisting & gable cut allowance",
+                                quantity = qty.upperCoursesPlusDamagesBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = blockUnitRate,
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    }
+                    if (qty.upperCoursesMinusDamagesBlocks > 0) {
+                        rawItems.add(
+                            LineItemDraft(
+                                category = LineItemCategory.DAMAGES_MINUS,
+                                name = "Upper Courses Breakage Deduction (-${fmt(config.minusDamagesPercent)}%)",
+                                specification = "Expected handling breakage adjustment",
+                                quantity = qty.upperCoursesMinusDamagesBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = blockUnitRate,
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    }
+                    rawItems.addAll(
+                        listOf(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Upper Courses Mortar Cement (50kg Bags)",
+                                specification = "${config.mortarMixRatio.label} for top block courses above lintel",
+                                quantity = qty.upperCoursesMortarCementBags,
+                                unit = "bags",
+                                unitPrice = rate(rates, "cement_bag_50kg"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Upper Courses Mortar Sharp Sand",
+                                specification = "Walling mortar aggregate for courses above lintel",
+                                quantity = qty.upperCoursesMortarSandTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "sharp_sand_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: High-Level Block Laying Above Lintel (${config.coursesAboveLintel} courses)",
+                                specification = "Scaffold wall raising above lintel to roof eaves level",
+                                quantity = qty.upperCoursesBlocks.toDouble(),
+                                unit = "blocks",
+                                unitPrice = round(rate(rates, "mason_labor_per_block") * 1.10),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    )
+                }
+
+                BlockworkPhase.PLASTERING -> {
+                    rawItems.addAll(
+                        listOf(
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Plastering Cement (50kg Bags)",
+                                specification = "12mm two-face sand-cement rendering (${fmt(qty.plasterAreaSqM)}m²)" +
+                                    tierSpec(
+                                        practitionerTier,
+                                        " • Smooth screened plaster sand mix",
+                                        " • Pre-wet walls & set plumb screed dots",
+                                        " • 12-15mm 1:5 render; straight-edge <= 3mm flatness"
+                                    ),
+                                quantity = qty.plasterCementBags50Kg,
+                                unit = "bags",
+                                unitPrice = rate(rates, "cement_bag_50kg"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.MATERIAL,
+                                name = "Fine Plastering Sand",
+                                specification = "Screened rendering sand",
+                                quantity = qty.plasterSandTonnes,
+                                unit = "tonnes",
+                                unitPrice = rate(rates, "sharp_sand_tonne"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            ),
+                            LineItemDraft(
+                                category = LineItemCategory.LABOR,
+                                name = "Workmanship: 12mm Two-Face Wall Plastering & Rendering",
+                                specification = "Plumb screed dots, float leveling & smooth sponge finish",
+                                quantity = qty.plasterAreaSqM,
+                                unit = "m²",
+                                unitPrice = rate(rates, "plaster_labor_sqm"),
+                                stageOrder = stage.stageOrder,
+                                stageName = stage.stageName
+                            )
+                        )
+                    )
+                }
+            }
+        }
+
+        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+
+        val activeFdnBlocks = if (BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases) qty.foundationBlocks else 0
+        val activeSupBlocks = (if (BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK in config.customPhases) qty.superstructureBlocks else 0) +
+            (if (BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL in config.customPhases) qty.upperCoursesBlocks else 0)
+        val activeNetBlocks = activeFdnBlocks + activeSupBlocks
+        val activeDamageSummary = if (activeNetBlocks > 0) {
+            val plusCount = (if (BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases) qty.foundationPlusDamagesBlocks else 0) +
+                (if (BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK in config.customPhases) qty.superstructurePlusDamagesBlocks else 0) +
+                (if (BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL in config.customPhases) qty.upperCoursesPlusDamagesBlocks else 0)
+            val minusCount = (if (BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases) qty.foundationMinusDamagesBlocks else 0) +
+                (if (BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK in config.customPhases) qty.superstructureMinusDamagesBlocks else 0) +
+                (if (BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL in config.customPhases) qty.upperCoursesMinusDamagesBlocks else 0)
+            BlockDamageSummary(
+                netBlocksRequired = activeNetBlocks,
+                foundationBlocks = activeFdnBlocks,
+                superstructureBlocks = activeSupBlocks,
+                plusDamagesCount = plusCount,
+                minusDamagesCount = minusCount,
+                grossRecommendedPurchase = activeNetBlocks + plusCount,
+                netUsableAfterDamage = (activeNetBlocks + plusCount - minusCount).coerceAtLeast(0)
+            )
+        } else {
+            null
+        }
+
+        val dimSummary = buildString {
+            append("Total Center-Line: ${fmt(qty.totalWallRunMeters)}m")
+            if (BlockworkPhase.COLUMNS_PILLARS in config.customPhases) {
+                append(" • Pillars: ${config.pillarCount}×${fmt(config.pillarHeightMeters)}m")
+            }
+            if (BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL in config.customPhases) {
+                append(" • Above Lintel: ${config.coursesAboveLintel} courses")
+            }
+            if (BlockworkPhase.SETTING_OUT_DIGGING in config.customPhases || BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases) {
+                append(" • Trench: ${fmt(qty.trenchWidthMeters)}m × ${fmt(qty.foundationDepthMeters)}m")
+            }
+        }
+        val phaseNote = phaseSuffix(orderedPhases.toSet()) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.BLOCKWORK,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.blockSize.label}$phaseNote",
+            dimensionSummary = dimSummary,
+            lineItems = finalItems,
+            stages = stages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee,
+            blockDamageSummary = activeDamageSummary
+        )
     }
 
     private fun buildStages(

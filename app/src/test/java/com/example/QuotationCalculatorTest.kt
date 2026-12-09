@@ -807,4 +807,138 @@ class QuotationCalculatorTest {
         assertNotEquals(maintLow.lineItems.map { it.specification }, maintHigh.lineItems.map { it.specification })
         assertTrue(maintHigh.lineItems.any { it.specification.contains("compliance verification") || it.specification.contains("QC sign-off") })
     }
+
+    @Test
+    fun blockworkSupportsModularLintelOnlyPillarsOnlyAndLintelWithCourses() {
+        val lintelOnly = QuotationCalculator.calculateBlockwork(
+            config = BlockworkConfig(customPhases = setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE)),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(1, lintelOnly.stages.size)
+        assertEquals(100, lintelOnly.stages.sumOf { it.milestonePercent })
+        assertNull(lintelOnly.blockDamageSummary)
+        assertTrue(lintelOnly.lineItems.any { it.name.contains("Lintel") || it.name.contains("Beam") })
+        assertTrue(lintelOnly.lineItems.none { it.name.contains("Excavation") })
+        assertTrue(lintelOnly.lineItems.none { it.name.contains("Hollow Block") || it.name.contains("Partition Block") })
+        assertTrue(lintelOnly.grandTotal > 0.0)
+
+        val pillarsOnly = QuotationCalculator.calculateBlockwork(
+            config = BlockworkConfig(
+                pillarCount = 10,
+                pillarHeightMeters = 3.2,
+                customPhases = setOf(BlockworkPhase.COLUMNS_PILLARS)
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(1, pillarsOnly.stages.size)
+        assertEquals(100, pillarsOnly.stages.sumOf { it.milestonePercent })
+        assertNull(pillarsOnly.blockDamageSummary)
+        assertTrue(pillarsOnly.lineItems.any { it.name.contains("Column") || it.name.contains("Pillar") })
+        assertTrue(pillarsOnly.grandTotal > 0.0)
+
+        val lintelPlusCourses = QuotationCalculator.calculateBlockwork(
+            config = BlockworkConfig(
+                coursesAboveLintel = 3,
+                customPhases = setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE, BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL)
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(2, lintelPlusCourses.stages.size)
+        assertEquals(listOf(1, 2), lintelPlusCourses.stages.map { it.stageOrder })
+        assertEquals(100, lintelPlusCourses.stages.sumOf { it.milestonePercent })
+        assertNotNull(lintelPlusCourses.blockDamageSummary)
+        assertTrue(lintelPlusCourses.grandTotal > lintelOnly.grandTotal)
+
+        val lintelLaborOnly = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.BLOCKWORK,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(customPhases = setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE)),
+            roofingWoodConfig = RoofingWoodConfig(),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 3,
+            customLaborFee = null,
+            logisticsFee = 15000.0,
+            includeMinorConsumables = false
+        )
+        assertEquals(1, lintelLaborOnly.stages.size)
+        assertEquals(0.0, lintelLaborOnly.materialsSubtotal, 0.01)
+        assertTrue(lintelLaborOnly.itemizedLaborSubtotal > 0.0)
+        assertTrue(lintelLaborOnly.clientSuppliedChecklist.none { it.contains("Block") })
+    }
+
+    @Test
+    fun modularPhaseFilteringWorksAcrossAllOtherEightVerticals() {
+        val alumSiteOnly = QuotationCalculator.calculateAluminum(
+            AluminumConfig(customPhases = setOf(AluminumPhase.SITE_ANCHORING_SEALING)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, alumSiteOnly.stages.size)
+        assertEquals(100, alumSiteOnly.stages.sumOf { it.milestonePercent })
+        assertTrue(alumSiteOnly.lineItems.all { it.stageOrder == 1 })
+
+        val weldFrameOnly = QuotationCalculator.calculateWelding(
+            WeldingConfig(customPhases = setOf(WeldingPhase.CUTTING_FRAMING)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, weldFrameOnly.stages.size)
+        assertTrue(weldFrameOnly.lineItems.all { it.stageOrder == 1 })
+
+        val roofSheetsOnly = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(customPhases = setOf(RoofingPhase.ROOF_SHEETS_FLASHING)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, roofSheetsOnly.stages.size)
+        assertTrue(roofSheetsOnly.lineItems.any { it.name.contains("Sheet") || it.name.contains("Ridge") })
+
+        val elecConduitOnly = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(customPhases = setOf(ElectricalWorkPhase.CONDUIT_PIPING)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, elecConduitOnly.stages.size)
+        assertTrue(elecConduitOnly.lineItems.any { it.name.contains("Conduit") })
+
+        val plumbSanitaryOnly = QuotationCalculator.calculatePlumbing(
+            PlumbingConfig(customPhases = setOf(PlumbingPhase.SANITARY_WARES_HEATERS)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, plumbSanitaryOnly.stages.size)
+        assertTrue(plumbSanitaryOnly.lineItems.all { it.stageOrder == 1 })
+
+        val solarPvOnly = QuotationCalculator.calculateSolar(
+            SolarConfig(customPhases = setOf(SolarPhase.PV_ARRAY_RAILS)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, solarPvOnly.stages.size)
+        assertTrue(solarPvOnly.lineItems.any { it.name.contains("Solar Panel") })
+
+        val tileLayingOnly = QuotationCalculator.calculateTiling(
+            TilingConfig(customPhases = setOf(TilingPhase.TILE_LAYING)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, tileLayingOnly.stages.size)
+        assertTrue(tileLayingOnly.lineItems.all { it.stageOrder == 1 })
+
+        val popCastOnly = QuotationCalculator.calculatePop(
+            PopConfig(customPhases = setOf(PopPhase.CASTING_OR_BOARDING)),
+            defaultRates,
+            startEpoch
+        )
+        assertEquals(1, popCastOnly.stages.size)
+        assertTrue(popCastOnly.lineItems.all { it.stageOrder == 1 })
+    }
 }

@@ -178,6 +178,12 @@ enum class GlassOption(val label: String, val rateKey: String) {
     TEMPERED_6MM("Tempered / Toughened Safety Glass 6mm", "alum_glass_reflective_sqm")
 }
 
+enum class AluminumPhase(val label: String, val shortHint: String) {
+    SURVEY_CUTTING("Survey & Frame Cut", "21ft outer/sash bars & cutting"),
+    ASSEMBLY_GLAZING_NETTING("Glazing & Netting", "Glass panes, rollers, locks & mesh"),
+    SITE_ANCHORING_SEALING("Site Fix & Silicone", "Wall anchoring, plumb balance & seal")
+}
+
 data class AluminumConfig(
     val approach: AluminumApproach = AluminumApproach.FULL_SUPPLY_AND_INSTALL,
     val subtype: AluminumWorkSubtype = AluminumWorkSubtype.SLIDING_WINDOW_2_TRACK,
@@ -191,7 +197,8 @@ data class AluminumConfig(
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Parlour Window", width = 1800.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 2),
         DimensionEntry(label = "Bedroom Window", width = 1200.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 3)
-    )
+    ),
+    val customPhases: Set<AluminumPhase> = emptySet()
 )
 
 // --- Welding Config ---
@@ -232,6 +239,12 @@ enum class SteelWallGauge(val label: String, val multiplier: Double) {
     HEAVY_2_0MM("2.0mm Heavy Full-Gauge Mill Steel", 1.18)
 }
 
+enum class WeldingPhase(val label: String, val shortHint: String) {
+    CUTTING_FRAMING("Cut & Main Frame", "Pipes/angle iron cutting & frame jig"),
+    INFILL_WELDING_CLADDING("Infill & Cladding", "Sheets, infill bars, electrodes & discs"),
+    SITE_ANCHORING_PAINTING("Site Fix & Painting", "Hinges/locks, red oxide & gloss spray")
+}
+
 data class WeldingConfig(
     val approach: WeldingApproach = WeldingApproach.HEAVY_CUSTOM_FULL_CLAD,
     val subtype: WeldingWorkSubtype = WeldingWorkSubtype.DOUBLE_SWING_GATE,
@@ -246,7 +259,8 @@ data class WeldingConfig(
     val wastagePercent: Double = 8.0,
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Main Compound Gate", width = 12.0, widthUnit = DimensionUnit.FT, height = 7.0, heightUnit = DimensionUnit.FT, quantity = 1)
-    )
+    ),
+    val customPhases: Set<WeldingPhase> = emptySet()
 )
 
 // --- Blockwork & Masonry Config ---
@@ -298,6 +312,26 @@ data class WallSegmentEntry(
     val totalLengthMeters: Double get() = lengthUnit.toMeters(length).coerceAtLeast(0.0) * multiplier.coerceAtLeast(1)
 }
 
+enum class BlockworkPhase(val label: String, val shortHint: String) {
+    SETTING_OUT_DIGGING("Setting Out & Diggers", "Profile boards & center-line trench"),
+    FOOTING_CONCRETE("Footing Concrete", "Strip footing mix before blocks"),
+    FOUNDATION_BLOCKWORK("Foundation Blocks", "Substructure blocks, mortar & DPM"),
+    COLUMNS_PILLARS("Pillars / Columns Only", "RC concrete pillars, Y12/Y8 & boxing"),
+    SUPERSTRUCTURE_BLOCKWORK("Wall Raising (to Lintel)", "DPC-to-lintel block laying & mortar"),
+    LINTEL_BEAM_CONCRETE("Lintel / Beam Casting", "1:2:4 lintel concrete, rods & planks"),
+    UPPER_COURSES_ABOVE_LINTEL("Courses Above Lintel", "Top block courses above lintel beam"),
+    PLASTERING("Wall Plastering", "12mm two-face wall render")
+}
+
+enum class BlockworkPhasePreset(val label: String, val phases: Set<BlockworkPhase>) {
+    FULL_STANDARD("Full Standard", emptySet()),
+    LINTEL_ONLY("Lintel Only", setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE)),
+    LINTEL_AND_COURSES("Lintel + Courses", setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE, BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL)),
+    PILLARS_ONLY("Pillars Only", setOf(BlockworkPhase.COLUMNS_PILLARS)),
+    FOUNDATION_ONLY("Foundation Only", setOf(BlockworkPhase.SETTING_OUT_DIGGING, BlockworkPhase.FOOTING_CONCRETE, BlockworkPhase.FOUNDATION_BLOCKWORK)),
+    PLASTERING_ONLY("Plastering Only", setOf(BlockworkPhase.PLASTERING))
+}
+
 data class BlockworkConfig(
     val approach: BlockworkApproach = BlockworkApproach.STANDARD_MORTAR_WITH_REBAR,
     val mortarMixRatio: MortarMixRatio = MortarMixRatio.STANDARD_1_6,
@@ -319,7 +353,11 @@ data class BlockworkConfig(
     val plusDamagesPercent: Double = 8.0,
     val minusDamagesPercent: Double = 3.0,
     val includeFootingConcreteAndLintel: Boolean = true,
-    val includeHardcoreDpmAndOversite: Boolean = false
+    val includeHardcoreDpmAndOversite: Boolean = false,
+    val pillarCount: Int = 6,
+    val pillarHeightMeters: Double = 3.0,
+    val coursesAboveLintel: Int = 2,
+    val customPhases: Set<BlockworkPhase> = emptySet()
 )
 
 // --- Woodwork & Roofing Config ---
@@ -358,6 +396,13 @@ enum class TimberSpeciesGrade(val label: String, val priceMultiplier: Double) {
     HEAVY_IROKO_MAHOGANY("Seasoned Iroko / Mahogany Hardwood", 1.32)
 }
 
+enum class RoofingPhase(val label: String, val shortHint: String) {
+    WALL_PLATE_TREATMENT("Wall-Plate & Treatment", "3×4 hardwood wall plate & Solignum"),
+    TRUSS_ERECTION("Trusses & Rafters", "2×6 rafters, 2×4 kingposts & nails"),
+    PURLINS_NOGGIN_FASCIA("Purlins, Noggin & Fascia", "2×3 purlins, 2×2 noggin & fascia"),
+    ROOF_SHEETS_FLASHING("Sheets & Ridge Caps", "Roofing sheets, ridge caps & flash")
+}
+
 data class RoofingWoodConfig(
     val approach: RoofingApproach = RoofingApproach.TIMBER_KINGPOST_TRUSS,
     val scope: RoofingScope = RoofingScope.HIP_ROOF,
@@ -373,7 +418,8 @@ data class RoofingWoodConfig(
     val trussSpacingMm: Double = 900.0,
     val purlinSpacingMm: Double = 750.0,
     val standardTimberLengthMeters: Double = 3.66,
-    val wastagePercent: Double = 10.0
+    val wastagePercent: Double = 10.0,
+    val customPhases: Set<RoofingPhase> = emptySet()
 )
 
 // --- Electrical Installations Config (Nigerian Standard) ---
@@ -420,6 +466,12 @@ enum class ElectricalAccessoryTier(val label: String, val rateMultiplier: Double
     EXECUTIVE_SCHNEIDER("Executive Brand (Schneider / Panasonic / Legrand)", 1.48)
 }
 
+enum class ElectricalWorkPhase(val label: String, val shortHint: String) {
+    CONDUIT_PIPING("Conduit Piping & Boxes", "20mm/25mm PVC runs & knockout boxes"),
+    CABLE_PULLING("Cable Pulling & DB Box", "1.5/2.5/4.0mm² copper coils & DB"),
+    DB_EARTHING_ACCESSORIES("Earthing & Accessories", "Switches, sockets, lights & earth pit")
+}
+
 data class ElectricalConfig(
     val approach: ElectricalApproach = ElectricalApproach.FULL_FIRST_AND_SECOND_FIX,
     val buildingPreset: ElectricalBuildingPreset = ElectricalBuildingPreset.THREE_BEDROOM_BUNGALOW,
@@ -431,7 +483,8 @@ data class ElectricalConfig(
     val heavyPointsAcHeaterCooker: Int = 6,
     val includeCopperEarthingAndSurge: Boolean = true,
     val includeChangeoverSwitch: Boolean = true,
-    val includeInverterReadySplit: Boolean = false
+    val includeInverterReadySplit: Boolean = false,
+    val customPhases: Set<ElectricalWorkPhase> = emptySet()
 )
 
 // --- Plumbing & Waterworks Config (Nigerian Standard) ---
@@ -462,6 +515,12 @@ enum class TankCapacityOption(val label: String, val priceMultiplier: Double) {
     GEEPEE_5000L("5,000L Heavy Estate Tank", 1.95)
 }
 
+enum class PlumbingPhase(val label: String, val shortHint: String) {
+    FIRST_FIX_PIPING("First-Fix PPR & Waste", "PPR supply pipes, PVC soil & pressure test"),
+    CHAMBERS_TANK_PUMP("Chambers, Tank & Pump", "Inspection manholes, Geepee tank & pump"),
+    SANITARY_WARES_HEATERS("Sanitary Wares & Finish", "WCs, washbasins, sinks & water heaters")
+}
+
 data class PlumbingConfig(
     val approach: PlumbingApproach = PlumbingApproach.FULL_FIRST_AND_SECOND_FIX,
     val pipeGrade: PlumbingPipeGrade = PlumbingPipeGrade.GERMAN_BLUE_PPR_PN20,
@@ -472,7 +531,8 @@ data class PlumbingConfig(
     val includeOverheadTankAndPump: Boolean = true,
     val includeTankSteelTower: Boolean = false,
     val includeWaterHeaters: Boolean = true,
-    val includeSepticTieInAndChambers: Boolean = true
+    val includeSepticTieInAndChambers: Boolean = true,
+    val customPhases: Set<PlumbingPhase> = emptySet()
 )
 
 // --- Solar & Inverter Installations Config (Nigerian Market) ---
@@ -515,6 +575,12 @@ enum class SolarPanelWattage(val label: String, val watts: Int, val rateKey: Str
     MONO_550W("550W Monocrystalline Solar Panel (N-Type)", 550, "solar_panel_550w")
 }
 
+enum class SolarPhase(val label: String, val shortHint: String) {
+    PV_ARRAY_RAILS("PV Array & Roof Rails", "Solar panels, aluminum rails & tilt"),
+    INVERTER_BATTERY_SPD("Inverter, Battery & SPD", "Hybrid inverter, batteries, rack & arrestor"),
+    COMMISSIONING_LOAD_SPLIT("Commissioning & Load Split", "Essential load DB separation & test")
+}
+
 data class SolarConfig(
     val approach: SolarApproach = SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM,
     val inverterCapacity: SolarInverterCapacity = SolarInverterCapacity.KVA_5_0_48V,
@@ -525,7 +591,8 @@ data class SolarConfig(
     val panelCableRunMeters: Double = 25.0,
     val includeDcAcProtectionAndEarthing: Boolean = true,
     val includeSteelBatteryRack: Boolean = true,
-    val includeRoofTiltBrackets: Boolean = false
+    val includeRoofTiltBrackets: Boolean = false,
+    val customPhases: Set<SolarPhase> = emptySet()
 )
 
 // --- Tiling & Floor Screeding Config (Nigerian Standard) ---
@@ -566,6 +633,12 @@ enum class TileLayoutPattern(val label: String, val extraWastagePct: Double) {
     DIAGONAL_BRICKBOND("Diagonal / Herringbone (+4% Cuts)", 4.0)
 }
 
+enum class TilingPhase(val label: String, val shortHint: String) {
+    SCREEDING_WATERPROOFING("Screeding & Waterproof", "Cement, sand, Cemfix gum & tanking"),
+    TILE_LAYING("Tile Setting & Cuts", "Main floor & skirting/wet-wall cartons"),
+    GROUTING_TRIMS("Grouting & Edge Trims", "White cement grout, spacers & trims")
+}
+
 data class TilingConfig(
     val approach: TilingApproach = TilingApproach.FULL_FLOOR_AND_WALL_TILING,
     val tileFormat: TileFormatOption = TileFormatOption.PORCELAIN_60X60,
@@ -579,7 +652,8 @@ data class TilingConfig(
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Parlour & Dining", width = 6.0, widthUnit = DimensionUnit.M, height = 4.5, heightUnit = DimensionUnit.M, quantity = 1),
         DimensionEntry(label = "Bedroom", width = 3.6, widthUnit = DimensionUnit.M, height = 3.6, heightUnit = DimensionUnit.M, quantity = 2)
-    )
+    ),
+    val customPhases: Set<TilingPhase> = emptySet()
 )
 
 // --- P.O.P. & Suspended Ceilings Config (Nigerian Standard) ---
@@ -604,6 +678,12 @@ enum class PopDesignComplexity(val label: String, val materialAndLaborMultiplier
     LUXURY_3D_COFFERED("3D Coffered Parlour Ceiling + Wall Mouldings", 1.58)
 }
 
+enum class PopPhase(val label: String, val shortHint: String) {
+    DATUM_HANGERS_FRAMING("Datum & Channel Framing", "Leveling, primer & metal furring channels"),
+    CASTING_OR_BOARDING("Cast Slabs / Gypsum Boards", "40kg POP + filasse or gypsum boards"),
+    FINISHING_LIGHTS_SKIM("Jointing, Lights & Sanding", "Fiber tape, spotlights, trims & sanding")
+}
+
 data class PopConfig(
     val approach: PopApproach = PopApproach.CLASSIC_CAST_POP_DESIGN,
     val complexity: PopDesignComplexity = PopDesignComplexity.COVE_ROPE_LIGHT_STEPPED,
@@ -614,7 +694,8 @@ data class PopConfig(
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Living Room & Dining", width = 5.5, widthUnit = DimensionUnit.M, height = 4.2, heightUnit = DimensionUnit.M, quantity = 1),
         DimensionEntry(label = "Bedroom", width = 3.8, widthUnit = DimensionUnit.M, height = 3.6, heightUnit = DimensionUnit.M, quantity = 2)
-    )
+    ),
+    val customPhases: Set<PopPhase> = emptySet()
 )
 
 // --- Maintenance & Repairs Section for Every Vertical ---

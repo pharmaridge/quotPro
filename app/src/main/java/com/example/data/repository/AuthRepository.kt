@@ -35,6 +35,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -155,6 +156,60 @@ fun computeAdminDashboardStats(
         artisanCount = artisans,
         engineerCount = engineers
     )
+}
+
+enum class AdminVerticalPreset(val label: String, val trades: List<TradeType>) {
+    ALL_VERTICALS("All 9 Trades", TradeType.entries),
+    STRUCTURAL_CIVIL(
+        "Structural & Civil",
+        listOf(TradeType.BLOCKWORK, TradeType.ROOFING_WOOD, TradeType.WELDING, TradeType.ALUMINUM)
+    ),
+    MEP_AND_SOLAR(
+        "MEP & Solar",
+        listOf(TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SOLAR)
+    ),
+    INTERIOR_FINISHES(
+        "Finishes & Interiors",
+        listOf(TradeType.TILING, TradeType.POP, TradeType.ALUMINUM)
+    )
+}
+
+fun adjustAdminQuoteLimit(currentMax: Int, delta: Int, unlimitedAsBase: Int = 25): Int {
+    if (delta == 0) return currentMax
+    val base = if (currentMax < 0) unlimitedAsBase else currentMax
+    return (base + delta).coerceAtLeast(0)
+}
+
+fun adjustAdminCycleUsage(currentUsed: Int, delta: Int, maxQuotes: Int): Int {
+    val next = (currentUsed + delta).coerceAtLeast(0)
+    return if (maxQuotes >= 0) next.coerceAtMost(maxQuotes) else next
+}
+
+fun adjustAdminDeviceLimit(currentMaxDevices: Int, delta: Int, unlimitedAsBase: Int = 3): Int {
+    if (delta == 0) return currentMaxDevices
+    val base = if (currentMaxDevices < 0) unlimitedAsBase else currentMaxDevices
+    return (base + delta).coerceAtLeast(1)
+}
+
+fun adjustAdminExpiryEpoch(
+    currentEndEpoch: Long,
+    deltaDays: Int,
+    nowEpoch: Long = System.currentTimeMillis()
+): Long {
+    val base = if (deltaDays > 0) maxOf(currentEndEpoch, nowEpoch) else currentEndEpoch
+    return base + TimeUnit.DAYS.toMillis(deltaDays.toLong())
+}
+
+fun summarizeVerticalDelta(previous: List<TradeType>, updated: List<TradeType>): String {
+    val added = updated.filterNot { it in previous }
+    val removed = previous.filterNot { it in updated }
+    return when {
+        added.isEmpty() && removed.isEmpty() -> "${updated.size} active vertical(s) (unchanged)"
+        else -> buildList {
+            if (added.isNotEmpty()) add("+${added.size} added (${added.joinToString(", ") { it.shortTitle }})")
+            if (removed.isNotEmpty()) add("-${removed.size} removed (${removed.joinToString(", ") { it.shortTitle }})")
+        }.joinToString(" • ")
+    }
 }
 
 fun filterManagedAccounts(
@@ -965,37 +1020,83 @@ class AuthRepository(
         isActive: Boolean,
         allowedVerticals: List<TradeType> = TradeType.entries,
         resetQuotesUsed: Boolean = false,
-        maxDevices: Int = 1
+        maxDevices: Int = 1,
+        role: String? = null,
+        fullName: String? = null,
+        businessName: String? = null,
+        businessPhone: String? = null,
+        businessAddress: String? = null,
+        quotesUsedOverride: Int? = null
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
         }
         val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
         val normalizedMaxDevices = if (maxDevices < 0) -1 else maxDevices.coerceAtLeast(1)
+        val safeRole = when {
+            role.isNullOrBlank() -> null
+            role.equals("SITE_ENGINEER", ignoreCase = true) -> "SITE_ENGINEER"
+            role.equals("ARTISAN", ignoreCase = true) -> "ARTISAN"
+            else -> null
+        }
+        val cleanFullName = fullName?.trim()?.takeIf { it.isNotBlank() }
+        val cleanBusinessName = businessName?.trim()?.takeIf { it.isNotBlank() }
+        val cleanBusinessPhone = businessPhone?.trim()
+        val cleanBusinessAddress = businessAddress?.trim()
+        val safeQuotesUsedOverride = quotesUsedOverride?.coerceAtLeast(0)
+        val endIso = formatIsoUtc(newSubscriptionEndEpoch)
+
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
-                val resp = api.adminUpdateSubscription(
+                var resp = api.adminUpdateSubscription(
                     AdminUpdateSubscriptionRpcRequest(
                         adminId = currentSession.userId,
                         sessionToken = currentSession.sessionToken,
                         targetUserId = targetUserId,
-                        subscriptionEndIso = formatIsoUtc(newSubscriptionEndEpoch),
+                        subscriptionEndIso = endIso,
                         maxQuotes = maxQuotes,
                         isActive = isActive,
                         allowedVerticals = cleanVerticalsCsv,
                         resetQuotesUsed = resetQuotesUsed,
-                        maxDevices = normalizedMaxDevices
+                        maxDevices = normalizedMaxDevices,
+                        role = safeRole,
+                        fullName = cleanFullName,
+                        businessName = cleanBusinessName,
+                        businessPhone = cleanBusinessPhone,
+                        businessAddress = cleanBusinessAddress,
+                        quotesUsedOverride = safeQuotesUsedOverride
                     )
                 )
+                var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
+                var errCode = resp.code()
+
+                // Compatibility fallback if remote Supabase hosts the 9-param signature prior to re-running schema.sql
+                if (!resp.isSuccessful && isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                    resp = api.adminUpdateSubscriptionWithParams(
+                        mapOf(
+                            "p_admin_id" to currentSession.userId,
+                            "p_session_token" to currentSession.sessionToken,
+                            "p_target_user_id" to targetUserId,
+                            "p_subscription_end_iso" to endIso,
+                            "p_max_quotes" to maxQuotes,
+                            "p_is_active" to isActive,
+                            "p_allowed_verticals" to cleanVerticalsCsv,
+                            "p_reset_quotes_used" to resetQuotesUsed,
+                            "p_max_devices" to normalizedMaxDevices
+                        )
+                    )
+                    errCode = resp.code()
+                    rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
+                }
+
                 if (!resp.isSuccessful) {
-                    val rawErr = resp.errorBody()?.string()
-                    if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                    if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
                         return Result.failure(
                             IllegalStateException("Supabase RPC admin_update_subscription not found. Run supabase/schema.sql in your Supabase SQL Editor.")
                         )
                     }
-                    val err = parseSupabaseError(rawErr) ?: "Supabase update failed (${resp.code()})"
+                    val err = parseSupabaseError(rawErr) ?: "Supabase update failed ($errCode)"
                     return Result.failure(IllegalStateException(err))
                 }
                 if (resp.body().isNullOrEmpty()) {
@@ -1013,7 +1114,13 @@ class AuthRepository(
             allowedVerticals = cleanVerticalsCsv,
             newStartEpoch = System.currentTimeMillis(),
             resetQuotesUsed = resetQuotesUsed,
-            maxDevices = normalizedMaxDevices
+            maxDevices = normalizedMaxDevices,
+            role = safeRole,
+            fullName = cleanFullName,
+            businessName = cleanBusinessName,
+            businessPhone = cleanBusinessPhone,
+            businessAddress = cleanBusinessAddress,
+            quotesUsedOverride = safeQuotesUsedOverride
         )
         return Result.success(Unit)
     }
