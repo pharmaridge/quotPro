@@ -17,6 +17,7 @@ import com.example.data.repository.QuotationRepository
 import com.example.domain.calculator.QuotationCalculator
 import com.example.domain.model.*
 import com.example.pdf.QuotationPdfPrintService
+import com.example.util.Formatters
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -116,8 +117,18 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 repository.observeMarketRatesMap()
             } else {
                 repository.observeMarketRatesForUser(uid).map { list ->
-                    list.associate { it.rateKey to it.unitPriceNgn }
+                    list.associate { it.rateKey to it.effectiveUnitPriceNgn() }
                 }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val rateBatchSpecsFlow: StateFlow<Map<String, Pair<Double, Double>>> = activeUserId
+        .flatMapLatest { uid ->
+            if (uid.isBlank()) {
+                repository.observeMarketRatesBatchSpecs()
+            } else {
+                repository.observeMarketRatesBatchSpecs(uid)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
@@ -142,7 +153,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             recalculateDraft()
         }
         viewModelScope.launch {
-            ratesMapFlow.collect {
+            combine(ratesMapFlow, rateBatchSpecsFlow) { _, _ -> Unit }.collect {
                 recalculateDraft()
             }
         }
@@ -307,11 +318,16 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             val updated = if (exists) {
                 state.selectedServices.filterNot { it.serviceId == service.id }
             } else {
+                val formattedUnit = if (service.unitQuantity > 1.0) {
+                    "${Formatters.formatQty(service.unitQuantity)}-${service.unitLabel} lot"
+                } else {
+                    service.unitLabel
+                }
                 state.selectedServices + SelectedArtisanService(
                     serviceId = service.id,
                     name = service.name,
                     description = service.description,
-                    unitLabel = service.unitLabel,
+                    unitLabel = formattedUnit,
                     unitPrice = service.unitPriceNgn,
                     quantity = 1.0
                 )
@@ -468,6 +484,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     fun recalculateDraft() {
         val state = _builderState.value
         val rates = ratesMapFlow.value
+        val rateBatchSpecs = rateBatchSpecsFlow.value
         val baseDraft = state.duplicatedDraftBase?.copy(
             workerCount = state.workerCount,
             laborFee = state.customLaborFee ?: state.duplicatedDraftBase.laborFee,
@@ -499,7 +516,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 includeMinorConsumables = state.includeMinorConsumablesInLaborOnly,
                 tilingConfig = state.tilingConfig,
                 popConfig = state.popConfig,
-                practitionerTier = state.practitionerTier
+                practitionerTier = state.practitionerTier,
+                rateBatchSpecs = rateBatchSpecs
             )
             QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
                 TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
@@ -509,7 +527,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.WELDING -> QuotationCalculator.calculateWelding(
                     config = state.weldingConfig,
@@ -518,7 +537,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.BLOCKWORK -> QuotationCalculator.calculateBlockwork(
                     config = state.blockworkConfig,
@@ -527,7 +547,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.ROOFING_WOOD -> QuotationCalculator.calculateRoofingWood(
                     config = state.roofingWoodConfig,
@@ -536,7 +557,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.ELECTRICAL -> QuotationCalculator.calculateElectrical(
                     config = state.electricalConfig,
@@ -545,7 +567,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.PLUMBING -> QuotationCalculator.calculatePlumbing(
                     config = state.plumbingConfig,
@@ -554,7 +577,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.SOLAR -> QuotationCalculator.calculateSolar(
                     config = state.solarConfig,
@@ -563,7 +587,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.TILING -> QuotationCalculator.calculateTiling(
                     config = state.tilingConfig,
@@ -572,7 +597,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
                 TradeType.POP -> QuotationCalculator.calculatePop(
                     config = state.popConfig,
@@ -581,7 +607,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     workerCount = state.workerCount,
                     customLaborFee = state.customLaborFee,
                     logisticsFee = state.logisticsFee,
-                    practitionerTier = state.practitionerTier
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
                 )
             }
         }
@@ -826,9 +853,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun updateMarketRate(rate: MaterialRateEntity, newPrice: Double) {
+    fun updateMarketRate(rate: MaterialRateEntity, newPrice: Double, newUnitQuantity: Double = 1.0) {
         viewModelScope.launch {
-            repository.updateMarketRate(rate.copy(unitPriceNgn = newPrice.coerceAtLeast(0.0)))
+            repository.updateMarketRate(
+                rate.copy(
+                    unitPriceNgn = newPrice.coerceAtLeast(0.0),
+                    unitQuantity = newUnitQuantity.coerceAtLeast(1.0)
+                )
+            )
             _toastMessage.value = "Updated ${rate.label}"
         }
     }
@@ -838,11 +870,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         label: String,
         category: String,
         unit: String,
-        unitPriceNgn: Double
+        unitPriceNgn: Double,
+        unitQuantity: Double = 1.0
     ) {
         if (label.isBlank()) return
         viewModelScope.launch {
-            repository.addCustomMaterial(ownerUserId, label, category, unit, unitPriceNgn)
+            repository.addCustomMaterial(ownerUserId, label, category, unit, unitPriceNgn, unitQuantity)
             _toastMessage.value = "Added custom material: $label"
         }
     }
@@ -854,9 +887,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun updateArtisanServicePrice(service: ArtisanServiceEntity, newPrice: Double) {
+    fun updateArtisanServicePrice(service: ArtisanServiceEntity, newPrice: Double, newUnitQuantity: Double = 1.0) {
         viewModelScope.launch {
-            repository.saveArtisanService(service.copy(unitPriceNgn = newPrice.coerceAtLeast(0.0)))
+            repository.saveArtisanService(
+                service.copy(
+                    unitPriceNgn = newPrice.coerceAtLeast(0.0),
+                    unitQuantity = newUnitQuantity.coerceAtLeast(1.0)
+                )
+            )
             _toastMessage.value = "Updated service: ${service.name}"
         }
     }
@@ -868,7 +906,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         description: String,
         unitLabel: String,
         unitPriceNgn: Double,
-        estimatedDays: Int
+        estimatedDays: Int,
+        unitQuantity: Double = 1.0
     ) {
         if (name.isBlank()) return
         viewModelScope.launch {
@@ -879,7 +918,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 description = description,
                 unitLabel = unitLabel,
                 unitPriceNgn = unitPriceNgn,
-                estimatedDays = estimatedDays
+                estimatedDays = estimatedDays,
+                unitQuantity = unitQuantity
             )
             _toastMessage.value = "Added service: $name"
         }

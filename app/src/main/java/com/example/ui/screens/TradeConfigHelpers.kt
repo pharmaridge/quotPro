@@ -1120,3 +1120,372 @@ fun <T> EnumDropdownField(
         }
     }
 }
+
+internal data class LaborRatePreset(
+    val label: String,
+    val batchSize: Double,
+    val rateNgn: Double
+)
+
+@Composable
+internal fun WorkmanshipPricingCard(
+    title: String = "Workmanship Pay Rule",
+    singularUnit: String,
+    pluralUnit: String,
+    rule: LaborRateRule,
+    presets: List<LaborRatePreset>,
+    onRuleChange: (LaborRateRule) -> Unit,
+    testTagPrefix: String
+) {
+    var expanded by remember(testTagPrefix) {
+        mutableStateOf(rule.billingBasis != LaborBillingBasis.CATALOG_UNIT_DEFAULT)
+    }
+
+    val summaryText = when (rule.billingBasis) {
+        LaborBillingBasis.CATALOG_UNIT_DEFAULT ->
+            "Using Catalog / Market Rate (or Market Rates batch)"
+        LaborBillingBasis.CUSTOM_PER_UNIT ->
+            "${Formatters.formatNaira(rule.rateNgn)} per $singularUnit"
+        LaborBillingBasis.CUSTOM_PER_BATCH ->
+            "${Formatters.formatNaira(rule.rateNgn)} for every ${Formatters.formatQty(rule.safeBatchSize)} $pluralUnit"
+    }
+
+    val isCustomActive = rule.billingBasis != LaborBillingBasis.CATALOG_UNIT_DEFAULT
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isCustomActive) {
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.34f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isCustomActive) {
+                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Engineering,
+                        contentDescription = null,
+                        tint = if (isCustomActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isCustomActive) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTagPrefix}_toggle")
+                ) {
+                    Text(if (expanded) "Hide" else "Set Rate")
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "Collapse workmanship rate rule" else "Expand workmanship rate rule",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item(key = "catalog") {
+                            FilterChip(
+                                selected = rule.billingBasis == LaborBillingBasis.CATALOG_UNIT_DEFAULT,
+                                onClick = {
+                                    onRuleChange(rule.copy(billingBasis = LaborBillingBasis.CATALOG_UNIT_DEFAULT))
+                                },
+                                label = { Text("Catalog Rate") },
+                                leadingIcon = if (rule.billingBasis == LaborBillingBasis.CATALOG_UNIT_DEFAULT) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("${testTagPrefix}_mode_catalog")
+                            )
+                        }
+                        item(key = "unit") {
+                            FilterChip(
+                                selected = rule.billingBasis == LaborBillingBasis.CUSTOM_PER_UNIT,
+                                onClick = {
+                                    val unitDefault = when (rule.billingBasis) {
+                                        LaborBillingBasis.CATALOG_UNIT_DEFAULT ->
+                                            presets.firstOrNull { it.batchSize <= 1.0 }?.rateNgn ?: rule.rateNgn
+                                        LaborBillingBasis.CUSTOM_PER_BATCH ->
+                                            kotlin.math.round(rule.equivalentPerUnitNgn)
+                                                .takeIf { it > 0.0 }
+                                                ?: (presets.firstOrNull { it.batchSize <= 1.0 }?.rateNgn ?: rule.rateNgn)
+                                        LaborBillingBasis.CUSTOM_PER_UNIT -> rule.rateNgn
+                                    }
+                                    onRuleChange(
+                                        rule.copy(
+                                            billingBasis = LaborBillingBasis.CUSTOM_PER_UNIT,
+                                            batchSize = 1.0,
+                                            rateNgn = unitDefault
+                                        )
+                                    )
+                                },
+                                label = { Text("Per 1 $singularUnit") },
+                                leadingIcon = if (rule.billingBasis == LaborBillingBasis.CUSTOM_PER_UNIT) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("${testTagPrefix}_mode_unit")
+                            )
+                        }
+                        item(key = "batch") {
+                            FilterChip(
+                                selected = rule.billingBasis == LaborBillingBasis.CUSTOM_PER_BATCH,
+                                onClick = {
+                                    val defaultBatchPreset = presets.firstOrNull { it.batchSize > 1.0 }
+                                    val nextRule = when (rule.billingBasis) {
+                                        LaborBillingBasis.CATALOG_UNIT_DEFAULT ->
+                                            if (defaultBatchPreset != null) {
+                                                rule.copy(
+                                                    billingBasis = LaborBillingBasis.CUSTOM_PER_BATCH,
+                                                    batchSize = defaultBatchPreset.batchSize,
+                                                    rateNgn = defaultBatchPreset.rateNgn
+                                                )
+                                            } else {
+                                                rule.copy(billingBasis = LaborBillingBasis.CUSTOM_PER_BATCH)
+                                            }
+                                        LaborBillingBasis.CUSTOM_PER_UNIT -> {
+                                            val targetSize = defaultBatchPreset?.batchSize ?: rule.safeBatchSize
+                                            val computedRate = kotlin.math.round(rule.rateNgn * targetSize)
+                                                .takeIf { it > 0.0 }
+                                                ?: (defaultBatchPreset?.rateNgn ?: rule.rateNgn)
+                                            rule.copy(
+                                                billingBasis = LaborBillingBasis.CUSTOM_PER_BATCH,
+                                                batchSize = targetSize,
+                                                rateNgn = computedRate
+                                            )
+                                        }
+                                        LaborBillingBasis.CUSTOM_PER_BATCH -> rule
+                                    }
+                                    onRuleChange(nextRule)
+                                },
+                                label = { Text("Every N $pluralUnit") },
+                                leadingIcon = if (rule.billingBasis == LaborBillingBasis.CUSTOM_PER_BATCH) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("${testTagPrefix}_mode_batch")
+                            )
+                        }
+                    }
+
+                    if (presets.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Quick Market Pay Agreements",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(presets.size) { idx ->
+                                    val preset = presets[idx]
+                                    val isMatchingPreset = if (preset.batchSize <= 1.0) {
+                                        rule.billingBasis == LaborBillingBasis.CUSTOM_PER_UNIT &&
+                                            kotlin.math.abs(rule.rateNgn - preset.rateNgn) < 0.01
+                                    } else {
+                                        rule.billingBasis == LaborBillingBasis.CUSTOM_PER_BATCH &&
+                                            kotlin.math.abs(rule.safeBatchSize - preset.batchSize) < 0.01 &&
+                                            kotlin.math.abs(rule.rateNgn - preset.rateNgn) < 0.01
+                                    }
+                                    FilterChip(
+                                        selected = isMatchingPreset,
+                                        onClick = {
+                                            onRuleChange(
+                                                rule.copy(
+                                                    billingBasis = if (preset.batchSize <= 1.0) {
+                                                        LaborBillingBasis.CUSTOM_PER_UNIT
+                                                    } else {
+                                                        LaborBillingBasis.CUSTOM_PER_BATCH
+                                                    },
+                                                    batchSize = preset.batchSize,
+                                                    rateNgn = preset.rateNgn
+                                                )
+                                            )
+                                        },
+                                        label = { Text(preset.label) },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("${testTagPrefix}_preset_$idx")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    when (rule.billingBasis) {
+                        LaborBillingBasis.CATALOG_UNIT_DEFAULT -> {
+                            Text(
+                                text = "Uses Market Rates price (supports single units or batches set in the Market Rates screen).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        LaborBillingBasis.CUSTOM_PER_UNIT -> {
+                            var unitRateFocused by remember { mutableStateOf(false) }
+                            var unitRateText by remember(testTagPrefix) {
+                                mutableStateOf(Formatters.formatQty(rule.rateNgn))
+                            }
+                            LaunchedEffect(rule.rateNgn, unitRateFocused) {
+                                if (!unitRateFocused) {
+                                    unitRateText = Formatters.formatQty(rule.rateNgn)
+                                }
+                            }
+                            OutlinedTextField(
+                                value = unitRateText,
+                                onValueChange = { raw ->
+                                    unitRateText = raw
+                                    raw.toDoubleOrNull()?.let { v ->
+                                        if (v >= 0.0) {
+                                            onRuleChange(rule.copy(rateNgn = v, batchSize = 1.0))
+                                        }
+                                    }
+                                },
+                                label = { Text("Pay per 1 $singularUnit (₦)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { unitRateFocused = it.isFocused }
+                                    .testTag("${testTagPrefix}_unit_rate_input")
+                            )
+                        }
+                        LaborBillingBasis.CUSTOM_PER_BATCH -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                var batchFocused by remember { mutableStateOf(false) }
+                                var batchText by remember(testTagPrefix) {
+                                    mutableStateOf(Formatters.formatQty(rule.safeBatchSize))
+                                }
+                                LaunchedEffect(rule.batchSize, batchFocused) {
+                                    if (!batchFocused) {
+                                        batchText = Formatters.formatQty(rule.safeBatchSize)
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = batchText,
+                                    onValueChange = { raw ->
+                                        batchText = raw
+                                        raw.toDoubleOrNull()?.let { v ->
+                                            if (v >= 1.0) {
+                                                onRuleChange(rule.copy(batchSize = v))
+                                            }
+                                        }
+                                    },
+                                    label = { Text("For Every ($pluralUnit)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(0.9f)
+                                        .onFocusChanged { batchFocused = it.isFocused }
+                                        .testTag("${testTagPrefix}_batch_input")
+                                )
+
+                                var rateFocused by remember { mutableStateOf(false) }
+                                var rateText by remember(testTagPrefix) {
+                                    mutableStateOf(Formatters.formatQty(rule.rateNgn))
+                                }
+                                LaunchedEffect(rule.rateNgn, rateFocused) {
+                                    if (!rateFocused) {
+                                        rateText = Formatters.formatQty(rule.rateNgn)
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = rateText,
+                                    onValueChange = { raw ->
+                                        rateText = raw
+                                        raw.toDoubleOrNull()?.let { v ->
+                                            if (v >= 0.0) {
+                                                onRuleChange(rule.copy(rateNgn = v))
+                                            }
+                                        }
+                                    },
+                                    label = { Text("Pay for Batch (₦)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1.1f)
+                                        .onFocusChanged { rateFocused = it.isFocused }
+                                        .testTag("${testTagPrefix}_rate_input")
+                                )
+                            }
+
+                            val eq = rule.equivalentPerUnitNgn
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.40f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Equivalent pay: ${Formatters.formatNaira(eq, includeDecimals = eq % 1.0 != 0.0)} per $singularUnit",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                )
+                            }
+
+                            ToggleSettingRow(
+                                title = "Round up partial batch to full pay lot",
+                                subtitle = "Charges full batch pay once work starts a new ${Formatters.formatQty(rule.safeBatchSize)}-$singularUnit batch",
+                                checked = rule.roundUpToFullBatch,
+                                onCheckedChange = { onRuleChange(rule.copy(roundUpToFullBatch = it)) },
+                                testTag = "${testTagPrefix}_roundup_switch"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

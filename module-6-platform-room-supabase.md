@@ -6,7 +6,7 @@
   - `app/src/main/java/com/example/ui/theme/*`
   - `app/src/main/java/com/example/ui/components/CommonComponents.kt`
 - **Local Database & Preferences**:
-  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 8`)
+  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 9`, `MIGRATION_3_4` through `MIGRATION_8_9`)
   - `app/src/main/java/com/example/data/local/Entities.kt`
   - `app/src/main/java/com/example/data/local/SessionPreferences.kt`
 - **Remote Supabase API & Schema**:
@@ -40,6 +40,7 @@
 | 2026-12-08 | Added top-of-file `AGENT PROTOCOL` directives across all functional Kotlin, test, Gradle, SQL, and team script files | All 38 main `.kt`, 6 test `.kt`, `*.gradle.kts`, `supabase/schema.sql`, `scripts/setup_team.{sh,ps1}` | Enforce `/agent.md` & `module-*.md` read-first rule on every functional file | Worked |
 | 2026-12-08 | Upgraded `DEFAULT_VERTICALS_CSV`, `SupabaseModels`, `supabase/schema.sql` (+ backfill), `AppDatabase` (`version = 8`, `MIGRATION_7_8`), `Color.kt`, & `CommonComponents.kt` for 9 verticals (`TILING` & `POP`) and enforced new-file directive in `/agent.md` | `agent.md`, `SessionPreferences.kt`, `SupabaseModels.kt`, `supabase/schema.sql`, `AppDatabase.kt`, `Color.kt`, `CommonComponents.kt`, `AdminDashboardLogicTest.kt`, `SupabaseRpcSerializationTest.kt` | Sync full schema, migration, theme accents, and protocol enforcement for new files end-to-end | Worked |
 | 2026-12-09 | Extended `admin_update_subscription` RPC, `AdminUpdateSubscriptionRpcRequest`, PGRST202 legacy fallback, and `UserDao.updateSubscriptionAndIdentity` for optional `p_role`, `p_full_name`, `p_business_name`, `p_business_phone`, `p_business_address`, `p_quotes_used_override` | `schema.sql`, `SupabaseModels.kt`, `SupabaseApi.kt`, `AuthRepository.kt`, `QuotationDao.kt`, `SupabaseRpcSerializationTest.kt` | Keep Supabase and local Room mirror synchronized for extended admin edits while remaining backward-compatible with older SQL RPC deployments | Worked |
+| 2026-12-09 | Upgraded Room `AppDatabase` to `version = 9` (`MIGRATION_8_9` adding `unitQuantity` `REAL NOT NULL DEFAULT 1.0` to `material_rates` and `artisan_services`), updated `QuotationRepository.observeMarketRatesMap()` & added `observeMarketRatesBatchSpecs` | `Entities.kt`, `AppDatabase.kt`, `QuotationRepository.kt`, `MainActivity.kt` | Non-destructive schema migration for batch rate quantities (`For Every N units`) across local persistence and M1/M2 repository flows | Worked |
 
 ## 4. Protected Fixes
 - **Offline Delta Accounting**: `pending_offline_quote_count` only increments when a quote is actually saved without network confirmation and decrements atomically per synced quote.

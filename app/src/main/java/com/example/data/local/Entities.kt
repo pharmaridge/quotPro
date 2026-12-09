@@ -165,10 +165,13 @@ data class MaterialRateEntity(
     val category: String,
     val unitPriceNgn: Double,
     val unit: String = "unit",
+    val unitQuantity: Double = 1.0,
     val isCustom: Boolean = false,
     val ownerUserId: String = "SYSTEM",
     val updatedAt: Long = System.currentTimeMillis()
-)
+) {
+    fun effectiveUnitPriceNgn(): Double = unitPriceNgn / unitQuantity.coerceAtLeast(1.0)
+}
 
 @Entity(
     tableName = "artisan_services",
@@ -183,10 +186,13 @@ data class ArtisanServiceEntity(
     val description: String = "",
     val unitLabel: String = "service",
     val unitPriceNgn: Double,
+    val unitQuantity: Double = 1.0,
     val estimatedDays: Int = 1,
     val isCustom: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
-)
+) {
+    fun effectiveUnitPriceNgn(): Double = unitPriceNgn / unitQuantity.coerceAtLeast(1.0)
+}
 
 @Entity(tableName = "local_accounts", indices = [Index(value = ["email"], unique = true)])
 data class LocalAccountEntity(

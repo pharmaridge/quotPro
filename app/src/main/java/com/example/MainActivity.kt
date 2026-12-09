@@ -357,12 +357,19 @@ private fun AuthenticatedAppShell(
                             rates = marketRates,
                             services = artisanServices,
                             onUpdateRate = quoteViewModel::updateMarketRate,
-                            onAddCustomMaterial = { label, category, unit, price ->
-                                quoteViewModel.addCustomMaterial(session.userId, label, category, unit, price)
+                            onAddCustomMaterial = { label, category, unit, price, unitQuantity ->
+                                quoteViewModel.addCustomMaterial(
+                                    ownerUserId = session.userId,
+                                    label = label,
+                                    category = category,
+                                    unit = unit,
+                                    unitPriceNgn = price,
+                                    unitQuantity = unitQuantity
+                                )
                             },
                             onDeleteCustomMaterial = quoteViewModel::deleteCustomMaterial,
                             onUpdateServicePrice = quoteViewModel::updateArtisanServicePrice,
-                            onAddCustomService = { name, tradeCat, desc, unitLabel, price, days ->
+                            onAddCustomService = { name, tradeCat, desc, unitLabel, price, unitQuantity, days ->
                                 quoteViewModel.addCustomArtisanService(
                                     ownerUserId = session.userId,
                                     name = name,
@@ -370,7 +377,8 @@ private fun AuthenticatedAppShell(
                                     description = desc,
                                     unitLabel = unitLabel,
                                     unitPriceNgn = price,
-                                    estimatedDays = days
+                                    estimatedDays = days,
+                                    unitQuantity = unitQuantity
                                 )
                             },
                             onDeleteCustomService = quoteViewModel::deleteCustomArtisanService

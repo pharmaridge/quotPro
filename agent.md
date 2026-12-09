@@ -28,7 +28,7 @@ Mandatory. This protocol governs every task on the **Quote Ridge** Android codeb
 
 ## 1. The Six Modules of Quote Ridge
 
-Quote Ridge is a Nigerian construction, artisan, and engineering quotation platform built in **Kotlin + Jetpack Compose (Material 3)** with **Room (`version = 8`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, and **Supabase PostgreSQL `SECURITY DEFINER` RPCs (Retrofit/Moshi)**.
+Quote Ridge is a Nigerian construction, artisan, and engineering quotation platform built in **Kotlin + Jetpack Compose (Material 3)** with **Room (`version = 9`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, and **Supabase PostgreSQL `SECURITY DEFINER` RPCs (Retrofit/Moshi)**.
 
 ### Quick Map (Use for Step 2)
 
@@ -75,7 +75,7 @@ Quote Ridge is a Nigerian construction, artisan, and engineering quotation platf
 
 - **M6 (`MainActivity.kt`, `AppDatabase.kt`, `Entities.kt`, `SessionPreferences.kt`, `Supabase*`, `QuotationRepository.kt`, `supabase/schema.sql`, `ui/theme/*`, `ui/components/*`)**:
   - `MainActivity.kt` — root navigation state (`Screen`), `BackHandler`, offline/quota enforcement dialog triggers, theme mode wiring.
-  - `data/local/Entities.kt` & `AppDatabase.kt` (`version = 8`, `MIGRATION_3_4` through `MIGRATION_7_8`, `fallbackToDestructiveMigration`).
+  - `data/local/Entities.kt` & `AppDatabase.kt` (`version = 9`, `MIGRATION_3_4` through `MIGRATION_8_9`, `fallbackToDestructiveMigration`).
   - `data/local/SessionPreferences.kt` — `user_id`, `session_token`, `is_admin`, `quotes_used`, `pending_offline_quote_count`, `admin_setup_completed`, `dark_theme`.
   - `data/remote/SupabaseApi.kt`, `data/remote/SupabaseClient.kt`, `data/remote/SupabaseModels.kt`.
   - `data/repository/QuotationRepository.kt` — transactional Room persistence + server quota consumption (`consume_quote_quota`) + offline delta buffer sync.

@@ -11,11 +11,11 @@
 ## 2. Invariants & Domain Rules
 1. **Default Seeded Nigerian Market Rates**:
    - Covers Nigerian construction, electrical, plumbing, solar, aluminum, welding, roofing, tiling (`tile_*`), and P.O.P. (`pop_*`) material/labor rates in Naira (NGN), plus trade-specific maintenance and site services.
-   - `ensureSeededCatalog()` uses deterministic `itemKey` / `rateKey` and `serviceCode` identifiers and merges newly introduced defaults on Room schema upgrades (`version = 8`) without clobbering artisan edits.
+   - `ensureSeededCatalog()` uses deterministic `itemKey` / `rateKey` and `serviceCode` identifiers and merges newly introduced defaults on Room schema upgrades (`version = 9`) without clobbering artisan edits.
 2. **Artisan / Site Services**:
    - Users can add, toggle, and re-price extra engineering/site services (`ArtisanServiceEntity`) scoped per `TradeType` and included dynamically in **M1** quotations.
-3. **Inline Price Updates**:
-   - Artisans/Engineers can inspect rates filtered by vertical, paginate cleanly, and adjust Naira unit costs on-device for offline quoting.
+3. **Inline & Batch Price Updates (`unitQuantity`)**:
+   - `MaterialRateEntity` and `ArtisanServiceEntity` store `unitQuantity` (default `1.0`) and expose `effectiveUnitPriceNgn()` (`unitPriceNgn / unitQuantity`), allowing catalog items or labor rates to be priced either per 1 unit or per batch of N units (e.g., ₦17,000 per 150 blocks) via `MarketRatesScreen.kt` and synced into **M1** via `observeMarketRatesBatchSpecs`.
 
 ## 3. Change Register
 | Date | Summary | Files Changed | Root Cause / Context | Verdict |
@@ -23,6 +23,7 @@
 | 2026-12-08 | Added top-of-file Agent Protocol directive to MarketRatesScreen | `MarketRatesScreen.kt` | Protocol rollout across M2 UI entrypoint | Worked |
 | 2026-12-08 | Seeded `Tiling` (`tile_*`) & `P.O.P. & Ceilings` (`pop_*`) market rates, 4 default artisan services, and dialog categories | `AppDatabase.kt`, `MarketRatesScreen.kt` | Support full rate overrides and custom catalog items for Tiling and P.O.P. | Worked |
 | 2026-12-08 | Upgraded Materials / Extra Services switcher to Material 3 `PrimaryTabRow` | `MarketRatesScreen.kt` | Replace chip toggle row with accessible Material 3 tabbed navigation | Worked |
+| 2026-12-09 | Added batch pricing `unitQuantity` (`For Every N units`) & `effectiveUnitPriceNgn()` across catalog rates, artisan services, Market Rates UI/dialogs, and `QuotationRepository.observeMarketRatesBatchSpecs` | `Entities.kt`, `AppDatabase.kt`, `QuotationRepository.kt`, `MainActivity.kt`, `MarketRatesScreen.kt`, `QuoteViewModel.kt`, `QuotationCalculatorTest.kt` | Allow rates and services to be priced per batch of N units end-to-end from schema to Market Rates UI and M1 calculator | Worked |
 
 ## 4. Protected Fixes
 - **Non-Destructive Catalog Seeding**: `ensureSeededCatalog()` preserves user-modified unit prices when seeding missing catalog keys after schema upgrades.

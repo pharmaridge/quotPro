@@ -139,6 +139,99 @@ object QuotationCalculator {
         return rates[key] ?: defaultMarketRates[key]?.second ?: 0.0
     }
 
+    private fun fmtNgn(v: Double): String {
+        return if (v % 1.0 == 0.0) {
+            String.format(Locale.US, "%,.0f", v)
+        } else {
+            String.format(Locale.US, "%,.2f", v)
+        }
+    }
+
+    private fun flexibleLaborLine(
+        name: String,
+        specification: String,
+        rawUnits: Double,
+        singularUnit: String,
+        pluralUnit: String,
+        defaultUnitRate: Double,
+        rule: LaborRateRule,
+        rateKey: String,
+        rateBatchSpecs: Map<String, Pair<Double, Double>>,
+        stageOrder: Int,
+        stageName: String,
+        stageShare: Double = 1.0
+    ): LineItemDraft {
+        val cleanUnits = rawUnits.coerceAtLeast(0.0)
+        val share = stageShare.coerceIn(0.01, 1.0)
+        val catalogBatch = rateBatchSpecs[rateKey]?.takeIf { it.second > 1.0 }
+
+        return when {
+            rule.billingBasis == LaborBillingBasis.CUSTOM_PER_UNIT -> {
+                val baseUnitRate = rule.rateNgn.coerceAtLeast(0.0)
+                val unitPrice = if (share == 1.0) baseUnitRate else round(baseUnitRate * share)
+                LineItemDraft(
+                    category = LineItemCategory.LABOR,
+                    name = name,
+                    specification = "$specification • Rate: ₦${fmtNgn(baseUnitRate)}/$singularUnit",
+                    quantity = cleanUnits,
+                    unit = pluralUnit,
+                    unitPrice = unitPrice,
+                    stageOrder = stageOrder,
+                    stageName = stageName
+                )
+            }
+            rule.billingBasis == LaborBillingBasis.CUSTOM_PER_BATCH -> {
+                val batchSize = rule.safeBatchSize
+                val batchRate = rule.rateNgn.coerceAtLeast(0.0)
+                val lots = if (rule.roundUpToFullBatch) {
+                    if (cleanUnits <= 0.0) 0.0 else ceil(cleanUnits / batchSize)
+                } else {
+                    cleanUnits / batchSize
+                }
+                val unitEq = batchRate / batchSize
+                val stageLotPrice = if (share == 1.0) batchRate else round(batchRate * share)
+                val roundNote = if (rule.roundUpToFullBatch) ", rounded up to full lot" else ""
+                LineItemDraft(
+                    category = LineItemCategory.LABOR,
+                    name = name,
+                    specification = "$specification • ${fmt(cleanUnits)} $pluralUnit @ ₦${fmtNgn(batchRate)} per ${fmt(batchSize)} $pluralUnit (₦${fmtNgn(unitEq)}/$singularUnit$roundNote)",
+                    quantity = lots,
+                    unit = "${fmt(batchSize)}-$singularUnit lot",
+                    unitPrice = stageLotPrice,
+                    stageOrder = stageOrder,
+                    stageName = stageName
+                )
+            }
+            catalogBatch != null -> {
+                val (batchRate, batchSizeRaw) = catalogBatch
+                val batchSize = batchSizeRaw.coerceAtLeast(1.0)
+                val lots = cleanUnits / batchSize
+                val unitEq = batchRate / batchSize
+                val stageLotPrice = if (share == 1.0) batchRate else round(batchRate * share)
+                LineItemDraft(
+                    category = LineItemCategory.LABOR,
+                    name = name,
+                    specification = "$specification • ${fmt(cleanUnits)} $pluralUnit @ ₦${fmtNgn(batchRate)} per ${fmt(batchSize)} $pluralUnit (₦${fmtNgn(unitEq)}/$singularUnit)",
+                    quantity = lots,
+                    unit = "${fmt(batchSize)}-$singularUnit lot",
+                    unitPrice = stageLotPrice,
+                    stageOrder = stageOrder,
+                    stageName = stageName
+                )
+            }
+            else -> LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = name,
+                specification = specification,
+                quantity = cleanUnits,
+                unit = pluralUnit,
+                unitPrice = defaultUnitRate,
+                stageOrder = stageOrder,
+                stageName = stageName
+            )
+        }
+    }
+
     // -------------------------------------------------------------------------
     // 1. ALUMINUM FABRICATION (STAGE-BY-STAGE)
     // -------------------------------------------------------------------------
@@ -150,7 +243,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.ALUMINUM.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 25000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimateAluminumFrameQuantities(config)
@@ -244,8 +338,7 @@ object QuotationCalculator {
             AluminumApproach.LABOR_AND_ACCESSORIES_ONLY -> Unit
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Opening Survey, Profile Cutting & Mitre Prep",
                 specification = "${config.subtype.label} • Millimeter sizing & angle mitre cutting" +
                     tierSpec(
@@ -254,11 +347,16 @@ object QuotationCalculator {
                         " • Check diagonal squareness & sash clearance",
                         " • Plumb/level survey <= 2mm tolerance before fabrication"
                     ),
-                quantity = qty.totalUnits.toDouble(),
-                unit = "units",
-                unitPrice = round(baseUnitLabor * 0.35),
+                rawUnits = qty.totalUnits.toDouble(),
+                singularUnit = "unit",
+                pluralUnit = "units",
+                defaultUnitRate = round(baseUnitLabor * 0.35),
+                rule = config.laborRateRule,
+                rateKey = "alum_labor_per_unit",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s1.stageOrder,
-                stageName = s1.stageName
+                stageName = s1.stageName,
+                stageShare = 0.35
             )
         )
 
@@ -360,15 +458,19 @@ object QuotationCalculator {
             )
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Frame Assembly, Glazing & Net Fabrication",
                 specification = "Corner crimping, roller/lock fitting & mosquito net tensioning",
-                quantity = qty.totalUnits.toDouble(),
-                unit = "units",
-                unitPrice = round(baseUnitLabor * 0.35),
+                rawUnits = qty.totalUnits.toDouble(),
+                singularUnit = "unit",
+                pluralUnit = "units",
+                defaultUnitRate = round(baseUnitLabor * 0.35),
+                rule = config.laborRateRule,
+                rateKey = "alum_labor_per_unit",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s2.stageOrder,
-                stageName = s2.stageName
+                stageName = s2.stageName,
+                stageShare = 0.35
             )
         )
 
@@ -392,15 +494,19 @@ object QuotationCalculator {
             )
         )
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Site Installation, Plumb Fixing & Silicone Sealing",
                 specification = "Wall anchoring, sash track balancing & waterproofing",
-                quantity = qty.totalUnits.toDouble(),
-                unit = "units",
-                unitPrice = round(baseUnitLabor * 0.30),
+                rawUnits = qty.totalUnits.toDouble(),
+                singularUnit = "unit",
+                pluralUnit = "units",
+                defaultUnitRate = round(baseUnitLabor * 0.30),
+                rule = config.laborRateRule,
+                rateKey = "alum_labor_per_unit",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s3.stageOrder,
-                stageName = s3.stageName
+                stageName = s3.stageName,
+                stageShare = 0.30
             )
         )
 
@@ -447,7 +553,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.WELDING.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 30000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimateWeldingQuantities(config)
@@ -511,8 +618,7 @@ object QuotationCalculator {
                 stageOrder = s1.stageOrder,
                 stageName = s1.stageName
             ),
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Steel Marking, Cutting & Frame Jig Tack-Up",
                 specification = "${config.subtype.label} • Diagonal squareness & cut preparation" +
                     tierSpec(
@@ -521,11 +627,16 @@ object QuotationCalculator {
                         " • Jig-clamp frame flat to prevent gate warp",
                         " • Diagonal alignment <= 3mm; gusseted corner stiffeners"
                     ),
-                quantity = qty.totalUnits.toDouble(),
-                unit = "units",
-                unitPrice = round(baseUnitLabor * 0.30),
+                rawUnits = qty.totalUnits.toDouble(),
+                singularUnit = "unit",
+                pluralUnit = "units",
+                defaultUnitRate = round(baseUnitLabor * 0.30),
+                rule = config.laborRateRule,
+                rateKey = "weld_labor_per_unit",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s1.stageOrder,
-                stageName = s1.stageName
+                stageName = s1.stageName,
+                stageShare = 0.30
             )
         )
 
@@ -586,8 +697,7 @@ object QuotationCalculator {
                     stageOrder = s2.stageOrder,
                     stageName = s2.stageName
                 ),
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Full Arc Welding, Sheet Cladding & Smooth Grinding",
                     specification = "Continuous seam welds & flush dressing on all joints" +
                         tierSpec(
@@ -596,11 +706,16 @@ object QuotationCalculator {
                             " • Clean weld slag & grind joints flush before primer",
                             " • Calibrated E6013 amp control; flush dress & putty fairing"
                         ),
-                    quantity = qty.totalUnits.toDouble(),
-                    unit = "units",
-                    unitPrice = round(baseUnitLabor * 0.42),
+                    rawUnits = qty.totalUnits.toDouble(),
+                    singularUnit = "unit",
+                    pluralUnit = "units",
+                    defaultUnitRate = round(baseUnitLabor * 0.42),
+                    rule = config.laborRateRule,
+                    rateKey = "weld_labor_per_unit",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s2.stageOrder,
-                    stageName = s2.stageName
+                    stageName = s2.stageName,
+                    stageShare = 0.42
                 )
             )
         )
@@ -669,15 +784,19 @@ object QuotationCalculator {
             )
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Site Anchoring, Lock Fitting & Anti-Rust Spray Finish",
                 specification = "Concrete lug anchoring, hinge leveling & dual-coat finish",
-                quantity = qty.totalUnits.toDouble(),
-                unit = "units",
-                unitPrice = round(baseUnitLabor * 0.28),
+                rawUnits = qty.totalUnits.toDouble(),
+                singularUnit = "unit",
+                pluralUnit = "units",
+                defaultUnitRate = round(baseUnitLabor * 0.28),
+                rule = config.laborRateRule,
+                rateKey = "weld_labor_per_unit",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s3.stageOrder,
-                stageName = s3.stageName
+                stageName = s3.stageName,
+                stageShare = 0.28
             )
         )
 
@@ -724,7 +843,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.BLOCKWORK.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 45000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         if (config.customPhases.isNotEmpty()) {
             return calculateBlockworkCustomPhases(
@@ -734,7 +854,8 @@ object QuotationCalculator {
                 workerCount = workerCount,
                 customLaborFee = customLaborFee,
                 logisticsFee = logisticsFee,
-                practitionerTier = practitionerTier
+                practitionerTier = practitionerTier,
+                rateBatchSpecs = rateBatchSpecs
             )
         }
         val qty = MaterialQuantityEstimator.estimateBlockworkQuantities(config)
@@ -793,13 +914,16 @@ object QuotationCalculator {
                 )
             }
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Foundation Trench Diggers Workmanship (Center-Line)",
                     specification = "Center-line run: ${fmt(qty.trenchCenterLineMeters)}m total length (${fmt(qty.trenchWidthMeters)}m wide × ${fmt(qty.foundationDepthMeters)}m deep)",
-                    quantity = qty.trenchCenterLineMeters,
-                    unit = "meters",
-                    unitPrice = rate(rates, "diggers_trench_m"),
+                    rawUnits = qty.trenchCenterLineMeters,
+                    singularUnit = "meter",
+                    pluralUnit = "meters",
+                    defaultUnitRate = rate(rates, "diggers_trench_m"),
+                    rule = LaborRateRule(),
+                    rateKey = "diggers_trench_m",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = digStage.stageOrder,
                     stageName = digStage.stageName
                 )
@@ -846,13 +970,16 @@ object QuotationCalculator {
                             stageOrder = footStage.stageOrder,
                             stageName = footStage.stageName
                         ),
-                        LineItemDraft(
-                            category = LineItemCategory.LABOR,
+                        flexibleLaborLine(
                             name = "Workmanship: Foundation Footing Concrete Mixing & Casting",
                             specification = "Batching cement, sharp sand & granite, trench leveling & compaction",
-                            quantity = qty.footingCementBags,
-                            unit = "bags mixed",
-                            unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                            rawUnits = qty.footingCementBags,
+                            singularUnit = "bag mixed",
+                            pluralUnit = "bags mixed",
+                            defaultUnitRate = rate(rates, "concrete_casting_gang_bag"),
+                            rule = config.ancillaryLaborRule,
+                            rateKey = "concrete_casting_gang_bag",
+                            rateBatchSpecs = rateBatchSpecs,
                             stageOrder = footStage.stageOrder,
                             stageName = footStage.stageName
                         )
@@ -930,13 +1057,16 @@ object QuotationCalculator {
                         stageOrder = fdnBlockStage.stageOrder,
                         stageName = fdnBlockStage.stageName
                     ),
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Foundation Block Laying & Trench Backfilling",
                         specification = "Mason gang foundation courses to DPC level + earth backfill",
-                        quantity = qty.foundationBlocks.toDouble(),
-                        unit = "blocks",
-                        unitPrice = rate(rates, "mason_labor_per_block"),
+                        rawUnits = qty.foundationBlocks.toDouble(),
+                        singularUnit = "block",
+                        pluralUnit = "blocks",
+                        defaultUnitRate = rate(rates, "mason_labor_per_block"),
+                        rule = config.laborRateRule,
+                        rateKey = "mason_labor_per_block",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = fdnBlockStage.stageOrder,
                         stageName = fdnBlockStage.stageName
                     )
@@ -1044,13 +1174,16 @@ object QuotationCalculator {
                         stageOrder = supStage.stageOrder,
                         stageName = supStage.stageName
                     ),
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Superstructure Block Laying (Wall Raising)",
                         specification = "Plumb alignment from DPC through window sill & overhead courses",
-                        quantity = qty.superstructureBlocks.toDouble(),
-                        unit = "blocks",
-                        unitPrice = rate(rates, "mason_labor_per_block"),
+                        rawUnits = qty.superstructureBlocks.toDouble(),
+                        singularUnit = "block",
+                        pluralUnit = "blocks",
+                        defaultUnitRate = rate(rates, "mason_labor_per_block"),
+                        rule = config.laborRateRule,
+                        rateKey = "mason_labor_per_block",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = supStage.stageOrder,
                         stageName = supStage.stageName
                     )
@@ -1138,23 +1271,29 @@ object QuotationCalculator {
                             stageOrder = lintelStage.stageOrder,
                             stageName = lintelStage.stageName
                         ),
-                        LineItemDraft(
-                            category = LineItemCategory.LABOR,
+                        flexibleLaborLine(
                             name = "Workmanship: Iron Bending & Lintel Formwork Shuttering",
                             specification = "Steel cage cutting/tying + carpentry props & formwork boarding",
-                            quantity = qty.totalWallRunMeters,
-                            unit = "meters",
-                            unitPrice = rate(rates, "iron_bender_labor_m"),
+                            rawUnits = qty.totalWallRunMeters,
+                            singularUnit = "meter",
+                            pluralUnit = "meters",
+                            defaultUnitRate = rate(rates, "iron_bender_labor_m"),
+                            rule = LaborRateRule(),
+                            rateKey = "iron_bender_labor_m",
+                            rateBatchSpecs = rateBatchSpecs,
                             stageOrder = lintelStage.stageOrder,
                             stageName = lintelStage.stageName
                         ),
-                        LineItemDraft(
-                            category = LineItemCategory.LABOR,
+                        flexibleLaborLine(
                             name = "Workmanship: Lintel & Roof-Beam Concrete Casting",
                             specification = "Concrete mixing, lifting, poker vibration & pouring before roofing",
-                            quantity = qty.lintelCementBags,
-                            unit = "bags mixed",
-                            unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                            rawUnits = qty.lintelCementBags,
+                            singularUnit = "bag mixed",
+                            pluralUnit = "bags mixed",
+                            defaultUnitRate = rate(rates, "concrete_casting_gang_bag"),
+                            rule = config.ancillaryLaborRule,
+                            rateKey = "concrete_casting_gang_bag",
+                            rateBatchSpecs = rateBatchSpecs,
                             stageOrder = lintelStage.stageOrder,
                             stageName = lintelStage.stageName
                         )
@@ -1194,13 +1333,16 @@ object QuotationCalculator {
                         stageOrder = plasterStage.stageOrder,
                         stageName = plasterStage.stageName
                     ),
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: 12mm Two-Face Wall Plastering & Rendering",
                         specification = "Plumb screed dots, float leveling & smooth sponge finish",
-                        quantity = qty.plasterAreaSqM,
-                        unit = "m²",
-                        unitPrice = rate(rates, "plaster_labor_sqm"),
+                        rawUnits = qty.plasterAreaSqM,
+                        singularUnit = "m²",
+                        pluralUnit = "m²",
+                        defaultUnitRate = rate(rates, "plaster_labor_sqm"),
+                        rule = config.ancillaryLaborRule,
+                        rateKey = "plaster_labor_sqm",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = plasterStage.stageOrder,
                         stageName = plasterStage.stageName
                     )
@@ -1246,7 +1388,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.ROOFING_WOOD.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 35000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val needsFullRoofModel = config.customPhases.isNotEmpty() && (
             (config.scope == RoofingScope.CEILING_WOODWORK_ONLY &&
@@ -1332,15 +1475,19 @@ object QuotationCalculator {
                 )
             }
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Wood Treatment & Wall-Plate Anchoring",
                     specification = "Solignum application & concrete tie-wire anchoring",
-                    quantity = qty.planAreaSqM.coerceAtLeast(10.0),
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.30),
+                    rawUnits = qty.planAreaSqM.coerceAtLeast(10.0),
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.30),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s1.stageOrder,
-                    stageName = s1.stageName
+                    stageName = s1.stageName,
+                    stageShare = 0.30
                 )
             )
             if (qty.ceilingNoggin2x2Lengths > 0.0) {
@@ -1370,15 +1517,19 @@ object QuotationCalculator {
                 )
             )
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Ceiling Noggin Framing & Leveling",
                     specification = "600×600mm suspended noggin grid leveling",
-                    quantity = qty.planAreaSqM.coerceAtLeast(10.0),
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.45),
+                    rawUnits = qty.planAreaSqM.coerceAtLeast(10.0),
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.45),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s2.stageOrder,
-                    stageName = s2.stageName
+                    stageName = s2.stageName,
+                    stageShare = 0.45
                 )
             )
             if (qty.fascia1x12Lengths > 0.0) {
@@ -1396,15 +1547,19 @@ object QuotationCalculator {
                 )
             }
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Fascia Board Installation & Alignment",
                     specification = "Straight-line eaves fascia fixing",
-                    quantity = qty.planAreaSqM.coerceAtLeast(10.0),
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.25),
+                    rawUnits = qty.planAreaSqM.coerceAtLeast(10.0),
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.25),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s3.stageOrder,
-                    stageName = s3.stageName
+                    stageName = s3.stageName,
+                    stageShare = 0.25
                 )
             )
         } else if (effectiveConfig.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
@@ -1424,15 +1579,19 @@ object QuotationCalculator {
                 )
             )
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Old Sheet Stripping & Purlin Repair",
                     specification = "Safe roof deck stripping & damaged purlin swap",
-                    quantity = slopeArea,
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.30),
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.30),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s1.stageOrder,
-                    stageName = s1.stageName
+                    stageName = s1.stageName,
+                    stageShare = 0.30
                 )
             )
             rawItems.add(
@@ -1473,15 +1632,19 @@ object QuotationCalculator {
                 )
             )
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: New Sheet Laying & Fastening",
                     specification = "Aligned ${config.sheetType.label} installation",
-                    quantity = slopeArea,
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.45),
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.45),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s2.stageOrder,
-                    stageName = s2.stageName
+                    stageName = s2.stageName,
+                    stageShare = 0.45
                 )
             )
             rawItems.add(
@@ -1497,15 +1660,19 @@ object QuotationCalculator {
                 )
             )
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Ridge Flashing, Silicone Sealing & Cleanup",
                     specification = "Ridge/hip capping & leak-check sealing",
-                    quantity = slopeArea,
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.25),
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.25),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s3.stageOrder,
-                    stageName = s3.stageName
+                    stageName = s3.stageName,
+                    stageShare = 0.25
                 )
             )
         } else {
@@ -1556,15 +1723,19 @@ object QuotationCalculator {
                 )
             }
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Timber Treatment & Wall-Plate Anchoring",
                     specification = "Solignum treatment & wall-plate bedding onto roof beam",
-                    quantity = slopeArea,
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.20),
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.20),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s1.stageOrder,
-                    stageName = s1.stageName
+                    stageName = s1.stageName,
+                    stageShare = 0.20
                 )
             )
 
@@ -1628,15 +1799,19 @@ object QuotationCalculator {
                 )
             )
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Truss Fabrication, Hoisting & Bracing",
                     specification = "${qty.trussCount} trusses framed @ ${config.pitchDegrees.toInt()}° pitch",
-                    quantity = slopeArea,
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.35),
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.35),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s2.stageOrder,
-                    stageName = s2.stageName
+                    stageName = s2.stageName,
+                    stageShare = 0.35
                 )
             )
 
@@ -1688,15 +1863,19 @@ object QuotationCalculator {
                 )
             }
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Purlin Battening, Ceiling Noggins & Fascia",
                     specification = "Roof slope leveling, eaves fascia & ceiling grid",
-                    quantity = slopeArea,
-                    unit = "m²",
-                    unitPrice = round(basePerSqm * 0.25),
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.25),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s3.stageOrder,
-                    stageName = s3.stageName
+                    stageName = s3.stageName,
+                    stageShare = 0.25
                 )
             )
 
@@ -1728,15 +1907,19 @@ object QuotationCalculator {
                         stageOrder = s4.stageOrder,
                         stageName = s4.stageName
                     ),
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Roofing Sheet Laying, Ridge Caps & Sealing",
                         specification = "${config.sheetType.label} fastening & flash sealing",
-                        quantity = slopeArea,
-                        unit = "m²",
-                        unitPrice = round(basePerSqm * 0.20),
+                        rawUnits = slopeArea,
+                        singularUnit = "m²",
+                        pluralUnit = "m²",
+                        defaultUnitRate = round(basePerSqm * 0.20),
+                        rule = config.laborRateRule,
+                        rateKey = "carpenter_labor_sqm",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = s4.stageOrder,
-                        stageName = s4.stageName
+                        stageName = s4.stageName,
+                        stageShare = 0.20
                     )
                 )
             )
@@ -1796,7 +1979,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.ELECTRICAL.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 20000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val effectiveApproach = if (config.customPhases.isNotEmpty() &&
             config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY &&
@@ -1878,15 +2062,19 @@ object QuotationCalculator {
 
         if (isPipingOnly) {
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Wall Chasing & Decking Pipe Drops",
                     specification = "20mm/25mm conduit chasing & slab drop laying",
-                    quantity = qty.totalPointsCount.toDouble(),
-                    unit = "points",
-                    unitPrice = round(basePtRate * 0.55),
+                    rawUnits = qty.totalPointsCount.toDouble(),
+                    singularUnit = "point",
+                    pluralUnit = "points",
+                    defaultUnitRate = round(basePtRate * 0.55),
+                    rule = config.laborRateRule,
+                    rateKey = "elec_labor_per_point",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s1.stageOrder,
-                    stageName = s1.stageName
+                    stageName = s1.stageName,
+                    stageShare = 0.55
                 )
             )
             rawItems.add(
@@ -1902,15 +2090,19 @@ object QuotationCalculator {
                 )
             )
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Knockout Box Setting, Draw-Wire & Continuity Test",
                     specification = "Plaster-flush box leveling & draw-line pulling",
-                    quantity = qty.totalPointsCount.toDouble(),
-                    unit = "points",
-                    unitPrice = round(basePtRate * 0.45),
+                    rawUnits = qty.totalPointsCount.toDouble(),
+                    singularUnit = "point",
+                    pluralUnit = "points",
+                    defaultUnitRate = round(basePtRate * 0.45),
+                    rule = config.laborRateRule,
+                    rateKey = "elec_labor_per_point",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s2.stageOrder,
-                    stageName = s2.stageName
+                    stageName = s2.stageName,
+                    stageShare = 0.45
                 )
             )
         } else {
@@ -1928,15 +2120,19 @@ object QuotationCalculator {
                 )
             )
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = if (isSurface) "Workmanship: Old Cable Stripping & PVC Trunking Fixing" else "Workmanship: First-Fix Wall Chasing, Conduit & Boxes",
                     specification = "20mm/25mm conduit runs & flush knockout box setting",
-                    quantity = qty.totalPointsCount.toDouble(),
-                    unit = "points",
-                    unitPrice = round(basePtRate * 0.38),
+                    rawUnits = qty.totalPointsCount.toDouble(),
+                    singularUnit = "point",
+                    pluralUnit = "points",
+                    defaultUnitRate = round(basePtRate * 0.38),
+                    rule = config.laborRateRule,
+                    rateKey = "elec_labor_per_point",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s1.stageOrder,
-                    stageName = s1.stageName
+                    stageName = s1.stageName,
+                    stageShare = 0.38
                 )
             )
 
@@ -2025,15 +2221,19 @@ object QuotationCalculator {
                 )
             }
             rawItems.add(
-                LineItemDraft(
-                    category = LineItemCategory.LABOR,
+                flexibleLaborLine(
                     name = "Workmanship: Second-Fix Cable Pulling & DB Circuit Dressing",
                     specification = "${config.phase.dbWaysLabel} termination, phase balancing & changeover",
-                    quantity = qty.totalPointsCount.toDouble(),
-                    unit = "points",
-                    unitPrice = round(basePtRate * 0.37),
+                    rawUnits = qty.totalPointsCount.toDouble(),
+                    singularUnit = "point",
+                    pluralUnit = "points",
+                    defaultUnitRate = round(basePtRate * 0.37),
+                    rule = config.laborRateRule,
+                    rateKey = "elec_labor_per_point",
+                    rateBatchSpecs = rateBatchSpecs,
                     stageOrder = s2.stageOrder,
-                    stageName = s2.stageName
+                    stageName = s2.stageName,
+                    stageShare = 0.37
                 )
             )
 
@@ -2074,8 +2274,7 @@ object QuotationCalculator {
                         stageOrder = s3.stageOrder,
                         stageName = s3.stageName
                     ),
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Accessories Mounting, Earthing Pit & Insulation Check",
                         specification = "Switches, lights, copper earth sinking & circuit safety verification" +
                             tierSpec(
@@ -2084,11 +2283,16 @@ object QuotationCalculator {
                                 " • Salt/charcoal copper earth pit & RCCB trip test",
                                 " (Megger >= 1MOhm, earth <= 2Ohm)"
                             ),
-                        quantity = qty.totalPointsCount.toDouble(),
-                        unit = "points",
-                        unitPrice = round(basePtRate * 0.25),
+                        rawUnits = qty.totalPointsCount.toDouble(),
+                        singularUnit = "point",
+                        pluralUnit = "points",
+                        defaultUnitRate = round(basePtRate * 0.25),
+                        rule = config.laborRateRule,
+                        rateKey = "elec_labor_per_point",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = s3.stageOrder,
-                        stageName = s3.stageName
+                        stageName = s3.stageName,
+                        stageShare = 0.25
                     )
                 )
             )
@@ -2139,7 +2343,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.PLUMBING.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 25000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val effectiveApproach = if (config.customPhases.isNotEmpty() && config.approach != PlumbingApproach.FULL_FIRST_AND_SECOND_FIX) {
             PlumbingApproach.FULL_FIRST_AND_SECOND_FIX
@@ -2175,6 +2380,8 @@ object QuotationCalculator {
             PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY -> 0.55
             PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK -> 0.50
         }
+        val hasCustomPlumb = config.laborRateRule.billingBasis != LaborBillingBasis.CATALOG_UNIT_DEFAULT ||
+            (rateBatchSpecs["plumb_labor_per_point"]?.second ?: 1.0) > 1.0
 
         val rawItems = mutableListOf<LineItemDraft>()
 
@@ -2215,15 +2422,19 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Wall Chasing, Drainage & Chamber Rough-In",
                         specification = "Pipe trenching, floor traps & PVC stack gradients",
-                        quantity = qty.totalWetPoints.toDouble(),
-                        unit = "points",
-                        unitPrice = round(basePtRate * 0.50),
+                        rawUnits = qty.totalWetPoints.toDouble(),
+                        singularUnit = "point",
+                        pluralUnit = "points",
+                        defaultUnitRate = round(basePtRate * 0.50),
+                        rule = config.laborRateRule,
+                        rateKey = "plumb_labor_per_point",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = s1.stageOrder,
-                        stageName = s1.stageName
+                        stageName = s1.stageName,
+                        stageShare = 0.50
                     )
                 )
                 rawItems.addAll(
@@ -2264,8 +2475,7 @@ object QuotationCalculator {
                             stageOrder = s2.stageOrder,
                             stageName = s2.stageName
                         ),
-                        LineItemDraft(
-                            category = LineItemCategory.LABOR,
+                        flexibleLaborLine(
                             name = "Workmanship: PPR Hot-Fusion Piping & 6-Bar Pressure Test",
                             specification = "Thermal fusion welding & pressure gauge check" +
                                 tierSpec(
@@ -2274,11 +2484,16 @@ object QuotationCalculator {
                                     " • Pump test all concealed PPR lines before plastering",
                                     " • Mandatory 6-bar 24-hour hydrostatic gauge hold"
                                 ),
-                            quantity = qty.totalWetPoints.toDouble(),
-                            unit = "points",
-                            unitPrice = round(basePtRate * 0.50),
+                            rawUnits = qty.totalWetPoints.toDouble(),
+                            singularUnit = "point",
+                            pluralUnit = "points",
+                            defaultUnitRate = round(basePtRate * 0.50),
+                            rule = config.laborRateRule,
+                            rateKey = "plumb_labor_per_point",
+                            rateBatchSpecs = rateBatchSpecs,
                             stageOrder = s2.stageOrder,
-                            stageName = s2.stageName
+                            stageName = s2.stageName,
+                            stageShare = 0.50
                         )
                     )
                 )
@@ -2328,16 +2543,33 @@ object QuotationCalculator {
                     }
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
-                        name = "Workmanship: Overhead Tank Rigging & Booster Pump Hookup",
-                        specification = "Tank hoisting, float switch & non-return check-valve commissioning",
-                        quantity = 1.0,
-                        unit = "system",
-                        unitPrice = round(qty.totalWetPoints * basePtRate * 0.35),
-                        stageOrder = s1.stageOrder,
-                        stageName = s1.stageName
-                    )
+                    if (hasCustomPlumb) {
+                        flexibleLaborLine(
+                            name = "Workmanship: Overhead Tank Rigging & Booster Pump Hookup",
+                            specification = "Tank hoisting, float switch & non-return check-valve commissioning",
+                            rawUnits = qty.totalWetPoints.toDouble(),
+                            singularUnit = "point",
+                            pluralUnit = "points",
+                            defaultUnitRate = round(basePtRate * 0.35),
+                            rule = config.laborRateRule,
+                            rateKey = "plumb_labor_per_point",
+                            rateBatchSpecs = rateBatchSpecs,
+                            stageOrder = s1.stageOrder,
+                            stageName = s1.stageName,
+                            stageShare = 0.35
+                        )
+                    } else {
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Workmanship: Overhead Tank Rigging & Booster Pump Hookup",
+                            specification = "Tank hoisting, float switch & non-return check-valve commissioning",
+                            quantity = 1.0,
+                            unit = "system",
+                            unitPrice = round(qty.totalWetPoints * basePtRate * 0.35),
+                            stageOrder = s1.stageOrder,
+                            stageName = s1.stageName
+                        )
+                    }
                 )
 
                 rawItems.add(
@@ -2395,15 +2627,19 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: WC, Basins, Mixers & Water Heater Mounting",
                         specification = "Sanitary ware installation, waxing & final leak testing",
-                        quantity = qty.totalWetPoints.toDouble(),
-                        unit = "points",
-                        unitPrice = round(basePtRate * 0.65),
+                        rawUnits = qty.totalWetPoints.toDouble(),
+                        singularUnit = "point",
+                        pluralUnit = "points",
+                        defaultUnitRate = round(basePtRate * 0.65),
+                        rule = config.laborRateRule,
+                        rateKey = "plumb_labor_per_point",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = s2.stageOrder,
-                        stageName = s2.stageName
+                        stageName = s2.stageName,
+                        stageShare = 0.65
                     )
                 )
             }
@@ -2468,8 +2704,7 @@ object QuotationCalculator {
                             stageOrder = s1.stageOrder,
                             stageName = s1.stageName
                         ),
-                        LineItemDraft(
-                            category = LineItemCategory.LABOR,
+                        flexibleLaborLine(
                             name = "Workmanship: First-Fix Chasing, PPR Fusion & Drainage Stacks",
                             specification = "Pipe routing, soil stack venting & pressure test" +
                                 tierSpec(
@@ -2478,11 +2713,16 @@ object QuotationCalculator {
                                     " • Pump test all hidden PPR joints before screeding",
                                     " • 6-bar 24-hour hydrostatic gauge hold prior to tiling"
                                 ),
-                            quantity = qty.totalWetPoints.toDouble(),
-                            unit = "points",
-                            unitPrice = round(basePtRate * 0.42),
+                            rawUnits = qty.totalWetPoints.toDouble(),
+                            singularUnit = "point",
+                            pluralUnit = "points",
+                            defaultUnitRate = round(basePtRate * 0.42),
+                            rule = config.laborRateRule,
+                            rateKey = "plumb_labor_per_point",
+                            rateBatchSpecs = rateBatchSpecs,
                             stageOrder = s1.stageOrder,
-                            stageName = s1.stageName
+                            stageName = s1.stageName,
+                            stageShare = 0.42
                         )
                     )
                 )
@@ -2549,16 +2789,33 @@ object QuotationCalculator {
                     }
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
-                        name = "Workmanship: Inspection Chambers & Tank/Pump Rigging",
-                        specification = "External drainage gradient, overhead tank & pump hookup",
-                        quantity = max(1, qty.bathroomsCount).toDouble(),
-                        unit = "zones",
-                        unitPrice = round((qty.totalWetPoints * basePtRate * 0.25) / max(1, qty.bathroomsCount)),
-                        stageOrder = s2.stageOrder,
-                        stageName = s2.stageName
-                    )
+                    if (hasCustomPlumb) {
+                        flexibleLaborLine(
+                            name = "Workmanship: Inspection Chambers & Tank/Pump Rigging",
+                            specification = "External drainage gradient, overhead tank & pump hookup",
+                            rawUnits = qty.totalWetPoints.toDouble(),
+                            singularUnit = "point",
+                            pluralUnit = "points",
+                            defaultUnitRate = round(basePtRate * 0.25),
+                            rule = config.laborRateRule,
+                            rateKey = "plumb_labor_per_point",
+                            rateBatchSpecs = rateBatchSpecs,
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName,
+                            stageShare = 0.25
+                        )
+                    } else {
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Workmanship: Inspection Chambers & Tank/Pump Rigging",
+                            specification = "External drainage gradient, overhead tank & pump hookup",
+                            quantity = max(1, qty.bathroomsCount).toDouble(),
+                            unit = "zones",
+                            unitPrice = round((qty.totalWetPoints * basePtRate * 0.25) / max(1, qty.bathroomsCount)),
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName
+                        )
+                    }
                 )
 
                 // Stage 3: Sanitary Wares, Heaters & Final Leak Test
@@ -2605,15 +2862,19 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Sanitary Wares, Heaters & Final Pressure Test",
                         specification = "WC/basin/sink mounting, silicone finish & leak certification",
-                        quantity = qty.totalWetPoints.toDouble(),
-                        unit = "points",
-                        unitPrice = round(basePtRate * 0.33),
+                        rawUnits = qty.totalWetPoints.toDouble(),
+                        singularUnit = "point",
+                        pluralUnit = "points",
+                        defaultUnitRate = round(basePtRate * 0.33),
+                        rule = config.laborRateRule,
+                        rateKey = "plumb_labor_per_point",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = s3.stageOrder,
-                        stageName = s3.stageName
+                        stageName = s3.stageName,
+                        stageShare = 0.33
                     )
                 )
             }
@@ -2664,7 +2925,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.SOLAR.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 25000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val effectiveApproach = if (config.customPhases.isNotEmpty() && config.approach != SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM) {
             SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM
@@ -2705,6 +2967,8 @@ object QuotationCalculator {
             SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE -> 0.65
         }
         val baseLaborTotal = rate(rates, "solar_labor_base") * kvaScale * approachMult
+        val hasCustomSolar = config.laborRateRule.billingBasis != LaborBillingBasis.CATALOG_UNIT_DEFAULT ||
+            (rateBatchSpecs["solar_labor_base"]?.second ?: 1.0) > 1.0
 
         val rawItems = mutableListOf<LineItemDraft>()
 
@@ -2751,16 +3015,33 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
-                        name = "Workmanship: Inverter Wall Mounting & Battery Rack Assembly",
-                        specification = "Ventilated placement & structural wall anchoring",
-                        quantity = 1.0,
-                        unit = "system",
-                        unitPrice = round(baseLaborTotal * 0.50),
-                        stageOrder = s1.stageOrder,
-                        stageName = s1.stageName
-                    )
+                    if (hasCustomSolar) {
+                        flexibleLaborLine(
+                            name = "Workmanship: Inverter Wall Mounting & Battery Rack Assembly",
+                            specification = "Ventilated placement & structural wall anchoring",
+                            rawUnits = 1.0,
+                            singularUnit = "system",
+                            pluralUnit = "systems",
+                            defaultUnitRate = round(baseLaborTotal * 0.50),
+                            rule = config.laborRateRule,
+                            rateKey = "solar_labor_base",
+                            rateBatchSpecs = rateBatchSpecs,
+                            stageOrder = s1.stageOrder,
+                            stageName = s1.stageName,
+                            stageShare = 0.50
+                        )
+                    } else {
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Workmanship: Inverter Wall Mounting & Battery Rack Assembly",
+                            specification = "Ventilated placement & structural wall anchoring",
+                            quantity = 1.0,
+                            unit = "system",
+                            unitPrice = round(baseLaborTotal * 0.50),
+                            stageOrder = s1.stageOrder,
+                            stageName = s1.stageName
+                        )
+                    }
                 )
                 if (qty.batteryCable25mmMeters > 0.0) {
                     rawItems.add(
@@ -2791,16 +3072,33 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
-                        name = "Workmanship: DB Essential Load Split, Earthing & Backup Test",
-                        specification = "AC/DC breaker wiring, lug crimping & changeover test",
-                        quantity = 1.0,
-                        unit = "system",
-                        unitPrice = round(baseLaborTotal * 0.50),
-                        stageOrder = s2.stageOrder,
-                        stageName = s2.stageName
-                    )
+                    if (hasCustomSolar) {
+                        flexibleLaborLine(
+                            name = "Workmanship: DB Essential Load Split, Earthing & Backup Test",
+                            specification = "AC/DC breaker wiring, lug crimping & changeover test",
+                            rawUnits = 1.0,
+                            singularUnit = "system",
+                            pluralUnit = "systems",
+                            defaultUnitRate = round(baseLaborTotal * 0.50),
+                            rule = config.laborRateRule,
+                            rateKey = "solar_labor_base",
+                            rateBatchSpecs = rateBatchSpecs,
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName,
+                            stageShare = 0.50
+                        )
+                    } else {
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Workmanship: DB Essential Load Split, Earthing & Backup Test",
+                            specification = "AC/DC breaker wiring, lug crimping & changeover test",
+                            quantity = 1.0,
+                            unit = "system",
+                            unitPrice = round(baseLaborTotal * 0.50),
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName
+                        )
+                    }
                 )
             }
 
@@ -2846,15 +3144,19 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Roof Rail Anchoring & PV Panel String Mounting",
                         specification = "Sun-tilt alignment, flashing seal & panel clamping",
-                        quantity = qty.panelCount.toDouble(),
-                        unit = "panels",
-                        unitPrice = round((baseLaborTotal * 0.55) / max(1, qty.panelCount)),
+                        rawUnits = qty.panelCount.coerceAtLeast(1).toDouble(),
+                        singularUnit = "panel",
+                        pluralUnit = "panels",
+                        defaultUnitRate = round((baseLaborTotal * 0.55) / max(1, qty.panelCount)),
+                        rule = config.laborRateRule,
+                        rateKey = "solar_labor_base",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = s1.stageOrder,
-                        stageName = s1.stageName
+                        stageName = s1.stageName,
+                        stageShare = 0.55
                     )
                 )
                 rawItems.add(
@@ -2884,16 +3186,33 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
-                        name = "Workmanship: PV String Termination, SPD & MPPT Charge Test",
-                        specification = "Open-circuit voltage polarity check & MPPT yield test",
-                        quantity = 1.0,
-                        unit = "array",
-                        unitPrice = round(baseLaborTotal * 0.45),
-                        stageOrder = s2.stageOrder,
-                        stageName = s2.stageName
-                    )
+                    if (hasCustomSolar) {
+                        flexibleLaborLine(
+                            name = "Workmanship: PV String Termination, SPD & MPPT Charge Test",
+                            specification = "Open-circuit voltage polarity check & MPPT yield test",
+                            rawUnits = qty.panelCount.coerceAtLeast(1).toDouble(),
+                            singularUnit = "panel",
+                            pluralUnit = "panels",
+                            defaultUnitRate = round((baseLaborTotal * 0.45) / max(1, qty.panelCount)),
+                            rule = config.laborRateRule,
+                            rateKey = "solar_labor_base",
+                            rateBatchSpecs = rateBatchSpecs,
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName,
+                            stageShare = 0.45
+                        )
+                    } else {
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Workmanship: PV String Termination, SPD & MPPT Charge Test",
+                            specification = "Open-circuit voltage polarity check & MPPT yield test",
+                            quantity = 1.0,
+                            unit = "array",
+                            unitPrice = round(baseLaborTotal * 0.45),
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName
+                        )
+                    }
                 )
             }
 
@@ -2948,15 +3267,19 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
+                    flexibleLaborLine(
                         name = "Workmanship: Roof Survey, Rail Anchoring & PV Mounting",
                         specification = "Waterproof roof L-foot fixing & string cabling layout",
-                        quantity = qty.panelCount.toDouble(),
-                        unit = "panels",
-                        unitPrice = round((baseLaborTotal * 0.35) / max(1, qty.panelCount)),
+                        rawUnits = qty.panelCount.coerceAtLeast(1).toDouble(),
+                        singularUnit = "panel",
+                        pluralUnit = "panels",
+                        defaultUnitRate = round((baseLaborTotal * 0.35) / max(1, qty.panelCount)),
+                        rule = config.laborRateRule,
+                        rateKey = "solar_labor_base",
+                        rateBatchSpecs = rateBatchSpecs,
                         stageOrder = s1.stageOrder,
-                        stageName = s1.stageName
+                        stageName = s1.stageName,
+                        stageShare = 0.35
                     )
                 )
 
@@ -3052,36 +3375,76 @@ object QuotationCalculator {
                     )
                 }
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
-                        name = "Workmanship: Inverter, Battery Bank, DC/AC SPD & Earthing",
-                        specification = "Lug crimping, breaker panel assembly & surge earthing",
-                        quantity = 1.0,
-                        unit = "system",
-                        unitPrice = round(baseLaborTotal * 0.45),
-                        stageOrder = s2.stageOrder,
-                        stageName = s2.stageName
-                    )
+                    if (hasCustomSolar) {
+                        flexibleLaborLine(
+                            name = "Workmanship: Inverter, Battery Bank, DC/AC SPD & Earthing",
+                            specification = "Lug crimping, breaker panel assembly & surge earthing",
+                            rawUnits = qty.panelCount.coerceAtLeast(1).toDouble(),
+                            singularUnit = "panel",
+                            pluralUnit = "panels",
+                            defaultUnitRate = round((baseLaborTotal * 0.45) / max(1, qty.panelCount)),
+                            rule = config.laborRateRule,
+                            rateKey = "solar_labor_base",
+                            rateBatchSpecs = rateBatchSpecs,
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName,
+                            stageShare = 0.45
+                        )
+                    } else {
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Workmanship: Inverter, Battery Bank, DC/AC SPD & Earthing",
+                            specification = "Lug crimping, breaker panel assembly & surge earthing",
+                            quantity = 1.0,
+                            unit = "system",
+                            unitPrice = round(baseLaborTotal * 0.45),
+                            stageOrder = s2.stageOrder,
+                            stageName = s2.stageName
+                        )
+                    }
                 )
 
                 // Stage 3: Essential Circuit Separation & Load Commissioning
                 rawItems.add(
-                    LineItemDraft(
-                        category = LineItemCategory.LABOR,
-                        name = "Workmanship: Essential Load Separation & System Commissioning",
-                        specification = "DB bypass/heavy-load isolation & full load backup test" +
-                            tierSpec(
-                                practitionerTier,
-                                " • Test lights, fans, TV & fridge backup changeover",
-                                " • Isolate heavy ACs/pumps off backup line",
-                                " • BMS handshake, cutoff thresholds & MPPT yield test"
-                            ),
-                        quantity = 1.0,
-                        unit = "commissioning",
-                        unitPrice = round(baseLaborTotal * 0.20),
-                        stageOrder = s3.stageOrder,
-                        stageName = s3.stageName
-                    )
+                    if (hasCustomSolar) {
+                        flexibleLaborLine(
+                            name = "Workmanship: Essential Load Separation & System Commissioning",
+                            specification = "DB bypass/heavy-load isolation & full load backup test" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Test lights, fans, TV & fridge backup changeover",
+                                    " • Isolate heavy ACs/pumps off backup line",
+                                    " • BMS handshake, cutoff thresholds & MPPT yield test"
+                                ),
+                            rawUnits = qty.panelCount.coerceAtLeast(1).toDouble(),
+                            singularUnit = "panel",
+                            pluralUnit = "panels",
+                            defaultUnitRate = round((baseLaborTotal * 0.20) / max(1, qty.panelCount)),
+                            rule = config.laborRateRule,
+                            rateKey = "solar_labor_base",
+                            rateBatchSpecs = rateBatchSpecs,
+                            stageOrder = s3.stageOrder,
+                            stageName = s3.stageName,
+                            stageShare = 0.20
+                        )
+                    } else {
+                        LineItemDraft(
+                            category = LineItemCategory.LABOR,
+                            name = "Workmanship: Essential Load Separation & System Commissioning",
+                            specification = "DB bypass/heavy-load isolation & full load backup test" +
+                                tierSpec(
+                                    practitionerTier,
+                                    " • Test lights, fans, TV & fridge backup changeover",
+                                    " • Isolate heavy ACs/pumps off backup line",
+                                    " • BMS handshake, cutoff thresholds & MPPT yield test"
+                                ),
+                            quantity = 1.0,
+                            unit = "commissioning",
+                            unitPrice = round(baseLaborTotal * 0.20),
+                            stageOrder = s3.stageOrder,
+                            stageName = s3.stageName
+                        )
+                    }
                 )
             }
         }
@@ -3135,7 +3498,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.TILING.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 30000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimateTilingQuantities(config)
@@ -3240,8 +3604,7 @@ object QuotationCalculator {
             )
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Hacking, Laser Datum & Sub-Floor Screeding",
                 specification = "${config.beddingMethod.label} across ${fmt(qty.floorAreaSqM)}m² floor" +
                     tierSpec(
@@ -3250,11 +3613,16 @@ object QuotationCalculator {
                         " • Dampen slab & brush cement slurry before screed",
                         " • Laser datum <= 2mm/2m; 1:80 wet-zone fall to drains"
                     ),
-                quantity = qty.floorAreaSqM,
-                unit = "m²",
-                unitPrice = round(effectiveRatePerSqM * 0.35),
+                rawUnits = qty.floorAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(effectiveRatePerSqM * 0.35),
+                rule = config.laborRateRule,
+                rateKey = "tile_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s1.stageOrder,
-                stageName = s1.stageName
+                stageName = s1.stageName,
+                stageShare = 0.35
             )
         )
 
@@ -3302,8 +3670,7 @@ object QuotationCalculator {
             )
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Precision Tile Setting, Slope Control & Cutting",
                 specification = "${config.tileFormat.label} • ${fmt(qty.netTileAreaSqM)}m² laid area" +
                     tierSpec(
@@ -3312,11 +3679,16 @@ object QuotationCalculator {
                         " • Check bathroom fall to drain & zero lippage",
                         " • Zero hollow acoustic voids; leveling clips & 1:80 bath slope"
                     ),
-                quantity = qty.netTileAreaSqM,
-                unit = "m²",
-                unitPrice = round(effectiveRatePerSqM * 0.48),
+                rawUnits = qty.netTileAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(effectiveRatePerSqM * 0.48),
+                rule = config.laborRateRule,
+                rateKey = "tile_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s2.stageOrder,
-                stageName = s2.stageName
+                stageName = s2.stageName,
+                stageShare = 0.48
             )
         )
 
@@ -3348,15 +3720,19 @@ object QuotationCalculator {
             )
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Joint Grouting, Edge Trimming & Sponge Cleaning",
                 specification = "Uniform 2mm joint grouting & cement film wash-down",
-                quantity = qty.netTileAreaSqM,
-                unit = "m²",
-                unitPrice = round(effectiveRatePerSqM * 0.17),
+                rawUnits = qty.netTileAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(effectiveRatePerSqM * 0.17),
+                rule = config.laborRateRule,
+                rateKey = "tile_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s3.stageOrder,
-                stageName = s3.stageName
+                stageName = s3.stageName,
+                stageShare = 0.17
             )
         )
 
@@ -3411,7 +3787,8 @@ object QuotationCalculator {
         workerCount: Int = TradeType.POP.defaultWorkers,
         customLaborFee: Double? = null,
         logisticsFee: Double = 25000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val validEntries = config.entries.filter { it.widthMeters > 0 && it.heightMeters > 0 && it.quantity > 0 }
         val qty = MaterialQuantityEstimator.estimatePopQuantities(config)
@@ -3478,15 +3855,19 @@ object QuotationCalculator {
             )
         )
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Water-Level Datum, Hangers & Grid/Bench Prep",
                 specification = "${config.complexity.label} • Setting ceiling drops & cove levels",
-                quantity = totalWorkArea,
-                unit = "m²",
-                unitPrice = round(basePopLaborPerSqM * 0.25),
+                rawUnits = totalWorkArea,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(basePopLaborPerSqM * 0.25),
+                rule = config.laborRateRule,
+                rateKey = "pop_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s1.stageOrder,
-                stageName = s1.stageName
+                stageName = s1.stageName,
+                stageShare = 0.25
             )
         )
 
@@ -3552,15 +3933,19 @@ object QuotationCalculator {
             )
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: ${if (config.approach == PopApproach.GYPSUM_BOARD_SUSPENDED) "Board Fixing & Cove Drop Framing" else if (config.approach == PopApproach.WALL_SKIMMING_AND_CORNICE) "Two-Coat Satin Wall Skimming & Cornice" else "Cast Slab Hanging, Dome & Cove Molding"}",
                 specification = "${config.approach.label} across ${fmt(totalWorkArea)}m²",
-                quantity = totalWorkArea,
-                unit = "m²",
-                unitPrice = round(basePopLaborPerSqM * 0.55),
+                rawUnits = totalWorkArea,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(basePopLaborPerSqM * 0.55),
+                rule = config.laborRateRule,
+                rateKey = "pop_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s2.stageOrder,
-                stageName = s2.stageName
+                stageName = s2.stageName,
+                stageShare = 0.55
             )
         )
 
@@ -3611,15 +3996,19 @@ object QuotationCalculator {
                 )
         }
         rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
+            flexibleLaborLine(
                 name = "Workmanship: Skim Jointing, Cutouts & Fine Sanding",
                 specification = spotlightSpec,
-                quantity = totalWorkArea,
-                unit = "m²",
-                unitPrice = round(basePopLaborPerSqM * 0.20),
+                rawUnits = totalWorkArea,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(basePopLaborPerSqM * 0.20),
+                rule = config.laborRateRule,
+                rateKey = "pop_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
                 stageOrder = s3.stageOrder,
-                stageName = s3.stageName
+                stageName = s3.stageName,
+                stageShare = 0.20
             )
         )
 
@@ -3686,18 +4075,19 @@ object QuotationCalculator {
         includeMinorConsumables: Boolean,
         tilingConfig: TilingConfig = TilingConfig(),
         popConfig: PopConfig = PopConfig(),
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val fullDraft = when (tradeType) {
-            TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.WELDING -> calculateWelding(weldingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.BLOCKWORK -> calculateBlockwork(blockworkConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.ROOFING_WOOD -> calculateRoofingWood(roofingWoodConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.SOLAR -> calculateSolar(solarConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.TILING -> calculateTiling(tilingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
-            TradeType.POP -> calculatePop(popConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier)
+            TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.WELDING -> calculateWelding(weldingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.BLOCKWORK -> calculateBlockwork(blockworkConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.ROOFING_WOOD -> calculateRoofingWood(roofingWoodConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.SOLAR -> calculateSolar(solarConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.TILING -> calculateTiling(tilingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.POP -> calculatePop(popConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
         }
 
         val checklist = fullDraft.lineItems
@@ -3969,7 +4359,8 @@ object QuotationCalculator {
         workerCount: Int,
         customLaborFee: Double?,
         logisticsFee: Double,
-        practitionerTier: PractitionerTier
+        practitionerTier: PractitionerTier,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
         val qty = MaterialQuantityEstimator.estimateBlockworkQuantities(config)
         val blockUnitRate = rate(rates, config.blockSize.rateKey)
@@ -4046,13 +4437,16 @@ object QuotationCalculator {
                         )
                     }
                     rawItems.add(
-                        LineItemDraft(
-                            category = LineItemCategory.LABOR,
+                        flexibleLaborLine(
                             name = "Foundation Trench Diggers Workmanship (Center-Line)",
                             specification = "Center-line run: ${fmt(qty.trenchCenterLineMeters)}m total length (${fmt(qty.trenchWidthMeters)}m wide × ${fmt(qty.foundationDepthMeters)}m deep)",
-                            quantity = qty.trenchCenterLineMeters,
-                            unit = "meters",
-                            unitPrice = rate(rates, "diggers_trench_m"),
+                            rawUnits = qty.trenchCenterLineMeters,
+                            singularUnit = "meter",
+                            pluralUnit = "meters",
+                            defaultUnitRate = rate(rates, "diggers_trench_m"),
+                            rule = LaborRateRule(),
+                            rateKey = "diggers_trench_m",
+                            rateBatchSpecs = rateBatchSpecs,
                             stageOrder = stage.stageOrder,
                             stageName = stage.stageName
                         )
@@ -4092,13 +4486,16 @@ object QuotationCalculator {
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: Foundation Footing Concrete Mixing & Casting",
                                 specification = "Batching cement, sharp sand & granite, trench leveling & compaction",
-                                quantity = qty.footingCementBags,
-                                unit = "bags mixed",
-                                unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                                rawUnits = qty.footingCementBags,
+                                singularUnit = "bag mixed",
+                                pluralUnit = "bags mixed",
+                                defaultUnitRate = rate(rates, "concrete_casting_gang_bag"),
+                                rule = config.ancillaryLaborRule,
+                                rateKey = "concrete_casting_gang_bag",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             )
@@ -4175,13 +4572,16 @@ object QuotationCalculator {
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: Foundation Block Laying & Trench Backfilling",
                                 specification = "Mason gang foundation courses to DPC level + earth backfill",
-                                quantity = qty.foundationBlocks.toDouble(),
-                                unit = "blocks",
-                                unitPrice = rate(rates, "mason_labor_per_block"),
+                                rawUnits = qty.foundationBlocks.toDouble(),
+                                singularUnit = "block",
+                                pluralUnit = "blocks",
+                                defaultUnitRate = rate(rates, "mason_labor_per_block"),
+                                rule = config.laborRateRule,
+                                rateKey = "mason_labor_per_block",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             )
@@ -4298,23 +4698,29 @@ object QuotationCalculator {
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: Column Rebar Basket & Formwork Boxing",
                                 specification = "Iron-bender Y12/Y8 pillar cages + plumb column boarding",
-                                quantity = totalPillarMeters,
-                                unit = "meters",
-                                unitPrice = rate(rates, "iron_bender_labor_m"),
+                                rawUnits = totalPillarMeters,
+                                singularUnit = "meter",
+                                pluralUnit = "meters",
+                                defaultUnitRate = rate(rates, "iron_bender_labor_m"),
+                                rule = LaborRateRule(),
+                                rateKey = "iron_bender_labor_m",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: RC Column / Pillar Concrete Mixing & Pouring",
                                 specification = "Mixing, lifting, rodding/poker vibration & column pouring",
-                                quantity = qty.columnCementBags,
-                                unit = "bags mixed",
-                                unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                                rawUnits = qty.columnCementBags,
+                                singularUnit = "bag mixed",
+                                pluralUnit = "bags mixed",
+                                defaultUnitRate = rate(rates, "concrete_casting_gang_bag"),
+                                rule = config.ancillaryLaborRule,
+                                rateKey = "concrete_casting_gang_bag",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             )
@@ -4391,13 +4797,16 @@ object QuotationCalculator {
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: Superstructure Block Laying (Wall Raising)",
                                 specification = "Plumb alignment from DPC through window sill & lintel level",
-                                quantity = qty.superstructureBlocks.toDouble(),
-                                unit = "blocks",
-                                unitPrice = rate(rates, "mason_labor_per_block"),
+                                rawUnits = qty.superstructureBlocks.toDouble(),
+                                singularUnit = "block",
+                                pluralUnit = "blocks",
+                                defaultUnitRate = rate(rates, "mason_labor_per_block"),
+                                rule = config.laborRateRule,
+                                rateKey = "mason_labor_per_block",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             )
@@ -4484,23 +4893,29 @@ object QuotationCalculator {
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: Iron Bending & Lintel Formwork Shuttering",
                                 specification = "Steel cage cutting/tying + carpentry props & formwork boarding",
-                                quantity = qty.totalWallRunMeters,
-                                unit = "meters",
-                                unitPrice = rate(rates, "iron_bender_labor_m"),
+                                rawUnits = qty.totalWallRunMeters,
+                                singularUnit = "meter",
+                                pluralUnit = "meters",
+                                defaultUnitRate = rate(rates, "iron_bender_labor_m"),
+                                rule = LaborRateRule(),
+                                rateKey = "iron_bender_labor_m",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: Lintel & Roof-Beam Concrete Casting",
                                 specification = "Concrete mixing, lifting, poker vibration & pouring",
-                                quantity = qty.lintelCementBags,
-                                unit = "bags mixed",
-                                unitPrice = rate(rates, "concrete_casting_gang_bag"),
+                                rawUnits = qty.lintelCementBags,
+                                singularUnit = "bag mixed",
+                                pluralUnit = "bags mixed",
+                                defaultUnitRate = rate(rates, "concrete_casting_gang_bag"),
+                                rule = config.ancillaryLaborRule,
+                                rateKey = "concrete_casting_gang_bag",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             )
@@ -4577,13 +4992,16 @@ object QuotationCalculator {
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: High-Level Block Laying Above Lintel (${config.coursesAboveLintel} courses)",
                                 specification = "Scaffold wall raising above lintel to roof eaves level",
-                                quantity = qty.upperCoursesBlocks.toDouble(),
-                                unit = "blocks",
-                                unitPrice = round(rate(rates, "mason_labor_per_block") * 1.10),
+                                rawUnits = qty.upperCoursesBlocks.toDouble(),
+                                singularUnit = "block",
+                                pluralUnit = "blocks",
+                                defaultUnitRate = round(rate(rates, "mason_labor_per_block") * 1.10),
+                                rule = config.laborRateRule,
+                                rateKey = "mason_labor_per_block",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             )
@@ -4620,13 +5038,16 @@ object QuotationCalculator {
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             ),
-                            LineItemDraft(
-                                category = LineItemCategory.LABOR,
+                            flexibleLaborLine(
                                 name = "Workmanship: 12mm Two-Face Wall Plastering & Rendering",
                                 specification = "Plumb screed dots, float leveling & smooth sponge finish",
-                                quantity = qty.plasterAreaSqM,
-                                unit = "m²",
-                                unitPrice = rate(rates, "plaster_labor_sqm"),
+                                rawUnits = qty.plasterAreaSqM,
+                                singularUnit = "m²",
+                                pluralUnit = "m²",
+                                defaultUnitRate = rate(rates, "plaster_labor_sqm"),
+                                rule = config.ancillaryLaborRule,
+                                rateKey = "plaster_labor_sqm",
+                                rateBatchSpecs = rateBatchSpecs,
                                 stageOrder = stage.stageOrder,
                                 stageName = stage.stageName
                             )

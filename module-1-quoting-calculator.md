@@ -23,7 +23,9 @@
 3. **Stage Structure**:
    - Every item maps to `stageOrder` + `stageName`, plus stage metadata (`durationDays`, `milestonePercent`, `estimatedCompletionEpoch`) synced cleanly through `QuoteStageEntity`.
 4. **Focus-Aware Numeric Inputs**:
-   - Integer/decimal inputs use intermediate local string state + focus-sync so clearing a field does not snap back to `0` while typing (`TradeConfigSections.kt`, `QuoteBuilderScreen.kt`).
+   - Integer/decimal inputs use intermediate local string state + focus-sync so clearing a field does not snap back to `0` while typing (`TradeConfigSections.kt`, `TradeConfigHelpers.kt`, `QuoteBuilderScreen.kt`).
+5. **Flexible Unit & Batch Workmanship Pricing (`LaborRateRule` / `flexibleLaborLine`)**:
+   - Every trade config carries `laborRateRule: LaborRateRule` (plus `ancillaryLaborRule` on `BlockworkConfig` for concrete/plastering gangs), supporting `CATALOG_UNIT_DEFAULT` (including Market Rates batch overrides via `rateBatchSpecs`), `CUSTOM_PER_UNIT`, and `CUSTOM_PER_BATCH` (e.g., ₦17,000 per 150 blocks, optional `roundUpToFullBatch`). Default `CATALOG_UNIT_DEFAULT` preserves exact legacy totals.
 
 ## 3. Change Register
 | Date | Summary | Files Changed | Root Cause / Context | Verdict |
@@ -35,11 +37,13 @@
 | 2026-12-08 | Tailored all 9 verticals to Nigerian artisan/foreman/site-engineer tiers (`PractitionerTier`), added market gauges/options, Solar Load Assistant, live quantity take-off cards, and M3 SecondaryTabRow organization | `TradeModels.kt`, `GeometryQuantityModels.kt`, `MaterialQuantityEstimator.kt`, `QuotationCalculator.kt`, `QuoteViewModel.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `QuoteBuilderScreen.kt`, `MaterialQuantityEstimatorTest.kt`, `QuotationCalculatorTest.kt` | Align vertical specs and eliminate long scrolling across builder steps | Worked |
 | 2026-12-08 | Researched & wired stage-by-stage low/mid/high Nigerian practitioner reasoning across all 9 trades + Maintenance (`tierSpec`), added expandable `NigerianTierFieldGuideCard` stage checkpoints, collapsible `SolarApplianceLoadAssistantCard`, and Step 1 M3 `SecondaryTabRow` (`Trade & Level` / `Client & Site`) | `QuotationCalculator.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `QuoteBuilderScreen.kt`, `QuotationCalculatorTest.kt` | Deepen practitioner-level accuracy across all 9 verticals and remove long vertical scrolling | Worked |
 | 2026-12-09 | Added modular phase-by-phase quoting (`customPhases` enums across all 9 trades + `BlockworkPhasePreset` presets, RC column/pillar quantities, `coursesAboveLintel` upper-course quantities, `applyPhaseFilter`, & `ModularPhaseSelectorCard` UI) while keeping empty `customPhases` 100% backward-compatible | `TradeModels.kt`, `GeometryQuantityModels.kt`, `MaterialQuantityEstimator.kt`, `QuotationCalculator.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `QuotationCalculatorTest.kt` | Support Nigerian artisan single-phase callouts (e.g., Lintel Only, Pillars Only, Lintel + Subsequent Courses) and partial phases across every vertical | Worked |
+| 2026-12-09 | Implemented flexible per-unit & per-N-batch workmanship pricing (`LaborBillingBasis`, `LaborRateRule`, `flexibleLaborLine`, `rateBatchSpecs`, `WorkmanshipPricingCard`) across all 9 trades, `calculateLaborOnly`, and `calculateBlockworkCustomPhases` | `TradeModels.kt`, `QuotationCalculator.kt`, `QuoteViewModel.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `QuotationCalculatorTest.kt` | Support Nigerian artisan per-batch pay rules (e.g., ₦17,000 per 150 blocks, pro-rata or rounded up) alongside per-unit and Market Rates batch pricing | Worked |
 
 ## 4. Protected Fixes
 - **Centerline Foundation Trench Formula**: Diggers charge per **linear centerline meter** (`totalCenterlineMeters * ratePerMeter`), separate from foundation footing concrete mixing and blockwork stages.
 - **Focus-Aware Quantity Fields**: Users can backspace `"0"` or `"1"` cleanly before typing multi-digit dimensions; never revert to synchronous `toDoubleOrNull() ?: 0.0` string resets inside `onValueChange`.
 - **Labor-Only Material Suppression**: Selecting `LABOR_ONLY` must zero out material charges while retaining full stage-by-stage workmanship pricing and client-supplied checklist items.
+- **Flexible Batch Labor Parity**: Default `LaborRateRule()` + empty `rateBatchSpecs` produces identical legacy per-unit Naira totals across all 9 verticals while enabling `CUSTOM_PER_BATCH` (pro-rata or rounded up) and catalog batch pricing without regressions.
 
 ## 5. Cross-Module Impact
 - Consumes unit rates from **M2** (`MarketMaterialRateEntity`, `ArtisanServiceEntity`).

@@ -138,6 +138,26 @@ enum class TradeType(
     )
 }
 
+enum class LaborBillingBasis(val shortLabel: String, val title: String) {
+    CATALOG_UNIT_DEFAULT("Catalog Rate", "Saved Catalog Rate"),
+    CUSTOM_PER_UNIT("Per 1 Unit", "Custom Rate per Single Unit"),
+    CUSTOM_PER_BATCH("Per N Units", "Custom Rate per Batch (Every N Units)")
+}
+
+data class LaborRateRule(
+    val billingBasis: LaborBillingBasis = LaborBillingBasis.CATALOG_UNIT_DEFAULT,
+    val batchSize: Double = 150.0,
+    val rateNgn: Double = 17000.0,
+    val roundUpToFullBatch: Boolean = false
+) {
+    val safeBatchSize: Double get() = batchSize.coerceAtLeast(1.0)
+    val equivalentPerUnitNgn: Double
+        get() = when (billingBasis) {
+            LaborBillingBasis.CUSTOM_PER_BATCH -> rateNgn.coerceAtLeast(0.0) / safeBatchSize
+            else -> rateNgn.coerceAtLeast(0.0)
+        }
+}
+
 // --- Aluminum Config ---
 enum class AluminumApproach(val label: String, val summary: String) {
     FULL_SUPPLY_AND_INSTALL(
@@ -198,7 +218,8 @@ data class AluminumConfig(
         DimensionEntry(label = "Parlour Window", width = 1800.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 2),
         DimensionEntry(label = "Bedroom Window", width = 1200.0, widthUnit = DimensionUnit.MM, height = 1200.0, heightUnit = DimensionUnit.MM, quantity = 3)
     ),
-    val customPhases: Set<AluminumPhase> = emptySet()
+    val customPhases: Set<AluminumPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Welding Config ---
@@ -260,7 +281,8 @@ data class WeldingConfig(
     val entries: List<DimensionEntry> = listOf(
         DimensionEntry(label = "Main Compound Gate", width = 12.0, widthUnit = DimensionUnit.FT, height = 7.0, heightUnit = DimensionUnit.FT, quantity = 1)
     ),
-    val customPhases: Set<WeldingPhase> = emptySet()
+    val customPhases: Set<WeldingPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Blockwork & Masonry Config ---
@@ -357,7 +379,9 @@ data class BlockworkConfig(
     val pillarCount: Int = 6,
     val pillarHeightMeters: Double = 3.0,
     val coursesAboveLintel: Int = 2,
-    val customPhases: Set<BlockworkPhase> = emptySet()
+    val customPhases: Set<BlockworkPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule(),
+    val ancillaryLaborRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Woodwork & Roofing Config ---
@@ -419,7 +443,8 @@ data class RoofingWoodConfig(
     val purlinSpacingMm: Double = 750.0,
     val standardTimberLengthMeters: Double = 3.66,
     val wastagePercent: Double = 10.0,
-    val customPhases: Set<RoofingPhase> = emptySet()
+    val customPhases: Set<RoofingPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Electrical Installations Config (Nigerian Standard) ---
@@ -484,7 +509,8 @@ data class ElectricalConfig(
     val includeCopperEarthingAndSurge: Boolean = true,
     val includeChangeoverSwitch: Boolean = true,
     val includeInverterReadySplit: Boolean = false,
-    val customPhases: Set<ElectricalWorkPhase> = emptySet()
+    val customPhases: Set<ElectricalWorkPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Plumbing & Waterworks Config (Nigerian Standard) ---
@@ -532,7 +558,8 @@ data class PlumbingConfig(
     val includeTankSteelTower: Boolean = false,
     val includeWaterHeaters: Boolean = true,
     val includeSepticTieInAndChambers: Boolean = true,
-    val customPhases: Set<PlumbingPhase> = emptySet()
+    val customPhases: Set<PlumbingPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Solar & Inverter Installations Config (Nigerian Market) ---
@@ -592,7 +619,8 @@ data class SolarConfig(
     val includeDcAcProtectionAndEarthing: Boolean = true,
     val includeSteelBatteryRack: Boolean = true,
     val includeRoofTiltBrackets: Boolean = false,
-    val customPhases: Set<SolarPhase> = emptySet()
+    val customPhases: Set<SolarPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Tiling & Floor Screeding Config (Nigerian Standard) ---
@@ -653,7 +681,8 @@ data class TilingConfig(
         DimensionEntry(label = "Parlour & Dining", width = 6.0, widthUnit = DimensionUnit.M, height = 4.5, heightUnit = DimensionUnit.M, quantity = 1),
         DimensionEntry(label = "Bedroom", width = 3.6, widthUnit = DimensionUnit.M, height = 3.6, heightUnit = DimensionUnit.M, quantity = 2)
     ),
-    val customPhases: Set<TilingPhase> = emptySet()
+    val customPhases: Set<TilingPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- P.O.P. & Suspended Ceilings Config (Nigerian Standard) ---
@@ -695,7 +724,8 @@ data class PopConfig(
         DimensionEntry(label = "Living Room & Dining", width = 5.5, widthUnit = DimensionUnit.M, height = 4.2, heightUnit = DimensionUnit.M, quantity = 1),
         DimensionEntry(label = "Bedroom", width = 3.8, widthUnit = DimensionUnit.M, height = 3.6, heightUnit = DimensionUnit.M, quantity = 2)
     ),
-    val customPhases: Set<PopPhase> = emptySet()
+    val customPhases: Set<PopPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
 // --- Maintenance & Repairs Section for Every Vertical ---

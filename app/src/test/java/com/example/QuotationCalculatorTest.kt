@@ -1,6 +1,8 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example
 
+import com.example.data.local.ArtisanServiceEntity
+import com.example.data.local.MaterialRateEntity
 import com.example.domain.calculator.QuotationCalculator
 import com.example.domain.model.*
 import org.junit.Assert.*
@@ -940,5 +942,127 @@ class QuotationCalculatorTest {
         )
         assertEquals(1, popCastOnly.stages.size)
         assertTrue(popCastOnly.lineItems.all { it.stageOrder == 1 })
+    }
+
+    @Test
+    fun bricklayerPer150BlocksBatchRuleCalculatesProRataAndRoundUpInFullAndLaborOnly() {
+        val batchRule = LaborRateRule(
+            billingBasis = LaborBillingBasis.CUSTOM_PER_BATCH,
+            batchSize = 150.0,
+            rateNgn = 17000.0,
+            roundUpToFullBatch = false
+        )
+        // 7.5m x 3.0m = 22.5 m² => 225 blocks (1.5 lots of 150 blocks = ₦25,500 pro-rata; 2.0 lots = ₦34,000 rounded up)
+        val wallCfg = BlockworkConfig(
+            customPhases = setOf(BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK),
+            wallSegments = listOf(WallSegmentEntry(label = "Front Wall", length = 7.5, lengthUnit = DimensionUnit.M)),
+            superstructureHeight = 3.0,
+            superstructureHeightUnit = DimensionUnit.M,
+            openingsDeductionSqM = 0.0,
+            laborRateRule = batchRule
+        )
+        val draftProRata = QuotationCalculator.calculateBlockwork(wallCfg, defaultRates, startEpoch)
+        val proRataLabor = draftProRata.lineItems.first { it.category == LineItemCategory.LABOR }
+        assertEquals("150-block lot", proRataLabor.unit)
+        assertEquals(17000.0, proRataLabor.unitPrice, 0.01)
+        assertTrue(proRataLabor.quantity > 0.0)
+        assertTrue(proRataLabor.specification.contains("₦17,000 per 150 blocks"))
+        assertEquals(proRataLabor.quantity * 17000.0, proRataLabor.totalPrice, 0.5)
+
+        val roundUpCfg = wallCfg.copy(laborRateRule = batchRule.copy(roundUpToFullBatch = true))
+        val draftRoundUp = QuotationCalculator.calculateBlockwork(roundUpCfg, defaultRates, startEpoch)
+        val roundUpLabor = draftRoundUp.lineItems.first { it.category == LineItemCategory.LABOR }
+        assertEquals(kotlin.math.ceil(proRataLabor.quantity), roundUpLabor.quantity, 0.0001)
+        assertEquals(roundUpLabor.quantity * 17000.0, roundUpLabor.totalPrice, 0.01)
+        assertTrue(roundUpLabor.totalPrice >= proRataLabor.totalPrice)
+
+        val upperCoursesLaborOnly = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.BLOCKWORK,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(
+                customPhases = setOf(BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL),
+                coursesAboveLintel = 3,
+                laborRateRule = batchRule
+            ),
+            roofingWoodConfig = RoofingWoodConfig(),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 3,
+            customLaborFee = null,
+            logisticsFee = 10000.0,
+            includeMinorConsumables = false
+        )
+        assertEquals(0.0, upperCoursesLaborOnly.materialsSubtotal, 0.01)
+        val upperLabor = upperCoursesLaborOnly.lineItems.first { it.category == LineItemCategory.LABOR }
+        assertEquals("150-block lot", upperLabor.unit)
+        assertEquals(17000.0, upperLabor.unitPrice, 0.01)
+    }
+
+    @Test
+    fun catalogBatchSpecsAndEntityNormalizationComputeBatchRatesWithoutCustomRule() {
+        val rateEntity = MaterialRateEntity(
+            rateKey = "mason_labor_per_block",
+            label = "Bricklayer Labor",
+            category = "Blockwork",
+            unitPriceNgn = 17000.0,
+            unit = "block",
+            unitQuantity = 150.0
+        )
+        assertEquals(17000.0 / 150.0, rateEntity.effectiveUnitPriceNgn(), 0.0001)
+
+        val serviceEntity = ArtisanServiceEntity(
+            serviceCode = "svc_test",
+            name = "Block Setting Extra",
+            tradeCategory = "BLOCKWORK",
+            unitLabel = "block",
+            unitPriceNgn = 17000.0,
+            unitQuantity = 150.0
+        )
+        assertEquals(17000.0 / 150.0, serviceEntity.effectiveUnitPriceNgn(), 0.0001)
+
+        val batchRatesMap = defaultRates + ("mason_labor_per_block" to rateEntity.effectiveUnitPriceNgn())
+        val batchSpecs = mapOf("mason_labor_per_block" to (17000.0 to 150.0))
+
+        val draft = QuotationCalculator.calculateBlockwork(
+            config = BlockworkConfig(customPhases = setOf(BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK)),
+            rates = batchRatesMap,
+            startDateEpoch = startEpoch,
+            rateBatchSpecs = batchSpecs
+        )
+        val laborLine = draft.lineItems.first { it.category == LineItemCategory.LABOR }
+        assertEquals("150-block lot", laborLine.unit)
+        assertEquals(17000.0, laborLine.unitPrice, 0.01)
+    }
+
+    @Test
+    fun flexiblePerUnitAndPerBatchLaborRulesWorkAcrossAllNineVerticals() {
+        val perUnit = LaborRateRule(LaborBillingBasis.CUSTOM_PER_UNIT, batchSize = 1.0, rateNgn = 5000.0)
+        val perTen = LaborRateRule(LaborBillingBasis.CUSTOM_PER_BATCH, batchSize = 10.0, rateNgn = 45000.0)
+
+        val drafts = listOf(
+            QuotationCalculator.calculateAluminum(AluminumConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateWelding(WeldingConfig(laborRateRule = perUnit), defaultRates, startEpoch),
+            QuotationCalculator.calculateBlockwork(BlockworkConfig(laborRateRule = perTen, ancillaryLaborRule = perUnit), defaultRates, startEpoch),
+            QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateElectrical(ElectricalConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculatePlumbing(PlumbingConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateSolar(SolarConfig(laborRateRule = perUnit), defaultRates, startEpoch),
+            QuotationCalculator.calculateTiling(TilingConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculatePop(PopConfig(laborRateRule = perTen), defaultRates, startEpoch)
+        )
+
+        drafts.forEach { draft ->
+            val laborLines = draft.lineItems.filter { it.category == LineItemCategory.LABOR }
+            assertTrue("Expected positive labor lines for ${draft.tradeType}", laborLines.isNotEmpty())
+            assertTrue(
+                "Expected positive itemized labor subtotal for ${draft.tradeType}",
+                draft.itemizedLaborSubtotal > 0.0
+            )
+            assertTrue("Expected finite grandTotal for ${draft.tradeType}", draft.grandTotal.isFinite() && draft.grandTotal > 0.0)
+        }
     }
 }

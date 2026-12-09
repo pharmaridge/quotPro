@@ -37,11 +37,11 @@ import kotlinx.coroutines.launch
 fun MarketRatesScreen(
     rates: List<MaterialRateEntity>,
     services: List<ArtisanServiceEntity>,
-    onUpdateRate: (MaterialRateEntity, Double) -> Unit,
-    onAddCustomMaterial: (label: String, category: String, unit: String, price: Double) -> Unit,
+    onUpdateRate: (MaterialRateEntity, Double, Double) -> Unit,
+    onAddCustomMaterial: (label: String, category: String, unit: String, price: Double, unitQuantity: Double) -> Unit,
     onDeleteCustomMaterial: (String) -> Unit,
-    onUpdateServicePrice: (ArtisanServiceEntity, Double) -> Unit,
-    onAddCustomService: (name: String, tradeCategory: String, description: String, unitLabel: String, price: Double, estimatedDays: Int) -> Unit,
+    onUpdateServicePrice: (ArtisanServiceEntity, Double, Double) -> Unit,
+    onAddCustomService: (name: String, tradeCategory: String, description: String, unitLabel: String, price: Double, unitQuantity: Double, estimatedDays: Int) -> Unit,
     onDeleteCustomService: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -244,8 +244,20 @@ fun MarketRatesScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${rate.category} • per ${rate.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    val unitScopeLabel = if (rate.unitQuantity > 1.0) {
+                                        "per ${Formatters.formatQty(rate.unitQuantity)} ${rate.unit}s"
+                                    } else {
+                                        "per ${rate.unit}"
+                                    }
+                                    Text("${rate.category} • $unitScopeLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     Text(rate.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    if (rate.unitQuantity > 1.0) {
+                                        Text(
+                                            text = "Equivalent: ${Formatters.formatNaira(rate.effectiveUnitPriceNgn())} per ${rate.unit}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -315,12 +327,24 @@ fun MarketRatesScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
+                                    val svcScopeLabel = if (svc.unitQuantity > 1.0) {
+                                        "per ${Formatters.formatQty(svc.unitQuantity)} ${svc.unitLabel}"
+                                    } else {
+                                        "per ${svc.unitLabel}"
+                                    }
                                     Text(
-                                        text = "${svc.tradeCategory} • per ${svc.unitLabel} • ${svc.estimatedDays}d",
+                                        text = "${svc.tradeCategory} • $svcScopeLabel • ${svc.estimatedDays}d",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    if (svc.unitQuantity > 1.0) {
+                                        Text(
+                                            text = "Equivalent: ${Formatters.formatNaira(svc.effectiveUnitPriceNgn())} per ${svc.unitLabel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     if (svc.description.isNotBlank()) {
                                         Text(svc.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -365,38 +389,90 @@ fun MarketRatesScreen(
     }
 
     editingRate?.let { rate ->
-        var priceText by remember(rate.rateKey) { mutableStateOf(rate.unitPriceNgn.toLong().toString()) }
+        var priceText by remember(rate.rateKey) { mutableStateOf(Formatters.formatQty(rate.unitPriceNgn)) }
+        var batchQtyText by remember(rate.rateKey) { mutableStateOf(Formatters.formatQty(rate.unitQuantity.coerceAtLeast(1.0))) }
         var errMsg by remember { mutableStateOf<String?>(null) }
+        val parsedPrice = priceText.toDoubleOrNull()
+        val parsedQty = batchQtyText.toDoubleOrNull()
         AlertDialog(
             onDismissRequest = { editingRate = null },
-            title = { Text("Edit Material Price") },
+            title = { Text("Edit Rate & Pricing Batch") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(rate.label, style = MaterialTheme.typography.bodyMedium)
+                    Text(rate.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     if (errMsg != null) {
                         Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
-                    OutlinedTextField(
-                        value = priceText,
-                        onValueChange = { priceText = it; errMsg = null },
-                        label = { Text("Unit Price (₦ per ${rate.unit})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = batchQtyText,
+                            onValueChange = { batchQtyText = it; errMsg = null },
+                            label = { Text("For Every (${rate.unit})") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("edit_rate_batch_qty_input")
+                        )
+                        OutlinedTextField(
+                            value = priceText,
+                            onValueChange = { priceText = it; errMsg = null },
+                            label = { Text("Price (₦)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .testTag("edit_rate_price_input")
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf(1.0, 10.0, 50.0, 100.0, 150.0)) { qtyPreset ->
+                            FilterChip(
+                                selected = parsedQty != null && kotlin.math.abs(parsedQty - qtyPreset) < 0.01,
+                                onClick = {
+                                    batchQtyText = Formatters.formatQty(qtyPreset)
+                                    errMsg = null
+                                },
+                                label = { Text("Per ${Formatters.formatQty(qtyPreset)}") },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            )
+                        }
+                    }
+                    if (parsedPrice != null && parsedPrice >= 0.0 && parsedQty != null && parsedQty >= 1.0) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (parsedQty > 1.0) {
+                                    "${Formatters.formatNaira(parsedPrice)} for every ${Formatters.formatQty(parsedQty)} ${rate.unit} = ${Formatters.formatNaira(parsedPrice / parsedQty)} per ${rate.unit}"
+                                } else {
+                                    "${Formatters.formatNaira(parsedPrice)} per 1 ${rate.unit}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         val p = priceText.toDoubleOrNull()
-                        if (p == null || p < 0.0) {
-                            errMsg = "Enter a valid non-negative price."
-                        } else {
-                            onUpdateRate(rate, p)
-                            editingRate = null
+                        val q = batchQtyText.toDoubleOrNull()
+                        when {
+                            q == null || q < 1.0 -> errMsg = "Batch size must be at least 1."
+                            p == null || p < 0.0 -> errMsg = "Enter a valid non-negative price."
+                            else -> {
+                                onUpdateRate(rate, p, q)
+                                editingRate = null
+                            }
                         }
-                    }
+                    },
+                    modifier = Modifier.testTag("save_rate_btn")
                 ) {
                     Text("Save Price")
                 }
@@ -408,38 +484,66 @@ fun MarketRatesScreen(
     }
 
     editingService?.let { svc ->
-        var priceText by remember(svc.id) { mutableStateOf(svc.unitPriceNgn.toLong().toString()) }
+        var priceText by remember(svc.id) { mutableStateOf(Formatters.formatQty(svc.unitPriceNgn)) }
+        var batchQtyText by remember(svc.id) { mutableStateOf(Formatters.formatQty(svc.unitQuantity.coerceAtLeast(1.0))) }
         var errMsg by remember { mutableStateOf<String?>(null) }
+        val parsedPrice = priceText.toDoubleOrNull()
+        val parsedQty = batchQtyText.toDoubleOrNull()
         AlertDialog(
             onDismissRequest = { editingService = null },
-            title = { Text("Edit Service Fee") },
+            title = { Text("Edit Service Fee & Batch") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(svc.name, style = MaterialTheme.typography.bodyMedium)
+                    Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     if (errMsg != null) {
                         Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
-                    OutlinedTextField(
-                        value = priceText,
-                        onValueChange = { priceText = it; errMsg = null },
-                        label = { Text("Service Fee (₦ per ${svc.unitLabel})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = batchQtyText,
+                            onValueChange = { batchQtyText = it; errMsg = null },
+                            label = { Text("For Every (${svc.unitLabel})") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("edit_service_batch_qty_input")
+                        )
+                        OutlinedTextField(
+                            value = priceText,
+                            onValueChange = { priceText = it; errMsg = null },
+                            label = { Text("Fee (₦)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .testTag("edit_service_price_input")
+                        )
+                    }
+                    if (parsedPrice != null && parsedPrice >= 0.0 && parsedQty != null && parsedQty >= 1.0 && parsedQty > 1.0) {
+                        Text(
+                            text = "Equivalent: ${Formatters.formatNaira(parsedPrice / parsedQty)} per ${svc.unitLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         val p = priceText.toDoubleOrNull()
-                        if (p == null || p < 0.0) {
-                            errMsg = "Enter a valid non-negative fee."
-                        } else {
-                            onUpdateServicePrice(svc, p)
-                            editingService = null
+                        val q = batchQtyText.toDoubleOrNull()
+                        when {
+                            q == null || q < 1.0 -> errMsg = "Batch size must be at least 1."
+                            p == null || p < 0.0 -> errMsg = "Enter a valid non-negative fee."
+                            else -> {
+                                onUpdateServicePrice(svc, p, q)
+                                editingService = null
+                            }
                         }
-                    }
+                    },
+                    modifier = Modifier.testTag("save_service_btn")
                 ) {
                     Text("Save Fee")
                 }
@@ -453,8 +557,8 @@ fun MarketRatesScreen(
     if (showAddMaterialDialog) {
         AddCustomMaterialDialog(
             onDismiss = { showAddMaterialDialog = false },
-            onAdd = { label, cat, unit, price ->
-                onAddCustomMaterial(label, cat, unit, price)
+            onAdd = { label, cat, unit, price, unitQuantity ->
+                onAddCustomMaterial(label, cat, unit, price, unitQuantity)
                 showAddMaterialDialog = false
             }
         )
@@ -463,8 +567,8 @@ fun MarketRatesScreen(
     if (showAddServiceDialog) {
         AddCustomServiceDialog(
             onDismiss = { showAddServiceDialog = false },
-            onAdd = { name, cat, desc, unit, price, days ->
-                onAddCustomService(name, cat, desc, unit, price, days)
+            onAdd = { name, cat, desc, unit, price, unitQuantity, days ->
+                onAddCustomService(name, cat, desc, unit, price, unitQuantity, days)
                 showAddServiceDialog = false
             }
         )
@@ -474,11 +578,12 @@ fun MarketRatesScreen(
 @Composable
 private fun AddCustomMaterialDialog(
     onDismiss: () -> Unit,
-    onAdd: (String, String, String, Double) -> Unit
+    onAdd: (String, String, String, Double, Double) -> Unit
 ) {
     var label by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Aluminum") }
     var unit by remember { mutableStateOf("unit") }
+    var unitQtyText by remember { mutableStateOf("1") }
     var priceText by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -516,11 +621,19 @@ private fun AddCustomMaterialDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
+                        value = unitQtyText,
+                        onValueChange = { unitQtyText = it; validationError = null },
+                        label = { Text("Every Qty") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                    OutlinedTextField(
                         value = unit,
                         onValueChange = { unit = it },
                         label = { Text("Unit") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.95f)
                     )
                     OutlinedTextField(
                         value = priceText,
@@ -528,7 +641,7 @@ private fun AddCustomMaterialDialog(
                         label = { Text("Price (₦) *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.weight(1.2f)
+                        modifier = Modifier.weight(1.1f)
                     )
                 }
             }
@@ -537,10 +650,12 @@ private fun AddCustomMaterialDialog(
             Button(
                 onClick = {
                     val p = priceText.toDoubleOrNull()
+                    val q = unitQtyText.toDoubleOrNull()
                     when {
                         label.isBlank() -> validationError = "Material name is required."
+                        q == null || q < 1.0 -> validationError = "Batch quantity must be at least 1."
                         p == null || p < 0.0 -> validationError = "Enter a valid price in Naira."
-                        else -> onAdd(label, category, unit, p)
+                        else -> onAdd(label, category, unit, p, q)
                     }
                 }
             ) {
@@ -556,12 +671,13 @@ private fun AddCustomMaterialDialog(
 @Composable
 private fun AddCustomServiceDialog(
     onDismiss: () -> Unit,
-    onAdd: (String, String, String, String, Double, Int) -> Unit
+    onAdd: (String, String, String, String, Double, Double, Int) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var tradeCat by remember { mutableStateOf("Site Engineering") }
     var desc by remember { mutableStateOf("") }
     var unitLabel by remember { mutableStateOf("service") }
+    var unitQtyText by remember { mutableStateOf("1") }
     var priceText by remember { mutableStateOf("") }
     var daysText by remember { mutableStateOf("1") }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -608,11 +724,19 @@ private fun AddCustomServiceDialog(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
+                        value = unitQtyText,
+                        onValueChange = { unitQtyText = it; validationError = null },
+                        label = { Text("Every Qty") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.75f)
+                    )
+                    OutlinedTextField(
                         value = unitLabel,
                         onValueChange = { unitLabel = it },
                         label = { Text("Unit") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.95f)
                     )
                     OutlinedTextField(
                         value = priceText,
@@ -620,7 +744,7 @@ private fun AddCustomServiceDialog(
                         label = { Text("Fee (₦) *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.weight(1.2f)
+                        modifier = Modifier.weight(1.05f)
                     )
                     OutlinedTextField(
                         value = daysText,
@@ -628,7 +752,7 @@ private fun AddCustomServiceDialog(
                         label = { Text("Days") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.weight(0.8f)
+                        modifier = Modifier.weight(0.7f)
                     )
                 }
             }
@@ -637,11 +761,13 @@ private fun AddCustomServiceDialog(
             Button(
                 onClick = {
                     val p = priceText.toDoubleOrNull()
+                    val q = unitQtyText.toDoubleOrNull()
                     val d = daysText.toIntOrNull() ?: 1
                     when {
                         name.isBlank() -> validationError = "Service name is required."
+                        q == null || q < 1.0 -> validationError = "Batch quantity must be at least 1."
                         p == null || p < 0.0 -> validationError = "Enter a valid fee in Naira."
-                        else -> onAdd(name, tradeCat, desc, unitLabel, p, d)
+                        else -> onAdd(name, tradeCat, desc, unitLabel, p, q, d)
                     }
                 }
             ) {

@@ -60,6 +60,19 @@ fun AluminumConfigSection(
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "alum_phase"
             )
+            WorkmanshipPricingCard(
+                title = "Fabrication & Site Workmanship Pay",
+                singularUnit = "unit",
+                pluralUnit = "units",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦16k / 1 unit", 1.0, 16000.0),
+                    LaborRatePreset("₦75k / 5 units", 5.0, 75000.0),
+                    LaborRatePreset("₦145k / 10 units", 10.0, 145000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "alum_labor"
+            )
 
             EnumDropdownField(
                 label = "Window or Door Style",
@@ -222,6 +235,19 @@ fun WeldingConfigSection(
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "weld_phase"
+            )
+            WorkmanshipPricingCard(
+                title = "Welding & Erection Workmanship Pay",
+                singularUnit = "unit",
+                pluralUnit = "units",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦45k / 1 unit", 1.0, 45000.0),
+                    LaborRatePreset("₦160k / 4 units", 4.0, 160000.0),
+                    LaborRatePreset("₦230k / 6 units", 6.0, 230000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "weld_labor"
             )
 
             EnumDropdownField(
@@ -440,6 +466,43 @@ fun BlockworkConfigSection(
                     )
                 }
             )
+            WorkmanshipPricingCard(
+                title = "Bricklayer / Mason Workmanship Pay",
+                singularUnit = "block",
+                pluralUnit = "blocks",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦320 / 1 block", 1.0, 320.0),
+                    LaborRatePreset("₦12k / 100 blocks", 100.0, 12000.0),
+                    LaborRatePreset("₦17k / 150 blocks", 150.0, 17000.0),
+                    LaborRatePreset("₦22k / 200 blocks", 200.0, 22000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "block_labor"
+            )
+            val showAncillaryLaborRule = config.includeFootingConcreteAndLintel ||
+                config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING ||
+                config.customPhases.any {
+                    it == BlockworkPhase.FOOTING_CONCRETE ||
+                        it == BlockworkPhase.COLUMNS_PILLARS ||
+                        it == BlockworkPhase.LINTEL_BEAM_CONCRETE ||
+                        it == BlockworkPhase.PLASTERING
+                }
+            if (showAncillaryLaborRule) {
+                WorkmanshipPricingCard(
+                    title = "Concrete & Plastering Gang Rate",
+                    singularUnit = "bag/m²",
+                    pluralUnit = "bags/m²",
+                    rule = config.ancillaryLaborRule,
+                    presets = listOf(
+                        LaborRatePreset("₦2.4k / 1 bag", 1.0, 2400.0),
+                        LaborRatePreset("₦22k / 10 bags", 10.0, 22000.0),
+                        LaborRatePreset("₦50k / 25 bags", 25.0, 50000.0)
+                    ),
+                    onRuleChange = { onChange(config.copy(ancillaryLaborRule = it)) },
+                    testTagPrefix = "block_ancillary_labor"
+                )
+            }
 
             if (config.customPhases.isEmpty()) {
                 EnumDropdownField(
@@ -891,6 +954,19 @@ fun RoofingWoodConfigSection(
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "roof_phase"
             )
+            WorkmanshipPricingCard(
+                title = "Carpentry & Roofing Workmanship Pay",
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦3.5k / 1 m²", 1.0, 3500.0),
+                    LaborRatePreset("₦165k / 50 m²", 50.0, 165000.0),
+                    LaborRatePreset("₦310k / 100 m²", 100.0, 310000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "roof_labor"
+            )
 
             val availableScopes = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
                 RoofingScope.entries.filter { it != RoofingScope.CEILING_WOODWORK_ONLY }
@@ -1058,6 +1134,19 @@ fun ElectricalConfigSection(
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "elec_phase"
             )
+            WorkmanshipPricingCard(
+                title = "Electrical Wiring Workmanship Pay",
+                singularUnit = "point",
+                pluralUnit = "points",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦4.2k / 1 pt", 1.0, 4200.0),
+                    LaborRatePreset("₦40k / 10 pts", 10.0, 40000.0),
+                    LaborRatePreset("₦95k / 25 pts", 25.0, 95000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "elec_labor"
+            )
 
             EnumDropdownField(
                 label = "Power Phase & DB Box",
@@ -1210,6 +1299,19 @@ fun PlumbingConfigSection(
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "plumb_phase"
             )
+            WorkmanshipPricingCard(
+                title = "Plumbing & Fixture Workmanship Pay",
+                singularUnit = "point",
+                pluralUnit = "points",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦14k / 1 pt", 1.0, 14000.0),
+                    LaborRatePreset("₦65k / 5 pts", 5.0, 65000.0),
+                    LaborRatePreset("₦125k / 10 pts", 10.0, 125000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "plumb_labor"
+            )
 
             if (!isLaborOnly) {
                 EnumDropdownField(
@@ -1348,6 +1450,18 @@ fun SolarConfigSection(
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "solar_phase"
+            )
+            WorkmanshipPricingCard(
+                title = "Solar & Inverter Installation Pay",
+                singularUnit = "system",
+                pluralUnit = "systems",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦95k / 1 sys", 1.0, 95000.0),
+                    LaborRatePreset("₦180k / 2 sys", 2.0, 180000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "solar_labor"
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1543,6 +1657,19 @@ fun TilingConfigSection(
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "tile_phase"
+            )
+            WorkmanshipPricingCard(
+                title = "Tiler Screeding & Laying Workmanship Pay",
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦3.5k / 1 m²", 1.0, 3500.0),
+                    LaborRatePreset("₦165k / 50 m²", 50.0, 165000.0),
+                    LaborRatePreset("₦320k / 100 m²", 100.0, 320000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "tile_labor"
             )
 
             EnumDropdownField(
@@ -1743,6 +1870,19 @@ fun PopConfigSection(
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
                 testTagPrefix = "pop_phase"
+            )
+            WorkmanshipPricingCard(
+                title = "P.O.P. Casting & Ceiling Workmanship Pay",
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦4.5k / 1 m²", 1.0, 4500.0),
+                    LaborRatePreset("₦215k / 50 m²", 50.0, 215000.0),
+                    LaborRatePreset("₦410k / 100 m²", 100.0, 410000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "pop_labor"
             )
 
             if (config.approach != PopApproach.WALL_SKIMMING_AND_CORNICE) {

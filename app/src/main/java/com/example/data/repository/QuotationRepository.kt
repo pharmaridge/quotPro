@@ -67,7 +67,21 @@ class QuotationRepository(
 
     fun observeMarketRatesMap(): Flow<Map<String, Double>> {
         return dao.observeAllRates().map { list ->
-            list.associate { it.rateKey to it.unitPriceNgn }
+            list.associate { it.rateKey to it.effectiveUnitPriceNgn() }
+        }
+    }
+
+    fun observeMarketRatesBatchSpecs(): Flow<Map<String, Pair<Double, Double>>> {
+        return dao.observeAllRates().map { list ->
+            list.filter { it.unitQuantity > 1.0 }
+                .associate { it.rateKey to (it.unitPriceNgn to it.unitQuantity.coerceAtLeast(1.0)) }
+        }
+    }
+
+    fun observeMarketRatesBatchSpecs(userId: String): Flow<Map<String, Pair<Double, Double>>> {
+        return dao.observeRatesForUser(userId).map { list ->
+            list.filter { it.unitQuantity > 1.0 }
+                .associate { it.rateKey to (it.unitPriceNgn to it.unitQuantity.coerceAtLeast(1.0)) }
         }
     }
 
@@ -120,7 +134,8 @@ class QuotationRepository(
         label: String,
         category: String,
         unit: String,
-        unitPriceNgn: Double
+        unitPriceNgn: Double,
+        unitQuantity: Double = 1.0
     ) {
         val key = "custom_mat_${UUID.randomUUID().toString().take(8)}"
         dao.upsertRate(
@@ -130,6 +145,7 @@ class QuotationRepository(
                 category = category,
                 unitPriceNgn = unitPriceNgn.coerceAtLeast(0.0),
                 unit = unit.trim().ifBlank { "unit" },
+                unitQuantity = unitQuantity.coerceAtLeast(1.0),
                 isCustom = true,
                 ownerUserId = ownerUserId,
                 updatedAt = System.currentTimeMillis()
@@ -142,7 +158,10 @@ class QuotationRepository(
     }
 
     suspend fun saveArtisanService(service: ArtisanServiceEntity): Long {
-        val updated = service.copy(updatedAt = System.currentTimeMillis())
+        val updated = service.copy(
+            unitQuantity = service.unitQuantity.coerceAtLeast(1.0),
+            updatedAt = System.currentTimeMillis()
+        )
         return if (updated.id == 0L) {
             artisanServiceDao.insertService(updated)
         } else {
@@ -158,7 +177,8 @@ class QuotationRepository(
         description: String,
         unitLabel: String,
         unitPriceNgn: Double,
-        estimatedDays: Int
+        estimatedDays: Int,
+        unitQuantity: Double = 1.0
     ): Long {
         val code = "svc_custom_${UUID.randomUUID().toString().take(8)}"
         return artisanServiceDao.insertService(
@@ -170,6 +190,7 @@ class QuotationRepository(
                 description = description.trim(),
                 unitLabel = unitLabel.trim().ifBlank { "service" },
                 unitPriceNgn = unitPriceNgn.coerceAtLeast(0.0),
+                unitQuantity = unitQuantity.coerceAtLeast(1.0),
                 estimatedDays = estimatedDays.coerceAtLeast(1),
                 isCustom = true,
                 updatedAt = System.currentTimeMillis()
