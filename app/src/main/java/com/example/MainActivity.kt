@@ -99,8 +99,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(builderState.savedQuoteId) {
                     val savedId = builderState.savedQuoteId
                     if (savedId != null && savedId > 0L) {
+                        val isRevision = builderState.lastSaveWasRevision
                         quoteViewModel.clearSavedFlag()
-                        authViewModel.onLocalQuoteCreated()
+                        if (!isRevision) {
+                            authViewModel.onLocalQuoteCreated()
+                        }
                         pendingOpenQuoteId = savedId
                     }
                 }
@@ -348,7 +351,22 @@ private fun AuthenticatedAppShell(
                             onOpenQuote = { id ->
                                 navController.navigate("${Routes.QUOTE_DETAIL}/$id")
                             },
-                            onDeleteQuote = quoteViewModel::deleteQuote
+                            onDeleteQuote = quoteViewModel::deleteQuote,
+                            onReviseQuote = { details ->
+                                if (quoteViewModel.openSavedQuoteForEdit(details)) {
+                                    navController.navigate(Routes.QUOTE_BUILDER)
+                                }
+                            },
+                            onDuplicateQuote = { details ->
+                                if (quoteViewModel.duplicateQuote(details, session, nowEpoch, isClockTampered)) {
+                                    navController.navigate(Routes.QUOTE_BUILDER)
+                                }
+                            },
+                            onUpdateQuoteStatus = quoteViewModel::updateQuoteStatus,
+                            onCreateQuoteForCustomer = { customer, trade, mode ->
+                                quoteViewModel.startNewQuoteForCustomer(customer, trade, mode)
+                                navController.navigate(Routes.QUOTE_BUILDER)
+                            }
                         )
                     }
 
@@ -461,6 +479,54 @@ private fun AuthenticatedAppShell(
                                     authoritativeNowEpoch = nowEpoch,
                                     clockTampered = isClockTampered
                                 )
+                            },
+                            onEditLineItemDetails = quoteViewModel::updateLineItemDetails,
+                            onAddCustomLineItem = quoteViewModel::addCustomLineItemToDraft,
+                            onRemoveLineItem = quoteViewModel::removeLineItemFromDraft,
+                            onResetLineItem = quoteViewModel::resetLineItemOverride,
+                            onRestoreExcludedItems = quoteViewModel::restoreAllExcludedItems,
+                            onRecalculateFromMeasurements = quoteViewModel::recalculateFromMeasurements,
+                            onQuickCreateCustomer = { name, phone, email, company, address, notes ->
+                                quoteViewModel.saveCustomerQuickInBuilder(
+                                    ownerUserId = session.userId,
+                                    fullName = name,
+                                    phone = phone,
+                                    email = email,
+                                    companyOrLabel = company,
+                                    siteAddress = address,
+                                    notes = notes
+                                )
+                            },
+                            onQuickCreateProject = { title, address, trade, desc, customerId, startEpoch ->
+                                quoteViewModel.createProjectQuickInBuilder(
+                                    ownerUserId = session.userId,
+                                    title = title,
+                                    siteAddress = address,
+                                    tradeCategory = trade,
+                                    description = desc,
+                                    customerId = customerId,
+                                    startDateEpoch = startEpoch
+                                )
+                            },
+                            onQuickAddService = { name, trade, desc, unit, price, days, batchQty ->
+                                quoteViewModel.addAndSelectQuickServiceInBuilder(
+                                    ownerUserId = session.userId,
+                                    name = name,
+                                    tradeCategory = trade,
+                                    description = desc,
+                                    unitLabel = unit,
+                                    unitPriceNgn = price,
+                                    estimatedDays = days,
+                                    unitQuantity = batchQty
+                                )
+                            },
+                            onSaveAsCopy = {
+                                quoteViewModel.saveCurrentQuote(
+                                    session = session,
+                                    authoritativeNowEpoch = nowEpoch,
+                                    clockTampered = isClockTampered,
+                                    saveAsNewCopy = true
+                                )
                             }
                         )
                     }
@@ -481,14 +547,36 @@ private fun AuthenticatedAppShell(
                             onBack = { navController.popBackStack() },
                             onUpdateStatus = quoteViewModel::updateQuoteStatus,
                             onUpdateNotes = quoteViewModel::updateSavedQuoteNotes,
-                            onUpdateSavedLineItem = quoteViewModel::updateSavedLineItem,
+                            onUpdateSavedLineItem = { qId, itemId, qty, rate ->
+                                quoteViewModel.updateSavedLineItem(qId, itemId, qty, rate)
+                            },
                             onDuplicateQuote = { details ->
                                 if (quoteViewModel.duplicateQuote(details, session, nowEpoch, isClockTampered)) {
                                     navController.navigate(Routes.QUOTE_BUILDER)
                                 }
                             },
                             onGeneratePdf = { quoteViewModel.generatePdfForSelected(context, session) },
-                            onPrintPdf = { quoteViewModel.printSelectedQuote(context, session) }
+                            onPrintPdf = { quoteViewModel.printSelectedQuote(context, session) },
+                            onEditInBuilder = { details ->
+                                if (quoteViewModel.openSavedQuoteForEdit(details)) {
+                                    navController.navigate(Routes.QUOTE_BUILDER)
+                                }
+                            },
+                            onUpdateHeaderAndLogistics = quoteViewModel::updateSavedQuoteHeaderAndLogistics,
+                            onUpdateSavedLineItemFull = { qId, itemId, name, spec, qty, unit, rate ->
+                                quoteViewModel.updateSavedLineItem(
+                                    quotationId = qId,
+                                    itemId = itemId,
+                                    newQuantity = qty,
+                                    newUnitPrice = rate,
+                                    newName = name,
+                                    newSpecification = spec,
+                                    newUnit = unit
+                                )
+                            },
+                            onAddSavedLineItem = quoteViewModel::addSavedLineItem,
+                            onDeleteSavedLineItem = quoteViewModel::deleteSavedLineItem,
+                            onUpdateStageDuration = quoteViewModel::updateSavedStageDuration
                         )
                     }
                 }

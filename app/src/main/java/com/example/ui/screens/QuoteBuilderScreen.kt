@@ -15,13 +15,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,7 +47,11 @@ import com.example.domain.model.LineItemDraft
 import com.example.domain.model.PractitionerTier
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.TradeType
+import com.example.ui.components.AddCustomLineItemDialog
 import com.example.ui.components.DatePickerField
+import com.example.ui.components.EditLineItemFlexibleDialog
+import com.example.ui.components.PaymentTermsPresetStrip
+import com.example.ui.components.QuickSiteServiceDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.ui.components.tradeIconFor
@@ -67,14 +75,32 @@ fun QuoteBuilderScreen(
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit,
     onEditLineItem: (String, Double, Double) -> Unit,
     onEditStageDays: (String, Int) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onEditLineItemDetails: (String, String?, String?, Double, String?, Double) -> Unit = { id, _, _, q, _, r ->
+        onEditLineItem(id, q, r)
+    },
+    onAddCustomLineItem: (LineItemCategory, String, String, Double, String, Double, Int, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onRemoveLineItem: (LineItemDraft) -> Unit = {},
+    onResetLineItem: (LineItemDraft) -> Unit = {},
+    onRestoreExcludedItems: () -> Unit = {},
+    onRecalculateFromMeasurements: () -> Unit = {},
+    onQuickCreateCustomer: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    onQuickCreateProject: (String, String, TradeType, String, Long?, Long) -> Unit = { _, _, _, _, _, _ -> },
+    onQuickAddService: (String, TradeType, String, String, Double, Int, Double) -> Unit = { _, _, _, _, _, _, _ -> },
+    onSaveAsCopy: (() -> Unit)? = null
 ) {
     var currentStep by remember { mutableIntStateOf(0) }
     var step1Tab by remember { mutableIntStateOf(0) }
     var editingItem by remember { mutableStateOf<LineItemDraft?>(null) }
+    var showAddCustomItemDialog by remember { mutableStateOf(false) }
+    var showQuickClientDialog by remember { mutableStateOf(false) }
+    var showQuickProjectDialog by remember { mutableStateOf(false) }
+    var showQuickServiceDialog by remember { mutableStateOf(false) }
+    var showQuickFinancialEditDialog by remember { mutableStateOf(false) }
     var servicesExpanded by remember { mutableStateOf(state.selectedServices.isNotEmpty()) }
     val scrollState = rememberScrollState()
     val enabledTrades = remember(session) { session.enabledTrades() }
+    val isRevising = state.editingQuoteId != null
 
     BackHandler(enabled = currentStep > 0) {
         currentStep = (currentStep - 1).coerceAtLeast(0)
@@ -95,7 +121,11 @@ fun QuoteBuilderScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Create Quotation", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (isRevising) "Revise ${state.editingQuoteNumber ?: "Quote"}" else "Create Quotation",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel}",
                             style = MaterialTheme.typography.labelMedium,
@@ -168,6 +198,17 @@ fun QuoteBuilderScreen(
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             } else {
+                                if (isRevising && onSaveAsCopy != null && !session.isAdmin && session.hasRemainingQuoteCapacity()) {
+                                    OutlinedButton(
+                                        onClick = onSaveAsCopy,
+                                        enabled = !state.isSaving,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("save_quote_copy_button")
+                                    ) {
+                                        Text("Save Copy")
+                                    }
+                                }
                                 Button(
                                     onClick = onSave,
                                     enabled = !state.isSaving,
@@ -177,7 +218,7 @@ fun QuoteBuilderScreen(
                                 ) {
                                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Save Quote")
+                                    Text(if (isRevising) "Update Quote" else "Save Quote")
                                 }
                             }
                         }
@@ -206,6 +247,53 @@ fun QuoteBuilderScreen(
                     onSelectStep = { currentStep = it }
                 )
 
+                if (isRevising) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Revising ${state.editingQuoteNumber ?: "saved quote"} in place",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = if (state.duplicatedDraftBase != null) {
+                                        "Saved line items preserved (does not use another quote slot)."
+                                    } else {
+                                        "Recalculating live from measurements."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            if (state.duplicatedDraftBase != null) {
+                                TextButton(
+                                    onClick = onRecalculateFromMeasurements,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("builder_recalc_fresh_btn")
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Fresh Calc")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 when (currentStep) {
                     0 -> BuilderStepOneClientAndMode(
                         session = session,
@@ -218,6 +306,8 @@ fun QuoteBuilderScreen(
                         onSelectTrade = onSelectTrade,
                         onSelectCustomer = onSelectCustomer,
                         onSelectProject = onSelectProject,
+                        onQuickAddClient = { showQuickClientDialog = true },
+                        onQuickAddProject = { showQuickProjectDialog = true },
                         onUpdateState = onUpdateState
                     )
 
@@ -228,6 +318,7 @@ fun QuoteBuilderScreen(
                         onToggleExpandServices = { servicesExpanded = !servicesExpanded },
                         onToggleService = onToggleService,
                         onUpdateServiceQty = onUpdateServiceQty,
+                        onQuickAddService = { showQuickServiceDialog = true },
                         onUpdateState = onUpdateState
                     )
 
@@ -239,6 +330,9 @@ fun QuoteBuilderScreen(
                             step1Tab = 1
                         },
                         onEditLineItem = { editingItem = it },
+                        onAddCustomLineItemClick = { showAddCustomItemDialog = true },
+                        onRestoreExcludedItems = onRestoreExcludedItems,
+                        onOpenQuickFinancialEdit = { showQuickFinancialEditDialog = true },
                         onEditStageDays = onEditStageDays
                     )
                 }
@@ -249,46 +343,101 @@ fun QuoteBuilderScreen(
     }
 
     editingItem?.let { item ->
-        var qtyInput by remember(item.id) { mutableStateOf(Formatters.formatQty(item.quantity)) }
-        var rateInput by remember(item.id) { mutableStateOf(item.unitPrice.toLong().toString()) }
-        AlertDialog(
-            onDismissRequest = { editingItem = null },
-            title = { Text("Adjust Line Item") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(item.name, style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = qtyInput,
-                        onValueChange = { qtyInput = it },
-                        label = { Text("Quantity (${item.unit})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = rateInput,
-                        onValueChange = { rateInput = it },
-                        label = { Text("Unit Rate (₦)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+        val isCatalogOrBase = !item.id.startsWith("custom_") && !item.id.startsWith("svc_")
+        val stableKey = item.id.removePrefix("stable::")
+        val hasOverride = isCatalogOrBase && (
+            state.lineItemOverrides.containsKey(stableKey) ||
+                state.lineItemLabelOverrides.containsKey(stableKey)
+            )
+        EditLineItemFlexibleDialog(
+            title = "Adjust Line Item",
+            initialName = item.name,
+            initialSpecification = item.specification,
+            initialQuantity = item.quantity,
+            initialUnit = item.unit,
+            initialUnitPrice = item.unitPrice,
+            canResetOverride = hasOverride,
+            onResetOverride = if (hasOverride) {
+                {
+                    onResetLineItem(item)
+                    editingItem = null
+                }
+            } else null,
+            onDelete = {
+                onRemoveLineItem(item)
+                editingItem = null
+            },
+            onDismiss = { editingItem = null },
+            onApply = { newName, newSpec, newQty, newUnit, newRate ->
+                onEditLineItemDetails(item.id, newName, newSpec, newQty, newUnit, newRate)
+                editingItem = null
+            }
+        )
+    }
+
+    if (showAddCustomItemDialog) {
+        val stageOptions = remember(state.editableDraft?.stages) {
+            state.editableDraft?.stages?.map { it.stageOrder to it.stageName }.orEmpty()
+        }
+        AddCustomLineItemDialog(
+            stageOptions = stageOptions,
+            onDismiss = { showAddCustomItemDialog = false },
+            onAdd = { cat, name, spec, qty, unit, rate, stageOrder, stageName ->
+                onAddCustomLineItem(cat, name, spec, qty, unit, rate, stageOrder, stageName)
+                showAddCustomItemDialog = false
+            }
+        )
+    }
+
+    if (showQuickClientDialog) {
+        ClientEditorDialog(
+            initial = null,
+            onDismiss = { showQuickClientDialog = false },
+            onSave = { name, phone, email, company, addr, notes ->
+                onQuickCreateCustomer(name, phone, email, company, addr, notes)
+                showQuickClientDialog = false
+            }
+        )
+    }
+
+    if (showQuickProjectDialog) {
+        ProjectFormDialog(
+            enabledTrades = enabledTrades,
+            savedCustomers = savedCustomers,
+            onDismiss = { showQuickProjectDialog = false },
+            onSubmit = { title, addr, trade, desc, _, customerId, startEpoch ->
+                onQuickCreateProject(title, addr, trade, desc, customerId, startEpoch)
+                showQuickProjectDialog = false
+            }
+        )
+    }
+
+    if (showQuickServiceDialog) {
+        QuickSiteServiceDialog(
+            defaultTrade = state.selectedTrade,
+            onDismiss = { showQuickServiceDialog = false },
+            onAdd = { name, trade, desc, unitLabel, price, days, batchQty ->
+                onQuickAddService(name, trade, desc, unitLabel, price, days, batchQty)
+                servicesExpanded = true
+                showQuickServiceDialog = false
+            }
+        )
+    }
+
+    if (showQuickFinancialEditDialog) {
+        QuickStep3FinancialEditDialog(
+            state = state,
+            onDismiss = { showQuickFinancialEditDialog = false },
+            onApply = { workers, customLabor, logistics, notes ->
+                onUpdateState {
+                    it.copy(
+                        workerCount = workers.coerceAtLeast(1),
+                        customLaborFee = customLabor,
+                        logisticsFee = logistics.coerceAtLeast(0.0),
+                        notes = notes
                     )
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val q = qtyInput.toDoubleOrNull() ?: item.quantity
-                        val r = rateInput.toDoubleOrNull() ?: item.unitPrice
-                        onEditLineItem(item.id, q, r)
-                        editingItem = null
-                    }
-                ) {
-                    Text("Apply")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingItem = null }) { Text("Cancel") }
+                showQuickFinancialEditDialog = false
             }
         )
     }
@@ -356,6 +505,8 @@ private fun BuilderStepOneClientAndMode(
     onSelectTrade: (TradeType) -> Unit,
     onSelectCustomer: (CustomerProfileEntity) -> Unit,
     onSelectProject: (ProjectWithQuotations?) -> Unit,
+    onQuickAddClient: () -> Unit,
+    onQuickAddProject: () -> Unit,
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
 ) {
     Surface(
@@ -525,7 +676,40 @@ private fun BuilderStepOneClientAndMode(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Client & Job Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Client & Job Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = onQuickAddClient,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("builder_quick_add_client_btn")
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("New Client", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FilledTonalButton(
+                        onClick = onQuickAddProject,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("builder_quick_add_project_btn")
+                    ) {
+                        Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("New Project", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (savedProjects.isNotEmpty()) {
                     Text(
                         text = "Add to Existing Project",
@@ -634,6 +818,7 @@ private fun BuilderStepTwoSpecsAndScope(
     onToggleExpandServices: () -> Unit,
     onToggleService: (ArtisanServiceEntity) -> Unit,
     onUpdateServiceQty: (Long, Double) -> Unit,
+    onQuickAddService: () -> Unit,
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
 ) {
     val isMaintenance = state.executionMode == QuoteExecutionMode.MAINTENANCE
@@ -785,40 +970,62 @@ private fun BuilderStepTwoSpecsAndScope(
             }
         }
     } else {
-        // Collapsible Artisan Services
-        if (availableServices.isNotEmpty()) {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Collapsible Artisan Services + Inline Quick Add
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clickable(onClick = onToggleExpandServices),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Column {
-                                Text("Optional Extra Site Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = if (state.selectedServices.isEmpty()) "Tap to add extra jobs (${availableServices.size} available)" else "${state.selectedServices.size} added",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                        Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Optional Extra Site Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (state.selectedServices.isEmpty()) "Tap to add extra jobs (${availableServices.size} available)" else "${state.selectedServices.size} added",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         Icon(
                             imageVector = if (servicesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = if (servicesExpanded) "Hide extra services" else "Show extra services"
                         )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalButton(
+                        onClick = onQuickAddService,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("builder_quick_add_service_btn")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Custom")
+                    }
+                }
 
-                    AnimatedVisibility(visible = servicesExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AnimatedVisibility(visible = servicesExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (availableServices.isEmpty()) {
+                            Text(
+                                text = "Tap Custom above to create an extra service right now.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
                             availableServices.forEach { svc ->
                                 val selected = state.selectedServices.find { it.serviceId == svc.id }
                                 Surface(
@@ -1001,21 +1208,10 @@ private fun BuilderStepTwoSpecsAndScope(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(
-                        listOf(
-                            "70% Mobilization • 14-day material price validity" to "70% Mobilization (14d)",
-                            "60% Deposit • 30% Mid-Work • 10% Handover" to "60 / 30 / 10 Split",
-                            "Material price valid 7 days; client provides water & site access" to "7-Day Price Validity"
-                        )
-                    ) { (presetText, chipLabel) ->
-                        FilterChip(
-                            selected = state.notes.contains(presetText, ignoreCase = true),
-                            onClick = { onUpdateState { it.copy(notes = presetText) } },
-                            label = { Text(chipLabel) }
-                        )
-                    }
-                }
+                PaymentTermsPresetStrip(
+                    currentNotes = state.notes,
+                    onSelectPreset = { preset -> onUpdateState { it.copy(notes = preset) } }
+                )
             }
         }
     }
@@ -1028,6 +1224,9 @@ private fun BuilderStepThreeReviewAndSave(
     state: QuoteBuilderState,
     onJumpToClientStep: () -> Unit,
     onEditLineItem: (LineItemDraft) -> Unit,
+    onAddCustomLineItemClick: () -> Unit,
+    onRestoreExcludedItems: () -> Unit,
+    onOpenQuickFinancialEdit: () -> Unit,
     onEditStageDays: (String, Int) -> Unit
 ) {
     val draft = state.editableDraft ?: return
@@ -1102,7 +1301,23 @@ private fun BuilderStepThreeReviewAndSave(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Quote Cost Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Quote Cost Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(
+                        onClick = onOpenQuickFinancialEdit,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("builder_step3_quick_edit_fees_btn")
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Edit Fees & Terms")
+                    }
+                }
                 Text(
                     text = "Client: ${state.clientName.ifBlank { "(Not entered yet)" }} • Prepared by ${session.businessName}",
                     style = MaterialTheme.typography.bodySmall,
@@ -1211,12 +1426,64 @@ private fun BuilderStepThreeReviewAndSave(
             }
         }
     } else {
-        // Stage-by-Stage Itemized Breakdown Cards + Horizontal Stage Filter
-        Text(
-            text = "Price Breakdown by Stage (Tap Any Row to Edit)",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+        // Stage-by-Stage Itemized Breakdown Cards + Horizontal Stage Filter + Add Custom Item
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = "Price Breakdown by Stage",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Tap any row to edit, rename, or remove",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            FilledTonalButton(
+                onClick = onAddCustomLineItemClick,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("builder_add_custom_item_btn")
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add Item")
+            }
+        }
+        if (state.excludedItemKeys.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${state.excludedItemKeys.size} catalog item(s) removed from BOQ",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = onRestoreExcludedItems,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("builder_restore_excluded_btn")
+                    ) {
+                        Text("Restore All")
+                    }
+                }
+            }
+        }
         if (groupedStages.size > 1) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -1366,4 +1633,109 @@ private fun SummaryRow(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
+}
+
+@Composable
+private fun QuickStep3FinancialEditDialog(
+    state: QuoteBuilderState,
+    onDismiss: () -> Unit,
+    onApply: (workers: Int, customLaborFee: Double?, logisticsFee: Double, notes: String) -> Unit
+) {
+    val autoLabor = state.editableDraft?.effectiveLaborFee ?: 0.0
+    var workersText by remember { mutableStateOf(state.workerCount.toString()) }
+    var laborText by remember {
+        mutableStateOf(
+            state.customLaborFee?.toLong()?.toString() ?: autoLabor.toLong().toString()
+        )
+    }
+    var laborOverridden by remember { mutableStateOf(state.customLaborFee != null) }
+    var logisticsText by remember { mutableStateOf(state.logisticsFee.toLong().toString()) }
+    var notesDraft by remember { mutableStateOf(state.notes) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quick Edit Fees & Terms") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = workersText,
+                        onValueChange = { workersText = it },
+                        label = { Text("Workers") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = laborText,
+                        onValueChange = {
+                            laborText = it
+                            laborOverridden = it.isNotBlank()
+                        },
+                        label = { Text(if (laborOverridden) "Labor Override (₦)" else "Labor Auto (₦)") },
+                        trailingIcon = if (laborOverridden) {
+                            {
+                                TextButton(
+                                    onClick = {
+                                        laborOverridden = false
+                                        laborText = autoLabor.toLong().toString()
+                                    }
+                                ) {
+                                    Text("Auto", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        } else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1.5f)
+                    )
+                }
+                OutlinedTextField(
+                    value = logisticsText,
+                    onValueChange = { logisticsText = it },
+                    label = { Text("Transport & Delivery (₦)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notesDraft,
+                    onValueChange = { notesDraft = it },
+                    label = { Text("Payment Terms / Client Note") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PaymentTermsPresetStrip(
+                    currentNotes = notesDraft,
+                    onSelectPreset = { notesDraft = it }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val w = workersText.toIntOrNull()?.coerceAtLeast(1) ?: state.workerCount
+                    val customL = if (laborOverridden) laborText.toDoubleOrNull()?.coerceAtLeast(0.0) else null
+                    val logFee = logisticsText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: state.logisticsFee
+                    onApply(w, customL, logFee, notesDraft)
+                },
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Update Summary")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }

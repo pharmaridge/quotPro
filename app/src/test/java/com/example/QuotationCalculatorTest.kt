@@ -2,9 +2,20 @@
 package com.example
 
 import com.example.data.local.ArtisanServiceEntity
+import com.example.data.local.CustomerProfileEntity
 import com.example.data.local.MaterialRateEntity
+import com.example.data.local.ProjectEntity
+import com.example.data.local.ProjectStageEntity
+import com.example.data.local.ProjectWithQuotations
+import com.example.data.local.QuotationEntity
+import com.example.data.local.QuotationItemEntity
+import com.example.data.local.QuotationWithDetails
+import com.example.data.repository.QuotationRepository
 import com.example.domain.calculator.QuotationCalculator
 import com.example.domain.model.*
+import com.example.ui.screens.QuoteSortOrder
+import com.example.ui.screens.filterAndSortQuotations
+import com.example.ui.screens.filterProjectsList
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -1064,5 +1075,185 @@ class QuotationCalculatorTest {
             )
             assertTrue("Expected finite grandTotal for ${draft.tradeType}", draft.grandTotal.isFinite() && draft.grandTotal > 0.0)
         }
+    }
+
+    @Test
+    fun savedQuotationTotalsAndStageDatesRecalculateAccuratelyForFlexibleEdits() {
+        val itemsWithLabor = listOf(
+            QuotationItemEntity(
+                id = 1L,
+                quotationId = 10L,
+                category = LineItemCategory.MATERIAL.name,
+                name = "Portland Cement",
+                specification = "50kg",
+                quantity = 10.0,
+                unit = "bag",
+                unitPrice = 9500.0,
+                totalPrice = 95000.0,
+                stageOrder = 1
+            ),
+            QuotationItemEntity(
+                id = 2L,
+                quotationId = 10L,
+                category = LineItemCategory.SERVICE.name,
+                name = "Soil Check",
+                specification = "Site test",
+                quantity = 1.0,
+                unit = "visit",
+                unitPrice = 20000.0,
+                totalPrice = 20000.0,
+                stageOrder = 0
+            ),
+            QuotationItemEntity(
+                id = 3L,
+                quotationId = 10L,
+                category = LineItemCategory.DAMAGES_PLUS.name,
+                name = "Breakage Buffer",
+                specification = "Plus",
+                quantity = 5.0,
+                unit = "block",
+                unitPrice = 1000.0,
+                totalPrice = 5000.0,
+                stageOrder = 1
+            ),
+            QuotationItemEntity(
+                id = 4L,
+                quotationId = 10L,
+                category = LineItemCategory.DAMAGES_MINUS.name,
+                name = "Trade Discount",
+                specification = "Credit",
+                quantity = 1.0,
+                unit = "lot",
+                unitPrice = 3000.0,
+                totalPrice = 3000.0,
+                stageOrder = 1
+            ),
+            QuotationItemEntity(
+                id = 5L,
+                quotationId = 10L,
+                category = LineItemCategory.LABOR.name,
+                name = "Mason Workmanship",
+                specification = "Lot",
+                quantity = 2.0,
+                unit = "150-block lot",
+                unitPrice = 17000.0,
+                totalPrice = 34000.0,
+                stageOrder = 1
+            )
+        )
+
+        val totals = QuotationRepository.computeSavedQuotationTotals(
+            items = itemsWithLabor,
+            fallbackLaborFee = 50000.0,
+            logisticsFee = 15000.0
+        )
+        assertEquals(95000.0, totals.materialsSubtotal, 0.01)
+        assertEquals(20000.0, totals.servicesSubtotal, 0.01)
+        assertEquals(5000.0, totals.damagesPlusTotal, 0.01)
+        assertEquals(3000.0, totals.damagesMinusTotal, 0.01)
+        assertEquals(34000.0, totals.laborFee, 0.01)
+        // 95,000 + 20,000 + (5,000 - 3,000) + 34,000 + 15,000 = 166,000
+        assertEquals(166000.0, totals.grandTotal, 0.01)
+
+        // When no LABOR line items exist & last labor line was explicitly deleted:
+        val nonLaborOnly = itemsWithLabor.filterNot { it.category == LineItemCategory.LABOR.name }
+        val zeroedTotals = QuotationRepository.computeSavedQuotationTotals(
+            items = nonLaborOnly,
+            fallbackLaborFee = 50000.0,
+            logisticsFee = 15000.0,
+            zeroLaborWhenNoLaborItems = true
+        )
+        assertEquals(0.0, zeroedTotals.laborFee, 0.01)
+        assertEquals(132000.0, zeroedTotals.grandTotal, 0.01)
+
+        // When no LABOR line items exist (lump-sum quote) & non-labor item is deleted, keep fallbackLaborFee:
+        val preservedLumpTotals = QuotationRepository.computeSavedQuotationTotals(
+            items = nonLaborOnly,
+            fallbackLaborFee = 50000.0,
+            logisticsFee = 15000.0,
+            zeroLaborWhenNoLaborItems = false
+        )
+        assertEquals(50000.0, preservedLumpTotals.laborFee, 0.01)
+        assertEquals(182000.0, preservedLumpTotals.grandTotal, 0.01)
+
+        // Stage schedule cascade verification:
+        val oneDayMs = 86_400_000L
+        val cascaded = QuotationRepository.recalculateSavedStageDates(
+            stages = listOf(
+                ProjectStageEntity(id = 2L, quotationId = 10L, stageOrder = 2, stageName = "Lintel", durationDays = 4, milestonePercent = 50, estimatedCompletionEpoch = 0L),
+                ProjectStageEntity(id = 1L, quotationId = 10L, stageOrder = 1, stageName = "Substructure", durationDays = 3, milestonePercent = 50, estimatedCompletionEpoch = 0L)
+            ),
+            startDateEpoch = startEpoch
+        )
+        assertEquals(1, cascaded[0].stageOrder)
+        assertEquals(startEpoch + 3 * oneDayMs, cascaded[0].estimatedCompletionEpoch)
+        assertEquals(2, cascaded[1].stageOrder)
+        assertEquals(startEpoch + 7 * oneDayMs, cascaded[1].estimatedCompletionEpoch)
+    }
+
+    @Test
+    fun dashboardQuoteAndProjectFilterAndSortHelpersWorkAccurately() {
+        fun sampleQuote(id: Long, client: String, trade: TradeType, status: String, total: Double, updated: Long, projectId: Long?): QuotationWithDetails {
+            return QuotationWithDetails(
+                quotation = QuotationEntity(
+                    id = id,
+                    ownerUserId = "u1",
+                    projectId = projectId,
+                    quoteNumber = "QR-00$id",
+                    tradeType = trade.name,
+                    title = "Job $id",
+                    scopeSummary = "Scope",
+                    dimensionSummary = "Dim",
+                    clientName = client,
+                    clientPhone = "0801",
+                    clientAddress = "Lagos",
+                    preparedByName = "Engr",
+                    businessName = "Biz",
+                    businessPhone = "0802",
+                    businessAddress = "Abuja",
+                    projectStartDateEpoch = startEpoch,
+                    workerCount = 2,
+                    materialsSubtotal = total,
+                    damagesPlusTotal = 0.0,
+                    damagesMinusTotal = 0.0,
+                    laborFee = 0.0,
+                    logisticsFee = 0.0,
+                    grandTotal = total,
+                    status = status,
+                    updatedAt = updated
+                ),
+                items = emptyList(),
+                stages = emptyList()
+            )
+        }
+
+        val q1 = sampleQuote(1L, "Zainab Musa", TradeType.BLOCKWORK, "DRAFT", 250_000.0, 1000L, 11L)
+        val q2 = sampleQuote(2L, "Ada Obi", TradeType.SOLAR, "SENT", 950_000.0, 3000L, 12L)
+        val q3 = sampleQuote(3L, "Bola Ade", TradeType.SOLAR, "APPROVED", 450_000.0, 2000L, 12L)
+        val all = listOf(q1, q2, q3)
+
+        // Highest total first
+        assertEquals(listOf(2L, 3L, 1L), filterAndSortQuotations(all, "", null, null, null, QuoteSortOrder.HIGHEST_TOTAL).map { it.quotation.id })
+        // Lowest total first
+        assertEquals(listOf(1L, 3L, 2L), filterAndSortQuotations(all, "", null, null, null, QuoteSortOrder.LOWEST_TOTAL).map { it.quotation.id })
+        // Client A-Z
+        assertEquals(listOf(2L, 3L, 1L), filterAndSortQuotations(all, "", null, null, null, QuoteSortOrder.CLIENT_AZ).map { it.quotation.id })
+        // Combined trade + status + project filter
+        assertEquals(listOf(3L), filterAndSortQuotations(all, "bola", TradeType.SOLAR, "APPROVED", 12L, QuoteSortOrder.NEWEST).map { it.quotation.id })
+
+        val projects = listOf(
+            ProjectWithQuotations(
+                project = ProjectEntity(id = 11L, ownerUserId = "u1", title = "Lekki Duplex", siteAddress = "Lekki Phase 1", tradeCategory = TradeType.BLOCKWORK.name, status = "IN_PROGRESS"),
+                quotations = emptyList(),
+                customerProfile = CustomerProfileEntity(id = 5L, ownerUserId = "u1", fullName = "Chief Okafor")
+            ),
+            ProjectWithQuotations(
+                project = ProjectEntity(id = 12L, ownerUserId = "u1", title = "Gwarinpa Inverter", siteAddress = "Abuja", tradeCategory = TradeType.SOLAR.name, status = "COMPLETED"),
+                quotations = emptyList(),
+                customerProfile = null
+            )
+        )
+        assertEquals(listOf(11L), filterProjectsList(projects, "Okafor", "IN_PROGRESS").map { it.project.id })
+        assertEquals(listOf(12L), filterProjectsList(projects, "Abuja", null).map { it.project.id })
     }
 }

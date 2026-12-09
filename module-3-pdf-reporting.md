@@ -4,7 +4,9 @@
 - **PDF & Print Engines**:
   - `app/src/main/java/com/example/pdf/QuotePdfGenerator.kt`
   - `app/src/main/java/com/example/pdf/QuotationPdfPrintService.kt`
-- **UI**: `app/src/main/java/com/example/ui/screens/QuoteDetailScreen.kt`
+- **UI**:
+  - `app/src/main/java/com/example/ui/screens/QuoteDetailScreen.kt`
+  - `app/src/main/java/com/example/ui/components/QuoteLineItemDialogs.kt`
 - **Formatting & FileProvider**:
   - `app/src/main/java/com/example/util/Formatters.kt`
   - `app/src/main/res/xml/file_paths.xml`
@@ -29,6 +31,7 @@
 | 2026-12-08 | Added top-of-file Agent Protocol directives | `QuotePdfGenerator.kt`, `QuoteDetailScreen.kt` | Protocol rollout across M3 PDF generator & detail viewer | Worked |
 | 2026-12-08 | Organized `QuoteDetailScreen` with Material 3 `PrimaryTabRow` (`Overview`, `Stage BOQ` + stage filters, `Timeline & Notes`) | `QuoteDetailScreen.kt` | Eliminate long vertical scrolling while keeping branding header, status chips, and PDF bottom bar accessible | Worked |
 | 2026-12-09 | Upgraded `QuotePdfGenerator.drawFinancialSummary` grand total banner (`50f` height, pure black background `#000000` with crisp pure white bold typography `11.4f` label / `16.0f` monospace Naira total) | `QuotePdfGenerator.kt` | Ensure the final payable grand total prints in bold high-contrast white-on-black | Worked |
+| 2026-12-09 | Upgraded `QuoteDetailScreen` for full post-save flexibility: TopBar `Revise quote in builder`, `EditSavedQuoteHeaderDialog` (title/client/crew/transport/start date), `AddCustomLineItemDialog` (`+ Add Item`), full `EditLineItemFlexibleDialog` (name/spec/qty/unit/rate/delete), `-`/`+` stage duration steppers recalculating milestone dates, & `PaymentTermsPresetStrip` on Notes | `QuoteDetailScreen.kt`, `QuoteLineItemDialogs.kt`, `QuoteViewModel.kt`, `QuotationRepository.kt`, `MainActivity.kt`, `QuotationCalculatorTest.kt` | Eliminate locked read-only fields on saved quotes while keeping totals and dates synchronized with Room & PDFs | Worked |
 
 ## 4. Protected Fixes
 - **Monochrome Stage-Above-Table PDF Layout**: Stage summaries stay outside line-item tables, every stage prints its distinct total plus grand final total, and zero `[]` characters appear anywhere in the generated PDF.

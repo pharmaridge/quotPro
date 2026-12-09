@@ -12,6 +12,7 @@
   - `app/src/main/java/com/example/ui/screens/QuoteBuilderScreen.kt`
   - `app/src/main/java/com/example/ui/screens/TradeConfigSections.kt`
   - `app/src/main/java/com/example/ui/screens/TradeConfigHelpers.kt`
+  - `app/src/main/java/com/example/ui/components/QuoteLineItemDialogs.kt`
 
 ## 2. Invariants & Nigerian Market Domain Rules
 1. **Nine Construction & Maintenance Verticals (`TradeType`)**:
@@ -38,12 +39,14 @@
 | 2026-12-08 | Researched & wired stage-by-stage low/mid/high Nigerian practitioner reasoning across all 9 trades + Maintenance (`tierSpec`), added expandable `NigerianTierFieldGuideCard` stage checkpoints, collapsible `SolarApplianceLoadAssistantCard`, and Step 1 M3 `SecondaryTabRow` (`Trade & Level` / `Client & Site`) | `QuotationCalculator.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `QuoteBuilderScreen.kt`, `QuotationCalculatorTest.kt` | Deepen practitioner-level accuracy across all 9 verticals and remove long vertical scrolling | Worked |
 | 2026-12-09 | Added modular phase-by-phase quoting (`customPhases` enums across all 9 trades + `BlockworkPhasePreset` presets, RC column/pillar quantities, `coursesAboveLintel` upper-course quantities, `applyPhaseFilter`, & `ModularPhaseSelectorCard` UI) while keeping empty `customPhases` 100% backward-compatible | `TradeModels.kt`, `GeometryQuantityModels.kt`, `MaterialQuantityEstimator.kt`, `QuotationCalculator.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `QuotationCalculatorTest.kt` | Support Nigerian artisan single-phase callouts (e.g., Lintel Only, Pillars Only, Lintel + Subsequent Courses) and partial phases across every vertical | Worked |
 | 2026-12-09 | Implemented flexible per-unit & per-N-batch workmanship pricing (`LaborBillingBasis`, `LaborRateRule`, `flexibleLaborLine`, `rateBatchSpecs`, `WorkmanshipPricingCard`) across all 9 trades, `calculateLaborOnly`, and `calculateBlockworkCustomPhases` | `TradeModels.kt`, `QuotationCalculator.kt`, `QuoteViewModel.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `QuotationCalculatorTest.kt` | Support Nigerian artisan per-batch pay rules (e.g., ₦17,000 per 150 blocks, pro-rata or rounded up) alongside per-unit and Market Rates batch pricing | Worked |
+| 2026-12-09 | Made end-to-end Builder workflow flexible: in-place quote revision (`editingQuoteId` + Save Copy vs Update Quote without consuming quota), inline `+ New Client` / `+ New Project` / `+ Custom Service` creation, custom BOQ item addition, full name/spec/qty/unit/rate item edits, exclude/restore catalog items, `Fresh Calc`, quick financial/terms dialog, & Nigerian milestone `PaymentTermsPresetStrip` | `QuoteLineItemDialogs.kt`, `QuoteViewModel.kt`, `QuoteBuilderScreen.kt`, `MainActivity.kt` | Eliminate navigation friction and rigid calculated BOQ locks while preserving deterministic calculations | Worked |
 
 ## 4. Protected Fixes
 - **Centerline Foundation Trench Formula**: Diggers charge per **linear centerline meter** (`totalCenterlineMeters * ratePerMeter`), separate from foundation footing concrete mixing and blockwork stages.
 - **Focus-Aware Quantity Fields**: Users can backspace `"0"` or `"1"` cleanly before typing multi-digit dimensions; never revert to synchronous `toDoubleOrNull() ?: 0.0` string resets inside `onValueChange`.
 - **Labor-Only Material Suppression**: Selecting `LABOR_ONLY` must zero out material charges while retaining full stage-by-stage workmanship pricing and client-supplied checklist items.
 - **Flexible Batch Labor Parity**: Default `LaborRateRule()` + empty `rateBatchSpecs` produces identical legacy per-unit Naira totals across all 9 verticals while enabling `CUSTOM_PER_BATCH` (pro-rata or rounded up) and catalog batch pricing without regressions.
+- **Stable Key Override & Quota-Safe In-Place Revision**: `stable::` deterministic item IDs survive recalculation for text/qty/rate edits & exclusions, and revising an existing quote (`lastSaveWasRevision == true`) preserves subscriber quote quota across `QuoteViewModel`, `QuotationRepository`, and `MainActivity`.
 
 ## 5. Cross-Module Impact
 - Consumes unit rates from **M2** (`MarketMaterialRateEntity`, `ArtisanServiceEntity`).

@@ -29,6 +29,15 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+data class SavedQuotationTotals(
+    val materialsSubtotal: Double,
+    val servicesSubtotal: Double,
+    val damagesPlusTotal: Double,
+    val damagesMinusTotal: Double,
+    val laborFee: Double,
+    val grandTotal: Double
+)
+
 class QuotationRepository(
     private val dao: QuotationDao,
     private val customerDao: CustomerProfileDao,
@@ -491,17 +500,83 @@ class QuotationRepository(
         )
     }
 
+    suspend fun updateSavedQuoteHeaderAndLogistics(
+        quotationId: Long,
+        title: String,
+        clientName: String,
+        clientPhone: String,
+        clientAddress: String,
+        logisticsFee: Double,
+        workerCount: Int,
+        startDateEpoch: Long
+    ) {
+        val details = dao.getQuotationByIdOnce(quotationId) ?: return
+        val q = details.quotation
+        val cleanLogistics = logisticsFee.coerceAtLeast(0.0)
+        val cleanWorkers = workerCount.coerceAtLeast(1)
+        val totals = computeSavedQuotationTotals(
+            items = details.items,
+            fallbackLaborFee = q.laborFee,
+            logisticsFee = cleanLogistics
+        )
+        val updatedQuote = q.copy(
+            title = title.trim().ifBlank { q.title },
+            clientName = clientName.trim().ifBlank { q.clientName },
+            clientPhone = clientPhone.trim(),
+            clientAddress = clientAddress.trim(),
+            logisticsFee = cleanLogistics,
+            workerCount = cleanWorkers,
+            projectStartDateEpoch = startDateEpoch,
+            materialsSubtotal = totals.materialsSubtotal,
+            servicesSubtotal = totals.servicesSubtotal,
+            damagesPlusTotal = totals.damagesPlusTotal,
+            damagesMinusTotal = totals.damagesMinusTotal,
+            laborFee = totals.laborFee,
+            grandTotal = totals.grandTotal,
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.updateQuotation(updatedQuote)
+        if (startDateEpoch != q.projectStartDateEpoch && details.stages.isNotEmpty()) {
+            val recalculatedStages = recalculateSavedStageDates(details.stages, startDateEpoch)
+            dao.deleteStagesByQuotation(quotationId)
+            dao.insertStages(recalculatedStages.map { it.copy(id = 0L, quotationId = quotationId) })
+        }
+    }
+
+    suspend fun updateSavedStageDuration(
+        quotationId: Long,
+        stageId: Long,
+        newDurationDays: Int
+    ) {
+        val details = dao.getQuotationByIdOnce(quotationId) ?: return
+        val q = details.quotation
+        val cleanDays = newDurationDays.coerceIn(1, 365)
+        val updatedStages = details.stages.map { st ->
+            if (st.id == stageId) st.copy(durationDays = cleanDays) else st
+        }
+        val recalculated = recalculateSavedStageDates(updatedStages, q.projectStartDateEpoch)
+        dao.deleteStagesByQuotation(quotationId)
+        dao.insertStages(recalculated.map { it.copy(id = 0L, quotationId = quotationId) })
+        dao.updateQuotation(q.copy(updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun updateSavedLineItem(
         quotationId: Long,
         itemId: Long,
         newQuantity: Double,
-        newUnitPrice: Double
+        newUnitPrice: Double,
+        newName: String? = null,
+        newSpecification: String? = null,
+        newUnit: String? = null
     ) {
         val details = dao.getQuotationByIdOnce(quotationId) ?: return
         val target = details.items.find { it.id == itemId } ?: return
         val cleanQty = newQuantity.coerceAtLeast(0.0)
         val cleanRate = newUnitPrice.coerceAtLeast(0.0)
         val updatedItem = target.copy(
+            name = newName?.trim()?.takeIf { it.isNotBlank() } ?: target.name,
+            specification = newSpecification?.trim() ?: target.specification,
+            unit = newUnit?.trim()?.takeIf { it.isNotBlank() } ?: target.unit,
             quantity = cleanQty,
             unitPrice = cleanRate,
             totalPrice = cleanQty * cleanRate
@@ -509,22 +584,73 @@ class QuotationRepository(
         dao.updateItem(updatedItem)
 
         val updatedItems = details.items.map { if (it.id == itemId) updatedItem else it }
-        val matSub = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.MATERIAL.name }.sumOf { it.totalPrice }
-        val svcSub = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.SERVICE.name }.sumOf { it.totalPrice }
-        val dmgPlus = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_PLUS.name }.sumOf { it.totalPrice }
-        val dmgMinus = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_MINUS.name }.sumOf { it.totalPrice }
-        val laborItems = updatedItems.filter { it.category == com.example.domain.model.LineItemCategory.LABOR.name }
-        val q = details.quotation
-        val resolvedLaborFee = if (laborItems.isNotEmpty()) laborItems.sumOf { it.totalPrice } else q.laborFee
-        val grand = (matSub + svcSub + (dmgPlus - dmgMinus) + resolvedLaborFee + q.logisticsFee).coerceAtLeast(0.0)
+        recomputeAndSaveTotals(details.quotation, updatedItems)
+    }
+
+    suspend fun addSavedLineItem(
+        quotationId: Long,
+        category: com.example.domain.model.LineItemCategory,
+        name: String,
+        specification: String,
+        quantity: Double,
+        unit: String,
+        unitPrice: Double,
+        stageOrder: Int,
+        stageName: String
+    ) {
+        val details = dao.getQuotationByIdOnce(quotationId) ?: return
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        val cleanQty = quantity.coerceAtLeast(0.0)
+        val cleanRate = unitPrice.coerceAtLeast(0.0)
+        val newItem = QuotationItemEntity(
+            quotationId = quotationId,
+            category = category.name,
+            name = cleanName,
+            specification = specification.trim(),
+            quantity = cleanQty,
+            unit = unit.trim().ifBlank { "unit" },
+            unitPrice = cleanRate,
+            totalPrice = cleanQty * cleanRate,
+            stageOrder = stageOrder,
+            stageName = stageName.trim().ifBlank {
+                if (stageOrder == 0) "Optional Site & Engineering Services" else "Stage $stageOrder"
+            }
+        )
+        val insertedId = dao.insertItem(newItem)
+        val updatedItems = details.items + newItem.copy(id = insertedId)
+        recomputeAndSaveTotals(details.quotation, updatedItems)
+    }
+
+    suspend fun deleteSavedLineItem(quotationId: Long, itemId: Long) {
+        val details = dao.getQuotationByIdOnce(quotationId) ?: return
+        val target = details.items.find { it.id == itemId } ?: return
+        val wasLabor = target.category == com.example.domain.model.LineItemCategory.LABOR.name
+        dao.deleteItemById(itemId)
+        val remaining = details.items.filterNot { it.id == itemId }
+        val zeroLabor = wasLabor && remaining.none { it.category == com.example.domain.model.LineItemCategory.LABOR.name }
+        recomputeAndSaveTotals(details.quotation, remaining, zeroLaborWhenNoLaborItems = zeroLabor)
+    }
+
+    private suspend fun recomputeAndSaveTotals(
+        quotation: QuotationEntity,
+        items: List<QuotationItemEntity>,
+        zeroLaborWhenNoLaborItems: Boolean = false
+    ) {
+        val totals = computeSavedQuotationTotals(
+            items = items,
+            fallbackLaborFee = quotation.laborFee,
+            logisticsFee = quotation.logisticsFee,
+            zeroLaborWhenNoLaborItems = zeroLaborWhenNoLaborItems
+        )
         dao.updateQuotation(
-            q.copy(
-                materialsSubtotal = matSub,
-                servicesSubtotal = svcSub,
-                damagesPlusTotal = dmgPlus,
-                damagesMinusTotal = dmgMinus,
-                laborFee = resolvedLaborFee,
-                grandTotal = grand,
+            quotation.copy(
+                materialsSubtotal = totals.materialsSubtotal,
+                servicesSubtotal = totals.servicesSubtotal,
+                damagesPlusTotal = totals.damagesPlusTotal,
+                damagesMinusTotal = totals.damagesMinusTotal,
+                laborFee = totals.laborFee,
+                grandTotal = totals.grandTotal,
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -532,6 +658,58 @@ class QuotationRepository(
 
     suspend fun deleteQuotation(quotationId: Long) {
         dao.deleteQuotationById(quotationId)
+    }
+
+    companion object {
+        fun computeSavedQuotationTotals(
+            items: List<QuotationItemEntity>,
+            fallbackLaborFee: Double,
+            logisticsFee: Double,
+            zeroLaborWhenNoLaborItems: Boolean = false
+        ): SavedQuotationTotals {
+            val matSub = items
+                .filter { it.category == com.example.domain.model.LineItemCategory.MATERIAL.name }
+                .sumOf { it.totalPrice }
+            val svcSub = items
+                .filter { it.category == com.example.domain.model.LineItemCategory.SERVICE.name }
+                .sumOf { it.totalPrice }
+            val dmgPlus = items
+                .filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_PLUS.name }
+                .sumOf { it.totalPrice }
+            val dmgMinus = items
+                .filter { it.category == com.example.domain.model.LineItemCategory.DAMAGES_MINUS.name }
+                .sumOf { it.totalPrice }
+            val laborItems = items.filter { it.category == com.example.domain.model.LineItemCategory.LABOR.name }
+            val resolvedLaborFee = when {
+                laborItems.isNotEmpty() -> laborItems.sumOf { it.totalPrice }
+                zeroLaborWhenNoLaborItems -> 0.0
+                else -> fallbackLaborFee
+            }
+            val grand = (matSub + svcSub + (dmgPlus - dmgMinus) + resolvedLaborFee + logisticsFee).coerceAtLeast(0.0)
+            return SavedQuotationTotals(
+                materialsSubtotal = matSub,
+                servicesSubtotal = svcSub,
+                damagesPlusTotal = dmgPlus,
+                damagesMinusTotal = dmgMinus,
+                laborFee = resolvedLaborFee,
+                grandTotal = grand
+            )
+        }
+
+        fun recalculateSavedStageDates(
+            stages: List<ProjectStageEntity>,
+            startDateEpoch: Long
+        ): List<ProjectStageEntity> {
+            var cumulativeDays = 0
+            return stages.sortedBy { it.stageOrder }.map { stage ->
+                val d = stage.durationDays.coerceAtLeast(1)
+                cumulativeDays += d
+                stage.copy(
+                    durationDays = d,
+                    estimatedCompletionEpoch = startDateEpoch + java.util.concurrent.TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
+                )
+            }
+        }
     }
 
     fun parseBlockSummary(json: String?): BlockDamageSummary? {

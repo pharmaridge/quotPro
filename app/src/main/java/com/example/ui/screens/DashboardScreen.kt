@@ -53,6 +53,60 @@ private enum class DashboardWorkspaceTab(val label: String) {
     CLIENTS("Clients")
 }
 
+enum class QuoteSortOrder(val label: String) {
+    NEWEST("Newest"),
+    HIGHEST_TOTAL("Highest ₦"),
+    LOWEST_TOTAL("Lowest ₦"),
+    CLIENT_AZ("Client A–Z")
+}
+
+internal fun filterAndSortQuotations(
+    quotations: List<QuotationWithDetails>,
+    searchQuery: String,
+    tradeFilter: TradeType?,
+    statusFilter: String?,
+    projectIdFilter: Long?,
+    sortOrder: QuoteSortOrder
+): List<QuotationWithDetails> {
+    val q = searchQuery.trim()
+    val filtered = quotations.filter { item ->
+        val matchesTrade = tradeFilter == null || item.quotation.tradeType == tradeFilter.name
+        val matchesStatus = statusFilter == null || item.quotation.status.equals(statusFilter, ignoreCase = true)
+        val matchesProject = projectIdFilter == null || item.quotation.projectId == projectIdFilter
+        val matchesQuery = q.isEmpty() ||
+            item.quotation.clientName.contains(q, ignoreCase = true) ||
+            item.quotation.title.contains(q, ignoreCase = true) ||
+            item.quotation.quoteNumber.contains(q, ignoreCase = true)
+        matchesTrade && matchesStatus && matchesProject && matchesQuery
+    }
+    return when (sortOrder) {
+        QuoteSortOrder.NEWEST -> filtered.sortedByDescending { it.quotation.updatedAt }
+        QuoteSortOrder.HIGHEST_TOTAL -> filtered.sortedByDescending { it.quotation.grandTotal }
+        QuoteSortOrder.LOWEST_TOTAL -> filtered.sortedBy { it.quotation.grandTotal }
+        QuoteSortOrder.CLIENT_AZ -> filtered.sortedWith(
+            compareBy<QuotationWithDetails> { it.quotation.clientName.lowercase() }
+                .thenByDescending { it.quotation.updatedAt }
+        )
+    }
+}
+
+internal fun filterProjectsList(
+    projects: List<ProjectWithQuotations>,
+    searchQuery: String,
+    statusFilter: String?
+): List<ProjectWithQuotations> {
+    val q = searchQuery.trim()
+    return projects.filter { pwq ->
+        val matchesStatus = statusFilter == null || pwq.project.status.equals(statusFilter, ignoreCase = true)
+        val matchesQuery = q.isEmpty() ||
+            pwq.project.title.contains(q, ignoreCase = true) ||
+            pwq.project.siteAddress.contains(q, ignoreCase = true) ||
+            pwq.project.tradeCategory.contains(q, ignoreCase = true) ||
+            (pwq.customerProfile?.fullName?.contains(q, ignoreCase = true) == true)
+        matchesStatus && matchesQuery
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
@@ -89,13 +143,25 @@ fun DashboardScreen(
     onDeleteCustomer: (Long) -> Unit,
     onOpenQuote: (Long) -> Unit,
     onDeleteQuote: (Long) -> Unit,
+    onReviseQuote: (QuotationWithDetails) -> Unit = {},
+    onDuplicateQuote: (QuotationWithDetails) -> Unit = {},
+    onUpdateQuoteStatus: (Long, String) -> Unit = { _, _ -> },
+    onCreateQuoteForCustomer: (CustomerProfileEntity, TradeType, QuoteExecutionMode) -> Unit = { _, t, m ->
+        onCreateQuote(t, null, m)
+    },
     modifier: Modifier = Modifier
 ) {
     var activeTab by remember { mutableStateOf(DashboardWorkspaceTab.QUOTES) }
     var quickMode by remember { mutableStateOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) }
-    var searchQuery by remember { mutableStateOf("") }
+    var quoteSearchQuery by remember { mutableStateOf("") }
+    var projectSearchQuery by remember { mutableStateOf("") }
+    var clientSearchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<TradeType?>(null) }
+    var quoteStatusFilter by remember { mutableStateOf<String?>(null) }
+    var quoteSortOrder by remember { mutableStateOf(QuoteSortOrder.NEWEST) }
+    var projectStatusFilter by remember { mutableStateOf<String?>(null) }
     var selectedProjectId by remember { mutableStateOf<Long?>(null) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var quotesPage by remember { mutableIntStateOf(1) }
     var projectsPage by remember { mutableIntStateOf(1) }
     var clientsPage by remember { mutableIntStateOf(1) }
@@ -116,25 +182,25 @@ fun DashboardScreen(
         }
     }
 
-    LaunchedEffect(searchQuery, selectedFilter, selectedProjectId) {
+    LaunchedEffect(quoteSearchQuery, selectedFilter, quoteStatusFilter, selectedProjectId, quoteSortOrder) {
         quotesPage = 1
     }
-    LaunchedEffect(searchQuery) {
+    LaunchedEffect(projectSearchQuery, projectStatusFilter) {
         projectsPage = 1
+    }
+    LaunchedEffect(clientSearchQuery) {
         clientsPage = 1
     }
 
-    val filteredQuotes = remember(quotations, searchQuery, selectedFilter, selectedProjectId) {
-        quotations.filter { item ->
-            val matchesTrade = selectedFilter == null || item.quotation.tradeType == selectedFilter?.name
-            val matchesProject = selectedProjectId == null || item.quotation.projectId == selectedProjectId
-            val q = searchQuery.trim()
-            val matchesQuery = q.isEmpty() ||
-                item.quotation.clientName.contains(q, ignoreCase = true) ||
-                item.quotation.title.contains(q, ignoreCase = true) ||
-                item.quotation.quoteNumber.contains(q, ignoreCase = true)
-            matchesTrade && matchesProject && matchesQuery
-        }
+    val filteredQuotes = remember(quotations, quoteSearchQuery, selectedFilter, quoteStatusFilter, selectedProjectId, quoteSortOrder) {
+        filterAndSortQuotations(
+            quotations = quotations,
+            searchQuery = quoteSearchQuery,
+            tradeFilter = selectedFilter,
+            statusFilter = quoteStatusFilter,
+            projectIdFilter = selectedProjectId,
+            sortOrder = quoteSortOrder
+        )
     }
     val quotesSlice = remember(filteredQuotes, quotesPage) {
         paginateItems(filteredQuotes, requestedPage = quotesPage, pageSize = 10)
@@ -143,14 +209,12 @@ fun DashboardScreen(
         if (quotesPage != quotesSlice.currentPage) quotesPage = quotesSlice.currentPage
     }
 
-    val filteredProjects = remember(projects, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) projects
-        else projects.filter { pwq ->
-            pwq.project.title.contains(q, ignoreCase = true) ||
-                pwq.project.siteAddress.contains(q, ignoreCase = true) ||
-                pwq.project.tradeCategory.contains(q, ignoreCase = true)
-        }
+    val filteredProjects = remember(projects, projectSearchQuery, projectStatusFilter) {
+        filterProjectsList(
+            projects = projects,
+            searchQuery = projectSearchQuery,
+            statusFilter = projectStatusFilter
+        )
     }
     val projectsSlice = remember(filteredProjects, projectsPage) {
         paginateItems(filteredProjects, requestedPage = projectsPage, pageSize = 10)
@@ -159,8 +223,8 @@ fun DashboardScreen(
         if (projectsPage != projectsSlice.currentPage) projectsPage = projectsSlice.currentPage
     }
 
-    val filteredClients = remember(customersWithQuotations, searchQuery) {
-        val q = searchQuery.trim()
+    val filteredClients = remember(customersWithQuotations, clientSearchQuery) {
+        val q = clientSearchQuery.trim()
         if (q.isEmpty()) customersWithQuotations
         else customersWithQuotations.filter {
             it.customer.fullName.contains(q, ignoreCase = true) ||
@@ -419,13 +483,13 @@ fun DashboardScreen(
                                 }
                             }
                             OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
+                                value = quoteSearchQuery,
+                                onValueChange = { quoteSearchQuery = it },
                                 placeholder = { Text("Search client name, job, or quote ref...") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
+                                    if (quoteSearchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { quoteSearchQuery = "" }) {
                                             Icon(Icons.Default.Clear, contentDescription = "Clear search")
                                         }
                                     }
@@ -454,6 +518,48 @@ fun DashboardScreen(
                                     )
                                 }
                             }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    Box {
+                                        FilterChip(
+                                            selected = quoteSortOrder != QuoteSortOrder.NEWEST,
+                                            onClick = { sortMenuExpanded = true },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            label = { Text("Sort: ${quoteSortOrder.label}") },
+                                            modifier = Modifier.testTag("quote_sort_btn")
+                                        )
+                                        DropdownMenu(
+                                            expanded = sortMenuExpanded,
+                                            onDismissRequest = { sortMenuExpanded = false }
+                                        ) {
+                                            QuoteSortOrder.entries.forEach { order ->
+                                                DropdownMenuItem(
+                                                    text = { Text(order.label) },
+                                                    leadingIcon = if (quoteSortOrder == order) {
+                                                        { Icon(Icons.Default.Check, contentDescription = null) }
+                                                    } else null,
+                                                    onClick = {
+                                                        quoteSortOrder = order
+                                                        sortMenuExpanded = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                items(listOf(null to "Any Status", "DRAFT" to "Draft", "SENT" to "Sent", "APPROVED" to "Approved")) { (stKey, label) ->
+                                    FilterChip(
+                                        selected = quoteStatusFilter == stKey,
+                                        onClick = {
+                                            quoteStatusFilter = if (stKey != null && quoteStatusFilter == stKey) null else stKey
+                                        },
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("quote_status_filter_${stKey?.lowercase() ?: "all"}")
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -469,8 +575,12 @@ fun DashboardScreen(
                         items(quotesSlice.items, key = { it.quotation.id }) { details ->
                             SavedQuoteCard(
                                 details = details,
+                                canDuplicate = !session.isAdmin && session.hasRemainingQuoteCapacity(),
                                 onOpen = { onOpenQuote(details.quotation.id) },
-                                onDelete = { onDeleteQuote(details.quotation.id) }
+                                onDelete = { onDeleteQuote(details.quotation.id) },
+                                onRevise = { onReviseQuote(details) },
+                                onDuplicate = { onDuplicateQuote(details) },
+                                onUpdateStatus = { newStatus -> onUpdateQuoteStatus(details.quotation.id, newStatus) }
                             )
                         }
                         item {
@@ -506,13 +616,13 @@ fun DashboardScreen(
                                 }
                             }
                             OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
+                                value = projectSearchQuery,
+                                onValueChange = { projectSearchQuery = it },
                                 placeholder = { Text("Search building site or address...") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
+                                    if (projectSearchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { projectSearchQuery = "" }) {
                                             Icon(Icons.Default.Clear, contentDescription = "Clear search")
                                         }
                                     }
@@ -523,6 +633,26 @@ fun DashboardScreen(
                                     .fillMaxWidth()
                                     .testTag("projects_search_input")
                             )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(
+                                    listOf(
+                                        null to "All",
+                                        "PLANNING" to "Planning",
+                                        "IN_PROGRESS" to "In Progress",
+                                        "COMPLETED" to "Completed",
+                                        "ON_HOLD" to "On Hold"
+                                    )
+                                ) { (statusKey, label) ->
+                                    FilterChip(
+                                        selected = projectStatusFilter == statusKey,
+                                        onClick = {
+                                            projectStatusFilter = if (statusKey != null && projectStatusFilter == statusKey) null else statusKey
+                                        },
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("project_status_filter_${statusKey?.lowercase() ?: "all"}")
+                                    )
+                                }
+                            }
                         }
                     }
                     if (filteredProjects.isEmpty()) {
@@ -664,13 +794,13 @@ fun DashboardScreen(
                                 }
                             }
                             OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
+                                value = clientSearchQuery,
+                                onValueChange = { clientSearchQuery = it },
                                 placeholder = { Text("Search client name, phone, or site...") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
+                                    if (clientSearchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { clientSearchQuery = "" }) {
                                             Icon(Icons.Default.Clear, contentDescription = "Clear search")
                                         }
                                     }
@@ -722,6 +852,21 @@ fun DashboardScreen(
                                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
+                                            IconButton(
+                                                onClick = {
+                                                    val trade = enabledTrades.firstOrNull() ?: TradeType.ALUMINUM
+                                                    onCreateQuoteForCustomer(c, trade, quickMode)
+                                                },
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("quote_for_client_${c.id}")
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.PostAdd,
+                                                    contentDescription = "New quote for ${c.fullName}",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                             IconButton(
                                                 onClick = { editingClient = c },
                                                 modifier = Modifier.minimumInteractiveComponentSize()
@@ -979,13 +1124,18 @@ private fun EmptyWorkspaceCard(
 @Composable
 private fun SavedQuoteCard(
     details: QuotationWithDetails,
+    canDuplicate: Boolean,
     onOpen: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRevise: () -> Unit,
+    onDuplicate: () -> Unit,
+    onUpdateStatus: (String) -> Unit
 ) {
     val q = details.quotation
     val trade = TradeType.entries.find { it.name == q.tradeType } ?: TradeType.ALUMINUM
     val accent = TradeAccentColor(trade)
     var confirmDelete by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
 
     val modeBadge = remember(q.scopeSummary) {
         when {
@@ -1016,7 +1166,8 @@ private fun SavedQuoteCard(
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
                     StatusPill(
                         text = trade.shortTitle,
@@ -1033,7 +1184,9 @@ private fun SavedQuoteCard(
                     Text(
                         text = q.quoteNumber,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1042,9 +1195,67 @@ private fun SavedQuoteCard(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("quote_menu_${q.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "More quote actions",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Open & Preview PDF") },
+                                leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpen()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Revise in Builder") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onRevise()
+                                }
+                            )
+                            if (canDuplicate) {
+                                DropdownMenuItem(
+                                    text = { Text("Duplicate Copy") },
+                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDuplicate()
+                                    }
+                                )
+                            }
+                            HorizontalDivider()
+                            listOf("DRAFT", "SENT", "APPROVED").filterNot { it == q.status }.forEach { nextStatus ->
+                                DropdownMenuItem(
+                                    text = { Text("Mark as $nextStatus") },
+                                    leadingIcon = { Icon(Icons.Default.CheckCircleOutline, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onUpdateStatus(nextStatus)
+                                    }
+                                )
+                            }
+                        }
+                    }
                     IconButton(
                         onClick = { confirmDelete = true },
-                        modifier = Modifier.testTag("delete_quote_${q.id}")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("delete_quote_${q.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,

@@ -13,8 +13,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -40,6 +42,10 @@ import com.example.domain.model.BlockDamageSummary
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.TradeType
 import com.example.pdf.QuotePdfGenerator
+import com.example.ui.components.AddCustomLineItemDialog
+import com.example.ui.components.DatePickerField
+import com.example.ui.components.EditLineItemFlexibleDialog
+import com.example.ui.components.PaymentTermsPresetStrip
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.util.Formatters
@@ -60,11 +66,21 @@ fun QuoteDetailScreen(
     onUpdateSavedLineItem: (Long, Long, Double, Double) -> Unit,
     onDuplicateQuote: (QuotationWithDetails) -> Unit = {},
     onGeneratePdf: () -> Unit,
-    onPrintPdf: () -> Unit
+    onPrintPdf: () -> Unit,
+    onEditInBuilder: (QuotationWithDetails) -> Unit = {},
+    onUpdateHeaderAndLogistics: (Long, String, String, String, String, Double, Int, Long) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onUpdateSavedLineItemFull: (Long, Long, String?, String?, Double, String?, Double) -> Unit = { qId, iId, _, _, qty, _, rate ->
+        onUpdateSavedLineItem(qId, iId, qty, rate)
+    },
+    onAddSavedLineItem: (Long, LineItemCategory, String, String, Double, String, Double, Int, String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onDeleteSavedLineItem: (Long, Long) -> Unit = { _, _ -> },
+    onUpdateStageDuration: (Long, Long, Int) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     var showPdfPreview by remember { mutableStateOf(false) }
     var showEditNotesDialog by remember { mutableStateOf(false) }
+    var showEditHeaderDialog by remember { mutableStateOf(false) }
+    var showAddSavedItemDialog by remember { mutableStateOf(false) }
     var editingSavedItem by remember { mutableStateOf<QuotationItemEntity?>(null) }
 
     Scaffold(
@@ -78,6 +94,16 @@ fun QuoteDetailScreen(
                 },
                 actions = {
                     if (details != null) {
+                        if (!session.isAdmin) {
+                            IconButton(
+                                onClick = { onEditInBuilder(details) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("detail_edit_in_builder_btn")
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "Revise quote in builder")
+                            }
+                        }
                         if (!session.isAdmin && session.hasRemainingQuoteCapacity()) {
                             IconButton(
                                 onClick = { onDuplicateQuote(details) },
@@ -352,7 +378,23 @@ fun QuoteDetailScreen(
                                             modifier = Modifier.padding(16.dp),
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Text("Client & Job Sizes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Client & Job Sizes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                TextButton(
+                                                    onClick = { showEditHeaderDialog = true },
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("detail_edit_header_btn")
+                                                ) {
+                                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Edit Details")
+                                                }
+                                            }
                                             details.project?.let { proj ->
                                                 Text(
                                                     "Project: ${proj.title} (${proj.status.replace('_', ' ')})",
@@ -525,20 +567,38 @@ fun QuoteDetailScreen(
                                 // Stage-by-Stage Materials, Workmanship & Services Breakdown
                                 item {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
-                                                "Stage-by-Stage Workmanship Price List"
-                                            } else {
-                                                "Stage-by-Stage Price List (Materials & Labor)"
-                                            },
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Tap any line item to adjust quantity or Naira rate directly.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                Text(
+                                                    if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
+                                                        "Stage-by-Stage Workmanship Price List"
+                                                    } else {
+                                                        "Stage-by-Stage Price List"
+                                                    },
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "Tap any row to edit, rename, or remove.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            FilledTonalButton(
+                                                onClick = { showAddSavedItemDialog = true },
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("detail_add_item_btn")
+                                            ) {
+                                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Add Item")
+                                            }
+                                        }
                                         if (groupedStageItems.size > 1) {
                                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 item {
@@ -689,9 +749,16 @@ fun QuoteDetailScreen(
                             else -> {
                                 // Stages Timeline & Dedicated Notes Card
                                 item {
-                                    Text("Work Stages & Finish Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("Work Stages & Finish Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "Adjust stage durations below to automatically recalculate milestone finish dates.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                                items(details.stages.sortedBy { it.stageOrder }) { stage ->
+                                items(details.stages.sortedBy { it.stageOrder }, key = { it.id }) { stage ->
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = MaterialTheme.colorScheme.surface,
@@ -703,15 +770,49 @@ fun QuoteDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                 Text("${stage.stageOrder}. ${stage.stageName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                                 Text("${stage.durationDays} day(s) • ${stage.milestonePercent}% milestone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Spacer(Modifier.height(4.dp))
+                                                StatusPill(
+                                                    text = "Est. ${Formatters.formatDate(stage.estimatedCompletionEpoch)}",
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
                                             }
-                                            StatusPill(
-                                                text = Formatters.formatDate(stage.estimatedCompletionEpoch),
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (stage.durationDays > 1) {
+                                                            onUpdateStageDuration(q.id, stage.id, stage.durationDays - 1)
+                                                        }
+                                                    },
+                                                    enabled = stage.durationDays > 1,
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("stage_dec_${stage.id}")
+                                                ) {
+                                                    Icon(Icons.Default.Remove, contentDescription = "Decrease stage days")
+                                                }
+                                                Text(
+                                                    text = "${stage.durationDays}d",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        onUpdateStageDuration(q.id, stage.id, stage.durationDays + 1)
+                                                    },
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("stage_inc_${stage.id}")
+                                                ) {
+                                                    Icon(Icons.Default.Add, contentDescription = "Increase stage days")
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -792,82 +893,238 @@ fun QuoteDetailScreen(
             onDismissRequest = { showEditNotesDialog = false },
             title = { Text("Quotation Notes & Terms") },
             text = {
-                OutlinedTextField(
-                    value = notesDraft,
-                    onValueChange = { notesDraft = it },
-                    label = { Text("Notes shown on PDF & detail view") },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = notesDraft,
+                        onValueChange = { notesDraft = it },
+                        label = { Text("Notes shown on PDF & detail view") },
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    PaymentTermsPresetStrip(
+                        currentNotes = notesDraft,
+                        onSelectPreset = { notesDraft = it }
+                    )
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         onUpdateNotes(details.quotation.id, notesDraft)
                         showEditNotesDialog = false
-                    }
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Text("Save Notes")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditNotesDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showEditNotesDialog = false },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showEditHeaderDialog && details != null) {
+        EditSavedQuoteHeaderDialog(
+            details = details,
+            onDismiss = { showEditHeaderDialog = false },
+            onSave = { title, clientName, phone, address, logisticsFee, workers, startDate ->
+                onUpdateHeaderAndLogistics(
+                    details.quotation.id,
+                    title,
+                    clientName,
+                    phone,
+                    address,
+                    logisticsFee,
+                    workers,
+                    startDate
+                )
+                showEditHeaderDialog = false
+            }
+        )
+    }
+
+    if (showAddSavedItemDialog && details != null) {
+        val stageOptions = remember(details.stages) {
+            val base = details.stages.sortedBy { it.stageOrder }.map { it.stageOrder to it.stageName }
+            if (base.isEmpty()) listOf(1 to "Main Work") else base
+        }
+        AddCustomLineItemDialog(
+            stageOptions = stageOptions,
+            onDismiss = { showAddSavedItemDialog = false },
+            onAdd = { cat, name, spec, qty, unit, rate, stageOrder, stageName ->
+                onAddSavedLineItem(
+                    details.quotation.id,
+                    cat,
+                    name,
+                    spec,
+                    qty,
+                    unit,
+                    rate,
+                    stageOrder,
+                    stageName
+                )
+                showAddSavedItemDialog = false
             }
         )
     }
 
     editingSavedItem?.let { item ->
-        var qtyInput by remember(item.id) { mutableStateOf(Formatters.formatQty(item.quantity)) }
-        var rateInput by remember(item.id) { mutableStateOf(item.unitPrice.toLong().toString()) }
-        var errMsg by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { editingSavedItem = null },
-            title = { Text("Adjust Saved Line Item") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    errMsg?.let { message ->
-                        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                    OutlinedTextField(
-                        value = qtyInput,
-                        onValueChange = { qtyInput = it; errMsg = null },
-                        label = { Text("Quantity (${item.unit})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = rateInput,
-                        onValueChange = { rateInput = it; errMsg = null },
-                        label = { Text("Unit Rate (₦)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+        EditLineItemFlexibleDialog(
+            title = "Edit Saved Line Item",
+            initialName = item.name,
+            initialSpecification = item.specification,
+            initialQuantity = item.quantity,
+            initialUnit = item.unit,
+            initialUnitPrice = item.unitPrice,
+            canResetOverride = false,
+            onDelete = {
+                onDeleteSavedLineItem(item.quotationId, item.id)
+                editingSavedItem = null
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val qVal = qtyInput.toDoubleOrNull()
-                        val rVal = rateInput.toDoubleOrNull()
-                        if (qVal == null || qVal < 0.0 || rVal == null || rVal < 0.0) {
-                            errMsg = "Enter valid non-negative numbers."
-                        } else {
-                            onUpdateSavedLineItem(item.quotationId, item.id, qVal, rVal)
-                            editingSavedItem = null
-                        }
-                    }
-                ) {
-                    Text("Update Total")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingSavedItem = null }) { Text("Cancel") }
+            onDismiss = { editingSavedItem = null },
+            onApply = { newName, newSpec, newQty, newUnit, newRate ->
+                onUpdateSavedLineItemFull(item.quotationId, item.id, newName, newSpec, newQty, newUnit, newRate)
+                editingSavedItem = null
             }
         )
     }
+}
+
+@Composable
+private fun EditSavedQuoteHeaderDialog(
+    details: QuotationWithDetails,
+    onDismiss: () -> Unit,
+    onSave: (
+        title: String,
+        clientName: String,
+        clientPhone: String,
+        clientAddress: String,
+        logisticsFee: Double,
+        workerCount: Int,
+        startDateEpoch: Long
+    ) -> Unit
+) {
+    val q = details.quotation
+    var title by remember(q.id) { mutableStateOf(q.title) }
+    var clientName by remember(q.id) { mutableStateOf(q.clientName) }
+    var clientPhone by remember(q.id) { mutableStateOf(q.clientPhone) }
+    var clientAddress by remember(q.id) { mutableStateOf(q.clientAddress) }
+    var logisticsText by remember(q.id) { mutableStateOf(q.logisticsFee.toLong().toString()) }
+    var workersText by remember(q.id) { mutableStateOf(q.workerCount.toString()) }
+    var startDateEpoch by remember(q.id) { mutableStateOf(q.projectStartDateEpoch) }
+    var errMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Job & Transport") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                errMsg?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it; errMsg = null },
+                    label = { Text("Job Title *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = clientName,
+                    onValueChange = { clientName = it; errMsg = null },
+                    label = { Text("Client Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = clientPhone,
+                    onValueChange = { clientPhone = it },
+                    label = { Text("Client Phone") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = clientAddress,
+                    onValueChange = { clientAddress = it },
+                    label = { Text("Site Address") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = workersText,
+                        onValueChange = { workersText = it },
+                        label = { Text("Workers") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.9f)
+                    )
+                    OutlinedTextField(
+                        value = logisticsText,
+                        onValueChange = { logisticsText = it; errMsg = null },
+                        label = { Text("Transport Fee (₦)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1.5f)
+                            .testTag("detail_header_logistics_input")
+                    )
+                }
+                DatePickerField(
+                    label = "Work Start Date",
+                    dateEpoch = startDateEpoch,
+                    onDateSelected = { startDateEpoch = it }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val logistics = logisticsText.toDoubleOrNull()
+                    val workers = workersText.toIntOrNull() ?: q.workerCount
+                    when {
+                        title.isBlank() -> errMsg = "Job title cannot be blank."
+                        clientName.isBlank() -> errMsg = "Client name cannot be blank."
+                        logistics == null || logistics < 0.0 -> errMsg = "Enter a valid transport fee."
+                        else -> onSave(
+                            title,
+                            clientName,
+                            clientPhone,
+                            clientAddress,
+                            logistics,
+                            workers.coerceAtLeast(1),
+                            startDateEpoch
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("confirm_detail_header_btn")
+            ) {
+                Text("Save Changes")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

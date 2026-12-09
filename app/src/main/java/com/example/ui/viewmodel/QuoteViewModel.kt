@@ -33,7 +33,16 @@ data class SelectedArtisanService(
     val quantity: Double = 1.0
 )
 
+data class LineItemTextEdit(
+    val name: String,
+    val specification: String,
+    val unit: String
+)
+
 data class QuoteBuilderState(
+    val editingQuoteId: Long? = null,
+    val editingQuoteNumber: String? = null,
+    val lastSaveWasRevision: Boolean = false,
     val selectedTrade: TradeType = TradeType.ALUMINUM,
     val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
     val practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
@@ -62,7 +71,10 @@ data class QuoteBuilderState(
         selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(TradeType.ALUMINUM)
     ),
     val selectedServices: List<SelectedArtisanService> = emptyList(),
+    val customAddedItems: List<LineItemDraft> = emptyList(),
+    val excludedItemKeys: Set<String> = emptySet(),
     val lineItemOverrides: Map<String, Pair<Double, Double>> = emptyMap(),
+    val lineItemLabelOverrides: Map<String, LineItemTextEdit> = emptyMap(),
     val stageDurationOverrides: Map<Int, Int> = emptyMap(),
     val duplicatedDraftBase: CalculatedQuoteDraft? = null,
     val editableDraft: CalculatedQuoteDraft? = null,
@@ -226,6 +238,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val cleaned = when {
             tradeChanged -> next.copy(
                 lineItemOverrides = emptyMap(),
+                lineItemLabelOverrides = emptyMap(),
+                excludedItemKeys = emptySet(),
                 stageDurationOverrides = emptyMap(),
                 duplicatedDraftBase = null,
                 customLaborFee = null,
@@ -241,6 +255,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             )
             modeChanged -> next.copy(
                 lineItemOverrides = emptyMap(),
+                lineItemLabelOverrides = emptyMap(),
+                excludedItemKeys = emptySet(),
                 stageDurationOverrides = emptyMap(),
                 duplicatedDraftBase = null,
                 customLaborFee = null,
@@ -257,6 +273,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         _builderState.value = cleaned
         val calcInputsChanged = tradeChanged ||
             modeChanged ||
+            prev.duplicatedDraftBase != cleaned.duplicatedDraftBase ||
             prev.practitionerTier != cleaned.practitionerTier ||
             prev.includeMinorConsumablesInLaborOnly != cleaned.includeMinorConsumablesInLaborOnly ||
             prev.projectStartDateEpoch != cleaned.projectStartDateEpoch ||
@@ -273,7 +290,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             prev.tilingConfig != cleaned.tilingConfig ||
             prev.popConfig != cleaned.popConfig ||
             prev.maintenanceConfig != cleaned.maintenanceConfig ||
-            prev.selectedServices != cleaned.selectedServices
+            prev.selectedServices != cleaned.selectedServices ||
+            prev.customAddedItems != cleaned.customAddedItems ||
+            prev.excludedItemKeys != cleaned.excludedItemKeys
         if (calcInputsChanged) {
             recalculateDraft()
         }
@@ -348,31 +367,199 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     }
 
     fun updateLineItemOverride(itemId: String, newQty: Double, newUnitPrice: Double) {
-        _builderState.update { state ->
-            val currentDraft = state.editableDraft ?: return@update state
-            val cleanQty = newQty.coerceAtLeast(0.0)
-            val cleanRate = newUnitPrice.coerceAtLeast(0.0)
-            var overrideKey: String? = null
-            val updatedItems = currentDraft.lineItems.map { item ->
-                if (item.id == itemId) {
-                    overrideKey = itemOverrideKey(item)
-                    item.copy(quantity = cleanQty, unitPrice = cleanRate)
-                } else item
+        updateLineItemDetails(
+            itemId = itemId,
+            newName = null,
+            newSpecification = null,
+            newQuantity = newQty,
+            newUnit = null,
+            newUnitPrice = newUnitPrice
+        )
+    }
+
+    fun updateLineItemDetails(
+        itemId: String,
+        newName: String?,
+        newSpecification: String?,
+        newQuantity: Double,
+        newUnit: String?,
+        newUnitPrice: Double
+    ) {
+        val cleanQty = newQuantity.coerceAtLeast(0.0)
+        val cleanRate = newUnitPrice.coerceAtLeast(0.0)
+        val trimmedName = newName?.trim()?.takeIf { it.isNotBlank() }
+        val trimmedSpec = newSpecification?.trim()
+        val trimmedUnit = newUnit?.trim()?.takeIf { it.isNotBlank() }
+
+        when {
+            itemId.startsWith("custom_") -> {
+                _builderState.update { state ->
+                    val updatedCustom = state.customAddedItems.map { item ->
+                        if (item.id == itemId) {
+                            item.copy(
+                                name = trimmedName ?: item.name,
+                                specification = trimmedSpec ?: item.specification,
+                                unit = trimmedUnit ?: item.unit,
+                                quantity = cleanQty,
+                                unitPrice = cleanRate
+                            )
+                        } else item
+                    }
+                    state.copy(customAddedItems = updatedCustom)
+                }
+                recalculateDraft()
             }
-            val updatedOverrides = overrideKey?.let { key ->
-                state.lineItemOverrides + (key to (cleanQty to cleanRate))
-            } ?: state.lineItemOverrides
+            itemId.startsWith("svc_") -> {
+                val svcId = itemId.removePrefix("svc_").toLongOrNull()
+                _builderState.update { state ->
+                    val updatedSvcs = state.selectedServices.map { svc ->
+                        if (svc.serviceId == svcId) {
+                            svc.copy(
+                                name = trimmedName ?: svc.name,
+                                description = trimmedSpec ?: svc.description,
+                                unitLabel = trimmedUnit ?: svc.unitLabel,
+                                quantity = cleanQty.coerceAtLeast(0.0),
+                                unitPrice = cleanRate
+                            )
+                        } else svc
+                    }
+                    state.copy(selectedServices = updatedSvcs)
+                }
+                recalculateDraft()
+            }
+            else -> {
+                _builderState.update { state ->
+                    val currentDraft = state.editableDraft ?: return@update state
+                    val target = currentDraft.lineItems.find { it.id == itemId } ?: return@update state
+                    val stableKey = resolveStableKey(target)
+                    val updatedOverrides = state.lineItemOverrides + (stableKey to (cleanQty to cleanRate))
+                    val updatedTextOverrides = if (trimmedName != null || trimmedSpec != null || trimmedUnit != null) {
+                        state.lineItemLabelOverrides + (
+                            stableKey to LineItemTextEdit(
+                                name = trimmedName ?: target.name,
+                                specification = trimmedSpec ?: target.specification,
+                                unit = trimmedUnit ?: target.unit
+                            )
+                        )
+                    } else {
+                        state.lineItemLabelOverrides
+                    }
+                    val updatedItems = currentDraft.lineItems.map { item ->
+                        if (item.id == itemId) {
+                            item.copy(
+                                name = trimmedName ?: item.name,
+                                specification = trimmedSpec ?: item.specification,
+                                unit = trimmedUnit ?: item.unit,
+                                quantity = cleanQty,
+                                unitPrice = cleanRate
+                            )
+                        } else item
+                    }
+                    state.copy(
+                        lineItemOverrides = updatedOverrides,
+                        lineItemLabelOverrides = updatedTextOverrides,
+                        editableDraft = currentDraft.copy(lineItems = updatedItems)
+                    )
+                }
+            }
+        }
+    }
+
+    fun addCustomLineItemToDraft(
+        category: LineItemCategory,
+        name: String,
+        specification: String,
+        quantity: Double,
+        unit: String,
+        unitPrice: Double,
+        stageOrder: Int,
+        stageName: String
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        val newItem = LineItemDraft(
+            id = "custom_${java.util.UUID.randomUUID()}",
+            category = category,
+            name = cleanName,
+            specification = specification.trim(),
+            quantity = quantity.coerceAtLeast(0.0),
+            unit = unit.trim().ifBlank { "unit" },
+            unitPrice = unitPrice.coerceAtLeast(0.0),
+            stageOrder = stageOrder,
+            stageName = stageName.trim().ifBlank {
+                if (stageOrder == 0) "Optional Site & Engineering Services" else "Stage $stageOrder"
+            }
+        )
+        _builderState.update { it.copy(customAddedItems = it.customAddedItems + newItem) }
+        recalculateDraft()
+        _toastMessage.value = "Added custom item: $cleanName"
+    }
+
+    fun removeLineItemFromDraft(item: LineItemDraft) {
+        when {
+            item.id.startsWith("custom_") -> {
+                _builderState.update { state ->
+                    state.copy(customAddedItems = state.customAddedItems.filterNot { it.id == item.id })
+                }
+            }
+            item.id.startsWith("svc_") -> {
+                val svcId = item.id.removePrefix("svc_").toLongOrNull()
+                _builderState.update { state ->
+                    state.copy(selectedServices = state.selectedServices.filterNot { it.serviceId == svcId })
+                }
+            }
+            else -> {
+                val stableKey = resolveStableKey(item)
+                _builderState.update { state ->
+                    state.copy(
+                        excludedItemKeys = state.excludedItemKeys + stableKey,
+                        lineItemOverrides = state.lineItemOverrides - stableKey,
+                        lineItemLabelOverrides = state.lineItemLabelOverrides - stableKey
+                    )
+                }
+            }
+        }
+        recalculateDraft()
+        _toastMessage.value = "Removed ${item.name}"
+    }
+
+    fun resetLineItemOverride(item: LineItemDraft) {
+        if (item.id.startsWith("custom_") || item.id.startsWith("svc_")) return
+        val stableKey = resolveStableKey(item)
+        _builderState.update { state ->
             state.copy(
-                lineItemOverrides = updatedOverrides,
-                editableDraft = currentDraft.copy(lineItems = updatedItems)
+                lineItemOverrides = state.lineItemOverrides - stableKey,
+                lineItemLabelOverrides = state.lineItemLabelOverrides - stableKey
             )
         }
+        recalculateDraft()
+        _toastMessage.value = "Restored catalog rate for ${item.name}"
+    }
+
+    fun restoreAllExcludedItems() {
+        _builderState.update { it.copy(excludedItemKeys = emptySet()) }
+        recalculateDraft()
+        _toastMessage.value = "Restored excluded catalog items."
+    }
+
+    fun recalculateFromMeasurements() {
+        _builderState.update {
+            it.copy(
+                duplicatedDraftBase = null,
+                lineItemOverrides = emptyMap(),
+                lineItemLabelOverrides = emptyMap(),
+                excludedItemKeys = emptySet(),
+                customLaborFee = null
+            )
+        }
+        recalculateDraft()
+        _toastMessage.value = "Recalculated fresh BOQ from builder measurements."
     }
 
     fun updateStageDuration(stageId: String, newDays: Int) {
         _builderState.update { state ->
             val currentDraft = state.editableDraft ?: return@update state
-            val cleanDays = newDays.coerceIn(1, 180)
+            val cleanDays = newDays.coerceIn(1, 365)
             var overrideOrder: Int? = null
             var cumulativeDays = 0
             val updatedStages = currentDraft.stages.map { stage ->
@@ -396,6 +583,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
+    fun openSavedQuoteForEdit(details: QuotationWithDetails): Boolean {
+        val loaded = buildStateFromSavedQuote(details, asDuplicate = false)
+        _builderState.value = loaded
+        recalculateDraft()
+        _toastMessage.value = "Editing ${details.quotation.quoteNumber} in place (preserves quote quota)."
+        return true
+    }
+
     fun duplicateQuote(
         details: QuotationWithDetails,
         session: UserSession,
@@ -406,6 +601,17 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             _toastMessage.value = "Subscription limit or expiry reached. Sync or re-subscribe before duplicating."
             return false
         }
+        val loaded = buildStateFromSavedQuote(details, asDuplicate = true)
+        _builderState.value = loaded
+        recalculateDraft()
+        _toastMessage.value = "Loaded copy of ${details.quotation.quoteNumber}. Edit details and tap Save Quote."
+        return true
+    }
+
+    private fun buildStateFromSavedQuote(
+        details: QuotationWithDetails,
+        asDuplicate: Boolean
+    ): QuoteBuilderState {
         val q = details.quotation
         val trade = TradeType.entries.find { it.name == q.tradeType } ?: TradeType.ALUMINUM
         val parsedMode = try {
@@ -417,12 +623,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         val checklist = repository.parseClientChecklist(q.blockSummaryJson)
         val blockSummary = repository.parseBlockSummary(q.blockSummaryJson)
-        val now = System.currentTimeMillis()
+        val anchorEpoch = if (asDuplicate) System.currentTimeMillis() else q.projectStartDateEpoch
 
         val mappedItems = details.items.mapIndexed { idx, item ->
             val cat = LineItemCategory.entries.find { it.name == item.category } ?: LineItemCategory.MATERIAL
             LineItemDraft(
-                id = "dup_${idx}_${item.id}",
+                id = "${if (asDuplicate) "dup" else "edit"}_${idx}_${item.id}",
                 category = cat,
                 name = item.name,
                 specification = item.specification,
@@ -442,11 +648,11 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 stageName = stage.stageName,
                 durationDays = d,
                 milestonePercent = stage.milestonePercent,
-                estimatedCompletionEpoch = now + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
+                estimatedCompletionEpoch = anchorEpoch + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
             )
         }
 
-        val dupDraft = CalculatedQuoteDraft(
+        val baseDraft = CalculatedQuoteDraft(
             tradeType = trade,
             executionMode = parsedMode,
             scopeSummary = q.scopeSummary,
@@ -460,25 +666,24 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             clientSuppliedChecklist = checklist
         )
 
-        _builderState.value = QuoteBuilderState(
+        return QuoteBuilderState(
+            editingQuoteId = if (asDuplicate) null else q.id,
+            editingQuoteNumber = if (asDuplicate) null else q.quoteNumber,
             selectedTrade = trade,
             executionMode = parsedMode,
             selectedCustomerId = q.customerId,
             selectedProjectId = q.projectId,
-            title = "${q.title} (Copy)",
+            title = if (asDuplicate) "${q.title} (Copy)" else q.title,
             clientName = q.clientName,
             clientPhone = q.clientPhone,
             clientAddress = q.clientAddress,
-            projectStartDateEpoch = now,
+            projectStartDateEpoch = anchorEpoch,
             workerCount = q.workerCount,
             logisticsFee = q.logisticsFee,
             notes = q.notes,
-            duplicatedDraftBase = dupDraft,
-            editableDraft = dupDraft
+            duplicatedDraftBase = baseDraft,
+            editableDraft = baseDraft
         )
-        recalculateDraft()
-        _toastMessage.value = "Loaded copy of ${q.quoteNumber}. Edit details and tap Save Quote."
-        return true
     }
 
     fun recalculateDraft() {
@@ -625,10 +830,25 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 stageName = "Optional Site & Engineering Services"
             )
         }
-        val combinedItems = (baseDraft.lineItems + serviceItems).map { item ->
-            val ov = state.lineItemOverrides[itemOverrideKey(item)]
-            if (ov != null) item.copy(quantity = ov.first, unitPrice = ov.second) else item
+        val usedKeys = mutableMapOf<String, Int>()
+        val processedBaseItems = baseDraft.lineItems.mapNotNull { rawItem ->
+            val rawKey = itemOverrideKey(rawItem)
+            val occ = usedKeys.getOrDefault(rawKey, 0)
+            usedKeys[rawKey] = occ + 1
+            val stableKey = if (occ == 0) rawKey else "$rawKey#$occ"
+            if (stableKey in state.excludedItemKeys) return@mapNotNull null
+            val ov = state.lineItemOverrides[stableKey]
+            val textOv = state.lineItemLabelOverrides[stableKey]
+            rawItem.copy(
+                id = "stable::$stableKey",
+                name = textOv?.name ?: rawItem.name,
+                specification = textOv?.specification ?: rawItem.specification,
+                unit = textOv?.unit ?: rawItem.unit,
+                quantity = ov?.first ?: rawItem.quantity,
+                unitPrice = ov?.second ?: rawItem.unitPrice
+            )
         }
+        val combinedItems = processedBaseItems + serviceItems + state.customAddedItems
         var cumulativeDays = 0
         val adjustedStages = baseDraft.stages.map { stage ->
             val days = state.stageDurationOverrides[stage.stageOrder] ?: stage.durationDays
@@ -645,15 +865,31 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         _builderState.update { it.copy(editableDraft = combinedDraft) }
     }
 
-    private fun itemOverrideKey(item: LineItemDraft): String = "${item.category.name}|${item.name}"
+    private fun itemOverrideKey(item: LineItemDraft): String = "${item.category.name}|${item.stageOrder}|${item.name}"
+
+    private fun resolveStableKey(item: LineItemDraft): String =
+        if (item.id.startsWith("stable::")) item.id.removePrefix("stable::") else itemOverrideKey(item)
 
     fun saveCurrentQuote(
         session: UserSession,
         authoritativeNowEpoch: Long = System.currentTimeMillis(),
-        clockTampered: Boolean = false
+        clockTampered: Boolean = false,
+        saveAsNewCopy: Boolean = false
     ) {
-        if (!session.isSubscriptionValid(authoritativeNowEpoch, clockTampered)) {
-            _toastMessage.value = when (session.blockReason(authoritativeNowEpoch, clockTampered)) {
+        val state = _builderState.value
+        val targetExistingId = if (saveAsNewCopy) 0L else (state.editingQuoteId ?: 0L)
+        val isRevision = targetExistingId > 0L
+
+        val blockReason = session.blockReason(authoritativeNowEpoch, clockTampered)
+        val blockedForSave = if (isRevision) {
+            blockReason == com.example.data.local.SubscriptionBlockReason.SUSPENDED ||
+                blockReason == com.example.data.local.SubscriptionBlockReason.CLOCK_TAMPERED ||
+                blockReason == com.example.data.local.SubscriptionBlockReason.DAYS_EXPIRED
+        } else {
+            blockReason != com.example.data.local.SubscriptionBlockReason.NONE
+        }
+        if (blockedForSave) {
+            _toastMessage.value = when (blockReason) {
                 com.example.data.local.SubscriptionBlockReason.SUSPENDED ->
                     "Account suspended. Contact Admin to restore access."
                 com.example.data.local.SubscriptionBlockReason.CLOCK_TAMPERED ->
@@ -666,7 +902,6 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             }
             return
         }
-        val state = _builderState.value
         val draft = state.editableDraft ?: return
         if (state.clientName.isBlank()) {
             _toastMessage.value = "Please enter the client's name."
@@ -674,9 +909,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         viewModelScope.launch {
             _builderState.update { it.copy(isSaving = true) }
+            val resolvedTitle = if (saveAsNewCopy && state.editingQuoteId != null && !state.title.contains("(Copy)", ignoreCase = true)) {
+                "${state.title.ifBlank { draft.tradeType.shortTitle }} (Copy)"
+            } else {
+                state.title
+            }
             val result = repository.saveQuoteFromDraft(
                 session = session,
-                title = state.title,
+                title = resolvedTitle,
                 clientName = state.clientName,
                 clientPhone = state.clientPhone,
                 clientAddress = state.clientAddress,
@@ -685,13 +925,24 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 projectStartDateEpoch = state.projectStartDateEpoch,
                 notes = state.notes,
                 draft = draft,
+                existingQuoteId = targetExistingId,
                 authoritativeNowEpoch = authoritativeNowEpoch,
                 clockTampered = clockTampered
             )
             result.fold(
-                onSuccess = { newId ->
-                    _builderState.update { it.copy(isSaving = false, savedQuoteId = newId) }
-                    _toastMessage.value = "Quotation & project saved locally to device."
+                onSuccess = { savedId ->
+                    _builderState.update {
+                        it.copy(
+                            isSaving = false,
+                            savedQuoteId = savedId,
+                            lastSaveWasRevision = isRevision
+                        )
+                    }
+                    _toastMessage.value = if (isRevision) {
+                        "Updated ${state.editingQuoteNumber ?: "quotation"} in place."
+                    } else {
+                        "Quotation & project saved locally to device."
+                    }
                 },
                 onFailure = { err ->
                     _builderState.update { it.copy(isSaving = false) }
@@ -786,6 +1037,135 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
+    fun createProjectQuickInBuilder(
+        ownerUserId: String,
+        title: String,
+        siteAddress: String,
+        tradeCategory: TradeType,
+        description: String,
+        customerId: Long?,
+        startDateEpoch: Long
+    ) {
+        if (title.isBlank()) {
+            _toastMessage.value = "Project title is required."
+            return
+        }
+        viewModelScope.launch {
+            val id = repository.upsertProject(
+                ProjectEntity(
+                    ownerUserId = ownerUserId,
+                    customerId = customerId,
+                    title = title.trim(),
+                    siteAddress = siteAddress.trim(),
+                    tradeCategory = tradeCategory.name,
+                    description = description.trim(),
+                    startDateEpoch = startDateEpoch
+                )
+            )
+            updateBuilder {
+                it.copy(
+                    selectedProjectId = id,
+                    selectedTrade = tradeCategory,
+                    title = title.trim(),
+                    clientAddress = siteAddress.trim().ifBlank { it.clientAddress },
+                    selectedCustomerId = customerId ?: it.selectedCustomerId,
+                    projectStartDateEpoch = startDateEpoch
+                )
+            }
+            _toastMessage.value = "Project \"${title.trim()}\" created & linked to quote."
+        }
+    }
+
+    fun saveCustomerQuickInBuilder(
+        ownerUserId: String,
+        fullName: String,
+        phone: String,
+        email: String,
+        companyOrLabel: String,
+        siteAddress: String,
+        notes: String
+    ) {
+        if (fullName.isBlank()) {
+            _toastMessage.value = "Client name is required."
+            return
+        }
+        viewModelScope.launch {
+            val newId = repository.upsertCustomerProfile(
+                CustomerProfileEntity(
+                    ownerUserId = ownerUserId,
+                    fullName = fullName.trim(),
+                    phone = phone.trim(),
+                    email = email.trim(),
+                    siteAddress = siteAddress.trim(),
+                    companyOrLabel = companyOrLabel.trim(),
+                    notes = notes.trim()
+                )
+            )
+            _builderState.update {
+                it.copy(
+                    selectedCustomerId = newId,
+                    clientName = fullName.trim(),
+                    clientPhone = phone.trim(),
+                    clientAddress = siteAddress.trim().ifBlank { it.clientAddress }
+                )
+            }
+            _toastMessage.value = "Client \"${fullName.trim()}\" saved & selected."
+        }
+    }
+
+    fun addAndSelectQuickServiceInBuilder(
+        ownerUserId: String,
+        name: String,
+        tradeCategory: TradeType,
+        description: String,
+        unitLabel: String,
+        unitPriceNgn: Double,
+        estimatedDays: Int = 1,
+        unitQuantity: Double = 1.0
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val newId = repository.addCustomArtisanService(
+                ownerUserId = ownerUserId,
+                name = name,
+                tradeCategory = tradeCategory.name,
+                description = description,
+                unitLabel = unitLabel,
+                unitPriceNgn = unitPriceNgn,
+                estimatedDays = estimatedDays,
+                unitQuantity = unitQuantity
+            )
+            val safeBatch = unitQuantity.coerceAtLeast(1.0)
+            val cleanUnit = unitLabel.trim().ifBlank { "service" }
+            val formattedUnit = if (safeBatch > 1.0) {
+                "${Formatters.formatQty(safeBatch)}-$cleanUnit lot"
+            } else cleanUnit
+            _builderState.update { state ->
+                state.copy(
+                    selectedServices = state.selectedServices + SelectedArtisanService(
+                        serviceId = newId,
+                        name = name.trim(),
+                        description = description.trim(),
+                        unitLabel = formattedUnit,
+                        unitPrice = unitPriceNgn.coerceAtLeast(0.0),
+                        quantity = 1.0
+                    )
+                )
+            }
+            recalculateDraft()
+            _toastMessage.value = "Added & attached service: ${name.trim()}"
+        }
+    }
+
+    fun startNewQuoteForCustomer(
+        customer: CustomerProfileEntity,
+        tradeType: TradeType,
+        mode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+    ) {
+        startNewQuote(tradeType = tradeType, project = null, mode = mode)
+        selectSavedCustomer(customer)
+    }
+
     fun deleteCustomerProfile(customerId: Long) {
         viewModelScope.launch {
             repository.deleteCustomerProfile(customerId)
@@ -812,10 +1192,93 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun updateSavedLineItem(quotationId: Long, itemId: Long, newQuantity: Double, newUnitPrice: Double) {
+    fun updateSavedQuoteHeaderAndLogistics(
+        quotationId: Long,
+        title: String,
+        clientName: String,
+        clientPhone: String,
+        clientAddress: String,
+        logisticsFee: Double,
+        workerCount: Int,
+        startDateEpoch: Long
+    ) {
         viewModelScope.launch {
-            repository.updateSavedLineItem(quotationId, itemId, newQuantity, newUnitPrice)
+            repository.updateSavedQuoteHeaderAndLogistics(
+                quotationId = quotationId,
+                title = title,
+                clientName = clientName,
+                clientPhone = clientPhone,
+                clientAddress = clientAddress,
+                logisticsFee = logisticsFee,
+                workerCount = workerCount,
+                startDateEpoch = startDateEpoch
+            )
+            _toastMessage.value = "Quotation details & transport updated."
+        }
+    }
+
+    fun updateSavedStageDuration(quotationId: Long, stageId: Long, newDurationDays: Int) {
+        viewModelScope.launch {
+            repository.updateSavedStageDuration(quotationId, stageId, newDurationDays)
+            _toastMessage.value = "Stage schedule recalculated."
+        }
+    }
+
+    fun updateSavedLineItem(
+        quotationId: Long,
+        itemId: Long,
+        newQuantity: Double,
+        newUnitPrice: Double,
+        newName: String? = null,
+        newSpecification: String? = null,
+        newUnit: String? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateSavedLineItem(
+                quotationId = quotationId,
+                itemId = itemId,
+                newQuantity = newQuantity,
+                newUnitPrice = newUnitPrice,
+                newName = newName,
+                newSpecification = newSpecification,
+                newUnit = newUnit
+            )
             _toastMessage.value = "Line item & quotation total updated."
+        }
+    }
+
+    fun addSavedLineItem(
+        quotationId: Long,
+        category: LineItemCategory,
+        name: String,
+        specification: String,
+        quantity: Double,
+        unit: String,
+        unitPrice: Double,
+        stageOrder: Int,
+        stageName: String
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repository.addSavedLineItem(
+                quotationId = quotationId,
+                category = category,
+                name = name,
+                specification = specification,
+                quantity = quantity,
+                unit = unit,
+                unitPrice = unitPrice,
+                stageOrder = stageOrder,
+                stageName = stageName
+            )
+            _toastMessage.value = "Added line item: ${name.trim()}"
+        }
+    }
+
+    fun deleteSavedLineItem(quotationId: Long, itemId: Long) {
+        viewModelScope.launch {
+            repository.deleteSavedLineItem(quotationId, itemId)
+            _toastMessage.value = "Line item removed & total updated."
         }
     }
 
