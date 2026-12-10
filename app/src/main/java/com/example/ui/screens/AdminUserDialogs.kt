@@ -221,13 +221,17 @@ fun CreateUserDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilledTonalButton(
                                 onClick = { maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1) },
-                                contentPadding = PaddingValues(horizontal = 10.dp),
-                                modifier = Modifier.height(32.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .minimumInteractiveComponentSize()
                             ) { Text("-1 Dev") }
                             FilledTonalButton(
                                 onClick = { maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1) },
-                                contentPadding = PaddingValues(horizontal = 10.dp),
-                                modifier = Modifier.height(32.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .minimumInteractiveComponentSize()
                             ) { Text("+1 Dev") }
                         }
                     }
@@ -596,15 +600,19 @@ fun ManageSubscriptionDialog(
                                                         onClick = {
                                                             editedQuotesUsed = com.example.data.repository.adjustAdminCycleUsage(editedQuotesUsed, -1, maxQuotes)
                                                         },
-                                                        contentPadding = PaddingValues(horizontal = 10.dp),
-                                                        modifier = Modifier.height(34.dp)
+                                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                                        modifier = Modifier
+                                                            .heightIn(min = 48.dp)
+                                                            .minimumInteractiveComponentSize()
                                                     ) { Text("-1 Used") }
                                                     FilledTonalButton(
                                                         onClick = {
                                                             editedQuotesUsed = com.example.data.repository.adjustAdminCycleUsage(editedQuotesUsed, 1, maxQuotes)
                                                         },
-                                                        contentPadding = PaddingValues(horizontal = 10.dp),
-                                                        modifier = Modifier.height(34.dp)
+                                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                                        modifier = Modifier
+                                                            .heightIn(min = 48.dp)
+                                                            .minimumInteractiveComponentSize()
                                                     ) { Text("+1 Used") }
                                                 }
                                             }
@@ -732,15 +740,19 @@ fun ManageSubscriptionDialog(
                                             onClick = {
                                                 maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1)
                                             },
-                                            contentPadding = PaddingValues(horizontal = 10.dp),
-                                            modifier = Modifier.height(32.dp)
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .minimumInteractiveComponentSize()
                                         ) { Text("-1 Dev") }
                                         FilledTonalButton(
                                             onClick = {
                                                 maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1)
                                             },
-                                            contentPadding = PaddingValues(horizontal = 10.dp),
-                                            modifier = Modifier.height(32.dp)
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .minimumInteractiveComponentSize()
                                         ) { Text("+1 Dev") }
                                     }
                                 }

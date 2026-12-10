@@ -325,5 +325,55 @@ class MaterialQuantityEstimatorTest {
         // Gross wall area = 24 * 1.10 = 26.4 m²; WALL_30X60 coverage = 1.44 -> ceil(26.4/1.44) = 19 cartons (vs 14 if wrongly using 1.92)
         assertEquals(19.0, qty.wallOrSkirtingCartons, 0.01)
     }
+
+    @Test
+    fun customPhasesStrictlyGateQuantitiesAcrossBlockworkElectricalPlumbingAndSolar() {
+        val mortarOnly = MaterialQuantityEstimator.estimateBlockworkQuantities(
+            BlockworkConfig(
+                wallSegments = listOf(WallSegmentEntry(label = "Walls", length = 40.0, lengthUnit = DimensionUnit.M)),
+                customPhases = BlockworkPhasePreset.BLOCKS_AND_MORTAR_ONLY.phases
+            )
+        )
+        assertTrue(mortarOnly.foundationBlocks > 0)
+        assertTrue(mortarOnly.superstructureBlocks > 0)
+        assertEquals(0.0, mortarOnly.footingCementBags, 0.01)
+        assertEquals(0.0, mortarOnly.lintelCementBags, 0.01)
+        assertEquals(0.0, mortarOnly.rebarY12Lengths12m, 0.01)
+        assertEquals(0.0, mortarOnly.plasterAreaSqM, 0.01)
+
+        val plasterOnly = MaterialQuantityEstimator.estimateBlockworkQuantities(
+            BlockworkConfig(
+                wallSegments = listOf(WallSegmentEntry(label = "Walls", length = 30.0, lengthUnit = DimensionUnit.M)),
+                customPhases = setOf(BlockworkPhase.PLASTERING)
+            )
+        )
+        assertEquals(0, plasterOnly.netBlocksRequired)
+        assertTrue(plasterOnly.plasterAreaSqM > 0.0)
+        assertEquals(plasterOnly.plasterCementBags50Kg, plasterOnly.cementBags50Kg, 0.01)
+
+        val elecConduitOnly = MaterialQuantityEstimator.estimateElectricalQuantities(
+            ElectricalConfig(customPhases = setOf(ElectricalWorkPhase.CONDUIT_PIPING))
+        )
+        assertTrue(elecConduitOnly.conduitPipes20mm > 0.0)
+        assertEquals(0.0, elecConduitOnly.cableCoils1_5mm, 0.01)
+        assertEquals(0.0, elecConduitOnly.distributionBoardUnits, 0.01)
+        assertEquals(0, elecConduitOnly.switchAndSocketAccessories)
+
+        val plumbSanitaryOnly = MaterialQuantityEstimator.estimatePlumbingQuantities(
+            PlumbingConfig(customPhases = setOf(PlumbingPhase.SANITARY_WARES_HEATERS))
+        )
+        assertEquals(0.0, plumbSanitaryOnly.pprSupplyPipes20_25mm, 0.01)
+        assertEquals(0.0, plumbSanitaryOnly.overheadTankUnits, 0.01)
+        assertTrue(plumbSanitaryOnly.wcAndBasinSets > 0.0)
+
+        val solarPvOnly = MaterialQuantityEstimator.estimateSolarQuantities(
+            SolarConfig(customPhases = setOf(SolarPhase.PV_ARRAY_RAILS), panelCount = 6)
+        )
+        assertEquals(6, solarPvOnly.panelCount)
+        assertEquals(0, solarPvOnly.batteryCount)
+        assertEquals(0, solarPvOnly.inverterUnits)
+        assertTrue(solarPvOnly.pvTwinCable6mmMeters > 0.0)
+    }
 }
+
 

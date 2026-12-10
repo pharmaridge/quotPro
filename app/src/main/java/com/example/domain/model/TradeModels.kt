@@ -346,11 +346,14 @@ enum class BlockworkPhase(val label: String, val shortHint: String) {
 }
 
 enum class BlockworkPhasePreset(val label: String, val phases: Set<BlockworkPhase>) {
-    FULL_STANDARD("Full Standard", emptySet()),
+    FULL_STANDARD("Full + Concrete", emptySet()),
+    BLOCKS_AND_MORTAR_ONLY("Blocks + Mortar Only", setOf(BlockworkPhase.FOUNDATION_BLOCKWORK, BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK)),
+    FULL_WITH_PLASTERING("Full + Plastering", BlockworkPhase.entries.toSet()),
+    FOUNDATION_ONLY("Foundation Only", setOf(BlockworkPhase.SETTING_OUT_DIGGING, BlockworkPhase.FOOTING_CONCRETE, BlockworkPhase.FOUNDATION_BLOCKWORK)),
+    WALL_RAISING_TO_LINTEL("Wall Raising + Lintel", setOf(BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK, BlockworkPhase.LINTEL_BEAM_CONCRETE)),
     LINTEL_ONLY("Lintel Only", setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE)),
     LINTEL_AND_COURSES("Lintel + Courses", setOf(BlockworkPhase.LINTEL_BEAM_CONCRETE, BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL)),
     PILLARS_ONLY("Pillars Only", setOf(BlockworkPhase.COLUMNS_PILLARS)),
-    FOUNDATION_ONLY("Foundation Only", setOf(BlockworkPhase.SETTING_OUT_DIGGING, BlockworkPhase.FOOTING_CONCRETE, BlockworkPhase.FOUNDATION_BLOCKWORK)),
     PLASTERING_ONLY("Plastering Only", setOf(BlockworkPhase.PLASTERING))
 }
 

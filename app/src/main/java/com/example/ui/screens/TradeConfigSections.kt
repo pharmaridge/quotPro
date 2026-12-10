@@ -39,18 +39,10 @@ fun AluminumConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateAluminumFrameQuantities(config) }
+    val inferredSummary = "Inferred Mode: ${config.approach.label} — ${config.approach.summary}"
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "How to Quote This Job",
-                selectedLabel = config.approach.label,
-                options = AluminumApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "alum_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.ALUMINUM, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = AluminumPhase.entries,
@@ -58,7 +50,30 @@ fun AluminumConfigSection(
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "alum_phase"
+                testTagPrefix = "alum_phase",
+                autoModeSummary = inferredSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Material & Pricing Basis",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(AluminumApproach.entries, key = { it.name }) { mode ->
+                                FilterChip(
+                                    selected = config.approach == mode,
+                                    onClick = { onChange(config.copy(approach = mode)) },
+                                    label = { Text(mode.label) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("alum_mode_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "Fabrication & Site Workmanship Pay",
@@ -215,18 +230,10 @@ fun WeldingConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateWeldingQuantities(config) }
+    val inferredSummary = "Inferred Mode: ${config.approach.label} — ${config.approach.summary}"
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "How to Quote This Job",
-                selectedLabel = config.approach.label,
-                options = WeldingApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "weld_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.WELDING, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = WeldingPhase.entries,
@@ -234,7 +241,30 @@ fun WeldingConfigSection(
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "weld_phase"
+                testTagPrefix = "weld_phase",
+                autoModeSummary = inferredSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Fabrication & Cladding Option",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(WeldingApproach.entries, key = { it.name }) { mode ->
+                                FilterChip(
+                                    selected = config.approach == mode,
+                                    onClick = { onChange(config.copy(approach = mode)) },
+                                    label = { Text(mode.label) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("weld_mode_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "Welding & Erection Workmanship Pay",
@@ -408,80 +438,105 @@ fun BlockworkConfigSection(
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateBlockworkQuantities(config) }
 
+    fun applyInferredBlockworkPhases(phases: Set<BlockworkPhase>): BlockworkConfig {
+        if (phases.isEmpty()) {
+            return config.copy(
+                customPhases = emptySet(),
+                approach = BlockworkApproach.STANDARD_MORTAR_WITH_REBAR,
+                scope = BlockworkScope.WHOLE_BUILDING,
+                includeFootingConcreteAndLintel = true
+            )
+        }
+        val hasFdn = phases.any {
+            it == BlockworkPhase.SETTING_OUT_DIGGING ||
+                it == BlockworkPhase.FOOTING_CONCRETE ||
+                it == BlockworkPhase.FOUNDATION_BLOCKWORK
+        }
+        val hasSup = phases.any {
+            it == BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK ||
+                it == BlockworkPhase.COLUMNS_PILLARS ||
+                it == BlockworkPhase.LINTEL_BEAM_CONCRETE ||
+                it == BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL ||
+                it == BlockworkPhase.PLASTERING
+        }
+        val inferredScope = when {
+            hasFdn && hasSup -> BlockworkScope.WHOLE_BUILDING
+            hasFdn -> BlockworkScope.FOUNDATION_ONLY
+            else -> BlockworkScope.SUPERSTRUCTURE_ONLY
+        }
+        val hasPlaster = BlockworkPhase.PLASTERING in phases
+        val hasConcrete = phases.any {
+            it == BlockworkPhase.FOOTING_CONCRETE ||
+                it == BlockworkPhase.COLUMNS_PILLARS ||
+                it == BlockworkPhase.LINTEL_BEAM_CONCRETE
+        }
+        val inferredApproach = when {
+            hasPlaster -> BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING
+            !hasConcrete -> BlockworkApproach.MASONRY_LAYING_ONLY
+            else -> BlockworkApproach.STANDARD_MORTAR_WITH_REBAR
+        }
+        return config.copy(
+            customPhases = phases,
+            approach = inferredApproach,
+            scope = inferredScope,
+            includeFootingConcreteAndLintel = hasConcrete
+        )
+    }
+
+    val inferredBlockSummary = when {
+        config.customPhases.isEmpty() ->
+            "Inferred Mode: Full Building + Footing & Lintel Concrete (Tap any preset or phases below to narrow scope)"
+        config.customPhases == BlockworkPhase.entries.toSet() ->
+            "Inferred Mode: Full Building Work + Two-Face Plastering (All 8 Phases)"
+        config.customPhases == setOf(BlockworkPhase.FOUNDATION_BLOCKWORK, BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK) ->
+            "Inferred Mode: Block Laying + Mortar Only (No Concrete Casting)"
+        else -> {
+            val parts = config.customPhases.sortedBy { it.ordinal }.joinToString(" + ") { it.label }
+            "Inferred Mode: Custom Phase Scope ($parts)"
+        }
+    }
+
+    val hasAnyBlockPhase = config.customPhases.isEmpty() || config.customPhases.any {
+        it == BlockworkPhase.FOUNDATION_BLOCKWORK ||
+            it == BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK ||
+            it == BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "How to Quote This Work",
-                selectedLabel = config.approach.label,
-                options = BlockworkApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "block_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.BLOCKWORK, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = BlockworkPhase.entries,
                 selectedPhases = config.customPhases,
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
-                onSelectionChange = { phases ->
-                    val needsConcrete = phases.any {
-                        it == BlockworkPhase.FOOTING_CONCRETE ||
-                            it == BlockworkPhase.COLUMNS_PILLARS ||
-                            it == BlockworkPhase.LINTEL_BEAM_CONCRETE
-                    }
-                    onChange(
-                        config.copy(
-                            customPhases = phases,
-                            includeFootingConcreteAndLintel = if (needsConcrete) true else config.includeFootingConcreteAndLintel
-                        )
-                    )
-                },
+                onSelectionChange = { phases -> onChange(applyInferredBlockworkPhases(phases)) },
                 testTagPrefix = "block_phase",
+                autoModeSummary = inferredBlockSummary,
                 headerExtraContent = {
                     BlockworkPhasePresetRow(
                         selectedPhases = config.customPhases,
-                        onApplyPreset = { preset ->
-                            val updatedApproach = if (preset == BlockworkPhasePreset.PLASTERING_ONLY &&
-                                config.approach != BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING
-                            ) {
-                                BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING
-                            } else {
-                                config.approach
-                            }
-                            onChange(
-                                config.copy(
-                                    customPhases = preset.phases,
-                                    approach = updatedApproach,
-                                    includeFootingConcreteAndLintel = if (preset.phases.isEmpty() || preset.phases.any {
-                                            it == BlockworkPhase.FOOTING_CONCRETE ||
-                                                it == BlockworkPhase.COLUMNS_PILLARS ||
-                                                it == BlockworkPhase.LINTEL_BEAM_CONCRETE
-                                        }
-                                    ) true else config.includeFootingConcreteAndLintel
-                                )
-                            )
-                        }
+                        onApplyPreset = { preset -> onChange(applyInferredBlockworkPhases(preset.phases)) }
                     )
                 }
             )
-            WorkmanshipPricingCard(
-                title = "Bricklayer / Mason Workmanship Pay",
-                singularUnit = "block",
-                pluralUnit = "blocks",
-                rule = config.laborRateRule,
-                presets = listOf(
-                    LaborRatePreset("₦320 / 1 block", 1.0, 320.0),
-                    LaborRatePreset("₦12k / 100 blocks", 100.0, 12000.0),
-                    LaborRatePreset("₦17k / 150 blocks", 150.0, 17000.0),
-                    LaborRatePreset("₦22k / 200 blocks", 200.0, 22000.0)
-                ),
-                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
-                testTagPrefix = "block_labor"
-            )
-            val showAncillaryLaborRule = config.includeFootingConcreteAndLintel ||
-                config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING ||
+            if (hasAnyBlockPhase) {
+                WorkmanshipPricingCard(
+                    title = "Bricklayer / Mason Workmanship Pay",
+                    singularUnit = "block",
+                    pluralUnit = "blocks",
+                    rule = config.laborRateRule,
+                    presets = listOf(
+                        LaborRatePreset("₦320 / 1 block", 1.0, 320.0),
+                        LaborRatePreset("₦12k / 100 blocks", 100.0, 12000.0),
+                        LaborRatePreset("₦17k / 150 blocks", 150.0, 17000.0),
+                        LaborRatePreset("₦22k / 200 blocks", 200.0, 22000.0)
+                    ),
+                    onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                    testTagPrefix = "block_labor"
+                )
+            }
+            val showAncillaryLaborRule = (config.customPhases.isEmpty() && config.includeFootingConcreteAndLintel) ||
                 config.customPhases.any {
                     it == BlockworkPhase.FOOTING_CONCRETE ||
                         it == BlockworkPhase.COLUMNS_PILLARS ||
@@ -504,50 +559,33 @@ fun BlockworkConfigSection(
                 )
             }
 
-            if (config.customPhases.isEmpty()) {
+            if (hasAnyBlockPhase) {
                 EnumDropdownField(
-                    label = "Part of Building",
-                    selectedLabel = config.scope.label,
-                    options = BlockworkScope.entries,
+                    label = "Block Size",
+                    selectedLabel = config.blockSize.label,
+                    options = BlockSize.entries,
                     optionLabel = { it.label },
-                    onSelect = { onChange(config.copy(scope = it)) },
-                    testTag = "block_scope_dropdown"
+                    onSelect = { onChange(config.copy(blockSize = it)) },
+                    testTag = "block_size_dropdown"
+                )
+                EnumDropdownField(
+                    label = "Cement & Sand Mix Ratio",
+                    selectedLabel = config.mortarMixRatio.label,
+                    options = MortarMixRatio.entries,
+                    optionLabel = { it.label },
+                    onSelect = { onChange(config.copy(mortarMixRatio = it)) },
+                    testTag = "block_mortar_dropdown"
                 )
             }
-            EnumDropdownField(
-                label = "Block Size",
-                selectedLabel = config.blockSize.label,
-                options = BlockSize.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(blockSize = it)) },
-                testTag = "block_size_dropdown"
-            )
-            EnumDropdownField(
-                label = "Cement & Sand Mix Ratio",
-                selectedLabel = config.mortarMixRatio.label,
-                options = MortarMixRatio.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(mortarMixRatio = it)) },
-                testTag = "block_mortar_dropdown"
-            )
 
             val usesConcretePhases = config.customPhases.any {
                 it == BlockworkPhase.FOOTING_CONCRETE ||
                     it == BlockworkPhase.COLUMNS_PILLARS ||
                     it == BlockworkPhase.LINTEL_BEAM_CONCRETE
             }
-            if (config.customPhases.isEmpty() && config.approach != BlockworkApproach.MASONRY_LAYING_ONLY) {
-                ToggleSettingRow(
-                    title = "Add Footing, Pillars & Lintel Concrete",
-                    subtitle = "Includes cement, sand, 3/4\" granite, Y12/Y8 iron rods & planks",
-                    checked = config.includeFootingConcreteAndLintel,
-                    onCheckedChange = { onChange(config.copy(includeFootingConcreteAndLintel = it)) },
-                    testTag = "block_concrete_switch"
-                )
-            }
             val showConcreteGrade = !isLaborOnly && (
                 usesConcretePhases ||
-                    (config.customPhases.isEmpty() && config.approach != BlockworkApproach.MASONRY_LAYING_ONLY && config.includeFootingConcreteAndLintel)
+                    (config.customPhases.isEmpty() && config.includeFootingConcreteAndLintel)
                 )
             if (showConcreteGrade) {
                 EnumDropdownField(
@@ -562,7 +600,7 @@ fun BlockworkConfigSection(
             val showSettingOutToggle = if (config.customPhases.isNotEmpty()) {
                 BlockworkPhase.SETTING_OUT_DIGGING in config.customPhases
             } else {
-                config.approach != BlockworkApproach.MASONRY_LAYING_ONLY && config.scope.includesFoundation
+                true
             }
             if (showSettingOutToggle) {
                 ToggleSettingRow(
@@ -576,7 +614,7 @@ fun BlockworkConfigSection(
             val showOversiteToggle = if (config.customPhases.isNotEmpty()) {
                 BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases
             } else {
-                config.approach != BlockworkApproach.MASONRY_LAYING_ONLY && config.scope.includesFoundation
+                true
             }
             if (showOversiteToggle) {
                 ToggleSettingRow(
@@ -588,65 +626,67 @@ fun BlockworkConfigSection(
                 )
             }
 
-            // + and - Damages Controls
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            if (hasAnyBlockPhase) {
+                // + and - Damages Controls
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Extra & Broken Blocks (+/- Allowance)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "+ Extra Blocks to Buy: +${config.plusDamagesPercent.toInt()}% (Covers offloading & cuts)",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Slider(
-                        value = config.plusDamagesPercent.toFloat(),
-                        onValueChange = { onChange(config.copy(plusDamagesPercent = it.roundToInt().toDouble())) },
-                        valueRange = 0f..20f,
-                        steps = 19,
-                        modifier = Modifier.testTag("block_plus_damage_slider")
-                    )
-                    Text(
-                        text = "- Expected Site Breakage: -${config.minusDamagesPercent.toInt()}%",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Slider(
-                        value = config.minusDamagesPercent.toFloat(),
-                        onValueChange = { onChange(config.copy(minusDamagesPercent = it.roundToInt().toDouble())) },
-                        valueRange = 0f..15f,
-                        steps = 14,
-                        modifier = Modifier.testTag("block_minus_damage_slider")
-                    )
-                    if (blockDamageSummary != null) {
-                        HorizontalDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text("Exact Needed", style = MaterialTheme.typography.labelSmall)
-                                Text("${blockDamageSummary.netBlocksRequired}", fontWeight = FontWeight.Bold)
-                            }
-                            Column {
-                                Text("+Extra Buy", style = MaterialTheme.typography.labelSmall)
-                                Text("+${blockDamageSummary.plusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            }
-                            Column {
-                                Text("Total to Buy", style = MaterialTheme.typography.labelSmall)
-                                Text("${blockDamageSummary.grossRecommendedPurchase}", fontWeight = FontWeight.Bold)
-                            }
-                            Column {
-                                Text("-Est. Broken", style = MaterialTheme.typography.labelSmall)
-                                Text("-${blockDamageSummary.minusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Extra & Broken Blocks (+/- Allowance)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "+ Extra Blocks to Buy: +${config.plusDamagesPercent.toInt()}% (Covers offloading & cuts)",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Slider(
+                            value = config.plusDamagesPercent.toFloat(),
+                            onValueChange = { onChange(config.copy(plusDamagesPercent = it.roundToInt().toDouble())) },
+                            valueRange = 0f..20f,
+                            steps = 19,
+                            modifier = Modifier.testTag("block_plus_damage_slider")
+                        )
+                        Text(
+                            text = "- Expected Site Breakage: -${config.minusDamagesPercent.toInt()}%",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Slider(
+                            value = config.minusDamagesPercent.toFloat(),
+                            onValueChange = { onChange(config.copy(minusDamagesPercent = it.roundToInt().toDouble())) },
+                            valueRange = 0f..15f,
+                            steps = 14,
+                            modifier = Modifier.testTag("block_minus_damage_slider")
+                        )
+                        if (blockDamageSummary != null) {
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Exact Needed", style = MaterialTheme.typography.labelSmall)
+                                    Text("${blockDamageSummary.netBlocksRequired}", fontWeight = FontWeight.Bold)
+                                }
+                                Column {
+                                    Text("+Extra Buy", style = MaterialTheme.typography.labelSmall)
+                                    Text("+${blockDamageSummary.plusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Column {
+                                    Text("Total to Buy", style = MaterialTheme.typography.labelSmall)
+                                    Text("${blockDamageSummary.grossRecommendedPurchase}", fontWeight = FontWeight.Bold)
+                                }
+                                Column {
+                                    Text("-Est. Broken", style = MaterialTheme.typography.labelSmall)
+                                    Text("-${blockDamageSummary.minusDamagesCount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -945,33 +985,101 @@ fun RoofingWoodConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateRoofingWoodQuantities(config) }
+    val inferredRoofSummary = "Inferred Roof Mode: ${config.approach.label} • ${config.scope.label}"
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "How to Quote This Roof",
-                selectedLabel = config.approach.label,
-                options = RoofingApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { approach ->
-                    val adjustedScope = if (approach == RoofingApproach.RE_ROOF_SHEETS_ONLY && config.scope == RoofingScope.CEILING_WOODWORK_ONLY) {
-                        RoofingScope.HIP_ROOF
-                    } else {
-                        config.scope
-                    }
-                    onChange(config.copy(approach = approach, scope = adjustedScope))
-                },
-                testTag = "roof_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.ROOFING_WOOD, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = RoofingPhase.entries,
                 selectedPhases = config.customPhases,
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
-                onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "roof_phase"
+                onSelectionChange = { phases ->
+                    val adjustedScope = if (config.scope == RoofingScope.CEILING_WOODWORK_ONLY &&
+                        (RoofingPhase.TRUSS_ERECTION in phases || RoofingPhase.ROOF_SHEETS_FLASHING in phases)
+                    ) {
+                        RoofingScope.HIP_ROOF
+                    } else {
+                        config.scope
+                    }
+                    val adjustedApproach = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
+                        (RoofingPhase.WALL_PLATE_TREATMENT in phases || RoofingPhase.TRUSS_ERECTION in phases)
+                    ) {
+                        RoofingApproach.TIMBER_KINGPOST_TRUSS
+                    } else {
+                        config.approach
+                    }
+                    onChange(config.copy(customPhases = phases, scope = adjustedScope, approach = adjustedApproach))
+                },
+                testTagPrefix = "roof_phase",
+                autoModeSummary = inferredRoofSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Roof System Option",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(RoofingApproach.entries, key = { it.name }) { mode ->
+                                FilterChip(
+                                    selected = config.approach == mode,
+                                    onClick = {
+                                        val adjustedScope = if (mode == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
+                                            config.scope == RoofingScope.CEILING_WOODWORK_ONLY
+                                        ) {
+                                            RoofingScope.HIP_ROOF
+                                        } else {
+                                            config.scope
+                                        }
+                                        val adjustedPhases = if (mode == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
+                                            setOf(RoofingPhase.ROOF_SHEETS_FLASHING)
+                                        } else {
+                                            emptySet()
+                                        }
+                                        onChange(config.copy(approach = mode, scope = adjustedScope, customPhases = adjustedPhases))
+                                    },
+                                    label = { Text(mode.label) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("roof_mode_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Roof Shape & Timber Scope",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        val availableScopes = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
+                            RoofingScope.entries.filter { it != RoofingScope.CEILING_WOODWORK_ONLY }
+                        } else {
+                            RoofingScope.entries
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(availableScopes, key = { it.name }) { sc ->
+                                FilterChip(
+                                    selected = config.scope == sc,
+                                    onClick = {
+                                        val adjustedPhases = if (sc == RoofingScope.CEILING_WOODWORK_ONLY) {
+                                            setOf(RoofingPhase.WALL_PLATE_TREATMENT, RoofingPhase.PURLINS_NOGGIN_FASCIA)
+                                        } else {
+                                            config.customPhases
+                                        }
+                                        onChange(config.copy(scope = sc, customPhases = adjustedPhases))
+                                    },
+                                    label = { Text(sc.label) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("roof_shape_${sc.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "Carpentry & Roofing Workmanship Pay",
@@ -985,20 +1093,6 @@ fun RoofingWoodConfigSection(
                 ),
                 onRuleChange = { onChange(config.copy(laborRateRule = it)) },
                 testTagPrefix = "roof_labor"
-            )
-
-            val availableScopes = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
-                RoofingScope.entries.filter { it != RoofingScope.CEILING_WOODWORK_ONLY }
-            } else {
-                RoofingScope.entries
-            }
-            EnumDropdownField(
-                label = "Roof Shape",
-                selectedLabel = config.scope.label,
-                options = availableScopes,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(scope = it)) },
-                testTag = "roof_scope_dropdown"
             )
             if (config.scope != RoofingScope.CEILING_WOODWORK_ONLY && !isLaborOnly) {
                 EnumDropdownField(
@@ -1132,26 +1226,81 @@ fun ElectricalConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateElectricalQuantities(config) }
+    val isConduitOnly = config.customPhases == setOf(ElectricalWorkPhase.CONDUIT_PIPING) ||
+        (config.customPhases.isEmpty() && config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY)
+    val hasCablesPhase = config.customPhases.isEmpty() ||
+        ElectricalWorkPhase.CABLE_PULLING in config.customPhases
+    val hasAccessoriesPhase = config.customPhases.isEmpty() ||
+        ElectricalWorkPhase.DB_EARTHING_ACCESSORIES in config.customPhases
+
+    val inferredElecSummary = when {
+        config.customPhases == setOf(ElectricalWorkPhase.CONDUIT_PIPING) ->
+            "Inferred Mode: Conduit Piping & Boxes Only (Before Plastering)"
+        config.approach == ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING ->
+            "Inferred Mode: Surface PVC Trunking / Full Rewiring"
+        config.customPhases.isEmpty() ->
+            "Inferred Mode: Full First & Second Fix (Concealed Conduit + Wiring + DB + Accessories)"
+        else ->
+            "Inferred Mode: ${config.customPhases.sortedBy { it.ordinal }.joinToString(" + ") { it.label }}"
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "How to Quote This Wiring",
-                selectedLabel = config.approach.label,
-                options = ElectricalApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "elec_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.ELECTRICAL, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = ElectricalWorkPhase.entries,
                 selectedPhases = config.customPhases,
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
-                onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "elec_phase"
+                onSelectionChange = { phases ->
+                    val inferredApproach = when {
+                        phases == setOf(ElectricalWorkPhase.CONDUIT_PIPING) -> ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY
+                        config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY && phases.any { it != ElectricalWorkPhase.CONDUIT_PIPING } ->
+                            ElectricalApproach.FULL_FIRST_AND_SECOND_FIX
+                        phases.isEmpty() && config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY ->
+                            ElectricalApproach.FULL_FIRST_AND_SECOND_FIX
+                        else -> config.approach
+                    }
+                    onChange(config.copy(customPhases = phases, approach = inferredApproach))
+                },
+                testTagPrefix = "elec_phase",
+                autoModeSummary = inferredElecSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Wiring Installation Method",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item(key = "elec_route_concealed") {
+                                FilterChip(
+                                    selected = config.approach != ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING,
+                                    onClick = {
+                                        onChange(config.copy(approach = ElectricalApproach.FULL_FIRST_AND_SECOND_FIX))
+                                    },
+                                    label = { Text("Concealed PVC Conduit") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("elec_mode_concealed")
+                                )
+                            }
+                            item(key = "elec_route_surface") {
+                                FilterChip(
+                                    selected = config.approach == ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING,
+                                    onClick = {
+                                        onChange(config.copy(approach = ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING))
+                                    },
+                                    label = { Text("Surface Trunking / Rewire") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("elec_mode_surface")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "Electrical Wiring Workmanship Pay",
@@ -1176,28 +1325,30 @@ fun ElectricalConfigSection(
                 testTag = "elec_phase_dropdown"
             )
 
-            if (!isLaborOnly && config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY) {
-                EnumDropdownField(
-                    label = "Cable Brand Quality",
-                    selectedLabel = config.cableTier.label,
-                    options = NigerianCableTier.entries,
-                    optionLabel = { it.label },
-                    onSelect = { onChange(config.copy(cableTier = it)) },
-                    testTag = "elec_cable_dropdown"
-                )
-                EnumDropdownField(
-                    label = "Switches & Sockets Plate Tier",
-                    selectedLabel = config.accessoryTier.label,
-                    options = ElectricalAccessoryTier.entries,
-                    optionLabel = { it.label },
-                    onSelect = { onChange(config.copy(accessoryTier = it)) },
-                    testTag = "elec_accessory_dropdown"
-                )
+            if (!isLaborOnly && !isConduitOnly) {
+                if (hasCablesPhase) {
+                    EnumDropdownField(
+                        label = "Cable Brand Quality",
+                        selectedLabel = config.cableTier.label,
+                        options = NigerianCableTier.entries,
+                        optionLabel = { it.label },
+                        onSelect = { onChange(config.copy(cableTier = it)) },
+                        testTag = "elec_cable_dropdown"
+                    )
+                }
+                if (hasAccessoriesPhase) {
+                    EnumDropdownField(
+                        label = "Switches & Sockets Plate Tier",
+                        selectedLabel = config.accessoryTier.label,
+                        options = ElectricalAccessoryTier.entries,
+                        optionLabel = { it.label },
+                        onSelect = { onChange(config.copy(accessoryTier = it)) },
+                        testTag = "elec_accessory_dropdown"
+                    )
+                }
             }
 
-            if (config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY ||
-                config.customPhases.any { it != ElectricalWorkPhase.CONDUIT_PIPING }
-            ) {
+            if (hasCablesPhase || hasAccessoriesPhase) {
                 HorizontalDivider()
                 ToggleSettingRow(
                     title = "Add Gen / PHCN Changeover & Surge AVS",
@@ -1304,26 +1455,83 @@ fun PlumbingConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimatePlumbingQuantities(config) }
+    val hasChambersTank = config.customPhases.isEmpty() || PlumbingPhase.CHAMBERS_TANK_PUMP in config.customPhases
+    val hasSanitaryWares = config.customPhases.isEmpty() || PlumbingPhase.SANITARY_WARES_HEATERS in config.customPhases
+    val hasFirstFix = config.customPhases.isEmpty() || PlumbingPhase.FIRST_FIX_PIPING in config.customPhases
+
+    val inferredPlumbSummary = when {
+        config.customPhases.isEmpty() -> "Inferred Mode: Full Work (First-Fix Piping + Chambers/Tank + Sanitary Wares)"
+        config.customPhases == setOf(PlumbingPhase.FIRST_FIX_PIPING) -> "Inferred Mode: First-Fix PPR & PVC Rough-In Only"
+        config.customPhases == setOf(PlumbingPhase.CHAMBERS_TANK_PUMP, PlumbingPhase.SANITARY_WARES_HEATERS) ->
+            "Inferred Mode: Sanitary Wares, Tank & Booster Pump Only"
+        else -> "Inferred Mode: ${config.customPhases.sortedBy { it.ordinal }.joinToString(" + ") { it.label }}"
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "How to Quote This Plumbing",
-                selectedLabel = config.approach.label,
-                options = PlumbingApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "plumb_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.PLUMBING, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = PlumbingPhase.entries,
                 selectedPhases = config.customPhases,
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
-                onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "plumb_phase"
+                onSelectionChange = { phases ->
+                    val inferredApproach = when {
+                        phases == setOf(PlumbingPhase.FIRST_FIX_PIPING) -> PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY
+                        phases.isNotEmpty() && PlumbingPhase.FIRST_FIX_PIPING !in phases -> PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK
+                        else -> PlumbingApproach.FULL_FIRST_AND_SECOND_FIX
+                    }
+                    onChange(config.copy(customPhases = phases, approach = inferredApproach))
+                },
+                testTagPrefix = "plumb_phase",
+                autoModeSummary = inferredPlumbSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Quick Plumbing Scope Presets",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item(key = "plumb_preset_rough_in") {
+                                FilterChip(
+                                    selected = config.customPhases == setOf(PlumbingPhase.FIRST_FIX_PIPING),
+                                    onClick = {
+                                        onChange(
+                                            config.copy(
+                                                customPhases = setOf(PlumbingPhase.FIRST_FIX_PIPING),
+                                                approach = PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY
+                                            )
+                                        )
+                                    },
+                                    label = { Text("First-Fix Rough-In Only") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("plumb_mode_first_fix")
+                                )
+                            }
+                            item(key = "plumb_preset_second_fix") {
+                                val secondFixPhases = setOf(PlumbingPhase.CHAMBERS_TANK_PUMP, PlumbingPhase.SANITARY_WARES_HEATERS)
+                                FilterChip(
+                                    selected = config.customPhases == secondFixPhases,
+                                    onClick = {
+                                        onChange(
+                                            config.copy(
+                                                customPhases = secondFixPhases,
+                                                approach = PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK
+                                            )
+                                        )
+                                    },
+                                    label = { Text("Wares, Tank & Pump Only") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("plumb_mode_second_fix")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "Plumbing & Fixture Workmanship Pay",
@@ -1339,7 +1547,7 @@ fun PlumbingConfigSection(
                 testTagPrefix = "plumb_labor"
             )
 
-            if (!isLaborOnly) {
+            if (!isLaborOnly && (hasFirstFix || hasSanitaryWares)) {
                 EnumDropdownField(
                     label = "Pipe Quality / Brand",
                     selectedLabel = config.pipeGrade.label,
@@ -1350,7 +1558,7 @@ fun PlumbingConfigSection(
                 )
             }
 
-            if (config.approach != PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY) {
+            if (hasChambersTank) {
                 HorizontalDivider()
                 ToggleSettingRow(
                     title = "Add Overhead Geepee Tank & 1HP Pump",
@@ -1366,7 +1574,8 @@ fun PlumbingConfigSection(
                                 FilterChip(
                                     selected = config.tankCapacity == cap,
                                     onClick = { onChange(config.copy(tankCapacity = cap)) },
-                                    label = { Text(cap.label) }
+                                    label = { Text(cap.label) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
                                 )
                             }
                         }
@@ -1380,21 +1589,21 @@ fun PlumbingConfigSection(
                     )
                 }
                 ToggleSettingRow(
-                    title = "Add Bathroom Water Heaters",
-                    subtitle = "15L–30L wall water heaters & hot PPR pipes",
-                    checked = config.includeWaterHeaters,
-                    onCheckedChange = { onChange(config.copy(includeWaterHeaters = it)) },
-                    testTag = "plumb_heater_switch"
-                )
-            }
-
-            if (config.approach != PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK) {
-                ToggleSettingRow(
                     title = "Add Inspection Chambers & Septic Link",
                     subtitle = "Manhole covers & soakaway/septic pipe connection",
                     checked = config.includeSepticTieInAndChambers,
                     onCheckedChange = { onChange(config.copy(includeSepticTieInAndChambers = it)) },
                     testTag = "plumb_septic_switch"
+                )
+            }
+
+            if (hasSanitaryWares) {
+                ToggleSettingRow(
+                    title = "Add Bathroom Water Heaters",
+                    subtitle = "15L–30L wall water heaters & hot PPR pipes",
+                    checked = config.includeWaterHeaters,
+                    onCheckedChange = { onChange(config.copy(includeWaterHeaters = it)) },
+                    testTag = "plumb_heater_switch"
                 )
             }
         }
@@ -1456,26 +1665,86 @@ fun SolarConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateSolarQuantities(config) }
+    val hasPvPhase = config.customPhases.isEmpty() || SolarPhase.PV_ARRAY_RAILS in config.customPhases
+    val hasInverterBatteryPhase = config.customPhases.isEmpty() || SolarPhase.INVERTER_BATTERY_SPD in config.customPhases
+
+    val inferredSolarSummary = when {
+        config.customPhases.isEmpty() ->
+            "Inferred Mode: Full Solar PV Array + Hybrid Inverter + Battery Bank"
+        config.customPhases == setOf(SolarPhase.PV_ARRAY_RAILS) ->
+            "Inferred Mode: Add Solar Panels & Rails Only (Existing Inverter)"
+        SolarPhase.PV_ARRAY_RAILS !in config.customPhases ->
+            "Inferred Mode: Inverter + Battery Backup Only (No Solar Panels)"
+        else ->
+            "Inferred Mode: ${config.customPhases.sortedBy { it.ordinal }.joinToString(" + ") { it.label }}"
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "What Are You Installing?",
-                selectedLabel = config.approach.label,
-                options = SolarApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "solar_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.SOLAR, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = SolarPhase.entries,
                 selectedPhases = config.customPhases,
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
-                onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "solar_phase"
+                onSelectionChange = { phases ->
+                    val inferredApproach = when {
+                        phases == setOf(SolarPhase.PV_ARRAY_RAILS) -> SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE
+                        phases.isNotEmpty() && SolarPhase.PV_ARRAY_RAILS !in phases -> SolarApproach.INVERTER_BATTERY_BACKUP_ONLY
+                        else -> SolarApproach.COMPLETE_HYBRID_SOLAR_SYSTEM
+                    }
+                    onChange(config.copy(customPhases = phases, approach = inferredApproach))
+                },
+                testTagPrefix = "solar_phase",
+                autoModeSummary = inferredSolarSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Quick Solar System Bundles",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item(key = "solar_bundle_backup") {
+                                val backupPhases = setOf(SolarPhase.INVERTER_BATTERY_SPD, SolarPhase.COMMISSIONING_LOAD_SPLIT)
+                                FilterChip(
+                                    selected = config.customPhases == backupPhases,
+                                    onClick = {
+                                        onChange(
+                                            config.copy(
+                                                customPhases = backupPhases,
+                                                approach = SolarApproach.INVERTER_BATTERY_BACKUP_ONLY
+                                            )
+                                        )
+                                    },
+                                    label = { Text("Inverter + Battery Only") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("solar_mode_backup_only")
+                                )
+                            }
+                            item(key = "solar_bundle_pv") {
+                                val pvPhases = setOf(SolarPhase.PV_ARRAY_RAILS)
+                                FilterChip(
+                                    selected = config.customPhases == pvPhases,
+                                    onClick = {
+                                        onChange(
+                                            config.copy(
+                                                customPhases = pvPhases,
+                                                approach = SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE
+                                            )
+                                        )
+                                    },
+                                    label = { Text("Add Solar Panels Only") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("solar_mode_pv_only")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "Solar & Inverter Installation Pay",
@@ -1511,7 +1780,9 @@ fun SolarConfigSection(
                                 )
                             },
                             label = { Text(cap.label.substringBefore(" (")) },
-                            modifier = Modifier.testTag("solar_cap_${cap.name.lowercase()}")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("solar_cap_${cap.name.lowercase()}")
                         )
                     }
                 }
@@ -1522,7 +1793,7 @@ fun SolarConfigSection(
                 )
             }
 
-            if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE && !isLaborOnly) {
+            if (hasInverterBatteryPhase && !isLaborOnly) {
                 EnumDropdownField(
                     label = "Battery Type",
                     selectedLabel = config.batteryType.label,
@@ -1540,7 +1811,7 @@ fun SolarConfigSection(
                 )
             }
 
-            if (config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY && !isLaborOnly) {
+            if (hasPvPhase && !isLaborOnly) {
                 EnumDropdownField(
                     label = "Solar Panel Wattage",
                     selectedLabel = config.panelWattage.label,
@@ -1559,7 +1830,7 @@ fun SolarConfigSection(
                 onCheckedChange = { onChange(config.copy(includeDcAcProtectionAndEarthing = it)) },
                 testTag = "solar_spd_switch"
             )
-            if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
+            if (hasInverterBatteryPhase) {
                 ToggleSettingRow(
                     title = "Add Steel Battery Stand / Rack",
                     subtitle = "Strong metal stand or wall cabinet for batteries",
@@ -1568,7 +1839,7 @@ fun SolarConfigSection(
                     testTag = "solar_rack_switch"
                 )
             }
-            if (config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY) {
+            if (hasPvPhase) {
                 ToggleSettingRow(
                     title = "Add 15° Roof Tilt Angle Brackets",
                     subtitle = "Raises flat/low-pitch roof panels for optimal Nigerian sun harvest & self-cleaning",
@@ -1607,7 +1878,7 @@ fun SolarConfigSection(
                 }
             )
 
-            if (config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE) {
+            if (hasInverterBatteryPhase) {
                 CountStepperRow(
                     title = "Number of Batteries",
                     subtitle = config.batteryType.unitDesc,
@@ -1624,7 +1895,7 @@ fun SolarConfigSection(
                 )
             }
 
-            if (config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY) {
+            if (hasPvPhase) {
                 CountStepperRow(
                     title = "Number of Solar Panels (${config.panelWattage.watts}W)",
                     subtitle = "Total power: ${Formatters.formatQty((config.panelCount * config.panelWattage.watts) / 1000.0)} kW",
@@ -1663,18 +1934,10 @@ fun TilingConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateTilingQuantities(config) }
+    val inferredTilingSummary = "Inferred Surface: ${config.approach.label} — ${config.approach.summary}"
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "Type of Tiling Job",
-                selectedLabel = config.approach.label,
-                options = TilingApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "tile_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.TILING, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = TilingPhase.entries,
@@ -1682,7 +1945,30 @@ fun TilingConfigSection(
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "tile_phase"
+                testTagPrefix = "tile_phase",
+                autoModeSummary = inferredTilingSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Tiling Surface Scope",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(TilingApproach.entries, key = { it.name }) { mode ->
+                                FilterChip(
+                                    selected = config.approach == mode,
+                                    onClick = { onChange(config.copy(approach = mode)) },
+                                    label = { Text(mode.label) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("tile_mode_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "Tiler Screeding & Laying Workmanship Pay",
@@ -1876,18 +2162,10 @@ fun PopConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimatePopQuantities(config) }
+    val inferredPopSummary = "Inferred Ceiling / Wall System: ${config.approach.label} — ${config.approach.summary}"
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
-            EnumDropdownField(
-                label = "Type of P.O.P. Job",
-                selectedLabel = config.approach.label,
-                options = PopApproach.entries,
-                optionLabel = { it.label },
-                onSelect = { onChange(config.copy(approach = it)) },
-                testTag = "pop_approach_dropdown"
-            )
-            ApproachHintBanner(text = config.approach.summary)
             NigerianTierFieldGuideCard(tradeType = TradeType.POP, practitionerTier = practitionerTier)
             ModularPhaseSelectorCard(
                 allPhases = PopPhase.entries,
@@ -1895,7 +2173,30 @@ fun PopConfigSection(
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
                 onSelectionChange = { onChange(config.copy(customPhases = it)) },
-                testTagPrefix = "pop_phase"
+                testTagPrefix = "pop_phase",
+                autoModeSummary = inferredPopSummary,
+                headerExtraContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "P.O.P. System & Ceiling Type",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(PopApproach.entries, key = { it.name }) { mode ->
+                                FilterChip(
+                                    selected = config.approach == mode,
+                                    onClick = { onChange(config.copy(approach = mode)) },
+                                    label = { Text(mode.label) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("pop_mode_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
             )
             WorkmanshipPricingCard(
                 title = "P.O.P. Casting & Ceiling Workmanship Pay",

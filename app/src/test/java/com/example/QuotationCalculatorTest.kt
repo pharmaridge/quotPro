@@ -1536,5 +1536,44 @@ class QuotationCalculatorTest {
         assertEquals(startEpoch + java.util.concurrent.TimeUnit.DAYS.toMillis(2), recalculated[0].estimatedCompletionEpoch)
         assertEquals(startEpoch + java.util.concurrent.TimeUnit.DAYS.toMillis(6), recalculated[1].estimatedCompletionEpoch)
     }
+
+    @Test
+    fun phaseFirstSeparatedPresetsAndSinglePhaseQuotesInferScopeAndKeepRequiredMaterials() {
+        val mortarOnly = QuotationCalculator.calculateBlockwork(
+            config = BlockworkConfig(customPhases = BlockworkPhasePreset.BLOCKS_AND_MORTAR_ONLY.phases),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(2, mortarOnly.stages.size)
+        assertTrue(mortarOnly.scopeSummary.contains("Block Laying + Mortar Only"))
+        assertTrue(mortarOnly.lineItems.any { it.name.contains("Block") })
+        assertTrue(mortarOnly.lineItems.none { it.name.contains("Y12") || it.name.contains("Granite") || it.name.contains("Excavation") })
+
+        val fullPlaster = QuotationCalculator.calculateBlockwork(
+            config = BlockworkConfig(customPhases = BlockworkPhasePreset.FULL_WITH_PLASTERING.phases),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertTrue(fullPlaster.scopeSummary.contains("Two-Face Plastering"))
+        assertTrue(fullPlaster.lineItems.any { it.name.contains("Plastering") })
+
+        val roofSheetsOnly = QuotationCalculator.calculateRoofingWood(
+            config = RoofingWoodConfig(customPhases = setOf(RoofingPhase.ROOF_SHEETS_FLASHING)),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(1, roofSheetsOnly.stages.size)
+        assertTrue(roofSheetsOnly.lineItems.any { it.name.contains("Roofing Nails") || it.name.contains("Screws") })
+
+        val solarPvOnly = QuotationCalculator.calculateSolar(
+            config = SolarConfig(customPhases = setOf(SolarPhase.PV_ARRAY_RAILS)),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(1, solarPvOnly.stages.size)
+        assertTrue(solarPvOnly.lineItems.any { it.name.contains("Solar Panel") || it.name.contains("Monocrystalline") })
+        assertTrue(solarPvOnly.lineItems.any { it.name.contains("6mm² Twin Solar PV DC Cable") })
+    }
 }
+
 

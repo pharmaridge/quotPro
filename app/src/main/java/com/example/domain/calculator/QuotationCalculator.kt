@@ -1923,6 +1923,23 @@ object QuotationCalculator {
                     )
                 )
             )
+            if (config.customPhases.isNotEmpty() &&
+                RoofingPhase.TRUSS_ERECTION !in config.customPhases &&
+                RoofingPhase.ROOF_SHEETS_FLASHING in config.customPhases
+            ) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = nailName,
+                        specification = nailSpec,
+                        quantity = qty.nailBags,
+                        unit = "bags",
+                        unitPrice = rate(rates, "wood_nails_bag"),
+                        stageOrder = s4.stageOrder,
+                        stageName = s4.stageName
+                    )
+                )
+            }
         }
 
         val phaseMap = when {
@@ -3346,6 +3363,7 @@ object QuotationCalculator {
                         )
                     )
                 }
+                val pvCableStage = stages[0]
                 rawItems.add(
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
@@ -3354,8 +3372,8 @@ object QuotationCalculator {
                         quantity = qty.pvTwinCable6mmMeters,
                         unit = "meters",
                         unitPrice = rate(rates, "solar_pv_cable_6mm_m"),
-                        stageOrder = s2.stageOrder,
-                        stageName = s2.stageName
+                        stageOrder = pvCableStage.stageOrder,
+                        stageName = pvCableStage.stageName
                     )
                 )
                 if (qty.batteryCable25mmMeters > 0.0) {
@@ -5114,12 +5132,23 @@ object QuotationCalculator {
                 append(" • Trench: ${fmt(qty.trenchWidthMeters)}m × ${fmt(qty.foundationDepthMeters)}m")
             }
         }
+        val inferredScopeLabel = when {
+            orderedPhases.size == BlockworkPhase.entries.size -> "Full Building Work + Two-Face Plastering"
+            orderedPhases.toSet() == setOf(BlockworkPhase.FOUNDATION_BLOCKWORK, BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK) ->
+                "Block Laying + Mortar Only"
+            orderedPhases.any {
+                it == BlockworkPhase.FOOTING_CONCRETE || it == BlockworkPhase.LINTEL_BEAM_CONCRETE || it == BlockworkPhase.COLUMNS_PILLARS
+            } && orderedPhases.any {
+                it == BlockworkPhase.FOUNDATION_BLOCKWORK || it == BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK
+            } -> "Modular Blockwork + Reinforced Concrete"
+            else -> "Targeted Phase Work"
+        }
         val phaseNote = phaseSuffix(orderedPhases.toSet()) { it.label }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.BLOCKWORK,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${config.blockSize.label}$phaseNote",
+            scopeSummary = "$inferredScopeLabel • ${config.blockSize.label}$phaseNote",
             dimensionSummary = dimSummary,
             lineItems = finalItems,
             stages = stages,

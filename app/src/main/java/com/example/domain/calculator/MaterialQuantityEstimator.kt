@@ -56,13 +56,31 @@ object MaterialQuantityEstimator {
         val trenchWidthM = toMeters(config.trenchWidth, config.trenchWidthUnit).coerceAtLeast(0.30)
         val superH = toMeters(config.superstructureHeight, config.superstructureHeightUnit)
 
-        val includeFdnGeometry = config.scope.includesFoundation ||
-            BlockworkPhase.SETTING_OUT_DIGGING in config.customPhases ||
-            BlockworkPhase.FOOTING_CONCRETE in config.customPhases ||
+        val isCustomMode = config.customPhases.isNotEmpty()
+        val includeFdnBlocks = if (isCustomMode) {
             BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases
-        val includeSupGeometry = config.scope.includesSuperstructure ||
-            BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK in config.customPhases ||
-            BlockworkPhase.LINTEL_BEAM_CONCRETE in config.customPhases
+        } else {
+            config.scope.includesFoundation
+        }
+        val includeSupBlocks = if (isCustomMode) {
+            BlockworkPhase.SUPERSTRUCTURE_BLOCKWORK in config.customPhases
+        } else {
+            config.scope.includesSuperstructure
+        }
+        val includeFdnGeometry = if (isCustomMode) {
+            BlockworkPhase.SETTING_OUT_DIGGING in config.customPhases ||
+                BlockworkPhase.FOOTING_CONCRETE in config.customPhases ||
+                includeFdnBlocks
+        } else {
+            config.scope.includesFoundation
+        }
+        val includeSupGeometry = if (isCustomMode) {
+            includeSupBlocks ||
+                BlockworkPhase.LINTEL_BEAM_CONCRETE in config.customPhases ||
+                BlockworkPhase.PLASTERING in config.customPhases
+        } else {
+            config.scope.includesSuperstructure
+        }
 
         val foundationArea = if (includeFdnGeometry) totalWallRunM * foundationH else 0.0
         val trenchCenterLineM = if (includeFdnGeometry) ((totalWallRunM * 100.0).roundToInt() / 100.0) else 0.0
@@ -74,36 +92,41 @@ object MaterialQuantityEstimator {
             (grossSuperArea - config.openingsDeductionSqM).coerceAtLeast(0.0)
         } else 0.0
 
-        val foundationBlocks = ceil(foundationArea * BLOCKS_PER_SQ_METER).toInt()
-        val superstructureBlocks = ceil(netSuperArea * BLOCKS_PER_SQ_METER).toInt()
-        val netBlocks = (foundationBlocks + superstructureBlocks).coerceAtLeast(1)
+        val foundationBlocks = if (includeFdnBlocks) ceil(foundationArea * BLOCKS_PER_SQ_METER).toInt() else 0
+        val superstructureBlocks = if (includeSupBlocks) ceil(netSuperArea * BLOCKS_PER_SQ_METER).toInt() else 0
+        val rawBlockSum = foundationBlocks + superstructureBlocks
+        val netBlocks = if (isCustomMode) rawBlockSum else rawBlockSum.coerceAtLeast(1)
 
-        val plusDamagesCount = ceil(netBlocks * (config.plusDamagesPercent.coerceAtLeast(0.0) / 100.0)).toInt()
-        val minusDamagesCount = ceil(netBlocks * (config.minusDamagesPercent.coerceAtLeast(0.0) / 100.0)).toInt()
+        val plusDamagesCount = if (netBlocks > 0) {
+            ceil(netBlocks * (config.plusDamagesPercent.coerceAtLeast(0.0) / 100.0)).toInt()
+        } else 0
+        val minusDamagesCount = if (netBlocks > 0) {
+            ceil(netBlocks * (config.minusDamagesPercent.coerceAtLeast(0.0) / 100.0)).toInt()
+        } else 0
         val grossPurchaseBlocks = netBlocks + plusDamagesCount
         val netUsableAfterBreakage = (grossPurchaseBlocks - minusDamagesCount).coerceAtLeast(0)
 
         val fdnPlusDamages = when {
-            !includeFdnGeometry -> 0
-            !includeSupGeometry -> plusDamagesCount
+            !includeFdnBlocks || netBlocks <= 0 -> 0
+            !includeSupBlocks -> plusDamagesCount
             else -> ceil(plusDamagesCount * (foundationBlocks.toDouble() / netBlocks)).toInt().coerceAtMost(plusDamagesCount)
         }
-        val supPlusDamages = plusDamagesCount - fdnPlusDamages
+        val supPlusDamages = if (includeSupBlocks && netBlocks > 0) (plusDamagesCount - fdnPlusDamages).coerceAtLeast(0) else 0
 
         val fdnMinusDamages = when {
-            !includeFdnGeometry -> 0
-            !includeSupGeometry -> minusDamagesCount
+            !includeFdnBlocks || netBlocks <= 0 -> 0
+            !includeSupBlocks -> minusDamagesCount
             else -> ceil(minusDamagesCount * (foundationBlocks.toDouble() / netBlocks)).toInt().coerceAtMost(minusDamagesCount)
         }
-        val supMinusDamages = minusDamagesCount - fdnMinusDamages
+        val supMinusDamages = if (includeSupBlocks && netBlocks > 0) (minusDamagesCount - fdnMinusDamages).coerceAtLeast(0) else 0
 
         val blocksPerBag = config.mortarMixRatio.blocksPerBag.coerceAtLeast(20.0)
-        val fdnMortarCement = if (includeFdnGeometry && foundationBlocks > 0) {
+        val fdnMortarCement = if (includeFdnBlocks && foundationBlocks > 0) {
             ceil(foundationBlocks / blocksPerBag)
         } else 0.0
         val fdnMortarSand = if (fdnMortarCement > 0.0) ceil(fdnMortarCement * 0.14).coerceAtLeast(1.0) else 0.0
 
-        val supMortarCement = if (includeSupGeometry && superstructureBlocks > 0) {
+        val supMortarCement = if (includeSupBlocks && superstructureBlocks > 0) {
             ceil(superstructureBlocks / blocksPerBag)
         } else 0.0
         val supMortarSand = if (supMortarCement > 0.0) ceil(supMortarCement * 0.14).coerceAtLeast(1.0) else 0.0
@@ -118,37 +141,48 @@ object MaterialQuantityEstimator {
         var rebarY8Lengths = 0.0
         var formworkPlanks = 0.0
 
-        val includeConcreteAndRebar = config.approach != BlockworkApproach.MASONRY_LAYING_ONLY &&
-            config.includeFootingConcreteAndLintel
-
         val hasCustomFooting = BlockworkPhase.FOOTING_CONCRETE in config.customPhases
         val hasCustomLintel = BlockworkPhase.LINTEL_BEAM_CONCRETE in config.customPhases
+        val hasCustomPillars = BlockworkPhase.COLUMNS_PILLARS in config.customPhases
+        val hasCustomUpper = BlockworkPhase.UPPER_COURSES_ABOVE_LINTEL in config.customPhases
         val hasCustomPlaster = BlockworkPhase.PLASTERING in config.customPhases
 
-        if (includeConcreteAndRebar || hasCustomFooting || hasCustomLintel) {
-            val cementGradeMult = config.concreteMixGrade.cementMultiplier
-            if (config.scope.includesFoundation || hasCustomFooting) {
-                val footingVolM3 = totalWallRunM * trenchWidthM * 0.15
-                footingCement = ceil(footingVolM3 * 6.5 * cementGradeMult).coerceAtLeast(2.0)
-                footingSand = ceil(footingVolM3 * 0.75).coerceAtLeast(1.0)
-                footingGranite = ceil(footingVolM3 * 1.15).coerceAtLeast(1.0)
-            }
-            if (config.scope.includesSuperstructure || hasCustomLintel) {
-                val lintelVolM3 = totalWallRunM * 0.225 * 0.225 * 1.15
-                lintelCement = ceil(lintelVolM3 * 7.0 * cementGradeMult).coerceAtLeast(2.0)
-                lintelSand = ceil(lintelVolM3 * 0.7).coerceAtLeast(1.0)
-                lintelGranite = ceil(lintelVolM3 * 1.1).coerceAtLeast(1.0)
-                rebarY12Lengths = ceil((totalWallRunM * 4.2) / 12.0).coerceAtLeast(2.0)
-                rebarY8Lengths = ceil((totalWallRunM * 3.8) / 12.0).coerceAtLeast(2.0)
-                formworkPlanks = ceil((totalWallRunM * 2.0) / 3.66).coerceAtLeast(4.0)
-            }
+        val includeFootingNow = if (isCustomMode) {
+            hasCustomFooting
+        } else {
+            config.approach != BlockworkApproach.MASONRY_LAYING_ONLY &&
+                config.includeFootingConcreteAndLintel &&
+                config.scope.includesFoundation
+        }
+        val includeLintelNow = if (isCustomMode) {
+            hasCustomLintel
+        } else {
+            config.approach != BlockworkApproach.MASONRY_LAYING_ONLY &&
+                config.includeFootingConcreteAndLintel &&
+                config.scope.includesSuperstructure
+        }
+
+        val cementGradeMult = config.concreteMixGrade.cementMultiplier
+        if (includeFootingNow) {
+            val footingVolM3 = totalWallRunM * trenchWidthM * 0.15
+            footingCement = ceil(footingVolM3 * 6.5 * cementGradeMult).coerceAtLeast(2.0)
+            footingSand = ceil(footingVolM3 * 0.75).coerceAtLeast(1.0)
+            footingGranite = ceil(footingVolM3 * 1.15).coerceAtLeast(1.0)
+        }
+        if (includeLintelNow) {
+            val lintelVolM3 = totalWallRunM * 0.225 * 0.225 * 1.15
+            lintelCement = ceil(lintelVolM3 * 7.0 * cementGradeMult).coerceAtLeast(2.0)
+            lintelSand = ceil(lintelVolM3 * 0.7).coerceAtLeast(1.0)
+            lintelGranite = ceil(lintelVolM3 * 1.1).coerceAtLeast(1.0)
+            rebarY12Lengths = ceil((totalWallRunM * 4.2) / 12.0).coerceAtLeast(2.0)
+            rebarY8Lengths = ceil((totalWallRunM * 3.8) / 12.0).coerceAtLeast(2.0)
+            formworkPlanks = ceil((totalWallRunM * 2.0) / 3.66).coerceAtLeast(4.0)
         }
 
         // RC Columns / Pillars (225x225mm Nigerian concrete column take-off)
         val pillarCnt = config.pillarCount.coerceAtLeast(1)
         val pillarH = config.pillarHeightMeters.coerceIn(1.5, 6.0)
         val colVolM3 = pillarCnt * 0.225 * 0.225 * pillarH * 1.10
-        val cementGradeMult = config.concreteMixGrade.cementMultiplier
         val colCement = ceil(colVolM3 * 7.2 * cementGradeMult).coerceAtLeast(1.0)
         val colSand = ceil(colVolM3 * 0.72).coerceAtLeast(1.0)
         val colGranite = ceil(colVolM3 * 1.15).coerceAtLeast(1.0)
@@ -166,19 +200,35 @@ object MaterialQuantityEstimator {
         val upperMortarCement = ceil(upperCoursesBlocks / blocksPerBag).coerceAtLeast(1.0)
         val upperMortarSand = ceil(upperMortarCement * 0.14).coerceAtLeast(1.0)
 
-        val totalCementBags = fdnMortarCement + supMortarCement + footingCement + lintelCement
-        val totalSharpSand = (fdnMortarSand + supMortarSand + footingSand + lintelSand).coerceAtLeast(2.0)
-        val totalGranite = footingGranite + lintelGranite
-
         var plasterArea = 0.0
         var plasterCement = 0.0
         var plasterSand = 0.0
-        if (config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING || hasCustomPlaster) {
+        val includePlasterNow = if (isCustomMode) hasCustomPlaster else config.approach == BlockworkApproach.FULL_BLOCKWORK_WITH_PLASTERING
+        if (includePlasterNow) {
             val baseWallForPlaster = max(netSuperArea, totalWallRunM * superH).coerceAtLeast(10.0)
             plasterArea = ((max(baseWallForPlaster * 2.0, foundationArea).coerceAtLeast(10.0)) * 10.0).roundToInt() / 10.0
             plasterCement = ceil(plasterArea / 11.5).coerceAtLeast(1.0)
             plasterSand = ceil(plasterCement * 0.16).coerceAtLeast(1.0)
         }
+
+        val totalCementBags = if (isCustomMode) {
+            fdnMortarCement + supMortarCement + footingCement + lintelCement +
+                (if (hasCustomPillars) colCement else 0.0) +
+                (if (hasCustomUpper) upperMortarCement else 0.0) +
+                plasterCement
+        } else {
+            fdnMortarCement + supMortarCement + footingCement + lintelCement
+        }
+        val rawSand = fdnMortarSand + supMortarSand + footingSand + lintelSand +
+            (if (isCustomMode && hasCustomPillars) colSand else 0.0) +
+            (if (isCustomMode && hasCustomUpper) upperMortarSand else 0.0) +
+            (if (isCustomMode) plasterSand else 0.0)
+        val totalSharpSand = if (isCustomMode) {
+            if (totalCementBags > 0.0) rawSand.coerceAtLeast(1.0) else 0.0
+        } else {
+            rawSand.coerceAtLeast(2.0)
+        }
+        val totalGranite = footingGranite + lintelGranite + (if (isCustomMode && hasCustomPillars) colGranite else 0.0)
 
         val bindingWireRolls = if (rebarY12Lengths > 0.0) ceil(rebarY12Lengths / 20.0).coerceAtLeast(1.0) else 0.0
 
@@ -431,21 +481,29 @@ object MaterialQuantityEstimator {
         val heavy = config.heavyPointsAcHeaterCooker.coerceAtLeast(0)
         val totalPoints = lights + sockets + heavy
 
-        val isPipingOnly = config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY
+        val isCustom = config.customPhases.isNotEmpty()
+        val isPipingOnly = if (isCustom) {
+            config.customPhases == setOf(ElectricalWorkPhase.CONDUIT_PIPING)
+        } else {
+            config.approach == ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY
+        }
+        val includeConduit = if (isCustom) ElectricalWorkPhase.CONDUIT_PIPING in config.customPhases else true
+        val includeCables = if (isCustom) ElectricalWorkPhase.CABLE_PULLING in config.customPhases else !isPipingOnly
+        val includeAccessories = if (isCustom) ElectricalWorkPhase.DB_EARTHING_ACCESSORIES in config.customPhases else !isPipingOnly
         val isSurface = config.approach == ElectricalApproach.SURFACE_TRUNKING_OR_REWIRING
 
-        val conduit20 = if (isSurface) ceil(totalPoints * 0.9) else ceil(totalPoints * 1.8)
-        val conduit25 = if (isSurface) ceil((heavy + 4) * 0.8) else ceil((heavy * 1.4 + 8.0) * config.phase.feederMultiplier)
-        val boxesPacks = ceil(totalPoints / 16.0).coerceAtLeast(1.0)
+        val conduit20 = if (!includeConduit) 0.0 else if (isSurface) ceil(totalPoints * 0.9) else ceil(totalPoints * 1.8)
+        val conduit25 = if (!includeConduit) 0.0 else if (isSurface) ceil((heavy + 4) * 0.8) else ceil((heavy * 1.4 + 8.0) * config.phase.feederMultiplier)
+        val boxesPacks = if (!includeConduit) 0.0 else ceil(totalPoints / 16.0).coerceAtLeast(1.0)
 
-        val coils15 = if (isPipingOnly) 0.0 else ceil(lights / 11.0).coerceAtLeast(1.0)
-        val coils25 = if (isPipingOnly) 0.0 else ceil(sockets / 8.0).coerceAtLeast(1.0)
-        val coils40 = if (isPipingOnly || heavy == 0) 0.0 else ceil((heavy * config.phase.feederMultiplier) / 3.5).coerceAtLeast(1.0)
+        val coils15 = if (!includeCables) 0.0 else ceil(lights / 11.0).coerceAtLeast(1.0)
+        val coils25 = if (!includeCables) 0.0 else ceil(sockets / 8.0).coerceAtLeast(1.0)
+        val coils40 = if (!includeCables || heavy == 0) 0.0 else ceil((heavy * config.phase.feederMultiplier) / 3.5).coerceAtLeast(1.0)
 
-        val accessoriesCount = if (isPipingOnly) 0 else (sockets + heavy + max(4, lights / 2))
-        val fittingsCount = if (isPipingOnly) 0 else lights
-        val dbUnits = if (isPipingOnly) 0.0 else 1.0
-        val changeoverSets = if (isPipingOnly || (!config.includeChangeoverSwitch && !config.includeCopperEarthingAndSurge)) 0.0 else 1.0
+        val accessoriesCount = if (!includeAccessories) 0 else (sockets + heavy + max(4, lights / 2))
+        val fittingsCount = if (!includeAccessories) 0 else lights
+        val dbUnits = if (!includeCables) 0.0 else 1.0
+        val changeoverSets = if ((!includeCables && !includeAccessories) || (!config.includeChangeoverSwitch && !config.includeCopperEarthingAndSurge)) 0.0 else 1.0
 
         return ElectricalQuantityResult(
             totalPointsCount = totalPoints,
@@ -471,19 +529,31 @@ object MaterialQuantityEstimator {
         val storeys = config.storeysCount.coerceAtLeast(1)
         val wetPoints = (baths * 4) + (kitchens * 2)
 
-        val isSecondFixOnly = config.approach == PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK
-        val isFirstFixOnly = config.approach == PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY
+        val isCustom = config.customPhases.isNotEmpty()
+        val isSecondFixOnly = !isCustom && config.approach == PlumbingApproach.SECOND_FIX_SANITARY_AND_TANK
+        val isFirstFixOnly = !isCustom && config.approach == PlumbingApproach.FIRST_FIX_ROUGH_IN_ONLY
+        val includeFirstFix = if (isCustom) PlumbingPhase.FIRST_FIX_PIPING in config.customPhases else true
+        val includeChambersTank = if (isCustom) PlumbingPhase.CHAMBERS_TANK_PUMP in config.customPhases else true
+        val includeSanitary = if (isCustom) PlumbingPhase.SANITARY_WARES_HEATERS in config.customPhases else !isFirstFixOnly
 
-        val ppr20_25 = if (isSecondFixOnly) ceil(baths * 1.5) else ceil((baths * 5.5 + kitchens * 3.0) * (1.0 + (storeys - 1) * 0.25))
-        val ppr32 = if (isSecondFixOnly) ceil(storeys * 3.0) else ceil(5.0 + storeys * 4.0)
-        val pvcWaste = if (isSecondFixOnly) 0.0 else ceil(baths * 4.0 + kitchens * 2.5 + storeys * 3.0)
-        val brassSets = ceil((baths + kitchens).toDouble() * 0.75).coerceAtLeast(1.0)
+        val ppr20_25 = when {
+            !includeFirstFix -> 0.0
+            isSecondFixOnly -> ceil(baths * 1.5)
+            else -> ceil((baths * 5.5 + kitchens * 3.0) * (1.0 + (storeys - 1) * 0.25))
+        }
+        val ppr32 = when {
+            !includeFirstFix -> 0.0
+            isSecondFixOnly -> ceil(storeys * 3.0)
+            else -> ceil(5.0 + storeys * 4.0)
+        }
+        val pvcWaste = if (!includeFirstFix || isSecondFixOnly) 0.0 else ceil(baths * 4.0 + kitchens * 2.5 + storeys * 3.0)
+        val brassSets = if (!includeFirstFix) 0.0 else ceil((baths + kitchens).toDouble() * 0.75).coerceAtLeast(1.0)
 
-        val wcSets = if (isFirstFixOnly) 0.0 else baths.toDouble()
-        val heaters = if (!isFirstFixOnly && config.includeWaterHeaters) baths.toDouble() else 0.0
-        val tankUnits = if (!isFirstFixOnly && config.includeOverheadTankAndPump) 1.0 else 0.0
-        val pumpSets = if (!isFirstFixOnly && config.includeOverheadTankAndPump) 1.0 else 0.0
-        val chambers = if (!isSecondFixOnly && config.includeSepticTieInAndChambers) max(2, baths).toDouble() else 0.0
+        val wcSets = if (includeSanitary) baths.toDouble() else 0.0
+        val heaters = if (includeSanitary && config.includeWaterHeaters) baths.toDouble() else 0.0
+        val tankUnits = if ((if (isCustom) includeChambersTank else !isFirstFixOnly) && config.includeOverheadTankAndPump) 1.0 else 0.0
+        val pumpSets = if ((if (isCustom) includeChambersTank else !isFirstFixOnly) && config.includeOverheadTankAndPump) 1.0 else 0.0
+        val chambers = if ((if (isCustom) includeChambersTank else !isSecondFixOnly) && config.includeSepticTieInAndChambers) max(2, baths).toDouble() else 0.0
 
         return PlumbingQuantityResult(
             bathroomsCount = baths,
@@ -503,8 +573,17 @@ object MaterialQuantityEstimator {
     }
 
     fun estimateSolarQuantities(config: SolarConfig): SolarQuantityResult {
-        val includePvArray = config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY
-        val includeInverterAndBatt = config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE
+        val isCustom = config.customPhases.isNotEmpty()
+        val includePvArray = if (isCustom) {
+            SolarPhase.PV_ARRAY_RAILS in config.customPhases
+        } else {
+            config.approach != SolarApproach.INVERTER_BATTERY_BACKUP_ONLY
+        }
+        val includeInverterAndBatt = if (isCustom) {
+            SolarPhase.INVERTER_BATTERY_SPD in config.customPhases
+        } else {
+            config.approach != SolarApproach.SOLAR_PANEL_ARRAY_UPGRADE
+        }
 
         val panels = if (includePvArray) config.panelCount.coerceAtLeast(1) else 0
         val totalWatts = panels * config.panelWattage.watts

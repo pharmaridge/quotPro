@@ -1536,12 +1536,22 @@ private fun PdfPreviewDialog(
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(onClick = onOpenExternal, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = onOpenExternal,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Open")
                     }
-                    Button(onClick = onShare, modifier = Modifier.weight(1f)) {
+                    Button(
+                        onClick = onShare,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                    ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Share PDF")

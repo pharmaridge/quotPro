@@ -706,7 +706,7 @@ internal fun CountStepperRow(
                     onClick = { if (value > minValue) onValueChange(value - 1) },
                     enabled = value > minValue,
                     modifier = Modifier
-                        .size(40.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("${testTag}_minus")
                 ) {
@@ -722,7 +722,7 @@ internal fun CountStepperRow(
                     onClick = { if (value < maxValue) onValueChange(value + 1) },
                     enabled = value < maxValue,
                     modifier = Modifier
-                        .size(40.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("${testTag}_plus")
                 ) {
@@ -896,14 +896,15 @@ internal fun <P : Enum<P>> ModularPhaseSelectorCard(
     phaseHint: (P) -> String,
     onSelectionChange: (Set<P>) -> Unit,
     testTagPrefix: String,
-    title: String = "Quote Scope: Full Job or Specific Phase(s)",
+    title: String = "Quote Scope — Select Work Phases",
+    autoModeSummary: String? = null,
     headerExtraContent: (@Composable () -> Unit)? = null
 ) {
-    var expanded by remember(testTagPrefix) { mutableStateOf(selectedPhases.isNotEmpty()) }
+    var expanded by remember(testTagPrefix) { mutableStateOf(true) }
     val statusBadge = if (selectedPhases.isEmpty()) {
-        "Full Standard (${allPhases.size} phases)"
+        "All ${allPhases.size} phases active"
     } else {
-        "Custom: ${selectedPhases.size} of ${allPhases.size}"
+        "${selectedPhases.size} of ${allPhases.size} selected"
     }
 
     Surface(
@@ -982,6 +983,21 @@ internal fun <P : Enum<P>> ModularPhaseSelectorCard(
 
             AnimatedVisibility(visible = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!autoModeSummary.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = autoModeSummary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
                     if (headerExtraContent != null) {
                         headerExtraContent()
                     }
