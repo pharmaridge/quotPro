@@ -501,7 +501,12 @@ private fun EditBrandingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Your PDF Branding") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = "Only your personal business details appear on client PDFs (never the app owner's details).",
                     style = MaterialTheme.typography.bodySmall,
@@ -515,14 +520,18 @@ private fun EditBrandingDialog(
                     onValueChange = { fullName = it; validationError = null },
                     label = { Text("Your Full Name *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_branding_full_name")
                 )
                 OutlinedTextField(
                     value = businessName,
                     onValueChange = { businessName = it; validationError = null },
                     label = { Text("Your Business Name (PDF Header) *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_branding_business_name")
                 )
                 OutlinedTextField(
                     value = businessPhone,
@@ -549,13 +558,21 @@ private fun EditBrandingDialog(
                     } else {
                         onSave(fullName, businessName, businessPhone, businessAddress)
                     }
-                }
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("save_branding_btn")
             ) {
                 Text("Save Branding")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
         }
     )
 }

@@ -126,16 +126,15 @@ fun ProjectFormDialog(
                         )
                     }
                 }
-                if (initialProject != null) {
-                    Text("Project Status", style = MaterialTheme.typography.labelMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("PLANNING", "IN_PROGRESS", "ON_HOLD", "COMPLETED")) { st ->
-                            FilterChip(
-                                selected = selectedStatus == st,
-                                onClick = { selectedStatus = st },
-                                label = { Text(st.replace('_', ' ')) }
-                            )
-                        }
+                Text("Project Status", style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("PLANNING", "IN_PROGRESS", "ON_HOLD", "COMPLETED")) { st ->
+                        FilterChip(
+                            selected = selectedStatus == st,
+                            onClick = { selectedStatus = st },
+                            label = { Text(st.replace('_', ' ')) },
+                            modifier = Modifier.testTag("project_form_status_${st.lowercase()}")
+                        )
                     }
                 }
                 if (savedCustomers.isNotEmpty()) {

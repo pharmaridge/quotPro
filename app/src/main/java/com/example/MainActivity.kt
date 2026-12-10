@@ -338,8 +338,8 @@ private fun AuthenticatedAppShell(
                                 quoteViewModel.startNewQuote(trade, project, mode)
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
-                            onCreateProject = { title, address, trade, desc, customerId, startEpoch ->
-                                quoteViewModel.createProject(session.userId, title, address, trade, desc, customerId, startEpoch)
+                            onCreateProject = { title, address, trade, desc, customerId, startEpoch, status ->
+                                quoteViewModel.createProject(session.userId, title, address, trade, desc, customerId, startEpoch, status)
                             },
                             onUpdateProject = quoteViewModel::updateProject,
                             onUpdateProjectStatus = quoteViewModel::updateProjectStatus,
@@ -576,7 +576,41 @@ private fun AuthenticatedAppShell(
                             },
                             onAddSavedLineItem = quoteViewModel::addSavedLineItem,
                             onDeleteSavedLineItem = quoteViewModel::deleteSavedLineItem,
-                            onUpdateStageDuration = quoteViewModel::updateSavedStageDuration
+                            onUpdateStageDuration = quoteViewModel::updateSavedStageDuration,
+                            savedProjects = projects,
+                            savedCustomers = savedCustomers,
+                            onUpdateHeaderFull = { qId, title, clientName, phone, address, logisticsFee, workers, startDate, scopeSummary, dimSummary, projectId, customerId ->
+                                quoteViewModel.updateSavedQuoteHeaderAndLogistics(
+                                    quotationId = qId,
+                                    title = title,
+                                    clientName = clientName,
+                                    clientPhone = phone,
+                                    clientAddress = address,
+                                    logisticsFee = logisticsFee,
+                                    workerCount = workers,
+                                    startDateEpoch = startDate,
+                                    scopeSummary = scopeSummary,
+                                    dimensionSummary = dimSummary,
+                                    updateLinks = true,
+                                    newProjectId = projectId,
+                                    newCustomerId = customerId
+                                )
+                            },
+                            onUpdateSavedLineItemReassigned = { qId, itemId, name, spec, qty, unit, rate, category, stageOrder, stageName ->
+                                quoteViewModel.updateSavedLineItem(
+                                    quotationId = qId,
+                                    itemId = itemId,
+                                    newQuantity = qty,
+                                    newUnitPrice = rate,
+                                    newName = name,
+                                    newSpecification = spec,
+                                    newUnit = unit,
+                                    newCategory = category,
+                                    newStageOrder = stageOrder,
+                                    newStageName = stageName
+                                )
+                            },
+                            onUpdateStageDetails = quoteViewModel::updateSavedStageDetails
                         )
                     }
                 }

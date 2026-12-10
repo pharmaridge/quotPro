@@ -1390,5 +1390,151 @@ class QuotationCalculatorTest {
         assertEquals(100_000.0, scaled.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }, 5.0)
         assertEquals(10_000.0, scaled.first { it.category == LineItemCategory.MATERIAL }.unitPrice, 0.01)
     }
+
+    @Test
+    fun dashboardFilterSupportsCustomerIdAndClientAddressSearch() {
+        fun sampleQuote(id: Long, customerId: Long?, client: String, address: String) = QuotationWithDetails(
+            quotation = QuotationEntity(
+                id = id,
+                ownerUserId = "u1",
+                customerId = customerId,
+                projectId = 10L,
+                quoteNumber = "QR-00$id",
+                tradeType = TradeType.BLOCKWORK.name,
+                title = "Work $id",
+                scopeSummary = "Scope",
+                dimensionSummary = "Dim",
+                clientName = client,
+                clientPhone = "0801",
+                clientAddress = address,
+                preparedByName = "Engr",
+                businessName = "Biz",
+                businessPhone = "0802",
+                businessAddress = "Abuja",
+                projectStartDateEpoch = startEpoch,
+                workerCount = 2,
+                materialsSubtotal = 100_000.0,
+                damagesPlusTotal = 0.0,
+                damagesMinusTotal = 0.0,
+                laborFee = 50_000.0,
+                logisticsFee = 10_000.0,
+                grandTotal = 160_000.0,
+                status = "DRAFT",
+                updatedAt = 1000L + id
+            ),
+            items = emptyList(),
+            stages = emptyList()
+        )
+
+        val q1 = sampleQuote(1L, 101L, "Chinedu Okoro", "Plot 12 Wuse II, Abuja")
+        val q2 = sampleQuote(2L, 102L, "Amina Bello", "45 Admiralty Way, Lekki")
+        val all = listOf(q1, q2)
+
+        assertEquals(
+            listOf(1L),
+            filterAndSortQuotations(all, "", null, null, null, QuoteSortOrder.NEWEST, customerIdFilter = 101L)
+                .map { it.quotation.id }
+        )
+        assertEquals(
+            listOf(2L),
+            filterAndSortQuotations(all, "lekki", null, null, null, QuoteSortOrder.NEWEST)
+                .map { it.quotation.id }
+        )
+    }
+
+    @Test
+    fun catalogEntityFullUpdateAndBatchEffectiveUnitRateCalculationsMatchSchema() {
+        val customRate = MaterialRateEntity(
+            rateKey = "custom_block_mason_1",
+            label = "9-inch Hollow Block Laying",
+            category = "Blockwork & Masonry",
+            unitPriceNgn = 17_000.0,
+            unit = "block",
+            unitQuantity = 150.0,
+            isCustom = true
+        )
+        val editedRate = customRate.copy(
+            label = "9-inch Superstructure Block Laying",
+            category = "Blockwork & Masonry",
+            unit = "pcs",
+            unitPriceNgn = 18_000.0,
+            unitQuantity = 150.0
+        )
+        assertEquals(120.0, editedRate.effectiveUnitPriceNgn(), 0.001)
+        assertEquals("pcs", editedRate.unit)
+
+        val customService = ArtisanServiceEntity(
+            id = 42L,
+            serviceCode = "custom_svc_42",
+            name = "Scaffold Hire & Setup",
+            tradeCategory = "Site Engineering",
+            description = "Double lift steel scaffold",
+            unitLabel = "bay",
+            unitPriceNgn = 30_000.0,
+            unitQuantity = 2.0,
+            estimatedDays = 3,
+            isCustom = true
+        )
+        val editedService = customService.copy(
+            description = "Triple lift facade scaffold",
+            unitPriceNgn = 45_000.0,
+            unitQuantity = 3.0,
+            estimatedDays = 5
+        )
+        assertEquals(15_000.0, editedService.effectiveUnitPriceNgn(), 0.001)
+        assertEquals(5, editedService.estimatedDays)
+        assertEquals("Triple lift facade scaffold", editedService.description)
+    }
+
+    @Test
+    fun savedItemReclassificationAndStageDetailsPreserveTotalsAndSchedule() {
+        // Simulates switching the only LABOR item to SERVICE -> laborFee drops to 0 and servicesSubtotal gains total
+        val reclassifiedItem = QuotationItemEntity(
+            id = 5L,
+            quotationId = 99L,
+            category = LineItemCategory.SERVICE.name,
+            name = "Lintel Setting Supervision",
+            specification = "Reassigned to Engineering Service",
+            quantity = 1.0,
+            unit = "visit",
+            unitPrice = 40_000.0,
+            totalPrice = 40_000.0,
+            stageOrder = 2,
+            stageName = "Lintel & Tie Beam"
+        )
+        val materialItem = QuotationItemEntity(
+            id = 6L,
+            quotationId = 99L,
+            category = LineItemCategory.MATERIAL.name,
+            name = "Cement",
+            specification = "42.5N",
+            quantity = 10.0,
+            unit = "bags",
+            unitPrice = 9_500.0,
+            totalPrice = 95_000.0,
+            stageOrder = 2,
+            stageName = "Lintel & Tie Beam"
+        )
+        val totals = QuotationRepository.computeSavedQuotationTotals(
+            items = listOf(reclassifiedItem, materialItem),
+            fallbackLaborFee = 40_000.0,
+            logisticsFee = 15_000.0,
+            zeroLaborWhenNoLaborItems = true
+        )
+        assertEquals(95_000.0, totals.materialsSubtotal, 0.01)
+        assertEquals(40_000.0, totals.servicesSubtotal, 0.01)
+        assertEquals(0.0, totals.laborFee, 0.01)
+        assertEquals(150_000.0, totals.grandTotal, 0.01)
+
+        val stages = listOf(
+            ProjectStageEntity(id = 1L, quotationId = 99L, stageOrder = 1, stageName = "Setting Out", durationDays = 2, milestonePercent = 35, estimatedCompletionEpoch = startEpoch),
+            ProjectStageEntity(id = 2L, quotationId = 99L, stageOrder = 2, stageName = "Lintel & Beam", durationDays = 4, milestonePercent = 65, estimatedCompletionEpoch = startEpoch)
+        )
+        val recalculated = QuotationRepository.recalculateSavedStageDates(stages, startEpoch)
+        assertEquals("Setting Out", recalculated[0].stageName)
+        assertEquals(35, recalculated[0].milestonePercent)
+        assertEquals(startEpoch + java.util.concurrent.TimeUnit.DAYS.toMillis(2), recalculated[0].estimatedCompletionEpoch)
+        assertEquals(startEpoch + java.util.concurrent.TimeUnit.DAYS.toMillis(6), recalculated[1].estimatedCompletionEpoch)
+    }
 }
 

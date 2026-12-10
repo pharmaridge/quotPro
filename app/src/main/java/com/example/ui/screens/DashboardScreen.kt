@@ -66,18 +66,21 @@ internal fun filterAndSortQuotations(
     tradeFilter: TradeType?,
     statusFilter: String?,
     projectIdFilter: Long?,
-    sortOrder: QuoteSortOrder
+    sortOrder: QuoteSortOrder,
+    customerIdFilter: Long? = null
 ): List<QuotationWithDetails> {
     val q = searchQuery.trim()
     val filtered = quotations.filter { item ->
         val matchesTrade = tradeFilter == null || item.quotation.tradeType == tradeFilter.name
         val matchesStatus = statusFilter == null || item.quotation.status.equals(statusFilter, ignoreCase = true)
         val matchesProject = projectIdFilter == null || item.quotation.projectId == projectIdFilter
+        val matchesCustomer = customerIdFilter == null || item.quotation.customerId == customerIdFilter
         val matchesQuery = q.isEmpty() ||
             item.quotation.clientName.contains(q, ignoreCase = true) ||
+            item.quotation.clientAddress.contains(q, ignoreCase = true) ||
             item.quotation.title.contains(q, ignoreCase = true) ||
             item.quotation.quoteNumber.contains(q, ignoreCase = true)
-        matchesTrade && matchesStatus && matchesProject && matchesQuery
+        matchesTrade && matchesStatus && matchesProject && matchesCustomer && matchesQuery
     }
     return when (sortOrder) {
         QuoteSortOrder.NEWEST -> filtered.sortedByDescending { it.quotation.updatedAt }
@@ -126,7 +129,8 @@ fun DashboardScreen(
         trade: TradeType,
         description: String,
         customerId: Long?,
-        startDateEpoch: Long
+        startDateEpoch: Long,
+        status: String
     ) -> Unit,
     onUpdateProject: (ProjectEntity) -> Unit,
     onUpdateProjectStatus: (Long, String) -> Unit,
@@ -161,6 +165,7 @@ fun DashboardScreen(
     var quoteSortOrder by remember { mutableStateOf(QuoteSortOrder.NEWEST) }
     var projectStatusFilter by remember { mutableStateOf<String?>(null) }
     var selectedProjectId by remember { mutableStateOf<Long?>(null) }
+    var selectedCustomerId by remember { mutableStateOf<Long?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var quotesPage by remember { mutableIntStateOf(1) }
     var projectsPage by remember { mutableIntStateOf(1) }
@@ -182,7 +187,7 @@ fun DashboardScreen(
         }
     }
 
-    LaunchedEffect(quoteSearchQuery, selectedFilter, quoteStatusFilter, selectedProjectId, quoteSortOrder) {
+    LaunchedEffect(quoteSearchQuery, selectedFilter, quoteStatusFilter, selectedProjectId, selectedCustomerId, quoteSortOrder) {
         quotesPage = 1
     }
     LaunchedEffect(projectSearchQuery, projectStatusFilter) {
@@ -192,14 +197,15 @@ fun DashboardScreen(
         clientsPage = 1
     }
 
-    val filteredQuotes = remember(quotations, quoteSearchQuery, selectedFilter, quoteStatusFilter, selectedProjectId, quoteSortOrder) {
+    val filteredQuotes = remember(quotations, quoteSearchQuery, selectedFilter, quoteStatusFilter, selectedProjectId, selectedCustomerId, quoteSortOrder) {
         filterAndSortQuotations(
             quotations = quotations,
             searchQuery = quoteSearchQuery,
             tradeFilter = selectedFilter,
             statusFilter = quoteStatusFilter,
             projectIdFilter = selectedProjectId,
-            sortOrder = quoteSortOrder
+            sortOrder = quoteSortOrder,
+            customerIdFilter = selectedCustomerId
         )
     }
     val quotesSlice = remember(filteredQuotes, quotesPage) {
@@ -466,18 +472,33 @@ fun DashboardScreen(
                 DashboardWorkspaceTab.QUOTES -> {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (selectedProjectId != null) {
+                            if (selectedProjectId != null || selectedCustomerId != null) {
+                                val projTitle = projects.find { it.project.id == selectedProjectId }?.project?.title
+                                val clientName = savedCustomers.find { it.id == selectedCustomerId }?.fullName
+                                val filterText = listOfNotNull(
+                                    projTitle?.let { "Project: $it" } ?: if (selectedProjectId != null) "selected project" else null,
+                                    clientName?.let { "Client: $it" } ?: if (selectedCustomerId != null) "selected client" else null
+                                ).joinToString(" • ")
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Filtered to selected project",
+                                        text = "Filtered to $filterText",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    TextButton(onClick = { selectedProjectId = null }) {
+                                    TextButton(
+                                        onClick = {
+                                            selectedProjectId = null
+                                            selectedCustomerId = null
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("clear_quote_scope_filter_btn")
+                                    ) {
                                         Text("Show All Quotes")
                                     }
                                 }
@@ -832,7 +853,13 @@ fun DashboardScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedCustomerId = c.id
+                                        activeTab = DashboardWorkspaceTab.QUOTES
+                                    }
+                                    .testTag("client_card_${c.id}")
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(
@@ -930,8 +957,8 @@ fun DashboardScreen(
             enabledTrades = enabledTrades,
             savedCustomers = savedCustomers,
             onDismiss = { showCreateProjectDialog = false },
-            onSubmit = { title, addr, trade, desc, _, customerId, startEpoch ->
-                onCreateProject(title, addr, trade, desc, customerId, startEpoch)
+            onSubmit = { title, addr, trade, desc, status, customerId, startEpoch ->
+                onCreateProject(title, addr, trade, desc, customerId, startEpoch, status)
                 showCreateProjectDialog = false
             }
         )
@@ -1004,6 +1031,7 @@ fun DashboardScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        if (selectedCustomerId == c.id) selectedCustomerId = null
                         onDeleteCustomer(c.id)
                         clientToDelete = null
                     }

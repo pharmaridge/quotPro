@@ -8,8 +8,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
@@ -37,10 +39,10 @@ import kotlinx.coroutines.launch
 fun MarketRatesScreen(
     rates: List<MaterialRateEntity>,
     services: List<ArtisanServiceEntity>,
-    onUpdateRate: (MaterialRateEntity, Double, Double) -> Unit,
+    onUpdateRate: (MaterialRateEntity, Double, Double, String?, String?, String?) -> Unit,
     onAddCustomMaterial: (label: String, category: String, unit: String, price: Double, unitQuantity: Double) -> Unit,
     onDeleteCustomMaterial: (String) -> Unit,
-    onUpdateServicePrice: (ArtisanServiceEntity, Double, Double) -> Unit,
+    onUpdateServicePrice: (ArtisanServiceEntity, Double, Double, String?, String?, String?, String?, Int?) -> Unit,
     onAddCustomService: (name: String, tradeCategory: String, description: String, unitLabel: String, price: Double, unitQuantity: Double, estimatedDays: Int) -> Unit,
     onDeleteCustomService: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -51,6 +53,8 @@ fun MarketRatesScreen(
     var currentPage by remember { mutableIntStateOf(1) }
     var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
     var editingService by remember { mutableStateOf<ArtisanServiceEntity?>(null) }
+    var rateToDelete by remember { mutableStateOf<MaterialRateEntity?>(null) }
+    var serviceToDelete by remember { mutableStateOf<ArtisanServiceEntity?>(null) }
     var showAddMaterialDialog by remember { mutableStateOf(false) }
     var showAddServiceDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -220,12 +224,33 @@ fun MarketRatesScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "No matching materials found. Clear search or switch category.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "No matching materials found. Clear search or switch category.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (searchQuery.isNotBlank() || selectedCategory != "All") {
+                                    TextButton(
+                                        onClick = {
+                                            searchQuery = ""
+                                            selectedCategory = "All"
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("clear_rates_filters_btn")
+                                    ) {
+                                        Text("Clear")
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -272,8 +297,10 @@ fun MarketRatesScreen(
                                     Icon(Icons.Default.Edit, contentDescription = "Edit rate", modifier = Modifier.size(18.dp))
                                     if (rate.isCustom) {
                                         IconButton(
-                                            onClick = { onDeleteCustomMaterial(rate.rateKey) },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                            onClick = { rateToDelete = rate },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("delete_rate_${rate.rateKey}")
                                         ) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom material", tint = MaterialTheme.colorScheme.error)
                                         }
@@ -303,12 +330,33 @@ fun MarketRatesScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "No matching extra services found. Clear search or switch category.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "No matching extra services found. Clear search or switch category.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (searchQuery.isNotBlank() || selectedCategory != "All") {
+                                    TextButton(
+                                        onClick = {
+                                            searchQuery = ""
+                                            selectedCategory = "All"
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("clear_services_filters_btn")
+                                    ) {
+                                        Text("Clear")
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -362,8 +410,10 @@ fun MarketRatesScreen(
                                     Icon(Icons.Default.Edit, contentDescription = "Edit service price", modifier = Modifier.size(18.dp))
                                     if (svc.isCustom) {
                                         IconButton(
-                                            onClick = { onDeleteCustomService(svc.id) },
-                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                            onClick = { serviceToDelete = svc },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("delete_service_${svc.id}")
                                         ) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom service", tint = MaterialTheme.colorScheme.error)
                                         }
@@ -389,17 +439,62 @@ fun MarketRatesScreen(
     }
 
     editingRate?.let { rate ->
+        var labelText by remember(rate.rateKey) { mutableStateOf(rate.label) }
+        var categoryText by remember(rate.rateKey) { mutableStateOf(rate.category) }
+        var unitText by remember(rate.rateKey) { mutableStateOf(rate.unit) }
         var priceText by remember(rate.rateKey) { mutableStateOf(Formatters.formatQty(rate.unitPriceNgn)) }
         var batchQtyText by remember(rate.rateKey) { mutableStateOf(Formatters.formatQty(rate.unitQuantity.coerceAtLeast(1.0))) }
         var errMsg by remember { mutableStateOf<String?>(null) }
         val parsedPrice = priceText.toDoubleOrNull()
         val parsedQty = batchQtyText.toDoubleOrNull()
+        val activeUnit = if (rate.isCustom) unitText.trim().ifBlank { rate.unit } else rate.unit
         AlertDialog(
             onDismissRequest = { editingRate = null },
             title = { Text("Edit Rate & Pricing Batch") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(rate.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (rate.isCustom) {
+                        OutlinedTextField(
+                            value = labelText,
+                            onValueChange = { labelText = it; errMsg = null },
+                            label = { Text("Material Name *") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("edit_rate_label_input")
+                        )
+                        Text("Category", style = MaterialTheme.typography.labelMedium)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(MATERIAL_CATALOG_CATEGORIES) { cat ->
+                                FilterChip(
+                                    selected = categoryText == cat,
+                                    onClick = { categoryText = cat },
+                                    label = { Text(cat) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = unitText,
+                            onValueChange = { unitText = it; errMsg = null },
+                            label = { Text("Unit Label") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("edit_rate_unit_input")
+                        )
+                    } else {
+                        Text(rate.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "${rate.category} • Linked to trade estimator",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (errMsg != null) {
                         Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
@@ -407,7 +502,7 @@ fun MarketRatesScreen(
                         OutlinedTextField(
                             value = batchQtyText,
                             onValueChange = { batchQtyText = it; errMsg = null },
-                            label = { Text("For Every (${rate.unit})") },
+                            label = { Text("For Every ($activeUnit)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier
@@ -446,9 +541,9 @@ fun MarketRatesScreen(
                         ) {
                             Text(
                                 text = if (parsedQty > 1.0) {
-                                    "${Formatters.formatNaira(parsedPrice)} for every ${Formatters.formatQty(parsedQty)} ${rate.unit} = ${Formatters.formatNaira(parsedPrice / parsedQty)} per ${rate.unit}"
+                                    "${Formatters.formatNaira(parsedPrice)} for every ${Formatters.formatQty(parsedQty)} $activeUnit = ${Formatters.formatNaira(parsedPrice / parsedQty)} per $activeUnit"
                                 } else {
-                                    "${Formatters.formatNaira(parsedPrice)} per 1 ${rate.unit}"
+                                    "${Formatters.formatNaira(parsedPrice)} per 1 $activeUnit"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -464,37 +559,99 @@ fun MarketRatesScreen(
                         val p = priceText.toDoubleOrNull()
                         val q = batchQtyText.toDoubleOrNull()
                         when {
+                            rate.isCustom && labelText.isBlank() -> errMsg = "Material name is required."
                             q == null || q < 1.0 -> errMsg = "Batch size must be at least 1."
                             p == null || p < 0.0 -> errMsg = "Enter a valid non-negative price."
                             else -> {
-                                onUpdateRate(rate, p, q)
+                                onUpdateRate(
+                                    rate,
+                                    p,
+                                    q,
+                                    if (rate.isCustom) labelText else null,
+                                    if (rate.isCustom) categoryText else null,
+                                    if (rate.isCustom) unitText else null
+                                )
                                 editingRate = null
                             }
                         }
                     },
-                    modifier = Modifier.testTag("save_rate_btn")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("save_rate_btn")
                 ) {
                     Text("Save Price")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingRate = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { editingRate = null },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }
 
     editingService?.let { svc ->
+        var nameText by remember(svc.id) { mutableStateOf(svc.name) }
+        var tradeCatText by remember(svc.id) { mutableStateOf(svc.tradeCategory) }
+        var descText by remember(svc.id) { mutableStateOf(svc.description) }
+        var unitText by remember(svc.id) { mutableStateOf(svc.unitLabel) }
+        var daysText by remember(svc.id) { mutableStateOf(svc.estimatedDays.toString()) }
         var priceText by remember(svc.id) { mutableStateOf(Formatters.formatQty(svc.unitPriceNgn)) }
         var batchQtyText by remember(svc.id) { mutableStateOf(Formatters.formatQty(svc.unitQuantity.coerceAtLeast(1.0))) }
         var errMsg by remember { mutableStateOf<String?>(null) }
         val parsedPrice = priceText.toDoubleOrNull()
         val parsedQty = batchQtyText.toDoubleOrNull()
+        val activeUnitLabel = if (svc.isCustom) unitText.trim().ifBlank { svc.unitLabel } else svc.unitLabel
         AlertDialog(
             onDismissRequest = { editingService = null },
-            title = { Text("Edit Service Fee & Batch") },
+            title = { Text("Edit Service Fee & Details") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (svc.isCustom) {
+                        OutlinedTextField(
+                            value = nameText,
+                            onValueChange = { nameText = it; errMsg = null },
+                            label = { Text("Service Name *") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("edit_service_name_input")
+                        )
+                        Text("Trade Category", style = MaterialTheme.typography.labelMedium)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(SERVICE_CATALOG_CATEGORIES) { cat ->
+                                FilterChip(
+                                    selected = tradeCatText == cat,
+                                    onClick = { tradeCatText = cat },
+                                    label = { Text(cat) }
+                                )
+                            }
+                        }
+                    } else {
+                        Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "${svc.tradeCategory} • Preset work service",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedTextField(
+                        value = descText,
+                        onValueChange = { descText = it },
+                        label = { Text("Description / Scope Note") },
+                        maxLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_service_desc_input")
+                    )
                     if (errMsg != null) {
                         Text(errMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
@@ -502,7 +659,7 @@ fun MarketRatesScreen(
                         OutlinedTextField(
                             value = batchQtyText,
                             onValueChange = { batchQtyText = it; errMsg = null },
-                            label = { Text("For Every (${svc.unitLabel})") },
+                            label = { Text("Every ($activeUnitLabel)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier
@@ -520,9 +677,45 @@ fun MarketRatesScreen(
                                 .testTag("edit_service_price_input")
                         )
                     }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf(1.0, 10.0, 50.0, 100.0, 150.0)) { qtyPreset ->
+                            FilterChip(
+                                selected = parsedQty != null && kotlin.math.abs(parsedQty - qtyPreset) < 0.01,
+                                onClick = {
+                                    batchQtyText = Formatters.formatQty(qtyPreset)
+                                    errMsg = null
+                                },
+                                label = { Text("Per ${Formatters.formatQty(qtyPreset)}") },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (svc.isCustom) {
+                            OutlinedTextField(
+                                value = unitText,
+                                onValueChange = { unitText = it },
+                                label = { Text("Unit Label") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .testTag("edit_service_unit_input")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = daysText,
+                            onValueChange = { daysText = it.filter { ch -> ch.isDigit() }; errMsg = null },
+                            label = { Text("Est. Days") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("edit_service_days_input")
+                        )
+                    }
                     if (parsedPrice != null && parsedPrice >= 0.0 && parsedQty != null && parsedQty >= 1.0 && parsedQty > 1.0) {
                         Text(
-                            text = "Equivalent: ${Formatters.formatNaira(parsedPrice / parsedQty)} per ${svc.unitLabel}",
+                            text = "Equivalent: ${Formatters.formatNaira(parsedPrice / parsedQty)} per $activeUnitLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -534,22 +727,99 @@ fun MarketRatesScreen(
                     onClick = {
                         val p = priceText.toDoubleOrNull()
                         val q = batchQtyText.toDoubleOrNull()
+                        val d = daysText.toIntOrNull()
                         when {
+                            svc.isCustom && nameText.isBlank() -> errMsg = "Service name is required."
                             q == null || q < 1.0 -> errMsg = "Batch size must be at least 1."
                             p == null || p < 0.0 -> errMsg = "Enter a valid non-negative fee."
+                            d == null || d < 1 -> errMsg = "Estimated days must be at least 1."
                             else -> {
-                                onUpdateServicePrice(svc, p, q)
+                                onUpdateServicePrice(
+                                    svc,
+                                    p,
+                                    q,
+                                    if (svc.isCustom) nameText else null,
+                                    if (svc.isCustom) tradeCatText else null,
+                                    descText,
+                                    if (svc.isCustom) unitText else null,
+                                    d
+                                )
                                 editingService = null
                             }
                         }
                     },
-                    modifier = Modifier.testTag("save_service_btn")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("save_service_btn")
                 ) {
                     Text("Save Fee")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingService = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { editingService = null },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    rateToDelete?.let { rate ->
+        AlertDialog(
+            onDismissRequest = { rateToDelete = null },
+            title = { Text("Delete Custom Material?") },
+            text = { Text("Remove \"${rate.label}\" from your saved market rates catalog?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteCustomMaterial(rate.rateKey)
+                        rateToDelete = null
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("confirm_delete_rate_btn")
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { rateToDelete = null },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    serviceToDelete?.let { svc ->
+        AlertDialog(
+            onDismissRequest = { serviceToDelete = null },
+            title = { Text("Delete Custom Service?") },
+            text = { Text("Remove \"${svc.name}\" from your extra work & engineering services catalog?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteCustomService(svc.id)
+                        serviceToDelete = null
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("confirm_delete_service_btn")
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { serviceToDelete = null },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -575,6 +845,20 @@ fun MarketRatesScreen(
     }
 }
 
+private val MATERIAL_CATALOG_CATEGORIES = listOf(
+    "Aluminum",
+    "Welding",
+    "Blockwork & Masonry",
+    "Woodwork & Roofing",
+    "Electrical",
+    "Plumbing",
+    "Solar & Power",
+    "Tiling",
+    "P.O.P. & Ceilings"
+)
+
+private val SERVICE_CATALOG_CATEGORIES = MATERIAL_CATALOG_CATEGORIES + "Site Engineering"
+
 @Composable
 private fun AddCustomMaterialDialog(
     onDismiss: () -> Unit,
@@ -591,7 +875,12 @@ private fun AddCustomMaterialDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add Custom Material") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 if (validationError != null) {
                     Text(validationError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -600,22 +889,12 @@ private fun AddCustomMaterialDialog(
                     onValueChange = { label = it; validationError = null },
                     label = { Text("Material Name *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_material_name_input")
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(
-                        listOf(
-                            "Aluminum",
-                            "Welding",
-                            "Blockwork & Masonry",
-                            "Woodwork & Roofing",
-                            "Electrical",
-                            "Plumbing",
-                            "Solar & Power",
-                            "Tiling",
-                            "P.O.P. & Ceilings"
-                        )
-                    ) { cat ->
+                    items(MATERIAL_CATALOG_CATEGORIES) { cat ->
                         FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
                     }
                 }
@@ -657,13 +936,21 @@ private fun AddCustomMaterialDialog(
                         p == null || p < 0.0 -> validationError = "Enter a valid price in Naira."
                         else -> onAdd(label, category, unit, p, q)
                     }
-                }
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("add_material_confirm_btn")
             ) {
                 Text("Add")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
         }
     )
 }
@@ -686,7 +973,12 @@ private fun AddCustomServiceDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add Artisan / Engineer Service") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 if (validationError != null) {
                     Text(validationError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -695,23 +987,12 @@ private fun AddCustomServiceDialog(
                     onValueChange = { name = it; validationError = null },
                     label = { Text("Service Name *") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_service_name_input")
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(
-                        listOf(
-                            "Aluminum",
-                            "Welding",
-                            "Blockwork & Masonry",
-                            "Woodwork & Roofing",
-                            "Electrical",
-                            "Plumbing",
-                            "Solar & Power",
-                            "Tiling",
-                            "P.O.P. & Ceilings",
-                            "Site Engineering"
-                        )
-                    ) { cat ->
+                    items(SERVICE_CATALOG_CATEGORIES) { cat ->
                         FilterChip(selected = tradeCat == cat, onClick = { tradeCat = cat }, label = { Text(cat) })
                     }
                 }
@@ -748,7 +1029,7 @@ private fun AddCustomServiceDialog(
                     )
                     OutlinedTextField(
                         value = daysText,
-                        onValueChange = { daysText = it },
+                        onValueChange = { daysText = it.filter { ch -> ch.isDigit() } },
                         label = { Text("Days") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -762,20 +1043,28 @@ private fun AddCustomServiceDialog(
                 onClick = {
                     val p = priceText.toDoubleOrNull()
                     val q = unitQtyText.toDoubleOrNull()
-                    val d = daysText.toIntOrNull() ?: 1
+                    val d = (daysText.toIntOrNull() ?: 1).coerceAtLeast(1)
                     when {
                         name.isBlank() -> validationError = "Service name is required."
                         q == null || q < 1.0 -> validationError = "Batch quantity must be at least 1."
                         p == null || p < 0.0 -> validationError = "Enter a valid fee in Naira."
                         else -> onAdd(name, tradeCat, desc, unitLabel, p, q, d)
                     }
-                }
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("add_service_confirm_btn")
             ) {
                 Text("Add Service")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Cancel")
+            }
         }
     )
 }

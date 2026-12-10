@@ -981,7 +981,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         tradeCategory: TradeType,
         description: String,
         customerId: Long? = null,
-        startDateEpoch: Long = System.currentTimeMillis()
+        startDateEpoch: Long = System.currentTimeMillis(),
+        status: String = "PLANNING"
     ) {
         if (title.isBlank()) {
             _toastMessage.value = "Project title is required."
@@ -996,6 +997,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     siteAddress = siteAddress.trim(),
                     tradeCategory = tradeCategory.name,
                     description = description.trim(),
+                    status = status.ifBlank { "PLANNING" },
                     startDateEpoch = startDateEpoch
                 )
             )
@@ -1222,7 +1224,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         clientAddress: String,
         logisticsFee: Double,
         workerCount: Int,
-        startDateEpoch: Long
+        startDateEpoch: Long,
+        scopeSummary: String? = null,
+        dimensionSummary: String? = null,
+        updateLinks: Boolean = false,
+        newProjectId: Long? = null,
+        newCustomerId: Long? = null
     ) {
         viewModelScope.launch {
             repository.updateSavedQuoteHeaderAndLogistics(
@@ -1233,7 +1240,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 clientAddress = clientAddress,
                 logisticsFee = logisticsFee,
                 workerCount = workerCount,
-                startDateEpoch = startDateEpoch
+                startDateEpoch = startDateEpoch,
+                scopeSummary = scopeSummary,
+                dimensionSummary = dimensionSummary,
+                updateLinks = updateLinks,
+                newProjectId = newProjectId,
+                newCustomerId = newCustomerId
             )
             _toastMessage.value = "Quotation details & transport updated."
         }
@@ -1246,6 +1258,25 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
+    fun updateSavedStageDetails(
+        quotationId: Long,
+        stageId: Long,
+        newStageName: String,
+        newDurationDays: Int,
+        newMilestonePercent: Int
+    ) {
+        viewModelScope.launch {
+            repository.updateSavedStageDetails(
+                quotationId = quotationId,
+                stageId = stageId,
+                newStageName = newStageName,
+                newDurationDays = newDurationDays,
+                newMilestonePercent = newMilestonePercent
+            )
+            _toastMessage.value = "Work stage & finish dates updated."
+        }
+    }
+
     fun updateSavedLineItem(
         quotationId: Long,
         itemId: Long,
@@ -1253,7 +1284,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         newUnitPrice: Double,
         newName: String? = null,
         newSpecification: String? = null,
-        newUnit: String? = null
+        newUnit: String? = null,
+        newCategory: LineItemCategory? = null,
+        newStageOrder: Int? = null,
+        newStageName: String? = null
     ) {
         viewModelScope.launch {
             repository.updateSavedLineItem(
@@ -1263,7 +1297,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 newUnitPrice = newUnitPrice,
                 newName = newName,
                 newSpecification = newSpecification,
-                newUnit = newUnit
+                newUnit = newUnit,
+                newCategory = newCategory,
+                newStageOrder = newStageOrder,
+                newStageName = newStageName
             )
             _toastMessage.value = "Line item & quotation total updated."
         }
@@ -1338,15 +1375,24 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun updateMarketRate(rate: MaterialRateEntity, newPrice: Double, newUnitQuantity: Double = 1.0) {
+    fun updateMarketRate(
+        rate: MaterialRateEntity,
+        newPrice: Double,
+        newUnitQuantity: Double = 1.0,
+        newLabel: String? = null,
+        newCategory: String? = null,
+        newUnit: String? = null
+    ) {
+        val updated = rate.copy(
+            label = if (rate.isCustom) newLabel?.trim()?.takeIf { it.isNotBlank() } ?: rate.label else rate.label,
+            category = if (rate.isCustom) newCategory?.trim()?.takeIf { it.isNotBlank() } ?: rate.category else rate.category,
+            unit = if (rate.isCustom) newUnit?.trim()?.takeIf { it.isNotBlank() } ?: rate.unit else rate.unit,
+            unitPriceNgn = newPrice.coerceAtLeast(0.0),
+            unitQuantity = newUnitQuantity.coerceAtLeast(1.0)
+        )
         viewModelScope.launch {
-            repository.updateMarketRate(
-                rate.copy(
-                    unitPriceNgn = newPrice.coerceAtLeast(0.0),
-                    unitQuantity = newUnitQuantity.coerceAtLeast(1.0)
-                )
-            )
-            _toastMessage.value = "Updated ${rate.label}"
+            repository.updateMarketRate(updated)
+            _toastMessage.value = "Updated ${updated.label}"
         }
     }
 
@@ -1372,15 +1418,28 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun updateArtisanServicePrice(service: ArtisanServiceEntity, newPrice: Double, newUnitQuantity: Double = 1.0) {
+    fun updateArtisanServicePrice(
+        service: ArtisanServiceEntity,
+        newPrice: Double,
+        newUnitQuantity: Double = 1.0,
+        newName: String? = null,
+        newTradeCategory: String? = null,
+        newDescription: String? = null,
+        newUnitLabel: String? = null,
+        newEstimatedDays: Int? = null
+    ) {
+        val updated = service.copy(
+            name = if (service.isCustom) newName?.trim()?.takeIf { it.isNotBlank() } ?: service.name else service.name,
+            tradeCategory = if (service.isCustom) newTradeCategory?.trim()?.takeIf { it.isNotBlank() } ?: service.tradeCategory else service.tradeCategory,
+            description = newDescription?.trim() ?: service.description,
+            unitLabel = if (service.isCustom) newUnitLabel?.trim()?.takeIf { it.isNotBlank() } ?: service.unitLabel else service.unitLabel,
+            unitPriceNgn = newPrice.coerceAtLeast(0.0),
+            unitQuantity = newUnitQuantity.coerceAtLeast(1.0),
+            estimatedDays = (newEstimatedDays ?: service.estimatedDays).coerceIn(1, 365)
+        )
         viewModelScope.launch {
-            repository.saveArtisanService(
-                service.copy(
-                    unitPriceNgn = newPrice.coerceAtLeast(0.0),
-                    unitQuantity = newUnitQuantity.coerceAtLeast(1.0)
-                )
-            )
-            _toastMessage.value = "Updated service: ${service.name}"
+            repository.saveArtisanService(updated)
+            _toastMessage.value = "Updated service: ${updated.name}"
         }
     }
 

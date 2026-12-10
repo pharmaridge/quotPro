@@ -282,7 +282,21 @@ fun EditLineItemFlexibleDialog(
         quantity: Double,
         unit: String,
         unitPrice: Double
-    ) -> Unit
+    ) -> Unit,
+    initialCategory: LineItemCategory? = null,
+    categoryOptions: List<Pair<LineItemCategory, String>> = emptyList(),
+    initialStageOrder: Int? = null,
+    stageOptions: List<Pair<Int, String>> = emptyList(),
+    onApplyExtended: ((
+        name: String,
+        specification: String,
+        quantity: Double,
+        unit: String,
+        unitPrice: Double,
+        category: LineItemCategory?,
+        stageOrder: Int?,
+        stageName: String?
+    ) -> Unit)? = null
 ) {
     var nameInput by remember(initialName) { mutableStateOf(initialName) }
     var specInput by remember(initialSpecification) { mutableStateOf(initialSpecification) }
@@ -291,6 +305,13 @@ fun EditLineItemFlexibleDialog(
     var rateInput by remember(initialUnitPrice) {
         mutableStateOf(
             if (initialUnitPrice % 1.0 == 0.0) initialUnitPrice.toLong().toString() else initialUnitPrice.toString()
+        )
+    }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
+    var selectedStage by remember(initialStageOrder, stageOptions) {
+        mutableStateOf(
+            stageOptions.find { it.first == initialStageOrder }
+                ?: if (initialStageOrder != null) initialStageOrder to (if (initialStageOrder == 0) "Optional Site & Engineering Services" else "Stage $initialStageOrder") else null
         )
     }
     var errMsg by remember { mutableStateOf<String?>(null) }
@@ -305,11 +326,38 @@ fun EditLineItemFlexibleDialog(
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .heightIn(max = 440.dp)
+                    .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 errMsg?.let { message ->
                     Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                if (categoryOptions.isNotEmpty() && selectedCategory != null) {
+                    Text("Category", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(categoryOptions) { (cat, label) ->
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("edit_item_cat_${cat.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+                if (stageOptions.isNotEmpty()) {
+                    Text("Work Stage", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(stageOptions, key = { it.first }) { pair ->
+                            val chipTitle = if (pair.first == 0) "Extra Services" else "Stage ${pair.first}"
+                            FilterChip(
+                                selected = selectedStage?.first == pair.first,
+                                onClick = { selectedStage = pair },
+                                label = { Text(chipTitle) },
+                                modifier = Modifier.testTag("edit_item_stage_${pair.first}")
+                            )
+                        }
+                    }
                 }
                 OutlinedTextField(
                     value = nameInput,
@@ -368,10 +416,10 @@ fun EditLineItemFlexibleDialog(
                     ) {
                         Text("Updated Line Total", style = MaterialTheme.typography.labelMedium)
                         Text(
-                            text = Formatters.formatNaira(liveQty * liveRate),
+                            text = (if (selectedCategory == LineItemCategory.DAMAGES_MINUS) "-" else "") + Formatters.formatNaira(liveQty * liveRate),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (selectedCategory == LineItemCategory.DAMAGES_MINUS) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -423,13 +471,25 @@ fun EditLineItemFlexibleDialog(
                         nameInput.isBlank() -> errMsg = "Item name cannot be blank."
                         qVal == null || qVal < 0.0 || rVal == null || rVal < 0.0 ->
                             errMsg = "Enter valid non-negative numbers."
-                        else -> onApply(
-                            nameInput.trim(),
-                            specInput.trim(),
-                            qVal,
-                            unitInput.trim().ifBlank { initialUnit },
-                            rVal
-                        )
+                        else -> {
+                            val cleanName = nameInput.trim()
+                            val cleanSpec = specInput.trim()
+                            val cleanUnit = unitInput.trim().ifBlank { initialUnit }
+                            if (onApplyExtended != null) {
+                                onApplyExtended(
+                                    cleanName,
+                                    cleanSpec,
+                                    qVal,
+                                    cleanUnit,
+                                    rVal,
+                                    selectedCategory,
+                                    selectedStage?.first,
+                                    selectedStage?.second
+                                )
+                            } else {
+                                onApply(cleanName, cleanSpec, qVal, cleanUnit, rVal)
+                            }
+                        }
                     }
                 },
                 modifier = Modifier

@@ -151,6 +151,20 @@ fun CreateUserDialog(
                     }
                 }
                 item {
+                    Text("Quick Vertical Stack Bundles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        com.example.data.repository.AdminVerticalPreset.entries.forEach { preset ->
+                            AssistChip(
+                                onClick = { selectedVerticals = preset.trades },
+                                label = { Text(preset.label) },
+                                modifier = Modifier.testTag("create_vertical_preset_${preset.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
                     VerticalStackSelector(
                         selectedVerticals = selectedVerticals,
                         onToggle = { trade ->
@@ -193,7 +207,30 @@ fun CreateUserDialog(
                     )
                 }
                 item {
-                    Text("Max Allowed Devices", style = MaterialTheme.typography.labelMedium)
+                    val devLimitText = if (maxDevices < 0) "Unlimited" else "$maxDevices"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Max Allowed Devices: $devLimitText",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilledTonalButton(
+                                onClick = { maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1) },
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) { Text("-1 Dev") }
+                            FilledTonalButton(
+                                onClick = { maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1) },
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) { Text("+1 Dev") }
+                        }
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)

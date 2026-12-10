@@ -356,6 +356,7 @@ class QuotationRepository(
                 if (existingProject != null) {
                     projectDao.updateProject(
                         existingProject.copy(
+                            customerId = existingProject.customerId ?: resolvedCustomerId,
                             siteAddress = cleanAddress.ifBlank { existingProject.siteAddress },
                             updatedAt = now
                         )
@@ -366,7 +367,12 @@ class QuotationRepository(
             else -> {
                 val matchedProj = projectDao.findProjectByTitle(session.userId, resolvedTitle)
                 if (matchedProj != null) {
-                    projectDao.updateProject(matchedProj.copy(updatedAt = now))
+                    projectDao.updateProject(
+                        matchedProj.copy(
+                            customerId = matchedProj.customerId ?: resolvedCustomerId,
+                            updatedAt = now
+                        )
+                    )
                     matchedProj.id
                 } else {
                     projectDao.insertProject(
@@ -508,7 +514,12 @@ class QuotationRepository(
         clientAddress: String,
         logisticsFee: Double,
         workerCount: Int,
-        startDateEpoch: Long
+        startDateEpoch: Long,
+        scopeSummary: String? = null,
+        dimensionSummary: String? = null,
+        updateLinks: Boolean = false,
+        newProjectId: Long? = null,
+        newCustomerId: Long? = null
     ) {
         val details = dao.getQuotationByIdOnce(quotationId) ?: return
         val q = details.quotation
@@ -520,7 +531,11 @@ class QuotationRepository(
             logisticsFee = cleanLogistics
         )
         val updatedQuote = q.copy(
+            projectId = if (updateLinks) newProjectId else q.projectId,
+            customerId = if (updateLinks) newCustomerId else q.customerId,
             title = title.trim().ifBlank { q.title },
+            scopeSummary = scopeSummary?.trim()?.takeIf { it.isNotBlank() } ?: q.scopeSummary,
+            dimensionSummary = dimensionSummary?.trim()?.takeIf { it.isNotBlank() } ?: q.dimensionSummary,
             clientName = clientName.trim().ifBlank { q.clientName },
             clientPhone = clientPhone.trim(),
             clientAddress = clientAddress.trim(),
@@ -560,6 +575,41 @@ class QuotationRepository(
         dao.updateQuotation(q.copy(updatedAt = System.currentTimeMillis()))
     }
 
+    suspend fun updateSavedStageDetails(
+        quotationId: Long,
+        stageId: Long,
+        newStageName: String,
+        newDurationDays: Int,
+        newMilestonePercent: Int
+    ) {
+        val details = dao.getQuotationByIdOnce(quotationId) ?: return
+        val q = details.quotation
+        val targetStage = details.stages.find { it.id == stageId } ?: return
+        val cleanName = newStageName.trim().ifBlank { targetStage.stageName }
+        val cleanDays = newDurationDays.coerceIn(1, 365)
+        val cleanMilestone = newMilestonePercent.coerceIn(0, 100)
+        val updatedStages = details.stages.map { st ->
+            if (st.id == stageId) {
+                st.copy(
+                    stageName = cleanName,
+                    durationDays = cleanDays,
+                    milestonePercent = cleanMilestone
+                )
+            } else st
+        }
+        val recalculated = recalculateSavedStageDates(updatedStages, q.projectStartDateEpoch)
+        dao.deleteStagesByQuotation(quotationId)
+        dao.insertStages(recalculated.map { it.copy(id = 0L, quotationId = quotationId) })
+        if (cleanName != targetStage.stageName) {
+            details.items
+                .filter { it.stageOrder == targetStage.stageOrder }
+                .forEach { item ->
+                    dao.updateItem(item.copy(stageName = cleanName))
+                }
+        }
+        dao.updateQuotation(q.copy(updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun updateSavedLineItem(
         quotationId: Long,
         itemId: Long,
@@ -567,24 +617,32 @@ class QuotationRepository(
         newUnitPrice: Double,
         newName: String? = null,
         newSpecification: String? = null,
-        newUnit: String? = null
+        newUnit: String? = null,
+        newCategory: com.example.domain.model.LineItemCategory? = null,
+        newStageOrder: Int? = null,
+        newStageName: String? = null
     ) {
         val details = dao.getQuotationByIdOnce(quotationId) ?: return
         val target = details.items.find { it.id == itemId } ?: return
+        val wasLabor = target.category == com.example.domain.model.LineItemCategory.LABOR.name
         val cleanQty = newQuantity.coerceAtLeast(0.0)
         val cleanRate = newUnitPrice.coerceAtLeast(0.0)
         val updatedItem = target.copy(
+            category = newCategory?.name ?: target.category,
             name = newName?.trim()?.takeIf { it.isNotBlank() } ?: target.name,
             specification = newSpecification?.trim() ?: target.specification,
             unit = newUnit?.trim()?.takeIf { it.isNotBlank() } ?: target.unit,
             quantity = cleanQty,
             unitPrice = cleanRate,
-            totalPrice = cleanQty * cleanRate
+            totalPrice = cleanQty * cleanRate,
+            stageOrder = newStageOrder ?: target.stageOrder,
+            stageName = newStageName?.trim()?.takeIf { it.isNotBlank() } ?: target.stageName
         )
         dao.updateItem(updatedItem)
 
         val updatedItems = details.items.map { if (it.id == itemId) updatedItem else it }
-        recomputeAndSaveTotals(details.quotation, updatedItems)
+        val zeroLabor = wasLabor && updatedItems.none { it.category == com.example.domain.model.LineItemCategory.LABOR.name }
+        recomputeAndSaveTotals(details.quotation, updatedItems, zeroLaborWhenNoLaborItems = zeroLabor)
     }
 
     suspend fun addSavedLineItem(
