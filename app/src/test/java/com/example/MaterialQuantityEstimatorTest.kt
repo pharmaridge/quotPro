@@ -308,4 +308,22 @@ class MaterialQuantityEstimatorTest {
         assertTrue(richMix.footingCementBags > standardMix.footingCementBags)
         assertTrue(richMix.lintelCementBags >= standardMix.lintelCementBags)
     }
+
+    @Test
+    fun tilingWallApproachUsesWallTileCartonCoverageEvenWithLargeFloorTileFormat() {
+        val qty = MaterialQuantityEstimator.estimateTilingQuantities(
+            TilingConfig(
+                approach = TilingApproach.BATHROOM_KITCHEN_WALL_TILING,
+                tileFormat = TileFormatOption.PORCELAIN_80X80,
+                skirtingOrWallMeters = 10.0,
+                wallHeightMeters = 2.4,
+                wastagePercent = 10.0,
+                layoutPattern = TileLayoutPattern.STRAIGHT_GRID,
+                entries = listOf(DimensionEntry(label = "Bath", width = 2.5, widthUnit = DimensionUnit.M, height = 2.0, heightUnit = DimensionUnit.M, quantity = 1))
+            )
+        )
+        // Gross wall area = 24 * 1.10 = 26.4 m²; WALL_30X60 coverage = 1.44 -> ceil(26.4/1.44) = 19 cartons (vs 14 if wrongly using 1.92)
+        assertEquals(19.0, qty.wallOrSkirtingCartons, 0.01)
+    }
 }
+

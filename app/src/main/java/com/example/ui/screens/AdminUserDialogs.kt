@@ -164,14 +164,15 @@ fun CreateUserDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf(10 to "10", 25 to "25", 50 to "50", 100 to "100", -1 to "Unlimited").forEach { (limit, lbl) ->
+                        listOf(0 to "Block (0)", 10 to "10", 25 to "25", 50 to "50", 100 to "100", -1 to "Unlimited").forEach { (limit, lbl) ->
                             FilterChip(
                                 selected = maxQuotes == limit,
                                 onClick = {
                                     maxQuotes = limit
-                                    customLimitText = if (limit > 0) limit.toString() else ""
+                                    customLimitText = if (limit >= 0) limit.toString() else ""
                                 },
-                                label = { Text(lbl) }
+                                label = { Text(lbl) },
+                                modifier = Modifier.testTag("create_limit_${if (limit < 0) "unlimited" else limit}")
                             )
                         }
                     }
@@ -181,12 +182,14 @@ fun CreateUserDialog(
                             val digits = raw.filter { it.isDigit() }
                             customLimitText = digits
                             val parsed = digits.toIntOrNull()
-                            maxQuotes = if (parsed != null && parsed > 0) parsed else -1
+                            maxQuotes = if (digits.isEmpty() || parsed == null) -1 else parsed.coerceAtLeast(0)
                         },
-                        label = { Text("Custom Max Quotes (blank = Unlimited)") },
+                        label = { Text("Custom Max Quotes (0 = block, blank = Unlimited)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("create_custom_limit_input")
                     )
                 }
                 item {

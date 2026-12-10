@@ -1451,10 +1451,10 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "3×4 Hardwood Wall Plate (12ft / ${fmt(timberLen)}m)",
-                        specification = "Perimeter wall-top anchor timber",
+                        specification = "${config.timberGrade.label} perimeter wall-top anchor timber",
                         quantity = qty.wallPlate3x4Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_3x4_12ft"),
+                        unitPrice = round(rate(rates, "wood_3x4_12ft") * timberMult),
                         stageOrder = s1.stageOrder,
                         stageName = s1.stageName
                     )
@@ -1495,10 +1495,10 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "2×2 Ceiling Noggin Timber (12ft / ${fmt(timberLen)}m)",
-                        specification = "600×600mm ceiling grid framework",
+                        specification = "${config.timberGrade.label} • 600×600mm ceiling grid framework",
                         quantity = qty.ceilingNoggin2x2Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_2x2_12ft"),
+                        unitPrice = round(rate(rates, "wood_2x2_12ft") * timberMult),
                         stageOrder = s2.stageOrder,
                         stageName = s2.stageName
                     )
@@ -1537,10 +1537,10 @@ object QuotationCalculator {
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
                         name = "1×12 Fascia Board (12ft / ${fmt(timberLen)}m)",
-                        specification = "Eaves perimeter fascia finish",
+                        specification = "${config.timberGrade.label} eaves perimeter fascia finish",
                         quantity = qty.fascia1x12Lengths,
                         unit = "lengths",
-                        unitPrice = rate(rates, "wood_fascia_1x12_12ft"),
+                        unitPrice = round(rate(rates, "wood_fascia_1x12_12ft") * timberMult),
                         stageOrder = s3.stageOrder,
                         stageName = s3.stageName
                     )
@@ -1570,10 +1570,10 @@ object QuotationCalculator {
                 LineItemDraft(
                     category = LineItemCategory.MATERIAL,
                     name = "2×3 Purlin Replacement Allowance (12ft / ${fmt(timberLen)}m)",
-                    specification = "Spaced @ ${config.purlinSpacingMm.toInt()}mm c/c (15% repair)",
+                    specification = "${config.timberGrade.label} • Spaced @ ${config.purlinSpacingMm.toInt()}mm c/c (15% repair)",
                     quantity = qty.purlin2x3Lengths,
                     unit = "lengths",
-                    unitPrice = rate(rates, "wood_2x3_12ft"),
+                    unitPrice = round(rate(rates, "wood_2x3_12ft") * timberMult),
                     stageOrder = s1.stageOrder,
                     stageName = s1.stageName
                 )
@@ -2239,14 +2239,32 @@ object QuotationCalculator {
 
             // Stage 3: Fittings, Changeover/Earthing & Megger Testing
             if (qty.changeoverAndEarthingSets > 0.0) {
+                val baseChangeoverEarth = rate(rates, "elec_changeover_earth")
+                val (itemName, itemSpec, itemUnitRate) = when {
+                    config.includeChangeoverSwitch && config.includeCopperEarthingAndSurge -> Triple(
+                        "Gen/PHCN Changeover, Surge AVS & Copper Earth Pit",
+                        "Copper earth rod, 16mm² earth cable, charcoal/salt & changeover",
+                        baseChangeoverEarth
+                    )
+                    config.includeChangeoverSwitch -> Triple(
+                        "Gen/PHCN Changeover Switch & Surge AVS",
+                        "Manual Gen/PHCN changeover switch & voltage surge protection",
+                        round(baseChangeoverEarth * 0.45)
+                    )
+                    else -> Triple(
+                        "Copper Earth Pit, Rod, Charcoal/Salt & 16mm² Earth Wire",
+                        "Protective earthing rod, 16mm² copper earth lead & salt/charcoal pit",
+                        round(baseChangeoverEarth * 0.55)
+                    )
+                }
                 rawItems.add(
                     LineItemDraft(
                         category = LineItemCategory.MATERIAL,
-                        name = "Gen/PHCN Changeover, Surge AVS & Copper Earth Pit",
-                        specification = "Copper earth rod, 16mm² earth cable, charcoal/salt & changeover",
+                        name = itemName,
+                        specification = itemSpec,
                         quantity = qty.changeoverAndEarthingSets,
                         unit = "set",
-                        unitPrice = rate(rates, "elec_changeover_earth"),
+                        unitPrice = itemUnitRate,
                         stageOrder = s3.stageOrder,
                         stageName = s3.stageName
                     )
@@ -4280,7 +4298,7 @@ object QuotationCalculator {
     // HELPERS
     // -------------------------------------------------------------------------
 
-    private fun applyCustomLaborOverride(
+    fun applyCustomLaborOverride(
         items: List<LineItemDraft>,
         customLaborFee: Double?
     ): List<LineItemDraft> {

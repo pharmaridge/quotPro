@@ -549,7 +549,12 @@ object MaterialQuantityEstimator {
 
         val coverage = config.tileFormat.coverageSqMPerCarton.coerceAtLeast(1.0)
         val floorCartons = ceil(grossFloorArea / coverage).coerceAtLeast(1.0)
-        val wallOrSkirtingCartons = if (grossWallArea > 0.0) ceil(grossWallArea / coverage).coerceAtLeast(1.0) else 0.0
+        val wallCoverage = if (config.approach == TilingApproach.BATHROOM_KITCHEN_WALL_TILING) {
+            TileFormatOption.WALL_30X60.coverageSqMPerCarton
+        } else {
+            coverage
+        }
+        val wallOrSkirtingCartons = if (grossWallArea > 0.0) ceil(grossWallArea / wallCoverage).coerceAtLeast(1.0) else 0.0
         val totalCartons = floorCartons + wallOrSkirtingCartons
 
         val useAdhesive = config.beddingMethod == TileBeddingMethod.TILE_ADHESIVE_GUM

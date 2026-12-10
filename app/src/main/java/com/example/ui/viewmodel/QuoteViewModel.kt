@@ -237,6 +237,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val modeChanged = prev.executionMode != next.executionMode
         val cleaned = when {
             tradeChanged -> next.copy(
+                selectedServices = emptyList(),
+                customAddedItems = emptyList(),
                 lineItemOverrides = emptyMap(),
                 lineItemLabelOverrides = emptyMap(),
                 excludedItemKeys = emptySet(),
@@ -455,10 +457,18 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                             )
                         } else item
                     }
+                    val syncedLaborFee = if (updatedItems.any { it.category == LineItemCategory.LABOR }) {
+                        updatedItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+                    } else {
+                        currentDraft.laborFee
+                    }
                     state.copy(
                         lineItemOverrides = updatedOverrides,
                         lineItemLabelOverrides = updatedTextOverrides,
-                        editableDraft = currentDraft.copy(lineItems = updatedItems)
+                        editableDraft = currentDraft.copy(
+                            lineItems = updatedItems,
+                            laborFee = syncedLaborFee
+                        )
                     )
                 }
             }
@@ -690,11 +700,15 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val state = _builderState.value
         val rates = ratesMapFlow.value
         val rateBatchSpecs = rateBatchSpecsFlow.value
-        val baseDraft = state.duplicatedDraftBase?.copy(
-            workerCount = state.workerCount,
-            laborFee = state.customLaborFee ?: state.duplicatedDraftBase.laborFee,
-            logisticsFee = state.logisticsFee
-        ) ?: when (state.executionMode) {
+        val baseDraft = state.duplicatedDraftBase?.let { dupBase ->
+            val scaledItems = QuotationCalculator.applyCustomLaborOverride(dupBase.lineItems, state.customLaborFee)
+            dupBase.copy(
+                lineItems = scaledItems,
+                workerCount = state.workerCount,
+                laborFee = state.customLaborFee ?: dupBase.laborFee,
+                logisticsFee = state.logisticsFee
+            )
+        } ?: when (state.executionMode) {
             QuoteExecutionMode.MAINTENANCE -> QuotationCalculator.calculateMaintenance(
                 tradeType = state.selectedTrade,
                 config = state.maintenanceConfig,
@@ -858,9 +872,17 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 estimatedCompletionEpoch = state.projectStartDateEpoch + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
             )
         }
+        val baseHadLabor = baseDraft.lineItems.any { it.category == LineItemCategory.LABOR }
+        val resolvedLaborFee = when {
+            combinedItems.any { it.category == LineItemCategory.LABOR } ->
+                combinedItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+            baseHadLabor -> 0.0
+            else -> baseDraft.laborFee
+        }
         val combinedDraft = baseDraft.copy(
             lineItems = combinedItems,
-            stages = adjustedStages
+            stages = adjustedStages,
+            laborFee = resolvedLaborFee
         )
         _builderState.update { it.copy(editableDraft = combinedDraft) }
     }

@@ -531,7 +531,12 @@ fun BlockworkConfigSection(
                 testTag = "block_mortar_dropdown"
             )
 
-            if (config.approach != BlockworkApproach.MASONRY_LAYING_ONLY) {
+            val usesConcretePhases = config.customPhases.any {
+                it == BlockworkPhase.FOOTING_CONCRETE ||
+                    it == BlockworkPhase.COLUMNS_PILLARS ||
+                    it == BlockworkPhase.LINTEL_BEAM_CONCRETE
+            }
+            if (config.customPhases.isEmpty() && config.approach != BlockworkApproach.MASONRY_LAYING_ONLY) {
                 ToggleSettingRow(
                     title = "Add Footing, Pillars & Lintel Concrete",
                     subtitle = "Includes cement, sand, 3/4\" granite, Y12/Y8 iron rods & planks",
@@ -539,32 +544,48 @@ fun BlockworkConfigSection(
                     onCheckedChange = { onChange(config.copy(includeFootingConcreteAndLintel = it)) },
                     testTag = "block_concrete_switch"
                 )
-                if (config.includeFootingConcreteAndLintel && !isLaborOnly) {
-                    EnumDropdownField(
-                        label = "Structural Concrete Grade",
-                        selectedLabel = config.concreteMixGrade.label,
-                        options = ConcreteMixGrade.entries,
-                        optionLabel = { it.label },
-                        onSelect = { onChange(config.copy(concreteMixGrade = it)) },
-                        testTag = "block_concrete_grade_dropdown"
-                    )
-                }
-                if (config.scope.includesFoundation) {
-                    ToggleSettingRow(
-                        title = "Add Setting-Out Pegs, Profile Boards & Lines",
-                        subtitle = "Includes pegs & nylon lines for marking foundation trenches",
-                        checked = config.settingOutIncluded,
-                        onCheckedChange = { onChange(config.copy(settingOutIncluded = it)) },
-                        testTag = "block_setting_out_switch"
-                    )
-                    ToggleSettingRow(
-                        title = "Add Hardcore Base, Nylon DPM & Oversite (German Floor)",
-                        subtitle = "Hardcore stone filling, damp-proof membrane polythene & slab concrete",
-                        checked = config.includeHardcoreDpmAndOversite,
-                        onCheckedChange = { onChange(config.copy(includeHardcoreDpmAndOversite = it)) },
-                        testTag = "block_oversite_switch"
-                    )
-                }
+            }
+            val showConcreteGrade = !isLaborOnly && (
+                usesConcretePhases ||
+                    (config.customPhases.isEmpty() && config.approach != BlockworkApproach.MASONRY_LAYING_ONLY && config.includeFootingConcreteAndLintel)
+                )
+            if (showConcreteGrade) {
+                EnumDropdownField(
+                    label = "Structural Concrete Grade",
+                    selectedLabel = config.concreteMixGrade.label,
+                    options = ConcreteMixGrade.entries,
+                    optionLabel = { it.label },
+                    onSelect = { onChange(config.copy(concreteMixGrade = it)) },
+                    testTag = "block_concrete_grade_dropdown"
+                )
+            }
+            val showSettingOutToggle = if (config.customPhases.isNotEmpty()) {
+                BlockworkPhase.SETTING_OUT_DIGGING in config.customPhases
+            } else {
+                config.approach != BlockworkApproach.MASONRY_LAYING_ONLY && config.scope.includesFoundation
+            }
+            if (showSettingOutToggle) {
+                ToggleSettingRow(
+                    title = "Add Setting-Out Pegs, Profile Boards & Lines",
+                    subtitle = "Includes pegs & nylon lines for marking foundation trenches",
+                    checked = config.settingOutIncluded,
+                    onCheckedChange = { onChange(config.copy(settingOutIncluded = it)) },
+                    testTag = "block_setting_out_switch"
+                )
+            }
+            val showOversiteToggle = if (config.customPhases.isNotEmpty()) {
+                BlockworkPhase.FOUNDATION_BLOCKWORK in config.customPhases
+            } else {
+                config.approach != BlockworkApproach.MASONRY_LAYING_ONLY && config.scope.includesFoundation
+            }
+            if (showOversiteToggle) {
+                ToggleSettingRow(
+                    title = "Add Hardcore Base, Nylon DPM & Oversite (German Floor)",
+                    subtitle = "Hardcore stone filling, damp-proof membrane polythene & slab concrete",
+                    checked = config.includeHardcoreDpmAndOversite,
+                    onCheckedChange = { onChange(config.copy(includeHardcoreDpmAndOversite = it)) },
+                    testTag = "block_oversite_switch"
+                )
             }
 
             // + and - Damages Controls
@@ -675,9 +696,7 @@ fun BlockworkConfigSection(
                 artisanTip = "Site rule: center-line total sets digger pay; order +${config.plusDamagesPercent.toInt()}% extra blocks for offloading cuts."
             )
 
-            val showPillarInputs = BlockworkPhase.COLUMNS_PILLARS in config.customPhases ||
-                (config.customPhases.isEmpty() && config.includeFootingConcreteAndLintel && config.scope.includesSuperstructure)
-            if (showPillarInputs && BlockworkPhase.COLUMNS_PILLARS in config.customPhases) {
+            if (BlockworkPhase.COLUMNS_PILLARS in config.customPhases) {
                 CountStepperRow(
                     title = "Number of RC Pillars / Columns",
                     subtitle = "Standard 225×225mm structural columns (4×Y12 bars + Y8 stirrups @ 175mm)",
@@ -991,7 +1010,7 @@ fun RoofingWoodConfigSection(
                     testTag = "roof_sheet_dropdown"
                 )
             }
-            if (config.approach != RoofingApproach.RE_ROOF_SHEETS_ONLY && !isLaborOnly) {
+            if (!isLaborOnly) {
                 EnumDropdownField(
                     label = "Timber Species & Hardness",
                     selectedLabel = config.timberGrade.label,
@@ -1176,16 +1195,23 @@ fun ElectricalConfigSection(
                 )
             }
 
-            if (config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY) {
+            if (config.approach != ElectricalApproach.CONCEALED_CONDUIT_PIPING_ONLY ||
+                config.customPhases.any { it != ElectricalWorkPhase.CONDUIT_PIPING }
+            ) {
                 HorizontalDivider()
                 ToggleSettingRow(
-                    title = "Add Gen / PHCN Changeover & Copper Earth Pit",
-                    subtitle = "Includes changeover switch, surge protector, copper rod & salt/charcoal",
-                    checked = config.includeChangeoverSwitch && config.includeCopperEarthingAndSurge,
-                    onCheckedChange = {
-                        onChange(config.copy(includeChangeoverSwitch = it, includeCopperEarthingAndSurge = it))
-                    },
+                    title = "Add Gen / PHCN Changeover & Surge AVS",
+                    subtitle = "Manual changeover switch & automatic voltage surge protection",
+                    checked = config.includeChangeoverSwitch,
+                    onCheckedChange = { onChange(config.copy(includeChangeoverSwitch = it)) },
                     testTag = "elec_earth_changeover_switch"
+                )
+                ToggleSettingRow(
+                    title = "Add Copper Earth Pit & Rod System",
+                    subtitle = "Copper earth rod, 16mm² copper earth wire & salt/charcoal pit",
+                    checked = config.includeCopperEarthingAndSurge,
+                    onCheckedChange = { onChange(config.copy(includeCopperEarthingAndSurge = it)) },
+                    testTag = "elec_copper_earthing_switch"
                 )
                 ToggleSettingRow(
                     title = "Add Essential Inverter / Solar Split Sub-DB",

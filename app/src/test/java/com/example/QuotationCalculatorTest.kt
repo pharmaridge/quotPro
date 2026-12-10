@@ -1256,4 +1256,139 @@ class QuotationCalculatorTest {
         assertEquals(listOf(11L), filterProjectsList(projects, "Okafor", "IN_PROGRESS").map { it.project.id })
         assertEquals(listOf(12L), filterProjectsList(projects, "Abuja", null).map { it.project.id })
     }
+
+    @Test
+    fun roofingTimberGradeMultiplierAppliesInCeilingWoodworkAndReRoofModes() {
+        val ceilingStandard = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(
+                scope = RoofingScope.CEILING_WOODWORK_ONLY,
+                timberGrade = TimberSpeciesGrade.TREATED_OBECHE
+            ),
+            defaultRates,
+            startEpoch
+        )
+        val ceilingHardwood = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(
+                scope = RoofingScope.CEILING_WOODWORK_ONLY,
+                timberGrade = TimberSpeciesGrade.HEAVY_IROKO_MAHOGANY
+            ),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(ceilingHardwood.materialsSubtotal > ceilingStandard.materialsSubtotal)
+
+        val reRoofStandard = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(
+                approach = RoofingApproach.RE_ROOF_SHEETS_ONLY,
+                scope = RoofingScope.GABLE_ROOF,
+                timberGrade = TimberSpeciesGrade.TREATED_OBECHE
+            ),
+            defaultRates,
+            startEpoch
+        )
+        val reRoofHardwood = QuotationCalculator.calculateRoofingWood(
+            RoofingWoodConfig(
+                approach = RoofingApproach.RE_ROOF_SHEETS_ONLY,
+                scope = RoofingScope.GABLE_ROOF,
+                timberGrade = TimberSpeciesGrade.HEAVY_IROKO_MAHOGANY
+            ),
+            defaultRates,
+            startEpoch
+        )
+        val purlinStandard = reRoofStandard.lineItems.first { it.name.contains("Purlin") }
+        val purlinHardwood = reRoofHardwood.lineItems.first { it.name.contains("Purlin") }
+        assertTrue(purlinHardwood.unitPrice > purlinStandard.unitPrice)
+    }
+
+    @Test
+    fun electricalChangeoverAndCopperEarthingToggleIndependently() {
+        val both = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(includeChangeoverSwitch = true, includeCopperEarthingAndSurge = true),
+            defaultRates,
+            startEpoch
+        )
+        val changeoverOnly = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(includeChangeoverSwitch = true, includeCopperEarthingAndSurge = false),
+            defaultRates,
+            startEpoch
+        )
+        val earthOnly = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(includeChangeoverSwitch = false, includeCopperEarthingAndSurge = true),
+            defaultRates,
+            startEpoch
+        )
+        val neither = QuotationCalculator.calculateElectrical(
+            ElectricalConfig(includeChangeoverSwitch = false, includeCopperEarthingAndSurge = false),
+            defaultRates,
+            startEpoch
+        )
+
+        val bothPrice = both.lineItems.first { it.name.contains("Changeover") && it.name.contains("Earth") }.totalPrice
+        val chgPrice = changeoverOnly.lineItems.first { it.name.contains("Changeover") }.totalPrice
+        val earthPrice = earthOnly.lineItems.first { it.name.contains("Copper Earth") }.totalPrice
+
+        assertEquals(bothPrice, chgPrice + earthPrice, 1.0)
+        assertTrue(earthPrice > chgPrice)
+        assertFalse(neither.lineItems.any { it.name.contains("Changeover") || it.name.contains("Copper Earth") })
+    }
+
+    @Test
+    fun effectiveLaborFeeRespectsZeroedLaborItemsAndDuplicatedDraftLaborOverride() {
+        val mat = LineItemDraft(
+            category = LineItemCategory.MATERIAL,
+            name = "Tiles",
+            specification = "60x60",
+            quantity = 10.0,
+            unit = "cartons",
+            unitPrice = 10000.0
+        )
+        val zeroedLabor = LineItemDraft(
+            category = LineItemCategory.LABOR,
+            name = "Tiling Labor",
+            specification = "Custom",
+            quantity = 0.0,
+            unit = "m²",
+            unitPrice = 3000.0
+        )
+        val zeroLaborDraft = CalculatedQuoteDraft(
+            tradeType = TradeType.TILING,
+            scopeSummary = "Test",
+            dimensionSummary = "Test",
+            lineItems = listOf(mat, zeroedLabor),
+            stages = emptyList(),
+            workerCount = 2,
+            laborFee = 35000.0,
+            logisticsFee = 5000.0
+        )
+        // When itemized LABOR rows are explicitly present and equal 0, effectiveLaborFee must be 0 (not ghost fallback 35000)
+        assertEquals(0.0, zeroLaborDraft.effectiveLaborFee, 0.01)
+        assertEquals(105000.0, zeroLaborDraft.grandTotal, 0.01)
+
+        // Duplicated draft labor override must scale LABOR line items cleanly
+        val dupItems = listOf(
+            mat,
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Stage 1 Labor",
+                specification = "Prep",
+                quantity = 2.0,
+                unit = "m²",
+                unitPrice = 10000.0,
+                stageOrder = 1
+            ),
+            LineItemDraft(
+                category = LineItemCategory.LABOR,
+                name = "Stage 2 Labor",
+                specification = "Install",
+                quantity = 3.0,
+                unit = "m²",
+                unitPrice = 10000.0,
+                stageOrder = 2
+            )
+        )
+        val scaled = QuotationCalculator.applyCustomLaborOverride(dupItems, 100_000.0)
+        assertEquals(100_000.0, scaled.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }, 5.0)
+        assertEquals(10_000.0, scaled.first { it.category == LineItemCategory.MATERIAL }.unitPrice, 0.01)
+    }
 }
+

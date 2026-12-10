@@ -887,7 +887,7 @@ data class CalculatedQuoteDraft(
     val damagesNetAdjustment: Double
         get() = damagesPlusTotal - damagesMinusTotal
     val effectiveLaborFee: Double
-        get() = if (itemizedLaborSubtotal > 0.0) itemizedLaborSubtotal else laborFee
+        get() = if (lineItems.any { it.category == LineItemCategory.LABOR }) itemizedLaborSubtotal else laborFee
     val grandTotal: Double
         get() = (materialsSubtotal + servicesSubtotal + damagesNetAdjustment + effectiveLaborFee + logisticsFee).coerceAtLeast(0.0)
 }
