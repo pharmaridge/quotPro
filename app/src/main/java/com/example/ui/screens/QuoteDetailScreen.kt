@@ -217,6 +217,12 @@ fun QuoteDetailScreen(
             val activeBrandBiz = if (useSessionBrand) session.businessName.ifBlank { q.businessName } else q.businessName
             val activeBrandName = if (useSessionBrand) session.fullName.ifBlank { q.preparedByName } else q.preparedByName
             val clientChecklist = remember(q.blockSummaryJson) { parseChecklistFromJson(q.blockSummaryJson) }
+            val (parsedMode, parsedCat) = remember(q.blockSummaryJson, q.materialsSubtotal) {
+                com.example.data.repository.QuotationRepository.parseQuoteClassification(
+                    blockSummaryJson = q.blockSummaryJson,
+                    materialsSubtotal = q.materialsSubtotal
+                )
+            }
             val stageLookup = remember(details.stages) { details.stages.associateBy { it.stageOrder } }
             val groupedStageItems = remember(details.items, details.stages) {
                 val grouped = details.items.groupBy { it.stageOrder }
@@ -291,10 +297,10 @@ fun QuoteDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Prepared by: $activeBrandName • $tradeTitle • Powered by Quote Ridge",
+                                text = "Prepared by: $activeBrandName • $tradeTitle • ${parsedMode.shortLabel} (${parsedCat.shortLabel}) • Powered by Quote Ridge",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -539,7 +545,14 @@ fun QuoteDetailScreen(
                                             }
                                             HorizontalDivider()
                                             SummaryRow("All Stages Combined Total", Formatters.formatNaira(allStagesSubtotal))
-                                            SummaryRow("Materials Portion", Formatters.formatNaira(q.materialsSubtotal))
+                                            SummaryRow(
+                                                if (parsedMode == com.example.domain.model.QuoteExecutionMode.LABOR_ONLY && q.materialsSubtotal <= 0.0) {
+                                                    "Materials Portion (Client-Supplied)"
+                                                } else {
+                                                    "Materials Portion"
+                                                },
+                                                Formatters.formatNaira(q.materialsSubtotal)
+                                            )
                                             if (q.servicesSubtotal > 0) {
                                                 SummaryRow("Extra Services Portion", Formatters.formatNaira(q.servicesSubtotal))
                                             }
@@ -584,7 +597,7 @@ fun QuoteDetailScreen(
                                         ) {
                                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                 Text(
-                                                    if (clientChecklist.isNotEmpty() && q.materialsSubtotal <= 0.0) {
+                                                    if (parsedMode == com.example.domain.model.QuoteExecutionMode.LABOR_ONLY && q.materialsSubtotal <= 0.0) {
                                                         "Stage-by-Stage Workmanship Price List"
                                                     } else {
                                                         "Stage-by-Stage Price List"

@@ -62,3 +62,6 @@ val TradeTilingDark = Color(0xFF5EEAD4)
 
 val TradePopColor = Color(0xFF6B4C9A)
 val TradePopDark = Color(0xFFC4B5FD)
+
+val TradeIronBendingColor = Color(0xFF455A64)
+val TradeIronBendingDark = Color(0xFF90A4AE)

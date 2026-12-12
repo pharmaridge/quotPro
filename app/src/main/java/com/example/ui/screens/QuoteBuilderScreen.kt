@@ -46,6 +46,7 @@ import com.example.domain.model.LineItemCategory
 import com.example.domain.model.LineItemDraft
 import com.example.domain.model.PractitionerTier
 import com.example.domain.model.QuoteExecutionMode
+import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
 import com.example.ui.components.AddCustomLineItemDialog
 import com.example.ui.components.DatePickerField
@@ -127,7 +128,7 @@ fun QuoteBuilderScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel}",
+                            text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} (${state.workCategory.shortLabel})",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -559,25 +560,54 @@ private fun BuilderStepOneClientAndMode(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("How Are You Quoting?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("1. How Are You Quoting?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val primaryModes = listOf(
+                    QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+                    QuoteExecutionMode.LABOR_ONLY
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    QuoteExecutionMode.entries.forEach { mode ->
+                    primaryModes.forEach { mode ->
                         val selected = state.executionMode == mode
                         FilterChip(
                             selected = selected,
                             onClick = { onUpdateState { it.copy(executionMode = mode) } },
-                            label = { Text(mode.shortLabel, maxLines = 1) },
+                            label = { Text(mode.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier
                                 .weight(1f)
+                                .minimumInteractiveComponentSize()
                                 .testTag("mode_${mode.name.lowercase()}")
                         )
                     }
                 }
                 Text(
                     text = state.executionMode.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text("2. Work Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuoteWorkCategory.entries.forEach { category ->
+                        val selected = state.workCategory == category
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onUpdateState { it.copy(workCategory = category) } },
+                            label = { Text(category.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("category_${category.name.lowercase()}")
+                        )
+                    }
+                }
+                Text(
+                    text = state.workCategory.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -821,10 +851,12 @@ private fun BuilderStepTwoSpecsAndScope(
     onQuickAddService: () -> Unit,
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
 ) {
-    val isMaintenance = state.executionMode == QuoteExecutionMode.MAINTENANCE
+    val isMaintenance = state.workCategory == QuoteWorkCategory.MAINTENANCE ||
+        state.executionMode == QuoteExecutionMode.MAINTENANCE
+    val isLaborOnly = state.executionMode == QuoteExecutionMode.LABOR_ONLY
     var step2Tab by remember(state.selectedTrade, isMaintenance) { mutableIntStateOf(0) }
 
-    if (state.executionMode == QuoteExecutionMode.LABOR_ONLY) {
+    if (isLaborOnly) {
         LaborOnlyChecklistBanner(
             checklistCount = state.editableDraft?.clientSuppliedChecklist?.size ?: 0,
             includeMinorConsumables = state.includeMinorConsumablesInLaborOnly,
@@ -895,11 +927,11 @@ private fun BuilderStepTwoSpecsAndScope(
                     MaintenanceConfigSection(
                         tradeType = state.selectedTrade,
                         config = state.maintenanceConfig,
+                        isLaborOnly = isLaborOnly,
                         practitionerTier = state.practitionerTier,
                         onChange = { cfg -> onUpdateState { it.copy(maintenanceConfig = cfg) } }
                     )
                 } else {
-                    val isLaborOnly = state.executionMode == QuoteExecutionMode.LABOR_ONLY
                     when (state.selectedTrade) {
                         TradeType.ALUMINUM -> AluminumConfigSection(
                             config = state.aluminumConfig,
@@ -922,6 +954,13 @@ private fun BuilderStepTwoSpecsAndScope(
                             practitionerTier = state.practitionerTier,
                             subTabFilter = safeTab,
                             onChange = { cfg -> onUpdateState { it.copy(blockworkConfig = cfg) } }
+                        )
+                        TradeType.IRON_BENDING -> IronBendingConfigSection(
+                            config = state.ironBendingConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(ironBendingConfig = cfg) } }
                         )
                         TradeType.ROOFING_WOOD -> RoofingWoodConfigSection(
                             config = state.roofingWoodConfig,
@@ -1231,7 +1270,7 @@ private fun BuilderStepThreeReviewAndSave(
 ) {
     val draft = state.editableDraft ?: return
     var step3Tab by remember { mutableIntStateOf(0) }
-    var stageFilter by remember(state.selectedTrade, state.executionMode) { mutableStateOf<Int?>(null) }
+    var stageFilter by remember(state.selectedTrade, state.executionMode, state.workCategory) { mutableStateOf<Int?>(null) }
 
     if (state.clientName.isBlank()) {
         Surface(

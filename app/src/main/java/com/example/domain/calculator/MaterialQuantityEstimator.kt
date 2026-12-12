@@ -311,12 +311,15 @@ object MaterialQuantityEstimator {
         val timberLen = config.standardTimberLengthMeters.coerceAtLeast(3.0)
 
         val isReRoofOnly = config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY
+        val isFormworkOnly = config.approach == RoofingApproach.CONCRETE_FORMWORK_ONLY ||
+            config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING
+        val includeRoofStructure = !isFormworkOnly && config.scope != RoofingScope.CEILING_WOODWORK_ONLY
         val isLeanCouple = config.approach == RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM
 
-        val wallPlateLengths = if (isReRoofOnly) 0.0 else fullLengthsNeeded(perimeterM, timberLen, config.wastagePercent, 2.0)
+        val wallPlateLengths = if (isReRoofOnly || isFormworkOnly) 0.0 else fullLengthsNeeded(perimeterM, timberLen, config.wastagePercent, 2.0)
         val nogginLinearM = ((ceil(widthM / 0.6) + 1.0) * lengthM) + ((ceil(lengthM / 0.6) + 1.0) * widthM)
-        val nogginLengths = if (isReRoofOnly) 0.0 else fullLengthsNeeded(nogginLinearM, timberLen, config.wastagePercent, 4.0)
-        val fasciaLengths = if (isReRoofOnly) 0.0 else fullLengthsNeeded(2.0 * (effectiveW + effectiveL), timberLen, config.wastagePercent, 4.0)
+        val nogginLengths = if (isReRoofOnly || isFormworkOnly) 0.0 else fullLengthsNeeded(nogginLinearM, timberLen, config.wastagePercent, 4.0)
+        val fasciaLengths = if (isReRoofOnly || isFormworkOnly) 0.0 else fullLengthsNeeded(2.0 * (effectiveW + effectiveL), timberLen, config.wastagePercent, 4.0)
 
         var slopeFactor = 1.0
         var kingpostHeight = 0.0
@@ -324,10 +327,10 @@ object MaterialQuantityEstimator {
         var lengths2x6 = 0.0
         var lengths2x4 = 0.0
         var lengths2x3 = 0.0
-        var roofSlopeArea = planAreaSqM
+        var roofSlopeArea = if (includeRoofStructure) planAreaSqM else 0.0
         var ridgeMeters = 0.0
 
-        if (config.scope != RoofingScope.CEILING_WOODWORK_ONLY) {
+        if (includeRoofStructure) {
             val pitchRad = Math.toRadians(config.pitchDegrees.coerceIn(8.0, 45.0))
             slopeFactor = 1.0 / cos(pitchRad)
             val trusses = (ceil(effectiveL / (config.trussSpacingMm / 1000.0)) + 1.0).coerceAtLeast(3.0)
@@ -364,8 +367,41 @@ object MaterialQuantityEstimator {
             ridgeMeters = ceil(if (config.scope == RoofingScope.HIP_ROOF) effectiveL + effectiveW else effectiveL)
         }
 
-        val nailBags = ceil(planAreaSqM / (if (isReRoofOnly) 75.0 else 45.0)).coerceAtLeast(1.0)
-        val solignumTins = if (isReRoofOnly) 0.0 else ceil(planAreaSqM / 55.0).coerceAtLeast(1.0)
+        val nailBags = if (isFormworkOnly) 0.0 else ceil(planAreaSqM / (if (isReRoofOnly) 75.0 else 45.0)).coerceAtLeast(1.0)
+        val solignumTins = if (isReRoofOnly || isFormworkOnly) 0.0 else ceil(planAreaSqM / 55.0).coerceAtLeast(1.0)
+
+        // Concrete Formwork Shuttering (supports iron benders' rebar cages for columns, lintels/beams, slabs & stairs)
+        val fwColArea = config.formworkColumnCount.coerceAtLeast(0) * 0.90 * config.formworkColumnHeightMeters.coerceIn(1.2, 6.0)
+        val fwBeamArea = config.formworkBeamLintelMeters.coerceAtLeast(0.0) * 0.55
+        val fwDeckingArea = config.formworkDeckingAreaSqM.coerceAtLeast(0.0) * 1.08
+        val fwStairArea = config.formworkStairFlights.coerceAtLeast(0) * 7.5
+        val fwTotalRaw = fwColArea + fwBeamArea + fwDeckingArea + fwStairArea
+        val fwActive = isFormworkOnly || RoofingPhase.CONCRETE_FORMWORK_SHUTTERING in config.customPhases
+        val fwArea = if (fwTotalRaw > 0.0) {
+            (fwTotalRaw * 10.0).roundToInt() / 10.0
+        } else if (fwActive) {
+            24.0
+        } else {
+            0.0
+        }
+        val fwReuse = config.formworkReuseCycles.coerceIn(1, 4)
+        val fwWasteMult = 1.0 + (config.wastagePercent.coerceIn(4.0, 20.0) / 100.0)
+        val fwEffectivePourArea = if (fwArea > 0.0) fwArea / fwReuse.toDouble() else 0.0
+        val fwPlanks1x12 = if (fwArea > 0.0 && config.formworkBoardMaterial == FormworkBoardMaterial.HARDWOOD_PLANKS_1X12) {
+            ceil((fwEffectivePourArea / 1.098) * fwWasteMult).coerceAtLeast(4.0)
+        } else 0.0
+        val fwMarineBoards = if (fwArea > 0.0 && config.formworkBoardMaterial == FormworkBoardMaterial.MARINE_BOARD_18MM) {
+            ceil((fwEffectivePourArea / 2.9768) * fwWasteMult).coerceAtLeast(2.0)
+        } else 0.0
+        val fwWaler2x4 = if (fwArea > 0.0) {
+            ceil(((fwEffectivePourArea * 1.45) / timberLen) * fwWasteMult).coerceAtLeast(3.0)
+        } else 0.0
+        val fwProps = if (fwArea > 0.0 && config.includeFormworkPropsAndOil) {
+            ceil((config.formworkDeckingAreaSqM.coerceAtLeast(0.0) * 1.3) + (config.formworkBeamLintelMeters.coerceAtLeast(0.0) * 0.5) + (config.formworkColumnCount.coerceAtLeast(0) * 1.5))
+                .coerceAtLeast(4.0)
+        } else 0.0
+        val fwNailBags = if (fwArea > 0.0) ceil(fwArea / 28.0).coerceAtLeast(1.0) else 0.0
+        val fwReleaseOil = if (fwArea > 0.0 && config.includeFormworkPropsAndOil) ceil(fwArea / 45.0).coerceAtLeast(1.0) else 0.0
 
         return RoofingWoodQuantityResult(
             buildingWidthMeters = widthM,
@@ -388,7 +424,14 @@ object MaterialQuantityEstimator {
             roofSlopeAreaSqM = roofSlopeArea,
             ridgeAndValleyMeters = ridgeMeters,
             nailBags = nailBags,
-            preservativeTins4L = solignumTins
+            preservativeTins4L = solignumTins,
+            formworkContactAreaSqM = fwArea,
+            formworkHardwood1x12Planks = fwPlanks1x12,
+            formworkMarineBoards18mm = fwMarineBoards,
+            formworkWaler2x4Lengths = fwWaler2x4,
+            formworkBambooProps = fwProps,
+            formworkNailBags = fwNailBags,
+            formworkReleaseOilTins4L = fwReleaseOil
         )
     }
 
@@ -790,6 +833,96 @@ object MaterialQuantityEstimator {
             suggestedBatteryCount = suggestedBatt,
             suggestedPanelCount = suggestedPanels,
             backupEnergyKwhNeeded = backupKwhNeeded
+        )
+    }
+
+    /**
+     * Pure physical rebar, stirrup link, binding wire, and spacer take-off for Nigerian Iron Bending.
+     * Uses 12m standard bar lengths and BS 4449 D^2 / 162 kg/m mass formula.
+     */
+    fun estimateIronBendingQuantities(config: IronBendingConfig): IronBendingQuantityResult {
+        val isCustom = config.customPhases.isNotEmpty()
+        val hasFooting = !isCustom || IronBendingPhase.FOOTING_GROUND_BEAM in config.customPhases
+        val hasColumns = !isCustom || IronBendingPhase.COLUMNS_PILLARS in config.customPhases
+        val hasLintels = !isCustom || IronBendingPhase.LINTELS_RING_BEAMS in config.customPhases
+        val hasSlab = !isCustom || IronBendingPhase.DECKING_SLAB_STAIRS in config.customPhases
+
+        val lapMult = 1.0 + (config.wastagePercent.coerceIn(3.0, 15.0) / 100.0)
+        val stirrupGapM = config.stirrupSpacingMm.coerceIn(100.0, 250.0) / 1000.0
+        val slabGapM = config.slabBarSpacingMm.coerceIn(125.0, 250.0) / 1000.0
+
+        val footingPrimary = if (hasFooting) {
+            val padLinearM = config.footingPadCount.coerceAtLeast(0) * 16.0 * 1.3
+            val gbMainLinearM = config.groundBeamMeters.coerceAtLeast(0.0) * 4.25
+            val raw = ((padLinearM + gbMainLinearM) * lapMult) / 12.0
+            if (raw > 0.0) ceil(raw).coerceAtLeast(2.0) else 0.0
+        } else 0.0
+
+        val footingStirrup = if (hasFooting && config.groundBeamMeters > 0.0) {
+            val linearM = (config.groundBeamMeters.coerceAtLeast(0.0) / stirrupGapM) * 0.85
+            ceil((linearM * lapMult) / 12.0).coerceAtLeast(1.0)
+        } else 0.0
+
+        val colCount = config.columnCount.coerceAtLeast(0)
+        val colH = config.columnHeightMeters.coerceIn(1.5, 6.0)
+        val colMain = if (hasColumns && colCount > 0) {
+            val linearM = colCount * config.barsPerColumn.coerceIn(4, 12) * (colH + 0.75)
+            ceil((linearM * lapMult) / 12.0).coerceAtLeast(2.0)
+        } else 0.0
+
+        val colStirrup = if (hasColumns && colCount > 0) {
+            val linearM = colCount * (colH / stirrupGapM) * 0.88
+            ceil((linearM * lapMult) / 12.0).coerceAtLeast(1.0)
+        } else 0.0
+
+        val lintelRunM = config.lintelAndRingBeamMeters.coerceAtLeast(0.0)
+        val lintelMain = if (hasLintels && lintelRunM > 0.0) {
+            val linearM = lintelRunM * 4.28
+            ceil((linearM * lapMult) / 12.0).coerceAtLeast(2.0)
+        } else 0.0
+
+        val lintelStirrup = if (hasLintels && lintelRunM > 0.0) {
+            val linearM = (lintelRunM / stirrupGapM) * 0.82
+            ceil((linearM * lapMult) / 12.0).coerceAtLeast(1.0)
+        } else 0.0
+
+        val slabAndStair = if (hasSlab) {
+            val slabLinearM = if (config.deckingSlabAreaSqM > 0.0) {
+                config.deckingSlabAreaSqM * ((2.0 / slabGapM) * 1.38)
+            } else 0.0
+            val stairLinearM = config.staircaseFlights.coerceAtLeast(0) * 48.0
+            if (slabLinearM + stairLinearM > 0.0) {
+                ceil(((slabLinearM + stairLinearM) * lapMult) / 12.0).coerceAtLeast(2.0)
+            } else 0.0
+        } else 0.0
+
+        val totalPrimary = footingPrimary + colMain + lintelMain + slabAndStair
+        val totalStirrup = footingStirrup + colStirrup + lintelStirrup
+        val totalCombined = totalPrimary + totalStirrup
+        val weightKg = ((totalPrimary * config.primaryGrade.kgPer12mBar +
+            totalStirrup * config.stirrupGrade.kgPer12mBar) * 10.0).roundToInt() / 10.0
+
+        val bindingWire = if (totalCombined > 0.0) ceil(totalCombined / 32.0).coerceAtLeast(1.0) else 0.0
+        val spacers = if (config.includeSpacerBlocksAndAntiRust && totalCombined > 0.0) {
+            ceil(totalCombined / 45.0).coerceAtLeast(1.0)
+        } else 0.0
+        val discs = if (totalCombined > 0.0) ceil(totalCombined / 55.0).coerceAtLeast(1.0) else 0.0
+
+        return IronBendingQuantityResult(
+            footingPrimaryBars12m = footingPrimary,
+            footingStirrupBars12m = footingStirrup,
+            columnMainBars12m = colMain,
+            columnStirrupBars12m = colStirrup,
+            lintelBeamMainBars12m = lintelMain,
+            lintelBeamStirrupBars12m = lintelStirrup,
+            slabAndStairBars12m = slabAndStair,
+            totalPrimaryBars12m = totalPrimary,
+            totalStirrupBars12m = totalStirrup,
+            totalCombinedBars12m = totalCombined,
+            totalSteelWeightKg = weightKg,
+            bindingWireRolls = bindingWire,
+            spacerCoverPacks = spacers,
+            cuttingDiscPacks = discs
         )
     }
 }

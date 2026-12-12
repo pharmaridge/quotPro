@@ -33,6 +33,7 @@ import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.UserSession
 import com.example.domain.model.QuoteExecutionMode
+import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.PaginationBar
@@ -122,7 +123,7 @@ fun DashboardScreen(
     customersWithQuotations: List<CustomerWithQuotations>,
     isSupabaseConfigured: Boolean,
     onCycleThemeMode: (AppThemeMode) -> Unit,
-    onCreateQuote: (TradeType, ProjectEntity?, QuoteExecutionMode) -> Unit,
+    onCreateQuote: (TradeType, ProjectEntity?, QuoteExecutionMode, QuoteWorkCategory) -> Unit,
     onCreateProject: (
         title: String,
         siteAddress: String,
@@ -150,13 +151,14 @@ fun DashboardScreen(
     onReviseQuote: (QuotationWithDetails) -> Unit = {},
     onDuplicateQuote: (QuotationWithDetails) -> Unit = {},
     onUpdateQuoteStatus: (Long, String) -> Unit = { _, _ -> },
-    onCreateQuoteForCustomer: (CustomerProfileEntity, TradeType, QuoteExecutionMode) -> Unit = { _, t, m ->
-        onCreateQuote(t, null, m)
+    onCreateQuoteForCustomer: (CustomerProfileEntity, TradeType, QuoteExecutionMode, QuoteWorkCategory) -> Unit = { _, t, m, c ->
+        onCreateQuote(t, null, m, c)
     },
     modifier: Modifier = Modifier
 ) {
     var activeTab by remember { mutableStateOf(DashboardWorkspaceTab.QUOTES) }
     var quickMode by remember { mutableStateOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) }
+    var quickCategory by remember { mutableStateOf(QuoteWorkCategory.CONSTRUCTION) }
     var quoteSearchQuery by remember { mutableStateOf("") }
     var projectSearchQuery by remember { mutableStateOf("") }
     var clientSearchQuery by remember { mutableStateOf("") }
@@ -385,7 +387,7 @@ fun DashboardScreen(
                 }
             }
 
-            // 2. Quick-Start Quote Strip (Full Supply / Labor Only / Maintenance + Horizontal Trade Carousel)
+            // 2. Quick-Start Quote Strip (Level 1: Materials+Labor / Labor -> Level 2: Construction / Maintenance + Vertical Carousel)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -406,7 +408,7 @@ fun DashboardScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuoteExecutionMode.entries.forEach { mode ->
+                        listOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteExecutionMode.LABOR_ONLY).forEach { mode ->
                             FilterChip(
                                 selected = quickMode == mode,
                                 onClick = { quickMode = mode },
@@ -416,12 +418,32 @@ fun DashboardScreen(
                         }
                     }
 
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Job:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        QuoteWorkCategory.entries.forEach { category ->
+                            FilterChip(
+                                selected = quickCategory == category,
+                                onClick = { quickCategory = category },
+                                label = { Text(category.shortLabel) },
+                                modifier = Modifier.testTag("dashboard_category_${category.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    val combinedQuickLabel = "${quickMode.shortLabel} • ${quickCategory.shortLabel}"
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(enabledTrades) { trade ->
                             TradeQuickCompactCard(
                                 trade = trade,
-                                modeLabel = quickMode.shortLabel,
-                                onClick = { onCreateQuote(trade, null, quickMode) }
+                                modeLabel = combinedQuickLabel,
+                                onClick = { onCreateQuote(trade, null, quickMode, quickCategory) }
                             )
                         }
                     }
@@ -588,7 +610,7 @@ fun DashboardScreen(
                         item {
                             EmptyWorkspaceCard(
                                 title = if (quotations.isEmpty()) "No Quotes Yet" else "No Matching Quotes",
-                                subtitle = "Pick a work type card above in Full Job, Labor Only, or Repairs mode to create a detailed Naira quote and PDF.",
+                                subtitle = "Choose Materials + Labor or Labor above, pick Construction or Maintenance, then tap any work type card to create a Naira quote and PDF.",
                                 showIllustration = quotations.isEmpty()
                             )
                         }
@@ -717,7 +739,7 @@ fun DashboardScreen(
                                         )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(
-                                                onClick = { onCreateQuote(trade, proj, quickMode) },
+                                                onClick = { onCreateQuote(trade, proj, quickMode, quickCategory) },
                                                 modifier = Modifier.minimumInteractiveComponentSize()
                                             ) {
                                                 Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project")
@@ -882,7 +904,7 @@ fun DashboardScreen(
                                             IconButton(
                                                 onClick = {
                                                     val trade = enabledTrades.firstOrNull() ?: TradeType.ALUMINUM
-                                                    onCreateQuoteForCustomer(c, trade, quickMode)
+                                                    onCreateQuoteForCustomer(c, trade, quickMode, quickCategory)
                                                 },
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
@@ -1165,8 +1187,15 @@ private fun SavedQuoteCard(
     var confirmDelete by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val modeBadge = remember(q.scopeSummary) {
+    val modeBadge = remember(q.blockSummaryJson, q.materialsSubtotal, q.scopeSummary) {
+        val (mode, category) = com.example.data.repository.QuotationRepository.parseQuoteClassification(
+            blockSummaryJson = q.blockSummaryJson,
+            materialsSubtotal = q.materialsSubtotal
+        )
         when {
+            category == QuoteWorkCategory.MAINTENANCE && mode == QuoteExecutionMode.LABOR_ONLY -> "Labor • Maint."
+            category == QuoteWorkCategory.MAINTENANCE -> "Mat. • Maint."
+            mode == QuoteExecutionMode.LABOR_ONLY -> "Labor-Only"
             q.scopeSummary.startsWith("LABOR-ONLY", ignoreCase = true) -> "Labor-Only"
             q.scopeSummary.startsWith("MAINTENANCE", ignoreCase = true) -> "Maintenance"
             else -> null

@@ -85,7 +85,34 @@ data class RoofingWoodQuantityResult(
     val roofSlopeAreaSqM: Double,
     val ridgeAndValleyMeters: Double,
     val nailBags: Double,
-    val preservativeTins4L: Double
+    val preservativeTins4L: Double,
+    val formworkContactAreaSqM: Double = 0.0,
+    val formworkHardwood1x12Planks: Double = 0.0,
+    val formworkMarineBoards18mm: Double = 0.0,
+    val formworkWaler2x4Lengths: Double = 0.0,
+    val formworkBambooProps: Double = 0.0,
+    val formworkNailBags: Double = 0.0,
+    val formworkReleaseOilTins4L: Double = 0.0
+)
+
+/**
+ * Physical quantity output for Nigerian Iron Bending & Rebar Fabrication estimation.
+ */
+data class IronBendingQuantityResult(
+    val footingPrimaryBars12m: Double,
+    val footingStirrupBars12m: Double,
+    val columnMainBars12m: Double,
+    val columnStirrupBars12m: Double,
+    val lintelBeamMainBars12m: Double,
+    val lintelBeamStirrupBars12m: Double,
+    val slabAndStairBars12m: Double,
+    val totalPrimaryBars12m: Double,
+    val totalStirrupBars12m: Double,
+    val totalCombinedBars12m: Double,
+    val totalSteelWeightKg: Double,
+    val bindingWireRolls: Double,
+    val spacerCoverPacks: Double,
+    val cuttingDiscPacks: Double
 )
 
 /**

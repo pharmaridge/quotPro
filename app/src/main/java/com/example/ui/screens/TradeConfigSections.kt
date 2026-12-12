@@ -975,6 +975,270 @@ fun BlockworkConfigSection(
 }
 
 @Composable
+fun IronBendingConfigSection(
+    config: IronBendingConfig,
+    isLaborOnly: Boolean = false,
+    practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+    subTabFilter: Int? = null,
+    onChange: (IronBendingConfig) -> Unit
+) {
+    val showSpecs = subTabFilter == null || subTabFilter == 0
+    val showSizes = subTabFilter == null || subTabFilter == 1
+    val qty = remember(config) { MaterialQuantityEstimator.estimateIronBendingQuantities(config) }
+
+    val isCustom = config.customPhases.isNotEmpty()
+    val hasFooting = !isCustom || IronBendingPhase.FOOTING_GROUND_BEAM in config.customPhases
+    val hasColumns = !isCustom || IronBendingPhase.COLUMNS_PILLARS in config.customPhases
+    val hasLintels = !isCustom || IronBendingPhase.LINTELS_RING_BEAMS in config.customPhases
+    val hasSlab = !isCustom || IronBendingPhase.DECKING_SLAB_STAIRS in config.customPhases
+
+    val inferredSummary = if (config.customPhases.isEmpty()) {
+        "Full Structural Rebar Fabrication: Footing + Columns + Lintels + Slab/Stairs"
+    } else {
+        "Selected Phases: ${config.customPhases.sortedBy { it.ordinal }.joinToString(" + ") { it.label }}"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (showSpecs) {
+            NigerianTierFieldGuideCard(tradeType = TradeType.IRON_BENDING, practitionerTier = practitionerTier)
+            ModularPhaseSelectorCard(
+                allPhases = IronBendingPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { phases -> onChange(config.copy(customPhases = phases)) },
+                testTagPrefix = "iron_phase",
+                autoModeSummary = inferredSummary
+            )
+            WorkmanshipPricingCard(
+                title = "Iron Bender Workmanship Pay",
+                singularUnit = "12m bar",
+                pluralUnit = "12m bars",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦1.8k / 1 bar", 1.0, 1800.0),
+                    LaborRatePreset("₦18k / 10 bars", 10.0, 18000.0),
+                    LaborRatePreset("₦85k / 50 bars", 50.0, 85000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "iron_labor"
+            )
+            EnumDropdownField(
+                label = "Primary Structural Bar Grade",
+                selectedLabel = config.primaryGrade.label,
+                options = IronBendingPrimaryGrade.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(primaryGrade = it)) },
+                testTag = "iron_primary_grade_dropdown"
+            )
+            EnumDropdownField(
+                label = "Stirrup / Shear Link Grade",
+                selectedLabel = config.stirrupGrade.label,
+                options = IronBendingStirrupGrade.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(stirrupGrade = it)) },
+                testTag = "iron_stirrup_grade_dropdown"
+            )
+            Column {
+                Text(
+                    text = "Stirrup Ring Spacing (c/c): ${config.stirrupSpacingMm.toInt()} mm",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Slider(
+                    value = config.stirrupSpacingMm.toFloat(),
+                    onValueChange = { onChange(config.copy(stirrupSpacingMm = it.roundToInt().toDouble())) },
+                    valueRange = 125f..250f,
+                    steps = 4,
+                    modifier = Modifier.testTag("iron_stirrup_spacing_slider")
+                )
+            }
+            if (!isLaborOnly) {
+                Column {
+                    Text(
+                        text = "Rebar Cut & Lap Wastage: ${config.wastagePercent.toInt()}%",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Slider(
+                        value = config.wastagePercent.toFloat(),
+                        onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                        valueRange = 2f..15f,
+                        steps = 12,
+                        modifier = Modifier.testTag("iron_wastage_slider")
+                    )
+                }
+            }
+            ToggleSettingRow(
+                title = "Add Concrete Cover Spacers & Wire Brushes",
+                subtitle = "25–50mm mortar spacer biscuits so rebar cages stay protected inside carpenter formwork",
+                checked = config.includeSpacerBlocksAndAntiRust,
+                onCheckedChange = { onChange(config.copy(includeSpacerBlocksAndAntiRust = it)) },
+                testTag = "iron_spacers_switch"
+            )
+        }
+
+        if (showSizes) {
+            LiveQuantitySummaryCard(
+                title = "Live Iron Bending & BBS Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Main ${config.primaryGrade.shortCode}", "${qty.totalPrimaryBars12m.toInt()} bars"),
+                    QuantityMetricItem("Links ${config.stirrupGrade.shortCode}", "${qty.totalStirrupBars12m.toInt()} bars"),
+                    QuantityMetricItem("Weight", "${Formatters.formatQty(qty.totalSteelWeightKg)} kg"),
+                    QuantityMetricItem("Bind Wire", "${qty.bindingWireRolls.toInt()} roll")
+                ),
+                engineeringTip = "BS 4449 TMT steel (${config.primaryGrade.shortCode} @ ${config.primaryGrade.kgPer12mBar} kg/12m + ${config.stirrupGrade.shortCode} links @ ${config.stirrupSpacingMm.toInt()}mm c/c). Tie with cover spacers before closing formwork.",
+                artisanTip = "Yard rule: buy full 12m (40ft) bars plus ${qty.bindingWireRolls.toInt()} coil(s) of binding wire; clear cages inside carpenter boxing."
+            )
+
+            if (hasFooting) {
+                CountStepperRow(
+                    title = "Pad Footing Bases",
+                    subtitle = "Reinforced column pad footings at foundation trench",
+                    value = config.footingPadCount,
+                    minValue = 0,
+                    maxValue = 80,
+                    onValueChange = { onChange(config.copy(footingPadCount = it)) },
+                    testTag = "iron_footing_pads"
+                )
+                var gbFocused by remember { mutableStateOf(false) }
+                var gbText by remember { mutableStateOf(Formatters.formatQty(config.groundBeamMeters)) }
+                LaunchedEffect(config.groundBeamMeters, gbFocused) {
+                    if (!gbFocused) gbText = Formatters.formatQty(config.groundBeamMeters)
+                }
+                OutlinedTextField(
+                    value = gbText,
+                    onValueChange = { raw ->
+                        gbText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v >= 0.0) onChange(config.copy(groundBeamMeters = v))
+                        }
+                    },
+                    label = { Text("Ground Beam / Strip Footing Run (m)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { gbFocused = it.isFocused }
+                        .testTag("iron_ground_beam")
+                )
+            }
+
+            if (hasColumns) {
+                CountStepperRow(
+                    title = "RC Columns / Pillars Count",
+                    subtitle = "Vertical structural columns tied with ${config.stirrupGrade.shortCode} links",
+                    value = config.columnCount,
+                    minValue = 0,
+                    maxValue = 80,
+                    onValueChange = { onChange(config.copy(columnCount = it)) },
+                    testTag = "iron_col_count"
+                )
+                CountStepperRow(
+                    title = "Main Bars Per Column",
+                    subtitle = "Standard Nigerian pillar uses 4 bars; heavy structural uses 6–8 bars",
+                    value = config.barsPerColumn,
+                    minValue = 4,
+                    maxValue = 12,
+                    onValueChange = { onChange(config.copy(barsPerColumn = it)) },
+                    testTag = "iron_col_bars"
+                )
+                var colHFocused by remember { mutableStateOf(false) }
+                var colHText by remember { mutableStateOf(Formatters.formatQty(config.columnHeightMeters)) }
+                LaunchedEffect(config.columnHeightMeters, colHFocused) {
+                    if (!colHFocused) colHText = Formatters.formatQty(config.columnHeightMeters)
+                }
+                OutlinedTextField(
+                    value = colHText,
+                    onValueChange = { raw ->
+                        colHText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v in 1.0..12.0) onChange(config.copy(columnHeightMeters = v))
+                        }
+                    },
+                    label = { Text("Column Height (meters per lift)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { colHFocused = it.isFocused }
+                        .testTag("iron_col_height")
+                )
+            }
+
+            if (hasLintels) {
+                var lintelFocused by remember { mutableStateOf(false) }
+                var lintelText by remember { mutableStateOf(Formatters.formatQty(config.lintelAndRingBeamMeters)) }
+                LaunchedEffect(config.lintelAndRingBeamMeters, lintelFocused) {
+                    if (!lintelFocused) lintelText = Formatters.formatQty(config.lintelAndRingBeamMeters)
+                }
+                OutlinedTextField(
+                    value = lintelText,
+                    onValueChange = { raw ->
+                        lintelText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v >= 0.0) onChange(config.copy(lintelAndRingBeamMeters = v))
+                        }
+                    },
+                    label = { Text("Lintels & Ring / Tie Beams Run (m)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { lintelFocused = it.isFocused }
+                        .testTag("iron_lintel_beam")
+                )
+            }
+
+            if (hasSlab) {
+                var slabFocused by remember { mutableStateOf(false) }
+                var slabText by remember { mutableStateOf(Formatters.formatQty(config.deckingSlabAreaSqM)) }
+                LaunchedEffect(config.deckingSlabAreaSqM, slabFocused) {
+                    if (!slabFocused) slabText = Formatters.formatQty(config.deckingSlabAreaSqM)
+                }
+                OutlinedTextField(
+                    value = slabText,
+                    onValueChange = { raw ->
+                        slabText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v >= 0.0) onChange(config.copy(deckingSlabAreaSqM = v))
+                        }
+                    },
+                    label = { Text("Decking Slab Mat Area (m²)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { slabFocused = it.isFocused }
+                        .testTag("iron_slab_area")
+                )
+                Column {
+                    Text(
+                        text = "Decking Mesh Bar Spacing: ${config.slabBarSpacingMm.toInt()} mm",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Slider(
+                        value = config.slabBarSpacingMm.toFloat(),
+                        onValueChange = { onChange(config.copy(slabBarSpacingMm = it.roundToInt().toDouble())) },
+                        valueRange = 125f..250f,
+                        steps = 4,
+                        modifier = Modifier.testTag("iron_slab_spacing_slider")
+                    )
+                }
+                CountStepperRow(
+                    title = "Reinforced Staircase Flights",
+                    subtitle = "Waist slab + steps steel bars & landings",
+                    value = config.staircaseFlights,
+                    minValue = 0,
+                    maxValue = 10,
+                    onValueChange = { onChange(config.copy(staircaseFlights = it)) },
+                    testTag = "iron_stair_flights"
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun RoofingWoodConfigSection(
     config: RoofingWoodConfig,
     isLaborOnly: Boolean = false,
@@ -985,7 +1249,18 @@ fun RoofingWoodConfigSection(
     val showSpecs = subTabFilter == null || subTabFilter == 0
     val showSizes = subTabFilter == null || subTabFilter == 1
     val qty = remember(config) { MaterialQuantityEstimator.estimateRoofingWoodQuantities(config) }
-    val inferredRoofSummary = "Inferred Roof Mode: ${config.approach.label} • ${config.scope.label}"
+
+    val isFormworkOnly = config.approach == RoofingApproach.CONCRETE_FORMWORK_ONLY ||
+        config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING ||
+        config.customPhases == setOf(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING)
+    val includesFormwork = isFormworkOnly || RoofingPhase.CONCRETE_FORMWORK_SHUTTERING in config.customPhases
+    val hasRoofScopes = !isFormworkOnly
+
+    val inferredRoofSummary = if (isFormworkOnly) {
+        "Inferred Carpentry Mode: Concrete Formwork Shuttering Boxing (${config.formworkBoardMaterial.label})"
+    } else {
+        "Inferred Carpentry Mode: ${config.approach.label} • ${config.scope.label}"
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showSpecs) {
@@ -996,19 +1271,24 @@ fun RoofingWoodConfigSection(
                 phaseLabel = { it.label },
                 phaseHint = { it.shortHint },
                 onSelectionChange = { phases ->
-                    val adjustedScope = if (config.scope == RoofingScope.CEILING_WOODWORK_ONLY &&
-                        (RoofingPhase.TRUSS_ERECTION in phases || RoofingPhase.ROOF_SHEETS_FLASHING in phases)
-                    ) {
-                        RoofingScope.HIP_ROOF
-                    } else {
-                        config.scope
+                    val onlyFormwork = phases == setOf(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING)
+                    val hasRoofPhase = phases.any { it != RoofingPhase.CONCRETE_FORMWORK_SHUTTERING }
+                    val adjustedScope = when {
+                        onlyFormwork -> RoofingScope.CONCRETE_FORMWORK_SHUTTERING
+                        config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING -> RoofingScope.HIP_ROOF
+                        config.scope == RoofingScope.CEILING_WOODWORK_ONLY &&
+                            (RoofingPhase.TRUSS_ERECTION in phases || RoofingPhase.ROOF_SHEETS_FLASHING in phases) ->
+                            RoofingScope.HIP_ROOF
+                        else -> config.scope
                     }
-                    val adjustedApproach = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
-                        (RoofingPhase.WALL_PLATE_TREATMENT in phases || RoofingPhase.TRUSS_ERECTION in phases)
-                    ) {
-                        RoofingApproach.TIMBER_KINGPOST_TRUSS
-                    } else {
-                        config.approach
+                    val adjustedApproach = when {
+                        onlyFormwork -> RoofingApproach.CONCRETE_FORMWORK_ONLY
+                        config.approach == RoofingApproach.CONCRETE_FORMWORK_ONLY && (hasRoofPhase || phases.isEmpty()) ->
+                            RoofingApproach.TIMBER_KINGPOST_TRUSS
+                        config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
+                            (RoofingPhase.WALL_PLATE_TREATMENT in phases || RoofingPhase.TRUSS_ERECTION in phases) ->
+                            RoofingApproach.TIMBER_KINGPOST_TRUSS
+                        else -> config.approach
                     }
                     onChange(config.copy(customPhases = phases, scope = adjustedScope, approach = adjustedApproach))
                 },
@@ -1017,7 +1297,7 @@ fun RoofingWoodConfigSection(
                 headerExtraContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Roof System Option",
+                            text = "Carpentry System Option",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -1027,17 +1307,22 @@ fun RoofingWoodConfigSection(
                                 FilterChip(
                                     selected = config.approach == mode,
                                     onClick = {
-                                        val adjustedScope = if (mode == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
-                                            config.scope == RoofingScope.CEILING_WOODWORK_ONLY
-                                        ) {
-                                            RoofingScope.HIP_ROOF
-                                        } else {
-                                            config.scope
+                                        val adjustedScope = when {
+                                            mode == RoofingApproach.CONCRETE_FORMWORK_ONLY ->
+                                                RoofingScope.CONCRETE_FORMWORK_SHUTTERING
+                                            config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING ->
+                                                RoofingScope.HIP_ROOF
+                                            mode == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
+                                                config.scope == RoofingScope.CEILING_WOODWORK_ONLY ->
+                                                RoofingScope.HIP_ROOF
+                                            else -> config.scope
                                         }
-                                        val adjustedPhases = if (mode == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
-                                            setOf(RoofingPhase.ROOF_SHEETS_FLASHING)
-                                        } else {
-                                            emptySet()
+                                        val adjustedPhases = when (mode) {
+                                            RoofingApproach.CONCRETE_FORMWORK_ONLY ->
+                                                setOf(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING)
+                                            RoofingApproach.RE_ROOF_SHEETS_ONLY ->
+                                                setOf(RoofingPhase.ROOF_SHEETS_FLASHING)
+                                            else -> emptySet()
                                         }
                                         onChange(config.copy(approach = mode, scope = adjustedScope, customPhases = adjustedPhases))
                                     },
@@ -1049,13 +1334,15 @@ fun RoofingWoodConfigSection(
                             }
                         }
                         Text(
-                            text = "Roof Shape & Timber Scope",
+                            text = "Roof Shape & Shuttering Scope",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         val availableScopes = if (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY) {
-                            RoofingScope.entries.filter { it != RoofingScope.CEILING_WOODWORK_ONLY }
+                            RoofingScope.entries.filter {
+                                it != RoofingScope.CEILING_WOODWORK_ONLY && it != RoofingScope.CONCRETE_FORMWORK_SHUTTERING
+                            }
                         } else {
                             RoofingScope.entries
                         }
@@ -1064,12 +1351,25 @@ fun RoofingWoodConfigSection(
                                 FilterChip(
                                     selected = config.scope == sc,
                                     onClick = {
-                                        val adjustedPhases = if (sc == RoofingScope.CEILING_WOODWORK_ONLY) {
-                                            setOf(RoofingPhase.WALL_PLATE_TREATMENT, RoofingPhase.PURLINS_NOGGIN_FASCIA)
-                                        } else {
-                                            config.customPhases
+                                        val adjustedApproach = when {
+                                            sc == RoofingScope.CONCRETE_FORMWORK_SHUTTERING ->
+                                                RoofingApproach.CONCRETE_FORMWORK_ONLY
+                                            config.approach == RoofingApproach.CONCRETE_FORMWORK_ONLY ->
+                                                RoofingApproach.TIMBER_KINGPOST_TRUSS
+                                            else -> config.approach
                                         }
-                                        onChange(config.copy(scope = sc, customPhases = adjustedPhases))
+                                        val adjustedPhases = when (sc) {
+                                            RoofingScope.CONCRETE_FORMWORK_SHUTTERING ->
+                                                setOf(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING)
+                                            RoofingScope.CEILING_WOODWORK_ONLY ->
+                                                setOf(RoofingPhase.WALL_PLATE_TREATMENT, RoofingPhase.PURLINS_NOGGIN_FASCIA)
+                                            else -> if (config.customPhases == setOf(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING)) {
+                                                emptySet()
+                                            } else {
+                                                config.customPhases
+                                            }
+                                        }
+                                        onChange(config.copy(approach = adjustedApproach, scope = sc, customPhases = adjustedPhases))
                                     },
                                     label = { Text(sc.label) },
                                     modifier = Modifier
@@ -1082,19 +1382,53 @@ fun RoofingWoodConfigSection(
                 }
             )
             WorkmanshipPricingCard(
-                title = "Carpentry & Roofing Workmanship Pay",
+                title = if (isFormworkOnly) "Formwork Shuttering Workmanship Pay" else "Carpentry & Roofing Workmanship Pay",
                 singularUnit = "m²",
                 pluralUnit = "m²",
                 rule = config.laborRateRule,
-                presets = listOf(
-                    LaborRatePreset("₦3.5k / 1 m²", 1.0, 3500.0),
-                    LaborRatePreset("₦165k / 50 m²", 50.0, 165000.0),
-                    LaborRatePreset("₦310k / 100 m²", 100.0, 310000.0)
-                ),
+                presets = if (isFormworkOnly) {
+                    listOf(
+                        LaborRatePreset("₦2.8k / 1 m²", 1.0, 2800.0),
+                        LaborRatePreset("₦135k / 50 m²", 50.0, 135000.0),
+                        LaborRatePreset("₦260k / 100 m²", 100.0, 260000.0)
+                    )
+                } else {
+                    listOf(
+                        LaborRatePreset("₦3.5k / 1 m²", 1.0, 3500.0),
+                        LaborRatePreset("₦165k / 50 m²", 50.0, 165000.0),
+                        LaborRatePreset("₦310k / 100 m²", 100.0, 310000.0)
+                    )
+                },
                 onRuleChange = { onChange(config.copy(laborRateRule = it)) },
                 testTagPrefix = "roof_labor"
             )
-            if (config.scope != RoofingScope.CEILING_WOODWORK_ONLY && !isLaborOnly) {
+            if (includesFormwork) {
+                EnumDropdownField(
+                    label = "Concrete Formwork Shuttering Board",
+                    selectedLabel = config.formworkBoardMaterial.label,
+                    options = FormworkBoardMaterial.entries,
+                    optionLabel = { it.label },
+                    onSelect = { onChange(config.copy(formworkBoardMaterial = it)) },
+                    testTag = "roof_formwork_board_dropdown"
+                )
+                CountStepperRow(
+                    title = "Formwork Board Reuse Cycles",
+                    subtitle = "1 cycle buys 100% boards for single pour; 2–3 cycles splits cost across floors/lifts",
+                    value = config.formworkReuseCycles,
+                    minValue = 1,
+                    maxValue = 4,
+                    onValueChange = { onChange(config.copy(formworkReuseCycles = it)) },
+                    testTag = "roof_formwork_reuse"
+                )
+                ToggleSettingRow(
+                    title = "Add Bamboo Shoring Props & Mould Release Oil",
+                    subtitle = "Supports vertical column/decking boxing against wet concrete pressure & clean board striking",
+                    checked = config.includeFormworkPropsAndOil,
+                    onCheckedChange = { onChange(config.copy(includeFormworkPropsAndOil = it)) },
+                    testTag = "roof_formwork_props_switch"
+                )
+            }
+            if (hasRoofScopes && config.scope != RoofingScope.CEILING_WOODWORK_ONLY && !isLaborOnly) {
                 EnumDropdownField(
                     label = "Roofing Sheet Type",
                     selectedLabel = config.sheetType.label,
@@ -1104,7 +1438,7 @@ fun RoofingWoodConfigSection(
                     testTag = "roof_sheet_dropdown"
                 )
             }
-            if (!isLaborOnly) {
+            if ((hasRoofScopes || includesFormwork) && !isLaborOnly) {
                 EnumDropdownField(
                     label = "Timber Species & Hardness",
                     selectedLabel = config.timberGrade.label,
@@ -1115,7 +1449,7 @@ fun RoofingWoodConfigSection(
                 )
             }
 
-            if (config.scope != RoofingScope.CEILING_WOODWORK_ONLY) {
+            if (hasRoofScopes && config.scope != RoofingScope.CEILING_WOODWORK_ONLY) {
                 Column {
                     Text("Roof Steepness (Pitch): ${config.pitchDegrees.toInt()}°", style = MaterialTheme.typography.titleSmall)
                     Slider(
@@ -1160,8 +1494,13 @@ fun RoofingWoodConfigSection(
                         }
                     }
                 }
+            }
+            if (!isLaborOnly && (includesFormwork || config.scope != RoofingScope.CEILING_WOODWORK_ONLY)) {
                 Column {
-                    Text("Wood & Sheet Offcut Allowance: ${config.wastagePercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = if (isFormworkOnly) "Board & Waler Offcut Allowance: ${config.wastagePercent.toInt()}%" else "Wood & Sheet Offcut Allowance: ${config.wastagePercent.toInt()}%",
+                        style = MaterialTheme.typography.titleSmall
+                    )
                     Slider(
                         value = config.wastagePercent.toFloat(),
                         onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
@@ -1174,43 +1513,153 @@ fun RoofingWoodConfigSection(
         }
 
         if (showSizes) {
-            LiveQuantitySummaryCard(
-                title = "Live Timber & Roofing Sheet Take-Off",
-                practitionerTier = practitionerTier,
-                metrics = listOf(
-                    QuantityMetricItem("Roof Area", "${Formatters.formatQty(qty.roofSlopeAreaSqM)} m²"),
-                    QuantityMetricItem("Trusses", "${qty.trussCount}"),
-                    QuantityMetricItem("2×6 Wood", "${qty.rafterAndTieBeam2x6Lengths.toInt()}"),
-                    QuantityMetricItem("2×3 Purlin", "${qty.purlin2x3Lengths.toInt()}")
-                ),
-                engineeringTip = "Check coil thickness with digital caliper before factory cut; keep wall-plate anchored with damp-proof felt & Solignum.",
-                artisanTip = "Yard rule: buy ${config.standardTimberLengthMeters}m seasoned rafters/purlins, Solignum & zinc nails; confirm sheet meters before cut."
-            )
+            if (includesFormwork) {
+                val primaryBoardMetric = if (config.formworkBoardMaterial == FormworkBoardMaterial.MARINE_BOARD_18MM) {
+                    QuantityMetricItem("18mm Marine", "${qty.formworkMarineBoards18mm.toInt()} sht")
+                } else {
+                    QuantityMetricItem("1×12 Planks", "${qty.formworkHardwood1x12Planks.toInt()} pcs")
+                }
+                LiveQuantitySummaryCard(
+                    title = "Live Concrete Formwork Boxing Take-Off",
+                    practitionerTier = practitionerTier,
+                    metrics = listOf(
+                        QuantityMetricItem("Boxing Area", "${Formatters.formatQty(qty.formworkContactAreaSqM)} m²"),
+                        primaryBoardMetric,
+                        QuantityMetricItem("2×4 Walers", "${qty.formworkWaler2x4Lengths.toInt()}"),
+                        QuantityMetricItem("Props", "${qty.formworkBambooProps.toInt()}")
+                    ),
+                    engineeringTip = "Box around iron bender's tied rebar cage with 25–50mm mortar biscuit clearance; wedge props <=900mm c/c prior to concrete pour.",
+                    artisanTip = "Carpentry rule: brace formwork corners tight with 2×4 walers & bamboo props (${config.formworkReuseCycles}× reuse) so wet concrete won't burst boxing."
+                )
 
-            DimensionFieldWithUnit(
-                label = "Building Width (Front-to-Back)",
-                value = config.buildingWidth,
-                unit = config.buildingWidthUnit,
-                onValueChange = { onChange(config.copy(buildingWidth = it)) },
-                onUnitChange = { onChange(config.copy(buildingWidthUnit = it)) },
-                testTagPrefix = "roof_width"
-            )
-            DimensionFieldWithUnit(
-                label = "Building Length (Side-to-Side)",
-                value = config.buildingLength,
-                unit = config.buildingLengthUnit,
-                onValueChange = { onChange(config.copy(buildingLength = it)) },
-                onUnitChange = { onChange(config.copy(buildingLengthUnit = it)) },
-                testTagPrefix = "roof_length"
-            )
-            DimensionFieldWithUnit(
-                label = "Eaves Overhang (Roof Extension)",
-                value = config.eavesOverhang,
-                unit = config.eavesOverhangUnit,
-                onValueChange = { onChange(config.copy(eavesOverhang = it)) },
-                onUnitChange = { onChange(config.copy(eavesOverhangUnit = it)) },
-                testTagPrefix = "roof_eaves"
-            )
+                CountStepperRow(
+                    title = "RC Columns / Pillars to Box",
+                    subtitle = "4-sided timber shuttering boxes around iron bender pillar cages",
+                    value = config.formworkColumnCount,
+                    minValue = 0,
+                    maxValue = 80,
+                    onValueChange = { onChange(config.copy(formworkColumnCount = it)) },
+                    testTag = "roof_fw_col_count"
+                )
+                var fwColHFocused by remember { mutableStateOf(false) }
+                var fwColHText by remember { mutableStateOf(Formatters.formatQty(config.formworkColumnHeightMeters)) }
+                LaunchedEffect(config.formworkColumnHeightMeters, fwColHFocused) {
+                    if (!fwColHFocused) fwColHText = Formatters.formatQty(config.formworkColumnHeightMeters)
+                }
+                OutlinedTextField(
+                    value = fwColHText,
+                    onValueChange = { raw ->
+                        fwColHText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v in 1.0..12.0) onChange(config.copy(formworkColumnHeightMeters = v))
+                        }
+                    },
+                    label = { Text("Formwork Column Lift Height (m)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { fwColHFocused = it.isFocused }
+                        .testTag("roof_fw_col_height")
+                )
+
+                var fwBeamFocused by remember { mutableStateOf(false) }
+                var fwBeamText by remember { mutableStateOf(Formatters.formatQty(config.formworkBeamLintelMeters)) }
+                LaunchedEffect(config.formworkBeamLintelMeters, fwBeamFocused) {
+                    if (!fwBeamFocused) fwBeamText = Formatters.formatQty(config.formworkBeamLintelMeters)
+                }
+                OutlinedTextField(
+                    value = fwBeamText,
+                    onValueChange = { raw ->
+                        fwBeamText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v >= 0.0) onChange(config.copy(formworkBeamLintelMeters = v))
+                        }
+                    },
+                    label = { Text("Lintel & Beam Formwork Boxing Run (m)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { fwBeamFocused = it.isFocused }
+                        .testTag("roof_fw_beam_run")
+                )
+
+                var fwDeckFocused by remember { mutableStateOf(false) }
+                var fwDeckText by remember { mutableStateOf(Formatters.formatQty(config.formworkDeckingAreaSqM)) }
+                LaunchedEffect(config.formworkDeckingAreaSqM, fwDeckFocused) {
+                    if (!fwDeckFocused) fwDeckText = Formatters.formatQty(config.formworkDeckingAreaSqM)
+                }
+                OutlinedTextField(
+                    value = fwDeckText,
+                    onValueChange = { raw ->
+                        fwDeckText = raw
+                        raw.toDoubleOrNull()?.let { v ->
+                            if (v >= 0.0) onChange(config.copy(formworkDeckingAreaSqM = v))
+                        }
+                    },
+                    label = { Text("Decking Slab Soffit Formwork Area (m², Optional)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { fwDeckFocused = it.isFocused }
+                        .testTag("roof_fw_deck_area")
+                )
+
+                CountStepperRow(
+                    title = "Staircase Soffit & Riser Formwork Flights",
+                    subtitle = "Sloped soffit plank/marine boxing & riser steps",
+                    value = config.formworkStairFlights,
+                    minValue = 0,
+                    maxValue = 10,
+                    onValueChange = { onChange(config.copy(formworkStairFlights = it)) },
+                    testTag = "roof_fw_stair_flights"
+                )
+            }
+
+            if (hasRoofScopes) {
+                if (includesFormwork) {
+                    HorizontalDivider()
+                }
+                LiveQuantitySummaryCard(
+                    title = "Live Timber & Roofing Sheet Take-Off",
+                    practitionerTier = practitionerTier,
+                    metrics = listOf(
+                        QuantityMetricItem("Roof Area", "${Formatters.formatQty(qty.roofSlopeAreaSqM)} m²"),
+                        QuantityMetricItem("Trusses", "${qty.trussCount}"),
+                        QuantityMetricItem("2×6 Wood", "${qty.rafterAndTieBeam2x6Lengths.toInt()}"),
+                        QuantityMetricItem("2×3 Purlin", "${qty.purlin2x3Lengths.toInt()}")
+                    ),
+                    engineeringTip = "Check coil thickness with digital caliper before factory cut; keep wall-plate anchored with damp-proof felt & Solignum.",
+                    artisanTip = "Yard rule: buy ${config.standardTimberLengthMeters}m seasoned rafters/purlins, Solignum & zinc nails; confirm sheet meters before cut."
+                )
+
+                DimensionFieldWithUnit(
+                    label = "Building Width (Front-to-Back)",
+                    value = config.buildingWidth,
+                    unit = config.buildingWidthUnit,
+                    onValueChange = { onChange(config.copy(buildingWidth = it)) },
+                    onUnitChange = { onChange(config.copy(buildingWidthUnit = it)) },
+                    testTagPrefix = "roof_width"
+                )
+                DimensionFieldWithUnit(
+                    label = "Building Length (Side-to-Side)",
+                    value = config.buildingLength,
+                    unit = config.buildingLengthUnit,
+                    onValueChange = { onChange(config.copy(buildingLength = it)) },
+                    onUnitChange = { onChange(config.copy(buildingLengthUnit = it)) },
+                    testTagPrefix = "roof_length"
+                )
+                DimensionFieldWithUnit(
+                    label = "Eaves Overhang (Roof Extension)",
+                    value = config.eavesOverhang,
+                    unit = config.eavesOverhangUnit,
+                    onValueChange = { onChange(config.copy(eavesOverhang = it)) },
+                    onUnitChange = { onChange(config.copy(eavesOverhangUnit = it)) },
+                    testTagPrefix = "roof_eaves"
+                )
+            }
         }
     }
 }
@@ -2346,6 +2795,7 @@ fun PopConfigSection(
 fun MaintenanceConfigSection(
     tradeType: TradeType,
     config: MaintenanceConfig,
+    isLaborOnly: Boolean = false,
     practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
     onChange: (MaintenanceConfig) -> Unit
 ) {
@@ -2353,10 +2803,15 @@ fun MaintenanceConfigSection(
     val selectedIds = remember(config.selectedTaskIds, tradeType) {
         config.selectedTaskIds.ifEmpty { MaintenanceCatalog.defaultSelectedIds(tradeType) }
     }
+    val effectiveIncludeParts = !isLaborOnly && config.includeReplacementParts
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ApproachHintBanner(
-            text = "Repairs & Servicing for ${tradeType.shortTitle}. Tick the faults or repair jobs below to calculate replacement parts and workmanship."
+            text = if (isLaborOnly) {
+                "Labor-Only Maintenance for ${tradeType.shortTitle}. Tick the faults below to price workmanship and generate the client's spare parts buying checklist."
+            } else {
+                "Repairs & Servicing for ${tradeType.shortTitle}. Tick the faults or repair jobs below to calculate replacement parts and workmanship."
+            }
         )
         NigerianTierFieldGuideCard(tradeType = tradeType, practitionerTier = practitionerTier)
 
@@ -2384,13 +2839,15 @@ fun MaintenanceConfigSection(
             testTag = "maint_units_stepper"
         )
 
-        ToggleSettingRow(
-            title = "Include Spare Parts & Materials",
-            subtitle = "Switch off if client already bought replacement parts",
-            checked = config.includeReplacementParts,
-            onCheckedChange = { onChange(config.copy(includeReplacementParts = it)) },
-            testTag = "maint_parts_switch"
-        )
+        if (!isLaborOnly) {
+            ToggleSettingRow(
+                title = "Include Spare Parts & Materials",
+                subtitle = "Switch off if client already bought replacement parts",
+                checked = config.includeReplacementParts,
+                onCheckedChange = { onChange(config.copy(includeReplacementParts = it)) },
+                testTag = "maint_parts_switch"
+            )
+        }
 
         HorizontalDivider()
         Text("Tick Faults or Repairs Needed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -2430,7 +2887,7 @@ fun MaintenanceConfigSection(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(task.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(task.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val partsStr = if (config.includeReplacementParts) " • Parts ${Formatters.formatNaira(task.defaultPartsPriceNgn)}" else ""
+                        val partsStr = if (effectiveIncludeParts) " • Parts ${Formatters.formatNaira(task.defaultPartsPriceNgn)}" else ""
                         Text(
                             text = "Workmanship ${Formatters.formatNaira(task.defaultLaborPerPointNgn)}/${task.unitLabel}$partsStr",
                             style = MaterialTheme.typography.labelSmall,

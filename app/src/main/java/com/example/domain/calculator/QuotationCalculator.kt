@@ -55,6 +55,14 @@ object QuotationCalculator {
         "mason_labor_per_block" to ("Bricklayer & Helper Labor (per block laid)" to 320.0),
         "plaster_labor_sqm" to ("Wall Rendering / Plastering Mason Labor (per m²)" to 1800.0),
 
+        // Iron Bending & Rebar Fabrication rates (NGN)
+        "iron_y10_12m" to ("Y10 High-Yield Iron Rod (12m length)" to 9800.0),
+        "iron_y16_12m" to ("Y16 Heavy Structural Iron Rod (12m length)" to 24500.0),
+        "iron_y20_12m" to ("Y20 Extra-Heavy Column Iron Rod (12m length)" to 38500.0),
+        "iron_spacer_block_pkt" to ("Concrete Cover Spacer Biscuits 25–50mm (Pack of 50)" to 4500.0),
+        "iron_cutting_disc_pkt" to ("Steel Rebar Cutting Discs 9\"/4\" (Pack)" to 9500.0),
+        "iron_bender_bar_labor" to ("Iron Bender Cut, Bend & Tie Workmanship (per 12m length)" to 1800.0),
+
         // Woodwork & Roofing rates (NGN)
         "wood_2x6_12ft" to ("2×6 Hardwood/Obeche Timber (12ft / 3.66m)" to 6800.0),
         "wood_2x4_12ft" to ("2×4 Hardwood Timber (12ft / 3.66m)" to 4800.0),
@@ -62,6 +70,9 @@ object QuotationCalculator {
         "wood_2x3_12ft" to ("2×3 Purlin Timber (12ft / 3.66m)" to 3800.0),
         "wood_2x2_12ft" to ("2×2 Ceiling Noggin (12ft / 3.66m)" to 2600.0),
         "wood_fascia_1x12_12ft" to ("1×12 Fascia Board (12ft / 3.66m)" to 9200.0),
+        "wood_marine_board_18mm" to ("18mm Film-Faced Marine Board (4ft×8ft Sheet)" to 42000.0),
+        "wood_bamboo_prop" to ("Bamboo Shoring Prop / Bush Pole (4m)" to 2200.0),
+        "wood_release_oil_4l" to ("Formwork Mould Release Oil (4L Keg)" to 9500.0),
         "roof_longspan_045_sqm" to ("Long-Span Aluminium 0.45mm (per m²)" to 9800.0),
         "roof_longspan_055_sqm" to ("Long-Span Aluminium 0.55mm Heavy (per m²)" to 12400.0),
         "roof_stone_coated_sqm" to ("Stone-Coated Roof Tiles (per m²)" to 18500.0),
@@ -70,6 +81,7 @@ object QuotationCalculator {
         "wood_nails_bag" to ("Assorted Wire & Roofing Nails (Bag/Kg)" to 18500.0),
         "wood_preservative_4l" to ("Anti-Termite Solignum Preservative (4L)" to 14000.0),
         "carpenter_labor_sqm" to ("Carpentry & Roofing Installation Labor (per m²)" to 3500.0),
+        "carpenter_formwork_sqm" to ("Concrete Formwork Boxing & De-Shuttering Labor (per m²)" to 4800.0),
 
         // Electrical Installations rates (NGN)
         "elec_pvc_pipe_20mm" to ("20mm Heavy PVC Conduit Pipe (4m length)" to 1450.0),
@@ -1378,7 +1390,218 @@ object QuotationCalculator {
     }
 
     // -------------------------------------------------------------------------
-    // 4. WOODWORK & ROOFING (STAGE-BY-STAGE)
+    // 3B. IRON BENDING & REBAR FABRICATION (STAGE-BY-STAGE)
+    // -------------------------------------------------------------------------
+
+    fun calculateIronBending(
+        config: IronBendingConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.IRON_BENDING.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 30000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateIronBendingQuantities(config)
+        val primaryRate = rate(rates, config.primaryGrade.rateKey)
+        val stirrupRate = rate(rates, config.stirrupGrade.rateKey)
+        val wireRate = rate(rates, "binding_wire_roll")
+        val spacerRate = rate(rates, "iron_spacer_block_pkt")
+        val discRate = rate(rates, "iron_cutting_disc_pkt")
+        val baseLaborPerBar = rate(rates, "iron_bender_bar_labor")
+
+        val stages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Footing Mats & Ground Beam Rebar Cage", max(1, (qty.footingPrimaryBars12m / 18.0).toInt() + 1), 25),
+                Triple("Columns & Pillars Vertical Rebar Baskets", max(1, (qty.columnMainBars12m / 18.0).toInt() + 1), 30),
+                Triple("Lintels, Ring Beams & Shear Links", max(1, (qty.lintelBeamMainBars12m / 16.0).toInt() + 1), 20),
+                Triple("Decking Slab Steel Mat & Staircase Cage", max(1, (qty.slabAndStairBars12m / 24.0).toInt() + 1), 25)
+            )
+        )
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        fun addBarStageItems(
+            stage: StageEstimateDraft,
+            primaryBars: Double,
+            stirrupBars: Double,
+            mainTitle: String,
+            mainSpec: String,
+            stirrupTitle: String,
+            laborName: String,
+            laborSpec: String
+        ) {
+            if (primaryBars > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "${config.primaryGrade.shortCode} $mainTitle (12m lengths)",
+                        specification = mainSpec + tierSpec(
+                            practitionerTier,
+                            " • Check clean full 12m bars at yard",
+                            " • Verify SON stamp & ribbed deformation before cutting",
+                            " • BS 4449 tensile test cert & 40d lap-length compliance"
+                        ),
+                        quantity = primaryBars,
+                        unit = "lengths",
+                        unitPrice = primaryRate,
+                        stageOrder = stage.stageOrder,
+                        stageName = stage.stageName
+                    )
+                )
+            }
+            if (stirrupBars > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "${config.stirrupGrade.shortCode} $stirrupTitle (12m lengths)",
+                        specification = "Stirrups bent @ ${config.stirrupSpacingMm.toInt()}mm c/c with 135° seismic hooks",
+                        quantity = stirrupBars,
+                        unit = "lengths",
+                        unitPrice = stirrupRate,
+                        stageOrder = stage.stageOrder,
+                        stageName = stage.stageName
+                    )
+                )
+            }
+            val stageBars = primaryBars + stirrupBars
+            if (stageBars > 0.0) {
+                val stageWire = max(1.0, ceil(stageBars / 32.0))
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "16G Soft Annealed Binding Wire",
+                        specification = "Double-twist wire tying for cage rigidity before concrete pour",
+                        quantity = stageWire,
+                        unit = "rolls",
+                        unitPrice = wireRate,
+                        stageOrder = stage.stageOrder,
+                        stageName = stage.stageName
+                    )
+                )
+                if (config.includeSpacerBlocksAndAntiRust) {
+                    val stageSpacer = max(1.0, ceil(stageBars / 45.0))
+                    rawItems.add(
+                        LineItemDraft(
+                            category = LineItemCategory.MATERIAL,
+                            name = "Concrete Cover Spacer Biscuits (25–50mm)",
+                            specification = "Maintains concrete cover gap inside carpenter's wood formwork",
+                            quantity = stageSpacer,
+                            unit = "packs",
+                            unitPrice = spacerRate,
+                            stageOrder = stage.stageOrder,
+                            stageName = stage.stageName
+                        )
+                    )
+                }
+                val stageDiscs = max(1.0, ceil(stageBars / 60.0))
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "Rebar Cutting Discs",
+                        specification = "Steel cut-off consumables for bench fabrication",
+                        quantity = stageDiscs,
+                        unit = "packs",
+                        unitPrice = discRate,
+                        stageOrder = stage.stageOrder,
+                        stageName = stage.stageName
+                    )
+                )
+                rawItems.add(
+                    flexibleLaborLine(
+                        name = laborName,
+                        specification = laborSpec,
+                        rawUnits = stageBars,
+                        singularUnit = "bar",
+                        pluralUnit = "12m bars",
+                        defaultUnitRate = baseLaborPerBar,
+                        rule = config.laborRateRule,
+                        rateKey = "iron_bender_bar_labor",
+                        rateBatchSpecs = rateBatchSpecs,
+                        stageOrder = stage.stageOrder,
+                        stageName = stage.stageName,
+                        stageShare = 1.0
+                    )
+                )
+            }
+        }
+
+        addBarStageItems(
+            stage = stages[0],
+            primaryBars = qty.footingPrimaryBars12m,
+            stirrupBars = qty.footingStirrupBars12m,
+            mainTitle = "Footing Pad Mats & Ground Beam Main Bars",
+            mainSpec = "${config.footingPadCount} pad mats + ${fmt(config.groundBeamMeters)}m ground beam",
+            stirrupTitle = "Ground Beam Stirrup Links",
+            laborName = "Workmanship: Footing Mesh & Ground Beam Cutting/Tying",
+            laborSpec = "Cut, bend hooks & tie footing baskets"
+        )
+        addBarStageItems(
+            stage = stages[1],
+            primaryBars = qty.columnMainBars12m,
+            stirrupBars = qty.columnStirrupBars12m,
+            mainTitle = "Column / Pillar Vertical Bars",
+            mainSpec = "${config.columnCount} columns × ${config.barsPerColumn} bars @ ${fmt(config.columnHeightMeters)}m",
+            stirrupTitle = "Column Lateral Tie Stirrups",
+            laborName = "Workmanship: Column / Pillar Cage Fabrication & Standing",
+            laborSpec = "Splice column starters, tie links & align inside wood formwork"
+        )
+        addBarStageItems(
+            stage = stages[2],
+            primaryBars = qty.lintelBeamMainBars12m,
+            stirrupBars = qty.lintelBeamStirrupBars12m,
+            mainTitle = "Lintel & Ring Beam Longitudinal Bars",
+            mainSpec = "${fmt(config.lintelAndRingBeamMeters)}m run across openings & tie beams",
+            stirrupTitle = "Lintel / Ring Beam Stirrups",
+            laborName = "Workmanship: Lintel & Ring Beam Bending & Fixing",
+            laborSpec = "Assemble beam cages & drop into formwork channels"
+        )
+        addBarStageItems(
+            stage = stages[3],
+            primaryBars = qty.slabAndStairBars12m,
+            stirrupBars = 0.0,
+            mainTitle = "Decking Slab Two-Way Mat & Staircase Bars",
+            mainSpec = "${fmt(config.deckingSlabAreaSqM)}m² slab @ ${config.slabBarSpacingMm.toInt()}mm c/c + ${config.staircaseFlights} flight(s)",
+            stirrupTitle = "Slab Shear Links",
+            laborName = "Workmanship: Decking Slab Mat & Stair Rebar Fixing",
+            laborSpec = "Chalk bar grid on marine board deck, crank top steel & tie intersections"
+        )
+
+        val phaseMap = listOf(
+            IronBendingPhase.FOOTING_GROUND_BEAM,
+            IronBendingPhase.COLUMNS_PILLARS,
+            IronBendingPhase.LINTELS_RING_BEAMS,
+            IronBendingPhase.DECKING_SLAB_STAIRS
+        )
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = stages,
+            stagePhases = phaseMap,
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+        val dimSummary = "${qty.totalPrimaryBars12m.toInt()}×${config.primaryGrade.shortCode} + ${qty.totalStirrupBars12m.toInt()}×${config.stirrupGrade.shortCode} bars (${fmt(qty.totalSteelWeightKg)} kg) • ${config.columnCount} cols • ${fmt(config.lintelAndRingBeamMeters)}m beams"
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.IRON_BENDING,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
+            scopeSummary = "${config.primaryGrade.shortCode} Main / ${config.stirrupGrade.shortCode} Links • Stirrups @ ${config.stirrupSpacingMm.toInt()}mm$phaseNote",
+            dimensionSummary = dimSummary,
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. WOODWORK, ROOFING & CONCRETE FORMWORK (STAGE-BY-STAGE)
     // -------------------------------------------------------------------------
 
     fun calculateRoofingWood(
@@ -1391,16 +1614,30 @@ object QuotationCalculator {
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
         rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
     ): CalculatedQuoteDraft {
-        val needsFullRoofModel = config.customPhases.isNotEmpty() && (
+        val hasFormworkPhase = RoofingPhase.CONCRETE_FORMWORK_SHUTTERING in config.customPhases
+        val nonFormworkSelected = config.customPhases.filter { it != RoofingPhase.CONCRETE_FORMWORK_SHUTTERING }
+        val isPureFormwork = (config.customPhases == setOf(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING)) ||
+            (config.customPhases.isEmpty() && (
+                config.approach == RoofingApproach.CONCRETE_FORMWORK_ONLY ||
+                    config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING
+                ))
+
+        val needsFullRoofModel = config.customPhases.isNotEmpty() && !isPureFormwork && (
             (config.scope == RoofingScope.CEILING_WOODWORK_ONLY &&
-                (RoofingPhase.TRUSS_ERECTION in config.customPhases || RoofingPhase.ROOF_SHEETS_FLASHING in config.customPhases)) ||
+                (RoofingPhase.TRUSS_ERECTION in nonFormworkSelected || RoofingPhase.ROOF_SHEETS_FLASHING in nonFormworkSelected)) ||
                 (config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY &&
-                    (RoofingPhase.WALL_PLATE_TREATMENT in config.customPhases || RoofingPhase.TRUSS_ERECTION in config.customPhases))
+                    (RoofingPhase.WALL_PLATE_TREATMENT in nonFormworkSelected || RoofingPhase.TRUSS_ERECTION in nonFormworkSelected)) ||
+                (config.approach == RoofingApproach.CONCRETE_FORMWORK_ONLY && nonFormworkSelected.isNotEmpty()) ||
+                (config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING && nonFormworkSelected.isNotEmpty())
             )
         val effectiveConfig = if (needsFullRoofModel) {
             config.copy(
                 approach = RoofingApproach.TIMBER_KINGPOST_TRUSS,
-                scope = if (config.scope == RoofingScope.CEILING_WOODWORK_ONLY) RoofingScope.HIP_ROOF else config.scope
+                scope = if (config.scope == RoofingScope.CEILING_WOODWORK_ONLY || config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING) {
+                    RoofingScope.HIP_ROOF
+                } else {
+                    config.scope
+                }
             )
         } else {
             config
@@ -1411,10 +1648,16 @@ object QuotationCalculator {
         val timberMult = effectiveConfig.timberGrade.priceMultiplier
         val sheetUnitRate = rate(rates, effectiveConfig.sheetType.rateKey) *
             if (effectiveConfig.sheetType == RoofingSheetType.LONGSPAN_070) 1.24 else 1.0
+        val formworkLaborSqm = rate(rates, "carpenter_formwork_sqm")
 
         val stages = buildStages(
             startDateEpoch = startDateEpoch,
             specs = when {
+                isPureFormwork -> listOf(
+                    Triple("Formwork Board Prep & Release Oil Coating", 1, 25),
+                    Triple("Pillar, Beam & Decking Shuttering Boxing", max(2, (qty.formworkContactAreaSqM / 25.0).toInt() + 1), 50),
+                    Triple("Plumb Propping, Pour Watch & De-Shuttering", max(1, (qty.formworkContactAreaSqM / 45.0).toInt()), 25)
+                )
                 effectiveConfig.scope == RoofingScope.CEILING_WOODWORK_ONLY -> listOf(
                     Triple("Wall Plate Anchoring & Anti-Termite Treatment", 2, 30),
                     Triple("Ceiling Noggin Framing & Laser Leveling", 3, 45),
@@ -1425,12 +1668,15 @@ object QuotationCalculator {
                     Triple("New Roofing Sheet Laying & Fastening", max(2, (qty.planAreaSqM / 65.0).toInt() + 1), 45),
                     Triple("Ridge Cap Flashing, Silicone & Cleanup", 1, 25)
                 )
-                else -> listOf(
-                    Triple("Timber Treatment & Wall Plate Anchoring", 2, 20),
-                    Triple("Truss Fabrication & Erection", max(3, (qty.planAreaSqM / 40.0).toInt() + 1), 35),
-                    Triple("Purlins, Ceiling Noggin & Fascia Boards", max(2, (qty.planAreaSqM / 50.0).toInt() + 1), 25),
-                    Triple("Roofing Sheet Laying, Ridge Caps & Sealing", max(2, (qty.planAreaSqM / 60.0).toInt() + 1), 20)
-                )
+                else -> buildList {
+                    add(Triple("Timber Treatment & Wall Plate Anchoring", 2, 20))
+                    add(Triple("Truss Fabrication & Erection", max(3, (qty.planAreaSqM / 40.0).toInt() + 1), 35))
+                    add(Triple("Purlins, Ceiling Noggin & Fascia Boards", max(2, (qty.planAreaSqM / 50.0).toInt() + 1), 25))
+                    add(Triple("Roofing Sheet Laying, Ridge Caps & Sealing", max(2, (qty.planAreaSqM / 60.0).toInt() + 1), 20))
+                    if (hasFormworkPhase) {
+                        add(Triple("Concrete Formwork Boxing & Propping", max(2, (qty.formworkContactAreaSqM / 25.0).toInt() + 1), 25))
+                    }
+                }
             }
         )
 
@@ -1438,11 +1684,179 @@ object QuotationCalculator {
             RoofingApproach.TIMBER_KINGPOST_TRUSS -> 1.0
             RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM -> 0.88
             RoofingApproach.RE_ROOF_SHEETS_ONLY -> 0.45
+            RoofingApproach.CONCRETE_FORMWORK_ONLY -> 1.0
         }
         val slopeArea = qty.roofSlopeAreaSqM.coerceAtLeast(10.0)
         val rawItems = mutableListOf<LineItemDraft>()
 
-        if (effectiveConfig.scope == RoofingScope.CEILING_WOODWORK_ONLY) {
+        fun appendFormworkItems(
+            prepStage: StageEstimateDraft,
+            boxingStage: StageEstimateDraft,
+            stripStage: StageEstimateDraft?,
+            splitShare: Boolean
+        ) {
+            val fwArea = qty.formworkContactAreaSqM.coerceAtLeast(8.0)
+            if (qty.formworkHardwood1x12Planks > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "1×12 Hardwood Formwork Planks (12ft / ${fmt(timberLen)}m)",
+                        specification = "${effectiveConfig.timberGrade.label} • Reused ${effectiveConfig.formworkReuseCycles}× across RC pours",
+                        quantity = qty.formworkHardwood1x12Planks,
+                        unit = "planks",
+                        unitPrice = round(rate(rates, "lintel_formwork_12ft") * timberMult),
+                        stageOrder = prepStage.stageOrder,
+                        stageName = prepStage.stageName
+                    )
+                )
+            }
+            if (qty.formworkMarineBoards18mm > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "18mm Film-Faced Marine Board (4ft×8ft Sheet)",
+                        specification = "Smooth fair-face concrete finish • Reused ${effectiveConfig.formworkReuseCycles}× cycles",
+                        quantity = qty.formworkMarineBoards18mm,
+                        unit = "sheets",
+                        unitPrice = rate(rates, "wood_marine_board_18mm"),
+                        stageOrder = prepStage.stageOrder,
+                        stageName = prepStage.stageName
+                    )
+                )
+            }
+            if (qty.formworkReleaseOilTins4L > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "Formwork Mould Release Oil (4L Keg)",
+                        specification = "Prevents concrete sticking so boards strip cleanly for reuse",
+                        quantity = qty.formworkReleaseOilTins4L,
+                        unit = "tins (4L)",
+                        unitPrice = rate(rates, "wood_release_oil_4l"),
+                        stageOrder = prepStage.stageOrder,
+                        stageName = prepStage.stageName
+                    )
+                )
+            }
+            if (qty.formworkWaler2x4Lengths > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "2×4 Formwork Walers, Cleats & Side Bracing (12ft)",
+                        specification = "${effectiveConfig.timberGrade.label} • Clamps pillar/beam boxing against wet concrete bulge",
+                        quantity = qty.formworkWaler2x4Lengths,
+                        unit = "lengths",
+                        unitPrice = round(rate(rates, "wood_2x4_12ft") * timberMult),
+                        stageOrder = boxingStage.stageOrder,
+                        stageName = boxingStage.stageName
+                    )
+                )
+            }
+            if (qty.formworkBambooProps > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "Bamboo Shoring Props / Bush Poles (4m)",
+                        specification = "Vertical propping beneath beam/slab shuttering + tie wedges",
+                        quantity = qty.formworkBambooProps,
+                        unit = "poles",
+                        unitPrice = rate(rates, "wood_bamboo_prop"),
+                        stageOrder = boxingStage.stageOrder,
+                        stageName = boxingStage.stageName
+                    )
+                )
+            }
+            if (qty.formworkNailBags > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "Wire Nails (2.5\", 3\", 4\") for Formwork Boxing",
+                        specification = "Formwork nailing & shoring cleats",
+                        quantity = qty.formworkNailBags,
+                        unit = "bags",
+                        unitPrice = rate(rates, "wood_nails_bag"),
+                        stageOrder = boxingStage.stageOrder,
+                        stageName = boxingStage.stageName
+                    )
+                )
+            }
+            if (splitShare && stripStage != null) {
+                rawItems.add(
+                    flexibleLaborLine(
+                        name = "Workmanship: Formwork Board Sizing & Release Coating",
+                        specification = "Cut panels to pillar/beam/deck dimensions & coat mould oil",
+                        rawUnits = fwArea,
+                        singularUnit = "m²",
+                        pluralUnit = "m²",
+                        defaultUnitRate = round(formworkLaborSqm * 0.25),
+                        rule = config.laborRateRule,
+                        rateKey = "carpenter_formwork_sqm",
+                        rateBatchSpecs = rateBatchSpecs,
+                        stageOrder = prepStage.stageOrder,
+                        stageName = prepStage.stageName,
+                        stageShare = 0.25
+                    )
+                )
+                rawItems.add(
+                    flexibleLaborLine(
+                        name = "Workmanship: Rebar Boxing, Clamping & Shoring Erect",
+                        specification = "Box around iron bender cages with concrete cover spacers & walers",
+                        rawUnits = fwArea,
+                        singularUnit = "m²",
+                        pluralUnit = "m²",
+                        defaultUnitRate = round(formworkLaborSqm * 0.50),
+                        rule = config.laborRateRule,
+                        rateKey = "carpenter_formwork_sqm",
+                        rateBatchSpecs = rateBatchSpecs,
+                        stageOrder = boxingStage.stageOrder,
+                        stageName = boxingStage.stageName,
+                        stageShare = 0.50
+                    )
+                )
+                rawItems.add(
+                    flexibleLaborLine(
+                        name = "Workmanship: Plumb Check, Concrete Pour Watch & De-Shuttering",
+                        specification = "Brace during vibration & strip props after cure",
+                        rawUnits = fwArea,
+                        singularUnit = "m²",
+                        pluralUnit = "m²",
+                        defaultUnitRate = round(formworkLaborSqm * 0.25),
+                        rule = config.laborRateRule,
+                        rateKey = "carpenter_formwork_sqm",
+                        rateBatchSpecs = rateBatchSpecs,
+                        stageOrder = stripStage.stageOrder,
+                        stageName = stripStage.stageName,
+                        stageShare = 0.25
+                    )
+                )
+            } else {
+                rawItems.add(
+                    flexibleLaborLine(
+                        name = "Workmanship: Concrete Formwork Boxing, Propping & De-Shuttering",
+                        specification = "${fmt(fwArea)}m² shuttering around rebar cages",
+                        rawUnits = fwArea,
+                        singularUnit = "m²",
+                        pluralUnit = "m²",
+                        defaultUnitRate = formworkLaborSqm,
+                        rule = config.laborRateRule,
+                        rateKey = "carpenter_formwork_sqm",
+                        rateBatchSpecs = rateBatchSpecs,
+                        stageOrder = boxingStage.stageOrder,
+                        stageName = boxingStage.stageName,
+                        stageShare = 1.0
+                    )
+                )
+            }
+        }
+
+        if (isPureFormwork) {
+            appendFormworkItems(
+                prepStage = stages[0],
+                boxingStage = stages[1],
+                stripStage = stages[2],
+                splitShare = true
+            )
+        } else if (effectiveConfig.scope == RoofingScope.CEILING_WOODWORK_ONLY) {
             val s1 = stages[0]
             val s2 = stages[1]
             val s3 = stages[2]
@@ -1942,7 +2356,22 @@ object QuotationCalculator {
             }
         }
 
+        if (!isPureFormwork && hasFormworkPhase && stages.size >= 5) {
+            val fwStage = stages[4]
+            appendFormworkItems(
+                prepStage = fwStage,
+                boxingStage = fwStage,
+                stripStage = null,
+                splitShare = false
+            )
+        }
+
         val phaseMap = when {
+            isPureFormwork -> listOf(
+                RoofingPhase.CONCRETE_FORMWORK_SHUTTERING,
+                RoofingPhase.CONCRETE_FORMWORK_SHUTTERING,
+                RoofingPhase.CONCRETE_FORMWORK_SHUTTERING
+            )
             effectiveConfig.scope == RoofingScope.CEILING_WOODWORK_ONLY -> listOf(
                 RoofingPhase.WALL_PLATE_TREATMENT,
                 RoofingPhase.PURLINS_NOGGIN_FASCIA,
@@ -1953,12 +2382,13 @@ object QuotationCalculator {
                 RoofingPhase.ROOF_SHEETS_FLASHING,
                 RoofingPhase.ROOF_SHEETS_FLASHING
             )
-            else -> listOf(
-                RoofingPhase.WALL_PLATE_TREATMENT,
-                RoofingPhase.TRUSS_ERECTION,
-                RoofingPhase.PURLINS_NOGGIN_FASCIA,
-                RoofingPhase.ROOF_SHEETS_FLASHING
-            )
+            else -> buildList {
+                add(RoofingPhase.WALL_PLATE_TREATMENT)
+                add(RoofingPhase.TRUSS_ERECTION)
+                add(RoofingPhase.PURLINS_NOGGIN_FASCIA)
+                add(RoofingPhase.ROOF_SHEETS_FLASHING)
+                if (hasFormworkPhase) add(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING)
+            }
         }
         val (filteredStages, finalItems) = applyPhaseFilter(
             startDateEpoch = startDateEpoch,
@@ -1969,13 +2399,24 @@ object QuotationCalculator {
             customLaborFee = customLaborFee
         )
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
-        val dimSummary = "Plan: ${fmt(config.buildingWidth)}${config.buildingWidthUnit.shortLabel} × ${fmt(config.buildingLength)}${config.buildingLengthUnit.shortLabel} (${fmt(qty.buildingWidthMeters)}m × ${fmt(qty.buildingLengthMeters)}m) • Eaves: ${fmt(config.eavesOverhang)}${config.eavesOverhangUnit.shortLabel} • Pitch: ${config.pitchDegrees.toInt()}°"
+        val dimSummary = if (isPureFormwork) {
+            "Formwork: ${fmt(qty.formworkContactAreaSqM)}m² contact (${config.formworkColumnCount} cols @ ${fmt(config.formworkColumnHeightMeters)}m • ${fmt(config.formworkBeamLintelMeters)}m beams • ${fmt(config.formworkDeckingAreaSqM)}m² deck)"
+        } else {
+            val fwAddon = if (hasFormworkPhase) " • +${fmt(qty.formworkContactAreaSqM)}m² Formwork" else ""
+            "Plan: ${fmt(config.buildingWidth)}${config.buildingWidthUnit.shortLabel} × ${fmt(config.buildingLength)}${config.buildingLengthUnit.shortLabel} (${fmt(qty.buildingWidthMeters)}m × ${fmt(qty.buildingLengthMeters)}m) • Eaves: ${fmt(config.eavesOverhang)}${config.eavesOverhangUnit.shortLabel} • Pitch: ${config.pitchDegrees.toInt()}°$fwAddon"
+        }
         val phaseNote = phaseSuffix(config.customPhases) { it.label }
+        val scopeHeading = if (isPureFormwork) {
+            "Concrete Formwork Boxing • ${config.formworkBoardMaterial.label} (Reuse ${config.formworkReuseCycles}×)$phaseNote"
+        } else {
+            "${effectiveConfig.approach.label} • ${effectiveConfig.scope.label} • ${effectiveConfig.sheetType.label}$phaseNote"
+        }
 
         return CalculatedQuoteDraft(
             tradeType = TradeType.ROOFING_WOOD,
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-            scopeSummary = "${effectiveConfig.approach.label} • ${effectiveConfig.scope.label} • ${effectiveConfig.sheetType.label}$phaseNote",
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
+            scopeSummary = scopeHeading,
             dimensionSummary = dimSummary,
             lineItems = finalItems,
             stages = filteredStages,
@@ -4112,12 +4553,14 @@ object QuotationCalculator {
         tilingConfig: TilingConfig = TilingConfig(),
         popConfig: PopConfig = PopConfig(),
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
-        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap(),
+        ironBendingConfig: IronBendingConfig = IronBendingConfig()
     ): CalculatedQuoteDraft {
         val fullDraft = when (tradeType) {
             TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.WELDING -> calculateWelding(weldingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.BLOCKWORK -> calculateBlockwork(blockworkConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.IRON_BENDING -> calculateIronBending(ironBendingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.ROOFING_WOOD -> calculateRoofingWood(roofingWoodConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
@@ -4148,6 +4591,7 @@ object QuotationCalculator {
         return CalculatedQuoteDraft(
             tradeType = tradeType,
             executionMode = QuoteExecutionMode.LABOR_ONLY,
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
             scopeSummary = "LABOR-ONLY WORKMANSHIP (Client Supplies All Materials) • ${fullDraft.scopeSummary}",
             dimensionSummary = fullDraft.dimensionSummary,
             lineItems = items,
@@ -4169,6 +4613,7 @@ object QuotationCalculator {
             TradeType.ALUMINUM -> Triple("Minor Site Consumables (Wall Plugs, Rivets & Silicone)", "Provided by artisan alongside client aluminum/glass", 12500.0)
             TradeType.WELDING -> Triple("Minor Site Consumables (Fastener Bolts, Primer & Masking)", "Provided by welder alongside client steel", 14500.0)
             TradeType.BLOCKWORK -> Triple("Minor Site Consumables (Mason Line, Plumb & Binding Ties)", "Site setting-out & tie consumables", 9500.0)
+            TradeType.IRON_BENDING -> Triple("Minor Site Consumables (Chalk, Bending Keys & Tie Hooks)", "Site marking & bar-tying sundries", 9000.0)
             TradeType.ROOFING_WOOD -> Triple("Minor Site Consumables (Cap Washers, Silicone & Chalk Line)", "Fastener accessories during erection", 11000.0)
             TradeType.ELECTRICAL -> Triple("Minor Site Consumables (Insulation Tape, Cable Ties, Screws & Draw Wire)", "Termination & fixing sundry consumables", 12000.0)
             TradeType.PLUMBING -> Triple("Minor Site Consumables (PTFE Thread Tape, Tangit Gum & Clips)", "Joint sealing sundries", 11500.0)
@@ -4199,7 +4644,9 @@ object QuotationCalculator {
         workerCount: Int = 2,
         customLaborFee: Double? = null,
         logisticsFee: Double = 15000.0,
-        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        supplyMode: QuoteExecutionMode = QuoteExecutionMode.MAINTENANCE,
+        includeMinorConsumables: Boolean = false
     ): CalculatedQuoteDraft {
         val allTradeTasks = MaintenanceCatalog.tasksForTrade(tradeType)
         val selectedIds = config.selectedTaskIds.ifEmpty { MaintenanceCatalog.defaultSelectedIds(tradeType) }
@@ -4222,6 +4669,9 @@ object QuotationCalculator {
         val totalBaseLaborPerPoint = activeTasks.sumOf { it.defaultLaborPerPointNgn } * config.urgency.laborMultiplier
 
         // Stage 1: Diagnostics & Root-Cause Isolation
+        if (supplyMode == QuoteExecutionMode.LABOR_ONLY && includeMinorConsumables) {
+            rawItems.add(buildMinorSiteConsumablesItem(tradeType, stageOrder = s1.stageOrder, stageName = s1.stageName))
+        }
         rawItems.add(
             LineItemDraft(
                 category = LineItemCategory.LABOR,
@@ -4242,7 +4692,9 @@ object QuotationCalculator {
         )
 
         // Stage 2: Component Repair / Replacement & Servicing
-        if (config.includeReplacementParts) {
+        val isClientSuppliedMode = supplyMode == QuoteExecutionMode.LABOR_ONLY
+        val includePartsInBill = !isClientSuppliedMode && config.includeReplacementParts
+        if (includePartsInBill) {
             activeTasks.forEach { task ->
                 rawItems.add(
                     LineItemDraft(
@@ -4293,22 +4745,34 @@ object QuotationCalculator {
             )
         )
 
+        val checklist = if (!includePartsInBill) {
+            activeTasks.map { task ->
+                "Stage ${s2.stageOrder} (${s2.stageName}) — ${points} ${task.unitLabel} — Replacement Spares / Kit: ${task.title}"
+            }
+        } else emptyList()
+
         val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
         val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
 
-        val partsStatus = if (config.includeReplacementParts) "Incl. Replacement Spares" else "Diagnostics & Servicing Labor Only"
+        val partsStatus = when {
+            isClientSuppliedMode -> "Labor-Only Servicing (Client Supplies Replacement Parts)"
+            includePartsInBill -> "Materials + Labor (Incl. Replacement Spares)"
+            else -> "Diagnostics & Servicing Labor Only"
+        }
         val faultNote = config.faultDescription.trim().takeIf { it.isNotBlank() }?.let { " • Fault: $it" }.orEmpty()
 
         return CalculatedQuoteDraft(
             tradeType = tradeType,
-            executionMode = QuoteExecutionMode.MAINTENANCE,
+            executionMode = supplyMode,
+            workCategory = QuoteWorkCategory.MAINTENANCE,
             scopeSummary = "MAINTENANCE & REPAIRS (${config.urgency.label}) • $partsStatus",
             dimensionSummary = "${activeTasks.size} Service Scope(s) × $points Unit(s)/Point(s)$faultNote",
             lineItems = finalItems,
             stages = stages,
             workerCount = workerCount,
             laborFee = totalLabor,
-            logisticsFee = logisticsFee
+            logisticsFee = logisticsFee,
+            clientSuppliedChecklist = checklist
         )
     }
 

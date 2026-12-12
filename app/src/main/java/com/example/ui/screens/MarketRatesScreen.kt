@@ -849,6 +849,7 @@ private val MATERIAL_CATALOG_CATEGORIES = listOf(
     "Aluminum",
     "Welding",
     "Blockwork & Masonry",
+    "Iron Bending",
     "Woodwork & Roofing",
     "Electrical",
     "Plumbing",

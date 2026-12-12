@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Domain
 import androidx.compose.material.icons.outlined.Fence
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Hardware
 import androidx.compose.material.icons.outlined.HouseSiding
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Plumbing
@@ -148,6 +149,7 @@ fun TradeAccentColor(tradeType: TradeType): Color {
         TradeType.ALUMINUM -> if (isDark) TradeAluminumDark else TradeAluminumColor
         TradeType.WELDING -> if (isDark) TradeWeldingDark else TradeWeldingColor
         TradeType.BLOCKWORK -> if (isDark) TradeBlockworkDark else TradeBlockworkColor
+        TradeType.IRON_BENDING -> if (isDark) TradeIronBendingDark else TradeIronBendingColor
         TradeType.ROOFING_WOOD -> if (isDark) TradeRoofingDark else TradeRoofingColor
         TradeType.ELECTRICAL -> if (isDark) TradeElectricalDark else TradeElectricalColor
         TradeType.PLUMBING -> if (isDark) TradePlumbingDark else TradePlumbingColor
@@ -161,6 +163,7 @@ fun tradeIconFor(tradeType: TradeType): ImageVector = when (tradeType) {
     TradeType.ALUMINUM -> Icons.Outlined.Construction
     TradeType.WELDING -> Icons.Outlined.Fence
     TradeType.BLOCKWORK -> Icons.Outlined.Domain
+    TradeType.IRON_BENDING -> Icons.Outlined.Hardware
     TradeType.ROOFING_WOOD -> Icons.Outlined.HouseSiding
     TradeType.ELECTRICAL -> Icons.Outlined.Bolt
     TradeType.PLUMBING -> Icons.Outlined.Plumbing

@@ -33,6 +33,7 @@ import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.QuotationRepository
 import com.example.domain.model.QuoteExecutionMode
+import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
 import com.example.ui.screens.*
 import com.example.ui.theme.QuoteRidgeTheme
@@ -334,8 +335,8 @@ private fun AuthenticatedAppShell(
                             customersWithQuotations = customersWithQuotations,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             onCycleThemeMode = onChangeThemeMode,
-                            onCreateQuote = { trade, project, mode ->
-                                quoteViewModel.startNewQuote(trade, project, mode)
+                            onCreateQuote = { trade, project, mode, workCategory ->
+                                quoteViewModel.startNewQuote(trade, project, mode, workCategory)
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
                             onCreateProject = { title, address, trade, desc, customerId, startEpoch, status ->
@@ -363,8 +364,8 @@ private fun AuthenticatedAppShell(
                                 }
                             },
                             onUpdateQuoteStatus = quoteViewModel::updateQuoteStatus,
-                            onCreateQuoteForCustomer = { customer, trade, mode ->
-                                quoteViewModel.startNewQuoteForCustomer(customer, trade, mode)
+                            onCreateQuoteForCustomer = { customer, trade, mode, workCategory ->
+                                quoteViewModel.startNewQuoteForCustomer(customer, trade, mode, workCategory)
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             }
                         )
@@ -461,7 +462,7 @@ private fun AuthenticatedAppShell(
                                 quoteViewModel.updateBuilder {
                                     it.copy(
                                         selectedTrade = trade,
-                                        workerCount = if (it.executionMode == QuoteExecutionMode.MAINTENANCE) 2 else trade.defaultWorkers,
+                                        workerCount = if (it.workCategory == QuoteWorkCategory.MAINTENANCE || it.executionMode == QuoteExecutionMode.MAINTENANCE) 2 else trade.defaultWorkers,
                                         customLaborFee = null
                                     )
                                 }

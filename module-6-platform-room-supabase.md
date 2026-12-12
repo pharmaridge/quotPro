@@ -7,7 +7,7 @@
   - `app/src/main/java/com/example/ui/components/CommonComponents.kt`
   - `app/src/main/java/com/example/ui/components/QuoteLineItemDialogs.kt`
 - **Local Database & Preferences**:
-  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 9`, `MIGRATION_3_4` through `MIGRATION_8_9`)
+  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 10`, `MIGRATION_3_4` through `MIGRATION_9_10`)
   - `app/src/main/java/com/example/data/local/Entities.kt`
   - `app/src/main/java/com/example/data/local/SessionPreferences.kt`
 - **Remote Supabase API & Schema**:
@@ -44,6 +44,7 @@
 | 2026-12-09 | Upgraded Room `AppDatabase` to `version = 9` (`MIGRATION_8_9` adding `unitQuantity` `REAL NOT NULL DEFAULT 1.0` to `material_rates` and `artisan_services`), updated `QuotationRepository.observeMarketRatesMap()` & added `observeMarketRatesBatchSpecs` | `Entities.kt`, `AppDatabase.kt`, `QuotationRepository.kt`, `MainActivity.kt` | Non-destructive schema migration for batch rate quantities (`For Every N units`) across local persistence and M1/M2 repository flows | Worked |
 | 2026-12-09 | Added `QuotationRepository.computeSavedQuotationTotals`, `recalculateSavedStageDates`, `updateSavedQuoteHeaderAndLogistics`, `updateSavedStageDuration`, `addSavedLineItem`, `deleteSavedLineItem`, extended `updateSavedLineItem`, & updated `MainActivity` to guard `onLocalQuoteCreated()` with `!lastSaveWasRevision` | `QuotationRepository.kt`, `QuoteLineItemDialogs.kt`, `MainActivity.kt`, `QuotationCalculatorTest.kt` | Support full in-place saved quote editing and header/stage recalculation without double-counting quote quota | Worked |
 | 2026-12-10 | Completed end-to-end schema-to-UI audit across Room v9 repositories: synced `ProjectEntity.customerId` on quote save/update, extended `updateSavedQuoteHeaderAndLogistics` (project/client relinking + scope/dimensions), added `updateSavedStageDetails` with item `stageName` sync, and extended `updateSavedLineItem` with category/stage reassignment + `zeroLaborWhenNoLaborItems` recomputation | `QuotationRepository.kt`, `QuoteViewModel.kt`, `MainActivity.kt`, `QuotationCalculatorTest.kt` | Close remaining Room FK & column update gaps verified across all tables, DAOs, and Supabase RPCs | Worked |
+| 2026-12-11 | Upgraded Room `AppDatabase` to `version = 10` (`MIGRATION_9_10` backfilling `IRON_BENDING` for default/admin accounts), synced `DEFAULT_VERTICALS_CSV` & `supabase/schema.sql` (+ `AdminVerticalPreset`), added `TradeIronBendingColor`/`Dark` & `Icons.Outlined.Hardware` in `CommonComponents.kt`, added `workCategory` persistence in `blockSummaryJson`, and switched `QuotationRepository.parseQuoteClassification` to pure-JVM Moshi parsing | `AppDatabase.kt`, `SessionPreferences.kt`, `AuthRepository.kt`, `QuotationRepository.kt`, `supabase/schema.sql`, `Color.kt`, `CommonComponents.kt`, `AdminDashboardLogicTest.kt`, `SupabaseRpcSerializationTest.kt` | Sync full 10-vertical schema/theme/migration and backward-compatible Two-Level quote classification across Room, DataStore, and Supabase | Worked |
 
 ## 4. Protected Fixes
 - **Offline Delta Accounting**: `pending_offline_quote_count` only increments when a quote is actually saved without network confirmation and decrements atomically per synced quote.

@@ -381,12 +381,12 @@ class QuotationCalculatorTest {
     }
 
     @Test
-    fun maintenanceCatalogAndCalculatorCoverAllSevenVerticals() {
+    fun maintenanceCatalogAndCalculatorCoverAllTenVerticalsAndSupplyModes() {
         TradeType.entries.forEach { trade ->
             val tasks = MaintenanceCatalog.tasksForTrade(trade)
             assertTrue("Expected maintenance tasks for $trade", tasks.size >= 4)
 
-            val withParts = QuotationCalculator.calculateMaintenance(
+            val materialsAndLabor = QuotationCalculator.calculateMaintenance(
                 tradeType = trade,
                 config = MaintenanceConfig(
                     selectedTaskIds = setOf(tasks.first().id),
@@ -394,24 +394,31 @@ class QuotationCalculatorTest {
                     urgency = MaintenanceUrgency.URGENT_SAME_DAY,
                     includeReplacementParts = true
                 ),
-                startDateEpoch = startEpoch
+                startDateEpoch = startEpoch,
+                supplyMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK
             )
-            assertEquals(QuoteExecutionMode.MAINTENANCE, withParts.executionMode)
-            assertTrue(withParts.materialsSubtotal > 0.0)
-            assertTrue(withParts.effectiveLaborFee > 0.0)
+            assertEquals(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, materialsAndLabor.executionMode)
+            assertEquals(QuoteWorkCategory.MAINTENANCE, materialsAndLabor.workCategory)
+            assertTrue(materialsAndLabor.materialsSubtotal > 0.0)
+            assertTrue(materialsAndLabor.effectiveLaborFee > 0.0)
+            assertTrue(materialsAndLabor.clientSuppliedChecklist.isEmpty())
 
-            val serviceLaborOnly = QuotationCalculator.calculateMaintenance(
+            val laborOnlyMaint = QuotationCalculator.calculateMaintenance(
                 tradeType = trade,
                 config = MaintenanceConfig(
                     selectedTaskIds = setOf(tasks.first().id),
                     unitsOrPointsCount = 3,
                     urgency = MaintenanceUrgency.STANDARD,
-                    includeReplacementParts = false
+                    includeReplacementParts = true
                 ),
-                startDateEpoch = startEpoch
+                startDateEpoch = startEpoch,
+                supplyMode = QuoteExecutionMode.LABOR_ONLY
             )
-            assertEquals(0.0, serviceLaborOnly.materialsSubtotal, 0.01)
-            assertTrue(withParts.grandTotal > serviceLaborOnly.grandTotal)
+            assertEquals(QuoteExecutionMode.LABOR_ONLY, laborOnlyMaint.executionMode)
+            assertEquals(QuoteWorkCategory.MAINTENANCE, laborOnlyMaint.workCategory)
+            assertEquals(0.0, laborOnlyMaint.materialsSubtotal, 0.01)
+            assertTrue(laborOnlyMaint.clientSuppliedChecklist.isNotEmpty())
+            assertTrue(materialsAndLabor.grandTotal > laborOnlyMaint.grandTotal)
         }
     }
 
@@ -431,6 +438,7 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateAluminum(AluminumConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateWelding(WeldingConfig(), defaultRates, startEpoch),
             plasterBlockwork,
+            QuotationCalculator.calculateIronBending(IronBendingConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch),
@@ -438,6 +446,7 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch)
         )
+        assertEquals(TradeType.entries.size, fullDrafts.size)
 
         fullDrafts.forEach { draft ->
             val maxStage = draft.stages.size
@@ -755,11 +764,12 @@ class QuotationCalculatorTest {
     }
 
     @Test
-    fun allNineVerticalsDifferentiateLowMidHighNigerianReasoning() {
+    fun allTenVerticalsDifferentiateLowMidHighNigerianReasoning() {
         val fullCalculators: List<Pair<TradeType, (PractitionerTier) -> CalculatedQuoteDraft>> = listOf(
             TradeType.ALUMINUM to { tier -> QuotationCalculator.calculateAluminum(AluminumConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.WELDING to { tier -> QuotationCalculator.calculateWelding(WeldingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.BLOCKWORK to { tier -> QuotationCalculator.calculateBlockwork(BlockworkConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.IRON_BENDING to { tier -> QuotationCalculator.calculateIronBending(IronBendingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.ROOFING_WOOD to { tier -> QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.ELECTRICAL to { tier -> QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.PLUMBING to { tier -> QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
@@ -767,6 +777,7 @@ class QuotationCalculatorTest {
             TradeType.TILING to { tier -> QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.POP to { tier -> QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch, practitionerTier = tier) }
         )
+        assertEquals(TradeType.entries.size, fullCalculators.size)
 
         fullCalculators.forEach { (trade, runCalc) ->
             val low = runCalc(PractitionerTier.EXPRESS_ARTISAN)
@@ -1050,7 +1061,7 @@ class QuotationCalculatorTest {
     }
 
     @Test
-    fun flexiblePerUnitAndPerBatchLaborRulesWorkAcrossAllNineVerticals() {
+    fun flexiblePerUnitAndPerBatchLaborRulesWorkAcrossAllTenVerticals() {
         val perUnit = LaborRateRule(LaborBillingBasis.CUSTOM_PER_UNIT, batchSize = 1.0, rateNgn = 5000.0)
         val perTen = LaborRateRule(LaborBillingBasis.CUSTOM_PER_BATCH, batchSize = 10.0, rateNgn = 45000.0)
 
@@ -1058,6 +1069,7 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateAluminum(AluminumConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateWelding(WeldingConfig(laborRateRule = perUnit), defaultRates, startEpoch),
             QuotationCalculator.calculateBlockwork(BlockworkConfig(laborRateRule = perTen, ancillaryLaborRule = perUnit), defaultRates, startEpoch),
+            QuotationCalculator.calculateIronBending(IronBendingConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateElectrical(ElectricalConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculatePlumbing(PlumbingConfig(laborRateRule = perTen), defaultRates, startEpoch),
@@ -1065,6 +1077,7 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateTiling(TilingConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculatePop(PopConfig(laborRateRule = perTen), defaultRates, startEpoch)
         )
+        assertEquals(TradeType.entries.size, drafts.size)
 
         drafts.forEach { draft ->
             val laborLines = draft.lineItems.filter { it.category == LineItemCategory.LABOR }
@@ -1573,6 +1586,162 @@ class QuotationCalculatorTest {
         assertEquals(1, solarPvOnly.stages.size)
         assertTrue(solarPvOnly.lineItems.any { it.name.contains("Solar Panel") || it.name.contains("Monocrystalline") })
         assertTrue(solarPvOnly.lineItems.any { it.name.contains("6mm² Twin Solar PV DC Cable") })
+    }
+
+    @Test
+    fun ironBendingCalculatesFourStageRebarBoqSinglePhasesAndLaborOnly() {
+        val fullIron = QuotationCalculator.calculateIronBending(
+            config = IronBendingConfig(
+                primaryGrade = IronBendingPrimaryGrade.Y16_HEAVY,
+                stirrupGrade = IronBendingStirrupGrade.Y8_STANDARD,
+                includeSpacerBlocksAndAntiRust = true
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(TradeType.IRON_BENDING, fullIron.tradeType)
+        assertEquals(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, fullIron.executionMode)
+        assertEquals(QuoteWorkCategory.CONSTRUCTION, fullIron.workCategory)
+        assertEquals(4, fullIron.stages.size)
+        assertTrue(fullIron.lineItems.any { it.name.contains("Y16") })
+        assertTrue(fullIron.lineItems.any { it.name.contains("Y8") })
+        assertTrue(fullIron.lineItems.any { it.name.contains("Spacer Biscuits") })
+        assertTrue(fullIron.lineItems.any { it.name.contains("Binding Wire") })
+        assertTrue(fullIron.grandTotal > 500_000.0)
+
+        val lintelBeamOnly = QuotationCalculator.calculateIronBending(
+            config = IronBendingConfig(customPhases = setOf(IronBendingPhase.LINTELS_RING_BEAMS)),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(1, lintelBeamOnly.stages.size)
+        assertEquals(100, lintelBeamOnly.stages.sumOf { it.milestonePercent })
+        assertTrue(lintelBeamOnly.lineItems.any { it.name.contains("Lintel & Ring Beam") })
+        assertTrue(lintelBeamOnly.lineItems.none { it.name.contains("Footing Pad") })
+
+        val pillarsLaborOnly = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.IRON_BENDING,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(),
+            roofingWoodConfig = RoofingWoodConfig(),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(),
+            ironBendingConfig = IronBendingConfig(customPhases = setOf(IronBendingPhase.COLUMNS_PILLARS)),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 3,
+            logisticsFee = 15000.0,
+            includeMinorConsumables = false
+        )
+        assertEquals(QuoteExecutionMode.LABOR_ONLY, pillarsLaborOnly.executionMode)
+        assertEquals(0.0, pillarsLaborOnly.materialsSubtotal, 0.01)
+        assertTrue(pillarsLaborOnly.itemizedLaborSubtotal > 0.0)
+        assertTrue(pillarsLaborOnly.clientSuppliedChecklist.any { it.contains("Column") })
+        assertTrue(pillarsLaborOnly.clientSuppliedChecklist.any { it.contains("Binding Wire") })
+    }
+
+    @Test
+    fun carpenterFormworkBoxingQuotesStandaloneAndCombinedWithRoofing() {
+        val pureFormworkPlanks = QuotationCalculator.calculateRoofingWood(
+            config = RoofingWoodConfig(
+                approach = RoofingApproach.CONCRETE_FORMWORK_ONLY,
+                scope = RoofingScope.CONCRETE_FORMWORK_SHUTTERING,
+                formworkBoardMaterial = FormworkBoardMaterial.HARDWOOD_PLANKS_1X12,
+                formworkDeckingAreaSqM = 60.0,
+                formworkStairFlights = 1
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(3, pureFormworkPlanks.stages.size)
+        assertTrue(pureFormworkPlanks.lineItems.any { it.name.contains("1×12 Hardwood Formwork Planks") })
+        assertTrue(pureFormworkPlanks.lineItems.any { it.name.contains("Bamboo Shoring Props") })
+        assertTrue(pureFormworkPlanks.lineItems.any { it.name.contains("Release Oil") })
+        assertTrue(pureFormworkPlanks.lineItems.none { it.name.contains("Roofing Sheet") || it.name.contains("2×6 Rafters") })
+
+        val marineBoardFormwork = QuotationCalculator.calculateRoofingWood(
+            config = RoofingWoodConfig(
+                customPhases = setOf(RoofingPhase.CONCRETE_FORMWORK_SHUTTERING),
+                formworkBoardMaterial = FormworkBoardMaterial.MARINE_BOARD_18MM,
+                formworkDeckingAreaSqM = 60.0
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(3, marineBoardFormwork.stages.size)
+        assertTrue(marineBoardFormwork.lineItems.any { it.name.contains("18mm Film-Faced Marine Board") })
+        assertTrue(marineBoardFormwork.grandTotal > pureFormworkPlanks.grandTotal)
+
+        val combinedRoofAndFormwork = QuotationCalculator.calculateRoofingWood(
+            config = RoofingWoodConfig(
+                customPhases = setOf(RoofingPhase.TRUSS_ERECTION, RoofingPhase.CONCRETE_FORMWORK_SHUTTERING),
+                formworkDeckingAreaSqM = 40.0
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertEquals(2, combinedRoofAndFormwork.stages.size)
+        assertTrue(combinedRoofAndFormwork.lineItems.any { it.name.contains("2×6 Rafters") })
+        assertTrue(combinedRoofAndFormwork.lineItems.any { it.name.contains("Formwork") })
+
+        val formworkLaborOnly = QuotationCalculator.calculateLaborOnly(
+            tradeType = TradeType.ROOFING_WOOD,
+            aluminumConfig = AluminumConfig(),
+            weldingConfig = WeldingConfig(),
+            blockworkConfig = BlockworkConfig(),
+            roofingWoodConfig = RoofingWoodConfig(
+                approach = RoofingApproach.CONCRETE_FORMWORK_ONLY,
+                scope = RoofingScope.CONCRETE_FORMWORK_SHUTTERING
+            ),
+            electricalConfig = ElectricalConfig(),
+            plumbingConfig = PlumbingConfig(),
+            solarConfig = SolarConfig(),
+            rates = defaultRates,
+            startDateEpoch = startEpoch,
+            workerCount = 3,
+            logisticsFee = 15000.0,
+            includeMinorConsumables = false
+        )
+        assertEquals(0.0, formworkLaborOnly.materialsSubtotal, 0.01)
+        assertTrue(formworkLaborOnly.clientSuppliedChecklist.any { it.contains("Formwork Planks") })
+        assertTrue(formworkLaborOnly.clientSuppliedChecklist.any { it.contains("Bamboo Shoring Props") })
+    }
+
+    @Test
+    fun quoteClassificationParserSupportsTwoLevelModesAndLegacyMaintenanceRows() {
+        val matMaint = QuotationRepository.parseQuoteClassification(
+            blockSummaryJson = """{"executionMode":"FULL_SUPPLY_AND_WORK","workCategory":"MAINTENANCE"}""",
+            materialsSubtotal = 55000.0
+        )
+        assertEquals(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, matMaint.first)
+        assertEquals(QuoteWorkCategory.MAINTENANCE, matMaint.second)
+
+        val laborMaint = QuotationRepository.parseQuoteClassification(
+            blockSummaryJson = """{"executionMode":"LABOR_ONLY","workCategory":"MAINTENANCE"}""",
+            materialsSubtotal = 0.0
+        )
+        assertEquals(QuoteExecutionMode.LABOR_ONLY, laborMaint.first)
+        assertEquals(QuoteWorkCategory.MAINTENANCE, laborMaint.second)
+
+        val legacyWithParts = QuotationRepository.parseQuoteClassification(
+            blockSummaryJson = """{"executionMode":"MAINTENANCE"}""",
+            materialsSubtotal = 25000.0
+        )
+        assertEquals(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, legacyWithParts.first)
+        assertEquals(QuoteWorkCategory.MAINTENANCE, legacyWithParts.second)
+
+        val legacyLaborOnly = QuotationRepository.parseQuoteClassification(
+            blockSummaryJson = """{"executionMode":"MAINTENANCE"}""",
+            materialsSubtotal = 0.0
+        )
+        assertEquals(QuoteExecutionMode.LABOR_ONLY, legacyLaborOnly.first)
+        assertEquals(QuoteWorkCategory.MAINTENANCE, legacyLaborOnly.second)
+
+        val defaultFallback = QuotationRepository.parseQuoteClassification(null, 100000.0)
+        assertEquals(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, defaultFallback.first)
+        assertEquals(QuoteWorkCategory.CONSTRUCTION, defaultFallback.second)
     }
 }
 

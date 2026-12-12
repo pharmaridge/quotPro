@@ -276,6 +276,7 @@ class SupabaseRpcSerializationTest {
             role = "ARTISAN",
             subscriptionEndIso = "2026-12-31T00:00:00Z"
         )
+        assertTrue(createReq.allowedVerticals.contains("IRON_BENDING"))
         assertTrue(createReq.allowedVerticals.contains("TILING"))
         assertTrue(createReq.allowedVerticals.contains("POP"))
 
@@ -287,6 +288,7 @@ class SupabaseRpcSerializationTest {
             maxQuotes = 30,
             isActive = true
         )
+        assertTrue(updateReq.allowedVerticals.contains("IRON_BENDING"))
         assertTrue(updateReq.allowedVerticals.contains("TILING"))
         assertTrue(updateReq.allowedVerticals.contains("POP"))
     }

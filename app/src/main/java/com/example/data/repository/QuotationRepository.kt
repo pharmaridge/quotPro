@@ -395,6 +395,7 @@ class QuotationRepository(
 
         val metadataObj = JSONObject().apply {
             put("executionMode", draft.executionMode.name)
+            put("workCategory", draft.workCategory.name)
             if (draft.clientSuppliedChecklist.isNotEmpty()) {
                 val arr = org.json.JSONArray()
                 draft.clientSuppliedChecklist.forEach { arr.put(it) }
@@ -410,7 +411,12 @@ class QuotationRepository(
                 put("netUsableAfterDamage", b.netUsableAfterDamage)
             }
         }
-        val blockJson = if (draft.blockDamageSummary != null || draft.clientSuppliedChecklist.isNotEmpty() || draft.executionMode != com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK) {
+        val blockJson = if (
+            draft.blockDamageSummary != null ||
+            draft.clientSuppliedChecklist.isNotEmpty() ||
+            draft.executionMode != com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK ||
+            draft.workCategory != com.example.domain.model.QuoteWorkCategory.CONSTRUCTION
+        ) {
             metadataObj.toString()
         } else null
 
@@ -767,6 +773,47 @@ class QuotationRepository(
                     estimatedCompletionEpoch = startDateEpoch + java.util.concurrent.TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
                 )
             }
+        }
+
+        private val classificationMoshi = com.squareup.moshi.Moshi.Builder().build()
+        private val classificationMapAdapter = classificationMoshi.adapter<Map<String, Any?>>(
+            com.squareup.moshi.Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java)
+        )
+
+        fun parseQuoteClassification(
+            blockSummaryJson: String?,
+            materialsSubtotal: Double
+        ): Pair<com.example.domain.model.QuoteExecutionMode, com.example.domain.model.QuoteWorkCategory> {
+            var rawMode: String? = null
+            var rawCategory: String? = null
+            if (!blockSummaryJson.isNullOrBlank()) {
+                try {
+                    val map = classificationMapAdapter.fromJson(blockSummaryJson)
+                    rawMode = (map?.get("executionMode") as? String)?.takeIf { it.isNotBlank() }
+                    rawCategory = (map?.get("workCategory") as? String)?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                }
+            }
+            val normalizedCategory = when (rawCategory?.uppercase(Locale.US)) {
+                "MAINTENANCE" -> com.example.domain.model.QuoteWorkCategory.MAINTENANCE
+                "CONSTRUCTION" -> com.example.domain.model.QuoteWorkCategory.CONSTRUCTION
+                else -> if (rawMode.equals("MAINTENANCE", ignoreCase = true)) {
+                    com.example.domain.model.QuoteWorkCategory.MAINTENANCE
+                } else {
+                    com.example.domain.model.QuoteWorkCategory.CONSTRUCTION
+                }
+            }
+            val normalizedMode = when (rawMode?.uppercase(Locale.US)) {
+                "LABOR_ONLY" -> com.example.domain.model.QuoteExecutionMode.LABOR_ONLY
+                "FULL_SUPPLY_AND_WORK" -> com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+                "MAINTENANCE" -> if (materialsSubtotal > 0.0) {
+                    com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+                } else {
+                    com.example.domain.model.QuoteExecutionMode.LABOR_ONLY
+                }
+                else -> com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+            }
+            return normalizedMode to normalizedCategory
         }
     }
 

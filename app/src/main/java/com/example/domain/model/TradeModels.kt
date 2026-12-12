@@ -54,6 +54,23 @@ enum class PractitionerTier(
     )
 }
 
+enum class QuoteWorkCategory(
+    val shortLabel: String,
+    val title: String,
+    val subtitle: String
+) {
+    CONSTRUCTION(
+        shortLabel = "Construction",
+        title = "New Construction & Fabrication",
+        subtitle = "Fresh installation, structural framing, pouring prep & phase fabrication"
+    ),
+    MAINTENANCE(
+        shortLabel = "Maintenance",
+        title = "Maintenance & Repairs",
+        subtitle = "Fault tracing, structural patching, parts replacement & servicing"
+    )
+}
+
 enum class QuoteExecutionMode(
     val shortLabel: String,
     val title: String,
@@ -65,8 +82,8 @@ enum class QuoteExecutionMode(
         subtitle = "Complete list of materials, consumables and workmanship fee"
     ),
     LABOR_ONLY(
-        shortLabel = "Labor Only",
-        title = "Workmanship Only (Client Buys Materials)",
+        shortLabel = "Labor",
+        title = "Labor Only (Client Buys Materials)",
         subtitle = "Step-by-step workmanship price + buying list of materials for client"
     ),
     MAINTENANCE(
@@ -100,10 +117,16 @@ enum class TradeType(
         subtitle = "Diggers (center-line m), footing concrete, blocks, lintels & plaster",
         defaultWorkers = 4
     ),
+    IRON_BENDING(
+        title = "Iron Bending & Rebar Fabrication",
+        shortTitle = "Iron Bending",
+        subtitle = "Cut, bend & tie Y10/Y12/Y16/Y20 rebar cages for footings, pillars, lintels & slabs",
+        defaultWorkers = 3
+    ),
     ROOFING_WOOD(
-        title = "Roof Carpentry & Sheets",
+        title = "Roof Carpentry & Concrete Formwork",
         shortTitle = "Roof & Wood",
-        subtitle = "Hardwood trusses, purlins, ceiling noggins & roofing sheets",
+        subtitle = "Hardwood roof trusses, ceiling noggins, sheets & concrete formwork boxing",
         defaultWorkers = 4
     ),
     ELECTRICAL(
@@ -387,7 +410,56 @@ data class BlockworkConfig(
     val ancillaryLaborRule: LaborRateRule = LaborRateRule()
 )
 
-// --- Woodwork & Roofing Config ---
+// --- Iron Bending & Rebar Fabrication Config (Nigerian Structural RC Frame) ---
+enum class IronBendingPrimaryGrade(
+    val label: String,
+    val shortCode: String,
+    val rateKey: String,
+    val kgPer12mBar: Double
+) {
+    Y10_LIGHT("Y10 (10mm Light Lintels & Slab Mesh)", "Y10", "iron_y10_12m", 7.40),
+    Y12_STANDARD("Y12 (12mm Nigerian Standard Columns/Beams)", "Y12", "rebar_y12_12m", 10.66),
+    Y16_HEAVY("Y16 (16mm Structural Pillars & Transfer Beams)", "Y16", "iron_y16_12m", 18.94),
+    Y20_EXTRA_HEAVY("Y20 (20mm Multi-Storey / Heavy Columns)", "Y20", "iron_y20_12m", 29.59)
+}
+
+enum class IronBendingStirrupGrade(
+    val label: String,
+    val shortCode: String,
+    val rateKey: String,
+    val kgPer12mBar: Double
+) {
+    Y8_STANDARD("Y8 / 8mm Stirrup Links", "Y8", "rebar_y8_12m", 4.74),
+    Y10_HEAVY("Y10 / 10mm Heavy Shear Links", "Y10", "iron_y10_12m", 7.40)
+}
+
+enum class IronBendingPhase(val label: String, val shortHint: String) {
+    FOOTING_GROUND_BEAM("Footing & Ground Beam", "Pad bases, strip footing mesh & starter bars"),
+    COLUMNS_PILLARS("Columns & Pillars", "Vertical RC pillar rebar cages + stirrup rings"),
+    LINTELS_RING_BEAMS("Lintels & Ring Beams", "Over-opening lintels, roof/tie beams & chairs"),
+    DECKING_SLAB_STAIRS("Decking Slab & Stairs", "Two-way slab steel mat grid & staircase flights")
+}
+
+data class IronBendingConfig(
+    val primaryGrade: IronBendingPrimaryGrade = IronBendingPrimaryGrade.Y12_STANDARD,
+    val stirrupGrade: IronBendingStirrupGrade = IronBendingStirrupGrade.Y8_STANDARD,
+    val footingPadCount: Int = 12,
+    val groundBeamMeters: Double = 42.0,
+    val columnCount: Int = 14,
+    val columnHeightMeters: Double = 3.2,
+    val barsPerColumn: Int = 4,
+    val lintelAndRingBeamMeters: Double = 48.0,
+    val deckingSlabAreaSqM: Double = 110.0,
+    val slabBarSpacingMm: Double = 200.0,
+    val staircaseFlights: Int = 1,
+    val stirrupSpacingMm: Double = 175.0,
+    val includeSpacerBlocksAndAntiRust: Boolean = true,
+    val wastagePercent: Double = 7.0,
+    val customPhases: Set<IronBendingPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+
+// --- Woodwork, Roofing & Concrete Formwork Config ---
 enum class RoofingApproach(val label: String, val summary: String) {
     TIMBER_KINGPOST_TRUSS(
         "Full Roof Woodwork (Kingpost Truss) + Sheets",
@@ -400,6 +472,10 @@ enum class RoofingApproach(val label: String, val summary: String) {
     RE_ROOF_SHEETS_ONLY(
         "Change Roofing Sheets Only (Old Wood Stays)",
         "Keeps existing roof wood; quotes new roofing sheets, ridge caps, 15% purlin repair, nails & labor."
+    ),
+    CONCRETE_FORMWORK_ONLY(
+        "Concrete Formwork Carpentry Only (For Iron Bender & Pour)",
+        "Builds wood shuttering boxing (1×12 planks or 18mm marine boards, 2×4 walers, bamboo props & release oil) around rebar cages."
     )
 }
 
@@ -407,7 +483,8 @@ enum class RoofingScope(val label: String, val pitchMultiplierFactor: Double) {
     GABLE_ROOF("Gable Roof (2 Slopes)", 1.0),
     HIP_ROOF("Hip Roof (4-Slope Nigerian Standard)", 1.15),
     MONO_PITCH("Mono-Pitch / One-Way Slope Roof", 0.95),
-    CEILING_WOODWORK_ONLY("Ceiling Noggin & Fascia Wood Only", 0.0)
+    CEILING_WOODWORK_ONLY("Ceiling Noggin & Fascia Wood Only", 0.0),
+    CONCRETE_FORMWORK_SHUTTERING("Concrete Formwork Boxing Only", 0.0)
 }
 
 enum class RoofingSheetType(val label: String, val rateKey: String) {
@@ -423,11 +500,17 @@ enum class TimberSpeciesGrade(val label: String, val priceMultiplier: Double) {
     HEAVY_IROKO_MAHOGANY("Seasoned Iroko / Mahogany Hardwood", 1.32)
 }
 
+enum class FormworkBoardMaterial(val label: String, val rateKey: String) {
+    HARDWOOD_PLANKS_1X12("1×12 Hardwood Planks (3.66m / 12ft)", "lintel_formwork_12ft"),
+    MARINE_BOARD_18MM("18mm Film-Faced Marine Board (4ft×8ft)", "wood_marine_board_18mm")
+}
+
 enum class RoofingPhase(val label: String, val shortHint: String) {
     WALL_PLATE_TREATMENT("Wall-Plate & Treatment", "3×4 hardwood wall plate & Solignum"),
     TRUSS_ERECTION("Trusses & Rafters", "2×6 rafters, 2×4 kingposts & nails"),
     PURLINS_NOGGIN_FASCIA("Purlins, Noggin & Fascia", "2×3 purlins, 2×2 noggin & fascia"),
-    ROOF_SHEETS_FLASHING("Sheets & Ridge Caps", "Roofing sheets, ridge caps & flash")
+    ROOF_SHEETS_FLASHING("Sheets & Ridge Caps", "Roofing sheets, ridge caps & flash"),
+    CONCRETE_FORMWORK_SHUTTERING("Concrete Formwork Boxing", "1×12/marine boards & props for pillars, beams & slab")
 }
 
 data class RoofingWoodConfig(
@@ -446,6 +529,14 @@ data class RoofingWoodConfig(
     val purlinSpacingMm: Double = 750.0,
     val standardTimberLengthMeters: Double = 3.66,
     val wastagePercent: Double = 10.0,
+    val formworkBoardMaterial: FormworkBoardMaterial = FormworkBoardMaterial.HARDWOOD_PLANKS_1X12,
+    val formworkReuseCycles: Int = 2,
+    val formworkColumnCount: Int = 14,
+    val formworkColumnHeightMeters: Double = 3.0,
+    val formworkBeamLintelMeters: Double = 48.0,
+    val formworkDeckingAreaSqM: Double = 0.0,
+    val formworkStairFlights: Int = 0,
+    val includeFormworkPropsAndOil: Boolean = true,
     val customPhases: Set<RoofingPhase> = emptySet(),
     val laborRateRule: LaborRateRule = LaborRateRule()
 )
@@ -767,11 +858,18 @@ object MaintenanceCatalog {
         MaintenanceTaskSpec("m_block_fence", TradeType.BLOCKWORK, "Fallen Fence / Coping Block Rebuilding", "Rebuild damaged courses with fresh 9\" blocks & coping", 28000.0, 18000.0, "bay"),
         MaintenanceTaskSpec("m_block_lintel", TradeType.BLOCKWORK, "Spalled Lintel / Pillar Concrete Rehab", "Treat exposed rebar, bonding slurry & rich granite repair", 19000.0, 20000.0, "point"),
 
+        // IRON BENDING
+        MaintenanceTaskSpec("m_iron_rust", TradeType.IRON_BENDING, "Corroded Column / Beam Rebar Descaling & Splice", "Chip spalled cover, wire-brush rusted rods, anti-rust coat & lap new Y12/Y16 splice", 18500.0, 16000.0, "column/beam"),
+        MaintenanceTaskSpec("m_iron_starter", TradeType.IRON_BENDING, "Bent / Short Starter Bar Extension & Ring Welding", "Cut & tie/splice replacement Y12/Y16 starter bars & add dense Y8 shear stirrups", 14500.0, 13500.0, "column"),
+        MaintenanceTaskSpec("m_iron_lintel", TradeType.IRON_BENDING, "Failed Window/Door Lintel Rebar Cage Rebuild", "Fabricate & tie 4-bar Y12 cage with 150mm Y8 stirrups over cracked window/door spans", 16000.0, 14000.0, "opening"),
+        MaintenanceTaskSpec("m_iron_stair", TradeType.IRON_BENDING, "Decking / Cantilever Balustrade Steel Reinforcement", "Anchor drilled dowel rods into slab edge & bind cantilevered Y12/Y10 tie mat", 21000.0, 18000.0, "bay"),
+
         // ROOFING & WOOD
         MaintenanceTaskSpec("m_roof_leak", TradeType.ROOFING_WOOD, "Roof Sheet Leak Trace, Flashing & Silicone Seal", "Trace capillary leaks, fix apron flashing & drive EPDM screws", 14000.0, 16000.0, "roof zone"),
         MaintenanceTaskSpec("m_roof_fascia", TradeType.ROOFING_WOOD, "Decayed Fascia Board & Eaves Wood Replacement", "Remove rotten fascia/wall-plate & fit Solignum-treated timber", 18500.0, 14000.0, "length"),
         MaintenanceTaskSpec("m_roof_ridge", TradeType.ROOFING_WOOD, "Storm-Damaged Ridge Cap & Sheet Re-Fastening", "Re-anchor lifted sheets, replace torn ridge caps & valley tray", 21000.0, 17500.0, "bay"),
         MaintenanceTaskSpec("m_roof_termite", TradeType.ROOFING_WOOD, "Roof Void Anti-Termite Chemical Spraying", "Inspect ceiling trusses & apply Solignum/termite barrier treatment", 15000.0, 14000.0, "void zone"),
+        MaintenanceTaskSpec("m_roof_formwork_brace", TradeType.ROOFING_WOOD, "Emergency Decking / Beam Formwork Re-Shoring & Wedge Fix", "Plumb sagging marine boards, add twin bamboo props & tighten 2×4 walers before pour", 16000.0, 15000.0, "bay"),
 
         // ELECTRICAL
         MaintenanceTaskSpec("m_elec_fault", TradeType.ELECTRICAL, "Partial Power Loss / Tripping Breaker Tracing", "Megger insulation check, trace neutral/earth fault & balance DB", 9500.0, 15000.0, "circuit"),
@@ -867,6 +965,7 @@ data class BlockDamageSummary(
 data class CalculatedQuoteDraft(
     val tradeType: TradeType,
     val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+    val workCategory: QuoteWorkCategory = QuoteWorkCategory.CONSTRUCTION,
     val scopeSummary: String,
     val dimensionSummary: String,
     val lineItems: List<LineItemDraft>,

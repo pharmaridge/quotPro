@@ -277,7 +277,7 @@ fun AdminUsersScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Tap any KPI card above to jump straight to that account group. Quote Ridge enforces cycle quote quotas, expiry dates, and active device caps centrally across all 9 trades (${TradeType.entries.joinToString(", ") { it.shortTitle }}).",
+                                text = "Tap any KPI card above to jump straight to that account group. Quote Ridge enforces cycle quote quotas, expiry dates, and active device caps centrally across all ${TradeType.entries.size} trades (${TradeType.entries.joinToString(", ") { it.shortTitle }}).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

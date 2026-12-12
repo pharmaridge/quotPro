@@ -16,8 +16,10 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.UserSession
+import com.example.data.repository.QuotationRepository
 import com.example.domain.model.BlockDamageSummary
 import com.example.domain.model.LineItemCategory
+import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.TradeType
 import com.example.util.Formatters
 import org.json.JSONObject
@@ -88,6 +90,10 @@ object QuotePdfGenerator {
         }
 
         // Client & Project Summary Box
+        val (parsedMode, parsedCategory) = QuotationRepository.parseQuoteClassification(
+            blockSummaryJson = quote.blockSummaryJson,
+            materialsSubtotal = quote.materialsSubtotal
+        )
         val tradeTitle = TradeType.entries.find { it.name == quote.tradeType }?.title ?: quote.tradeType
         val customer = details.customerProfile
         val projectTitle = details.project?.title?.takeIf { it.isNotBlank() } ?: quote.title
@@ -95,6 +101,7 @@ object QuotePdfGenerator {
             canvas = canvas,
             startY = y,
             tradeTitle = tradeTitle,
+            classificationLabel = "${parsedMode.shortLabel} • ${parsedCategory.shortLabel}",
             title = projectTitle,
             scopeSummary = quote.scopeSummary,
             dimensionSummary = quote.dimensionSummary,
@@ -139,7 +146,7 @@ object QuotePdfGenerator {
 
         // Stage-by-Stage Section Title (each stage renders its heading strictly ABOVE its own table)
         ensureSpace(78f)
-        val scheduleHeading = if (clientChecklist.isNotEmpty() && quote.materialsSubtotal <= 0.0) {
+        val scheduleHeading = if (parsedMode == QuoteExecutionMode.LABOR_ONLY && quote.materialsSubtotal <= 0.0) {
             "STAGE-BY-STAGE WORKMANSHIP SCHEDULE"
         } else {
             "STAGE-BY-STAGE BILL OF QUANTITIES & WORKMANSHIP"
@@ -438,6 +445,7 @@ object QuotePdfGenerator {
         canvas: Canvas,
         startY: Float,
         tradeTitle: String,
+        classificationLabel: String,
         title: String,
         scopeSummary: String,
         dimensionSummary: String,
@@ -451,6 +459,7 @@ object QuotePdfGenerator {
     ): Float {
         val cleanScope = stripBrackets(scopeSummary)
         val cleanDims = stripBrackets(dimensionSummary)
+        val metaLine = "$classificationLabel  •  Start: ${Formatters.formatDate(startDateEpoch)}  •  Crew: $workerCount"
         val clientExtraLines = listOfNotNull(
             clientCompany.takeIf { it.isNotBlank() },
             clientPhone.takeIf { it.isNotBlank() }?.let { "Tel: $it" },
@@ -461,8 +470,9 @@ object QuotePdfGenerator {
         val dimTextHeight = measureTextHeight(cleanDims, CONTENT_WIDTH - 92f, 8.3f)
         val scopeHeight = measureTextHeight(cleanScope, 255f, 8.5f)
         val titleHeight = measureTextHeight(title, 255f, 9.5f)
-        val topSectionHeight = maxOf(clientExtraHeight + 16f, titleHeight + scopeHeight + 24f)
-        val boxHeight = maxOf(104f, 44f + topSectionHeight + dimTextHeight + 12f)
+        val metaHeight = measureTextHeight(metaLine, 255f, 8.3f)
+        val topSectionHeight = maxOf(clientExtraHeight + 16f, titleHeight + scopeHeight + metaHeight + 20f)
+        val boxHeight = maxOf(108f, 44f + topSectionHeight + dimTextHeight + 12f)
 
         val boxRect = RectF(MARGIN_X, startY, PAGE_WIDTH - MARGIN_X, startY + boxHeight)
         canvas.drawRoundRect(boxRect, 4f, 4f, Paint().apply { color = COLOR_SURFACE_SUBTLE })
@@ -497,11 +507,13 @@ object QuotePdfGenerator {
         canvas.drawText("PROJECT SCOPE ($tradeTitle)".uppercase(), midX, startY + 17f, labelPaint)
         drawWrappedText(canvas, title, midX, startY + 22f, 255f, valuePaint)
         drawWrappedText(canvas, cleanScope, midX, startY + 25f + titleHeight, 255f, bodyPaint)
-        canvas.drawText(
-            "Start Date: ${Formatters.formatDate(startDateEpoch)}  •  Crew: $workerCount worker(s)",
-            midX,
-            startY + 28f + titleHeight + scopeHeight + 8f,
-            bodyPaint
+        drawWrappedText(
+            canvas = canvas,
+            text = metaLine,
+            x = midX,
+            y = startY + 29f + titleHeight + scopeHeight,
+            maxWidth = 255f,
+            paint = bodyPaint
         )
 
         val dimY = startY + 42f + topSectionHeight
@@ -810,6 +822,11 @@ object QuotePdfGenerator {
         prepareSpace: (Float) -> Pair<Canvas, Float>
     ): Float {
         val q = details.quotation
+        val (parsedMode, parsedCat) = QuotationRepository.parseQuoteClassification(
+            blockSummaryJson = q.blockSummaryJson,
+            materialsSubtotal = q.materialsSubtotal
+        )
+        val isPureLaborOnly = parsedMode == QuoteExecutionMode.LABOR_ONLY && q.materialsSubtotal <= 0.0
         val itemizedLaborSum = details.items
             .filter { it.category == LineItemCategory.LABOR.name }
             .sumOf { it.totalPrice }
@@ -818,7 +835,7 @@ object QuotePdfGenerator {
 
         val breakdownRows = mutableListOf(
             "All Stages Combined Total" to Formatters.formatNairaPdf(allStagesCombined),
-            "Materials Portion" to Formatters.formatNairaPdf(q.materialsSubtotal)
+            (if (isPureLaborOnly) "Materials Portion (Client-Supplied)" else "Materials Portion") to Formatters.formatNairaPdf(q.materialsSubtotal)
         )
         if (q.servicesSubtotal > 0) {
             breakdownRows.add("Extra Services Portion" to Formatters.formatNairaPdf(q.servicesSubtotal))
@@ -917,8 +934,13 @@ object QuotePdfGenerator {
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
+        val totalSubText = if (isPureLaborOnly) {
+            "Workmanship + Logistics (${parsedCat.shortLabel} • Net Payable)"
+        } else {
+            "Materials + Workmanship + Logistics (${parsedCat.shortLabel} • Net Payable)"
+        }
         canvas.drawText("FINAL GRAND TOTAL (ALL STAGES)", MARGIN_X + 14f, drawY + boxH - 27f, totalLabel)
-        canvas.drawText("Materials + Workmanship + Logistics (Net Payable)", MARGIN_X + 14f, drawY + boxH - 13f, totalSubLabel)
+        canvas.drawText(totalSubText, MARGIN_X + 14f, drawY + boxH - 13f, totalSubLabel)
         canvas.drawText(Formatters.formatNairaPdf(q.grandTotal), PAGE_WIDTH - MARGIN_X - 14f, drawY + boxH - 18f, totalVal)
 
         return drawY + boxH + 14f

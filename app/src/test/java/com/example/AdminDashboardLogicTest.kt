@@ -324,14 +324,15 @@ class AdminDashboardLogicTest {
     }
 
     @Test
-    fun defaultVerticalsCsvAndParserIncludeAllNineVerticals() {
+    fun defaultVerticalsCsvAndParserIncludeAllTenVerticals() {
         val parsed = parseAllowedVerticalsCsv(DEFAULT_VERTICALS_CSV)
         assertEquals(TradeType.entries.size, parsed.size)
+        assertTrue(parsed.contains("IRON_BENDING"))
         assertTrue(parsed.contains("TILING"))
         assertTrue(parsed.contains("POP"))
 
-        val subset = parseAllowedVerticalsCsv("tiling, pop, unknown_trade")
-        assertEquals(listOf("TILING", "POP"), subset)
+        val subset = parseAllowedVerticalsCsv("iron_bending, tiling, pop, unknown_trade")
+        assertEquals(listOf("IRON_BENDING", "TILING", "POP"), subset)
     }
 
     @Test

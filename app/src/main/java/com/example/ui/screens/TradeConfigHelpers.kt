@@ -230,32 +230,62 @@ private fun tierGuideFor(
         )
     }
 
-    TradeType.ROOFING_WOOD -> when (tier) {
+    TradeType.IRON_BENDING -> when (tier) {
         PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
-            badge = "Carpenter & Roofer Yard Rule",
-            buyingFocus = "Pick dry Opepe/Iroko (avoid wet whitewood), soak wall-plates in Solignum, and verify aluminum sheet meterage.",
+            badge = "Iron Bender Yard & Cage Rule",
+            buyingFocus = "Count full 12m (40ft) Y10/Y12/Y16/Y20 main bars, Y8 stirrup links & full 25kg binding wire coils before cutting.",
             checkpoints = listOf(
-                "Stage 1 (Timber & Treatment): Count 12ft/16ft 2x6, 2x4 & 2x3 lengths and brush Solignum on all wood.",
-                "Stage 2 (Kingpost Trusses): Set trusses evenly (max ~1200mm gap) & tie wall-plate firmly to concrete beam.",
-                "Stage 3–4 (Purlins & Sheets): Nail purlins straight on chalk line; lap sheets one flute over & silicone ridge caps."
+                "Stage 1 (Cut & Stirrups): Bend Y8/Y10 rectangular rings tight to column/lintel size with 135° hooks.",
+                "Stage 2 (Cage Tie): Bind Y12/Y16 main bars firmly with doubled binding wire and 25–50mm cement biscuit spacers.",
+                "Stage 3 (Site Placement): Lower cages into carpenter formwork / footings cleanly before concrete pour starts."
             )
         )
         PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
-            badge = "Foreman Truss & Gauge QC",
-            buyingFocus = "Reject warped Obeche on main rafters; inspect 0.55mm/0.70mm sheet stamp & keep purlins <= 900mm so sheets don't oil-can.",
+            badge = "Foreman Rebar & Stirrup QA",
+            buyingFocus = "Verify real TMT bar ribbing & nominal diameter; lock >=40D lap splices and keep Y8 stirrup spacing tight near supports.",
             checkpoints = listOf(
-                "Stage 1 (Sawmill Pick): Straight seasoned Opepe/Iroko hardwood, Solignum dip & galvanized tie straps.",
-                "Stage 2 (Carcass): Hip/valley jacks plumbed to ridge board; hurricane straps anchored into RC roof beam.",
-                "Stage 3–4 (Roof Cover): Digital micrometer sheet gauge check at site gate, EPDM washers & sealed flashing."
+                "Stage 1 (Yard Audit): Separate Y12/Y16 high-tensile main steel from Y8 link coils; optimize 12m bar cut schedules.",
+                "Stage 2 (Fabrication): Enforce 135° seismic hooks on Y8 stirrups, biscuit cover blocks & chair supports for top slab steel.",
+                "Stage 3 (Pour Sign-Off): Check column starter alignment, clear cover inside formwork boxing & tie top/bottom slab mats."
             )
         )
         PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
-            badge = "QS / Engineer Timber & Cladding Spec",
-            buyingFocus = "Digital-caliper verify 0.55–0.70mm (SWG 22) coil gauge / stone-coated tile coating; season hardwood trusses @ <=1200mm centers.",
+            badge = "COREN / BS 4449 Rebar Spec",
+            buyingFocus = "BS 4449 Grade B500B ribbed TMT steel (Y10–Y20), D²/162 kg/m mass audit, >=40D tension laps & concrete cover spacers.",
             checkpoints = listOf(
-                "Stage 1 (Timber QA): BS 5268 stress-grade hardwood inspection, moisture content check & full Solignum treatment.",
-                "Stage 2 (Structural Framing): Gusseted kingpost joints, wall-plate anchor bolts/straps into lintel beam & wind bracing.",
-                "Stage 3–4 (Envelope Test): Micrometer sheet verification, purlin line laser-check, EPDM screws & zero-daylight ridge inspection."
+                "Stage 1 (BBS & Mill QA): Verify nominal rod diameter/mass (D²/162 kg/m), bend-rebend ductility & BS 8666 cut optimization.",
+                "Stage 2 (Cage Assembly): 135° closed links @ specified c/c, stagger column starter laps >=40D & slab chairs @ 1.0m grid.",
+                "Stage 3 (Pre-Pour Check): 25–50mm mortar spacer biscuits clear of wood formwork, wire tails bent inward & cleanliness check."
+            )
+        )
+    }
+
+    TradeType.ROOFING_WOOD -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Carpenter, Roof & Formwork Rule",
+            buyingFocus = "Pick dry Opepe/Iroko (avoid wet whitewood), Solignum for roofs, or 1×12 planks / 18mm marine boards + bamboo props for concrete boxing.",
+            checkpoints = listOf(
+                "Stage 1 (Timber / Boards): Count 12ft/16ft roof wood OR 1×12/marine boards, 2×4 walers & bamboo props.",
+                "Stage 2 (Erection / Boxing): Set roof trusses <=1200mm c/c OR plumb & brace concrete formwork tight around rebar cages.",
+                "Stage 3–4 (Sheets / Pour Prep): Silicone ridge caps & check EPDM screws OR brush mould release oil & check wedges."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Foreman Truss, Gauge & Shuttering QC",
+            buyingFocus = "Inspect 0.55mm/0.70mm sheet stamp for roofs; for concrete formwork keep bamboo props <=900mm c/c and seal board joints.",
+            checkpoints = listOf(
+                "Stage 1 (Sawmill Pick): Straight seasoned hardwood, Solignum dip, OR flat 18mm marine boards & straight 2×4 walers.",
+                "Stage 2 (Framing / Shuttering): Anchor hurricane straps into RC roof beam OR clamp column/beam boxes plumb against kickers.",
+                "Stage 3–4 (Sign-Off): Micrometer sheet check OR level decking boards, wedge props & oil faces prior to concrete pour."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "QS / Engineer Timber & Formwork Spec",
+            buyingFocus = "Digital-caliper verify 0.55–0.70mm sheet coil gauge; BS 5975 formwork bracing (2×4 walers, <=900mm props) for wet concrete load.",
+            checkpoints = listOf(
+                "Stage 1 (Material QA): BS 5268 hardwood grading OR 18mm film-faced marine plywood / 1×12 shuttering reuse audit.",
+                "Stage 2 (Structural Carpentry): Gusseted kingpost joints & hurricane straps OR plumb verticality <=3mm & leak-tight joint taping.",
+                "Stage 3–4 (Pre-Close / Pour QA): Laser purlin/ridge line OR prop wedge check, mould oil & 7–14 day soffit striking control."
             )
         )
     }

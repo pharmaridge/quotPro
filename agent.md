@@ -28,7 +28,7 @@ Mandatory. This protocol governs every task on the **Quote Ridge** Android codeb
 
 ## 1. The Six Modules of Quote Ridge
 
-Quote Ridge is a Nigerian construction, artisan, and engineering quotation platform built in **Kotlin + Jetpack Compose (Material 3)** with **Room (`version = 9`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, and **Supabase PostgreSQL `SECURITY DEFINER` RPCs (Retrofit/Moshi)**.
+Quote Ridge is a Nigerian construction, artisan, and engineering quotation platform built in **Kotlin + Jetpack Compose (Material 3)** with **Room (`version = 10`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, and **Supabase PostgreSQL `SECURITY DEFINER` RPCs (Retrofit/Moshi)**.
 
 ### Quick Map (Use for Step 2)
 
@@ -44,10 +44,10 @@ Quote Ridge is a Nigerian construction, artisan, and engineering quotation platf
 ### Detailed File Ownership
 
 - **M1 (`com.example.domain.*`, `ui.viewmodel.QuoteViewModel`, `QuoteBuilderScreen.kt`, `TradeConfigSections.kt`)**:
-  - `domain/model/TradeModels.kt` — `TradeType` (9 verticals: Aluminum, Welding, Blockwork, Roofing & Wood, Electrical, Plumbing, Solar, Tiling, P.O.P.), `QuoteExecutionMode` (Materials+Labor, Labor-Only, Maintenance), vertical inputs & configs, `MaintenanceCatalog`.
-  - `domain/model/GeometryQuantityModels.kt` — pure geometric/quantity results for Blockwork, Roofing & Wood, Aluminum, Welding, Electrical, Plumbing, Solar, Tiling, and P.O.P.
-  - `domain/calculator/QuotationCalculator.kt` — deterministic stage-by-stage BOQ builder across all 9 verticals, Labor-Only, and Maintenance workflows.
-  - `domain/calculator/MaterialQuantityEstimator.kt` — Nigerian quantity estimators (centerline foundation diggers per linear meter, concrete footing mixes, 5"/6"/9" sandcrete blocks with `(+/-)` damage buffers, cement/sharp sand/granite, cables/breakers, PPR/PVC runs, PV arrays/inverters/LiFePO4 banks, porcelain/ceramic tile cartons + adhesive/screed, POP casting powder/filasse/gypsum boards).
+  - `domain/model/TradeModels.kt` — `TradeType` (10 verticals: Aluminum, Welding, Blockwork, Iron Bending, Roofing & Wood / Concrete Formwork, Electrical, Plumbing, Solar, Tiling, P.O.P.), `QuoteExecutionMode` (Materials + Labor, Labor), `QuoteWorkCategory` (Construction, Maintenance), vertical inputs & configs, `MaintenanceCatalog`.
+  - `domain/model/GeometryQuantityModels.kt` — pure geometric/quantity results for Blockwork, Iron Bending, Roofing & Wood (incl. Concrete Formwork), Aluminum, Welding, Electrical, Plumbing, Solar, Tiling, and P.O.P.
+  - `domain/calculator/QuotationCalculator.kt` — deterministic stage-by-stage BOQ builder across all 10 verticals, Labor-Only, and Maintenance workflows (`Materials + Labor` & `Labor Only`).
+  - `domain/calculator/MaterialQuantityEstimator.kt` — Nigerian quantity estimators (centerline foundation diggers per linear meter, concrete footing mixes, 5"/6"/9" sandcrete blocks with `(+/-)` damage buffers, cement/sharp sand/granite, BS 4449 `D²/162` Y8/Y10/Y12/Y16/Y20 rebar cages & stirrups, `1×12` / `18mm Marine Board` concrete formwork boxing & shoring props, cables/breakers, PPR/PVC runs, PV arrays/inverters/LiFePO4 banks, porcelain/ceramic tile cartons + adhesive/screed, POP casting powder/filasse/gypsum boards).
   - `ui/viewmodel/QuoteViewModel.kt`, `ui/screens/QuoteBuilderScreen.kt`, `ui/screens/TradeConfigSections.kt`.
 
 - **M2 (`MarketRatesScreen.kt`, Catalog & Service DAOs)**:
@@ -75,7 +75,7 @@ Quote Ridge is a Nigerian construction, artisan, and engineering quotation platf
 
 - **M6 (`MainActivity.kt`, `AppDatabase.kt`, `Entities.kt`, `SessionPreferences.kt`, `Supabase*`, `QuotationRepository.kt`, `supabase/schema.sql`, `ui/theme/*`, `ui/components/*`)**:
   - `MainActivity.kt` — root navigation state (`Screen`), `BackHandler`, offline/quota enforcement dialog triggers, theme mode wiring.
-  - `data/local/Entities.kt` & `AppDatabase.kt` (`version = 9`, `MIGRATION_3_4` through `MIGRATION_8_9`, `fallbackToDestructiveMigration`).
+  - `data/local/Entities.kt` & `AppDatabase.kt` (`version = 10`, `MIGRATION_3_4` through `MIGRATION_9_10`, `fallbackToDestructiveMigration`).
   - `data/local/SessionPreferences.kt` — `user_id`, `session_token`, `is_admin`, `quotes_used`, `pending_offline_quote_count`, `admin_setup_completed`, `dark_theme`.
   - `data/remote/SupabaseApi.kt`, `data/remote/SupabaseClient.kt`, `data/remote/SupabaseModels.kt`.
   - `data/repository/QuotationRepository.kt` — transactional Room persistence + server quota consumption (`consume_quote_quota`) + offline delta buffer sync.

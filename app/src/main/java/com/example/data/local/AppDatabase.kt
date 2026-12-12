@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         ArtisanServiceEntity::class,
         LocalAccountEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -181,6 +181,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE `local_accounts`
+                    SET `allowedVerticals` = '$DEFAULT_VERTICALS_CSV'
+                    WHERE `role` = 'ADMIN'
+                       OR TRIM(`allowedVerticals`) = ''
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP'
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -196,7 +211,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
@@ -228,6 +244,7 @@ abstract class AppDatabase : RoomDatabase() {
                     val category = when {
                         key.startsWith("alum_") -> "Aluminum"
                         key.startsWith("weld_") -> "Welding"
+                        key.startsWith("iron_") -> "Iron Bending"
                         key.startsWith("wood_") || key.startsWith("roof_") || key.startsWith("carpenter_") -> "Woodwork & Roofing"
                         key.startsWith("elec_") -> "Electrical"
                         key.startsWith("plumb_") -> "Plumbing"
@@ -249,11 +266,13 @@ abstract class AppDatabase : RoomDatabase() {
                         key.endsWith("_roll") -> "roll"
                         key.endsWith("_5kg") || key.endsWith("_pack") -> "pack"
                         key.endsWith("_coil") -> "coil"
+                        key.endsWith("_prop") -> "pole"
                         key == "pop_gypsum_board_4x8" -> "board"
-                        key.endsWith("_4x8") -> "sheet"
+                        key.endsWith("_4x8") || key.endsWith("_18mm") -> "sheet"
                         key.endsWith("_lot") -> "lot"
                         key.endsWith("_m") -> "meter"
                         key.endsWith("_avg") -> "point"
+                        key.endsWith("_bar_labor") -> "bar"
                         key.endsWith("_450w") || key.endsWith("_550w") -> "panel"
                         key.startsWith("block_") -> "block"
                         else -> "unit"
@@ -338,6 +357,26 @@ abstract class AppDatabase : RoomDatabase() {
                 ),
                 ArtisanServiceEntity(
                     ownerUserId = "SYSTEM",
+                    serviceCode = "svc_iron_bbs",
+                    name = "Bar Bending Schedule (BBS) & Cut-Optimization Audit",
+                    tradeCategory = "Iron Bending",
+                    description = "BS 4449 cut-list preparation to minimize 12m rebar off-cut wastage on site",
+                    unitLabel = "drawing",
+                    unitPriceNgn = 28000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_iron_spacer_qa",
+                    name = "Pre-Cast Rebar Cover & Binding Wire Inspection",
+                    tradeCategory = "Iron Bending",
+                    description = "Check concrete cover spacers, starter lap lengths & stirrup hook ties prior to casting",
+                    unitLabel = "stage",
+                    unitPriceNgn = 18000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
                     serviceCode = "svc_roof_treatment",
                     name = "Timber Anti-Termite Dipping & Treatment",
                     tradeCategory = "Woodwork & Roofing",
@@ -345,6 +384,16 @@ abstract class AppDatabase : RoomDatabase() {
                     unitLabel = "bundle",
                     unitPriceNgn = 15000.0,
                     estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_roof_formwork_prop",
+                    name = "Decking Shuttering Bracing & Post-Cure De-Propping",
+                    tradeCategory = "Woodwork & Roofing",
+                    description = "Plumb alignment of formwork boxing, heavy prop wedging & controlled striking after 14–21 days",
+                    unitLabel = "stage",
+                    unitPriceNgn = 35000.0,
+                    estimatedDays = 2
                 ),
                 ArtisanServiceEntity(
                     ownerUserId = "SYSTEM",

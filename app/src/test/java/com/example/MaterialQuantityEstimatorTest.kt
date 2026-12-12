@@ -374,6 +374,90 @@ class MaterialQuantityEstimatorTest {
         assertEquals(0, solarPvOnly.inverterUnits)
         assertTrue(solarPvOnly.pvTwinCable6mmMeters > 0.0)
     }
+
+    @Test
+    fun ironBendingQuantitiesCalculateD2Over162WeightAndRespectCustomPhases() {
+        val full = MaterialQuantityEstimator.estimateIronBendingQuantities(
+            IronBendingConfig(
+                primaryGrade = IronBendingPrimaryGrade.Y12_STANDARD,
+                stirrupGrade = IronBendingStirrupGrade.Y8_STANDARD,
+                footingPadCount = 10,
+                groundBeamMeters = 40.0,
+                columnCount = 12,
+                columnHeightMeters = 3.2,
+                barsPerColumn = 4,
+                lintelAndRingBeamMeters = 48.0,
+                deckingSlabAreaSqM = 100.0,
+                slabBarSpacingMm = 200.0,
+                staircaseFlights = 1,
+                stirrupSpacingMm = 175.0
+            )
+        )
+        assertTrue(full.footingPrimaryBars12m > 0.0)
+        assertTrue(full.columnMainBars12m > 0.0)
+        assertTrue(full.lintelBeamMainBars12m > 0.0)
+        assertTrue(full.slabAndStairBars12m > 0.0)
+        assertTrue(full.totalPrimaryBars12m > 40.0)
+        assertTrue(full.totalStirrupBars12m > 10.0)
+        assertTrue(full.bindingWireRolls >= 1.0)
+        val expectedWeight = (full.totalPrimaryBars12m * IronBendingPrimaryGrade.Y12_STANDARD.kgPer12mBar) +
+            (full.totalStirrupBars12m * IronBendingStirrupGrade.Y8_STANDARD.kgPer12mBar)
+        assertEquals(expectedWeight, full.totalSteelWeightKg, 1.0)
+
+        val pillarsOnly = MaterialQuantityEstimator.estimateIronBendingQuantities(
+            IronBendingConfig(
+                primaryGrade = IronBendingPrimaryGrade.Y16_HEAVY,
+                customPhases = setOf(IronBendingPhase.COLUMNS_PILLARS),
+                columnCount = 8,
+                barsPerColumn = 6
+            )
+        )
+        assertEquals(0.0, pillarsOnly.footingPrimaryBars12m, 0.01)
+        assertEquals(0.0, pillarsOnly.lintelBeamMainBars12m, 0.01)
+        assertEquals(0.0, pillarsOnly.slabAndStairBars12m, 0.01)
+        assertTrue(pillarsOnly.columnMainBars12m > 0.0)
+        assertTrue(pillarsOnly.columnStirrupBars12m > 0.0)
+    }
+
+    @Test
+    fun roofingWoodFormworkQuantitiesSupport1x12PlanksAnd18mmMarineBoard() {
+        val plankQty = MaterialQuantityEstimator.estimateRoofingWoodQuantities(
+            RoofingWoodConfig(
+                approach = RoofingApproach.CONCRETE_FORMWORK_ONLY,
+                scope = RoofingScope.CONCRETE_FORMWORK_SHUTTERING,
+                formworkBoardMaterial = FormworkBoardMaterial.HARDWOOD_PLANKS_1X12,
+                formworkReuseCycles = 1,
+                formworkColumnCount = 12,
+                formworkColumnHeightMeters = 3.0,
+                formworkBeamLintelMeters = 45.0,
+                formworkDeckingAreaSqM = 80.0,
+                formworkStairFlights = 1,
+                includeFormworkPropsAndOil = true
+            )
+        )
+        assertTrue(plankQty.formworkContactAreaSqM > 100.0)
+        assertTrue(plankQty.formworkHardwood1x12Planks > 20.0)
+        assertEquals(0.0, plankQty.formworkMarineBoards18mm, 0.01)
+        assertTrue(plankQty.formworkBambooProps > 10.0)
+        assertTrue(plankQty.formworkReleaseOilTins4L >= 1.0)
+
+        val marineReusedQty = MaterialQuantityEstimator.estimateRoofingWoodQuantities(
+            RoofingWoodConfig(
+                approach = RoofingApproach.CONCRETE_FORMWORK_ONLY,
+                scope = RoofingScope.CONCRETE_FORMWORK_SHUTTERING,
+                formworkBoardMaterial = FormworkBoardMaterial.MARINE_BOARD_18MM,
+                formworkReuseCycles = 3,
+                formworkColumnCount = 12,
+                formworkColumnHeightMeters = 3.0,
+                formworkBeamLintelMeters = 45.0,
+                formworkDeckingAreaSqM = 80.0,
+                formworkStairFlights = 1
+            )
+        )
+        assertEquals(0.0, marineReusedQty.formworkHardwood1x12Planks, 0.01)
+        assertTrue(marineReusedQty.formworkMarineBoards18mm >= 10.0)
+        assertEquals(plankQty.formworkContactAreaSqM, marineReusedQty.formworkContactAreaSqM, 0.01)
+    }
 }
 
 
