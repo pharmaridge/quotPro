@@ -21,7 +21,7 @@
    - `stripBrackets(...)` strips any `[` or `]` artifacts from BOQ item descriptions/specs.
    - Client-Supplied Material Readiness Checklists draw crisp vector checkboxes via Android `Canvas` instead of literal `[]` text.
 4. **Personal Business Branding Stamp**:
-   - Stamped with the signed-in **Artisan / Site Engineer** `businessName`, `fullName`, `businessPhone`, `businessAddress` (never overwriting with App Owner/Admin identity unless no subscriber brand is present).
+   - Stamped with the signed-in **Artisan / Engineer** `businessName`, `fullName`, `businessPhone`, `businessAddress` (never overwriting with App Owner/Admin identity unless no subscriber brand is present).
 5. **Quote Lifecycle & Actions**:
    - `QuoteDetailScreen` supports native `PdfRenderer` multi-page preview, Android `PrintManager` print/save, `FileProvider` external PDF sharing, status transitions (`DRAFT`, `SENT`, `APPROVED`), inline item qty/price overrides, notes editing, and quote duplication (subject to remaining subscriber quota).
 
@@ -35,10 +35,11 @@
 | 2026-12-10 | Completed post-save BOQ & schedule CRUD: saved line-item delete confirmation dialog, category (`MATERIAL`/`LABOR`/`SERVICE`/`DAMAGES_PLUS`/`DAMAGES_MINUS`) & work-stage reassignment with `zeroLaborWhenNoLaborItems` safeguard, clickable `EditSavedStageDialog` (`stageName`, `durationDays`, `milestonePercent`) syncing `QuotationItemEntity.stageName`, & `EditSavedQuoteHeaderDialog` project/client relinking + `scopeSummary`/`dimensionSummary` | `QuoteDetailScreen.kt`, `QuoteLineItemDialogs.kt`, `QuotationRepository.kt`, `QuoteViewModel.kt`, `MainActivity.kt`, `QuotationCalculatorTest.kt` | Expose every editable `QuotationEntity`, `QuotationItemEntity`, and `ProjectStageEntity` column post-save safely | Worked |
 | 2026-12-10 | Enforced `minimumInteractiveComponentSize()` (>=48dp touch targets) on `PdfPreviewDialog` `Open` and `Share PDF` action buttons during UI accessibility audit | `QuoteDetailScreen.kt` | Accessibility audit flagged preview dialog footer buttons below 48dp floor | Worked |
 | 2026-12-11 | Updated `QuotePdfGenerator` & `QuoteDetailScreen` via `QuotationRepository.parseQuoteClassification` to display Two-Level Supply + Category (`Materials + Labor • Construction/Maintenance` or `Labor • Construction/Maintenance`), client-supplied labels in Labor-Only Maintenance/Construction, while keeping bold white-on-black `FINAL GRAND TOTAL` | `QuotePdfGenerator.kt`, `QuoteDetailScreen.kt`, `QuotationRepository.kt` | Ensure saved/revised quotes and exported A4 PDFs stay consistent across Two-Level modes and legacy Maintenance rows | Worked |
+| 2026-12-12 | Updated `QuotePdfGenerator.drawFinancialSummary` grand total banner to crisp **bold black ink (`#000000`) on pure white (`#FFFFFF`) background** (`2.2f` black border), added stitched PNG export (`renderPdfToStitchedPngFile`), zero-permission `MediaStore` save (`saveExportToDevicePublicFolder` to Downloads/Pictures), and `QuoteDetailScreen` Print / Save PDF / Save PNG / Share PDF / Share PNG bottom sheet & preview dialog buttons | `QuotePdfGenerator.kt`, `QuoteViewModel.kt`, `QuoteDetailScreen.kt`, `MainActivity.kt` | Ensure final payable figure prints sharply in black ink on white paper and users can save, print, or share both multi-page PDF and high-res PNG | Worked |
 
 ## 4. Protected Fixes
 - **Monochrome Stage-Above-Table PDF Layout**: Stage summaries stay outside line-item tables, every stage prints its distinct total plus grand final total, and zero `[]` characters appear anywhere in the generated PDF.
-- **Subscriber Branding Isolation**: Generated PDFs display the Artisan/Site Engineer's business identity rather than the platform owner's details.
+- **Subscriber Branding Isolation**: Generated PDFs display the Artisan/Engineer's business identity rather than the platform owner's details.
 
 ## 5. Cross-Module Impact
 - Reads `QuotationWithDetails`, `CustomerProfileEntity`, `ProjectEntity`, `QuoteStageEntity`, and `QuotationItemEntity` produced by **M1/M5/M6**.

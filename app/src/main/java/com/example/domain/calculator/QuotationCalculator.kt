@@ -5623,6 +5623,117 @@ object QuotationCalculator {
         )
     }
 
+    fun calculateManualDraft(
+        tradeType: TradeType,
+        executionMode: QuoteExecutionMode,
+        workCategory: QuoteWorkCategory,
+        manualRows: List<ManualDraftRow>,
+        startDateEpoch: Long,
+        workerCount: Int,
+        logisticsFee: Double,
+        stageDurationOverrides: Map<Int, Int> = emptyMap(),
+        existingStages: List<StageEstimateDraft> = emptyList()
+    ): CalculatedQuoteDraft {
+        val defaultStageNames = manualStageNamesFor(tradeType, workCategory)
+        val stageNameLookup = mutableMapOf(
+            0 to "Optional Site & Engineering Services",
+            1 to defaultStageNames.first,
+            2 to defaultStageNames.second,
+            3 to defaultStageNames.third
+        )
+        existingStages.forEach { st ->
+            if (st.stageOrder > 0 && st.stageName.isNotBlank()) {
+                stageNameLookup[st.stageOrder] = st.stageName
+            }
+        }
+
+        val activeItems = manualRows.mapNotNull { row ->
+            val trimmedName = row.name.trim()
+            if (trimmedName.isBlank() && row.unitPrice <= 0.0) return@mapNotNull null
+            val resolvedName = trimmedName.ifBlank { "Manual ${row.category.label}" }
+            val stageOrder = if (row.category == LineItemCategory.SERVICE && row.stageOrder !in 1..3) {
+                0
+            } else {
+                row.stageOrder.coerceIn(0, 3)
+            }
+            val stageName = row.stageName.trim().ifBlank {
+                stageNameLookup[stageOrder] ?: if (stageOrder == 0) "Optional Site & Engineering Services" else "Stage $stageOrder"
+            }
+            LineItemDraft(
+                id = "manual::${row.id}",
+                category = row.category,
+                name = resolvedName,
+                specification = row.specification.trim(),
+                quantity = row.quantity.coerceAtLeast(0.0),
+                unit = row.unit.trim().ifBlank { "unit" },
+                unitPrice = row.unitPrice.coerceAtLeast(0.0),
+                stageOrder = stageOrder,
+                stageName = stageName
+            )
+        }
+
+        val referencedPositiveStages = activeItems
+            .map { it.stageOrder }
+            .filter { it in 1..3 }
+            .ifEmpty {
+                if (existingStages.isNotEmpty()) existingStages.map { it.stageOrder } else listOf(1)
+            }
+            .distinct()
+            .sorted()
+
+        val stageSpecs = referencedPositiveStages.mapIndexed { idx, order ->
+            val existing = existingStages.find { it.stageOrder == order }
+            val days = stageDurationOverrides[order] ?: existing?.durationDays ?: 2
+            val title = existing?.stageName?.takeIf { it.isNotBlank() }
+                ?: stageNameLookup[order]
+                ?: "Stage $order"
+            val baseShare = 100 / referencedPositiveStages.size
+            val remainder = 100 % referencedPositiveStages.size
+            val pct = existing?.milestonePercent ?: (baseShare + if (idx == referencedPositiveStages.lastIndex) remainder else 0)
+            Triple(order, title, days.coerceIn(1, 365) to pct)
+        }
+
+        var cumulativeDays = 0
+        val builtStages = stageSpecs.map { (order, title, daysAndPct) ->
+            val (days, pct) = daysAndPct
+            cumulativeDays += days
+            StageEstimateDraft(
+                stageOrder = order,
+                stageName = title,
+                durationDays = days,
+                milestonePercent = pct,
+                estimatedCompletionEpoch = startDateEpoch + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
+            )
+        }
+
+        val laborTotal = activeItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val laborCount = activeItems.count { it.category == LineItemCategory.LABOR }
+        val matCount = activeItems.count { it.category == LineItemCategory.MATERIAL }
+        val svcCount = activeItems.count { it.category == LineItemCategory.SERVICE }
+        val adjCount = activeItems.count { it.category == LineItemCategory.DAMAGES_PLUS || it.category == LineItemCategory.DAMAGES_MINUS }
+
+        val dimParts = buildList {
+            if (laborCount > 0) add("$laborCount workmanship")
+            if (matCount > 0) add("$matCount materials")
+            if (svcCount > 0) add("$svcCount services")
+            if (adjCount > 0) add("$adjCount adjustments")
+        }.joinToString(" • ").ifBlank { "Manual entry draft" }
+
+        return CalculatedQuoteDraft(
+            tradeType = tradeType,
+            executionMode = executionMode,
+            workCategory = workCategory,
+            draftingMode = QuoteDraftingMode.MANUAL,
+            scopeSummary = "Manual Entry • ${tradeType.shortTitle} (${executionMode.shortLabel} • ${workCategory.shortLabel})",
+            dimensionSummary = dimParts,
+            lineItems = activeItems,
+            stages = builtStages,
+            workerCount = workerCount.coerceAtLeast(1),
+            laborFee = laborTotal,
+            logisticsFee = logisticsFee.coerceAtLeast(0.0)
+        )
+    }
+
     private fun buildStages(
         startDateEpoch: Long,
         specs: List<Triple<String, Int, Int>>

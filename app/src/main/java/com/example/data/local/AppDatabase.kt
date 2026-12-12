@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         ArtisanServiceEntity::class,
         LocalAccountEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -196,6 +196,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE `artisan_services`
+                    SET `tradeCategory` = 'General Engineering',
+                        `name` = CASE
+                            WHEN `serviceCode` = 'svc_site_supervision'
+                                OR `name` = 'Site Engineer Structural Inspection & QA Sign-Off'
+                            THEN 'Engineer Structural Inspection & QA Sign-Off'
+                            ELSE `name`
+                        END
+                    WHERE `tradeCategory` = 'Site Engineering'
+                       OR `serviceCode` = 'svc_site_supervision'
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -212,7 +231,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
@@ -488,8 +508,8 @@ abstract class AppDatabase : RoomDatabase() {
                 ArtisanServiceEntity(
                     ownerUserId = "SYSTEM",
                     serviceCode = "svc_site_supervision",
-                    name = "Site Engineer Structural Inspection & QA Sign-Off",
-                    tradeCategory = "Site Engineering",
+                    name = "Engineer Structural Inspection & QA Sign-Off",
+                    tradeCategory = "General Engineering",
                     description = "Reinforcement check, concrete mix supervision & stage sign-off",
                     unitLabel = "day",
                     unitPriceNgn = 30000.0,

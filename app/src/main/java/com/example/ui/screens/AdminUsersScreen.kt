@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -399,8 +400,9 @@ private fun AdminConsoleHeroCard(
                     verticalAlignment = Alignment.Top
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_quote_ridge_logo),
+                        painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
                         contentDescription = "Quote Ridge brand logo",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(12.dp))
@@ -470,7 +472,7 @@ private fun AdminConsoleHeroCard(
             ) {
                 Icon(Icons.Default.PersonAdd, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Create Artisan / Site Engineer Account", fontWeight = FontWeight.Bold)
+                Text("Create Artisan / Engineer Account", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -510,7 +512,7 @@ private fun AdminEmptyAccountsState(
                 text = if (hasAnyAccounts) {
                     "Adjust your search query or status filter to view registered accounts."
                 } else {
-                    "Create an Artisan or Site Engineer account to set their subscription window, quote limit, and stacked trade verticals."
+                    "Create an Artisan or Engineer account to set their subscription window, quote limit, and stacked trade verticals."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

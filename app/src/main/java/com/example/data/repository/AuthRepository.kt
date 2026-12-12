@@ -88,7 +88,7 @@ data class ManagedUserAccount(
 
     fun roleDisplayLabel(): String = when {
         isAdmin -> "App Owner (Admin)"
-        isSiteEngineer -> "Site Engineer"
+        isSiteEngineer -> "Engineer"
         else -> "Artisan"
     }
 
@@ -1174,7 +1174,7 @@ class AuthRepository(
             return Result.failure(SecurityException("Only the App Owner (Admin) can reset subscriber passwords."))
         }
         if (targetUserId.isBlank() || targetUserId == currentSession.userId) {
-            return Result.failure(IllegalArgumentException("Select a valid Artisan or Site Engineer account."))
+            return Result.failure(IllegalArgumentException("Select a valid Artisan or Engineer account."))
         }
         if (newPassword.length < 6) {
             return Result.failure(IllegalArgumentException("New password must be at least 6 characters."))

@@ -102,8 +102,9 @@ fun AuthGateScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_quote_ridge_logo),
+                            painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
                             contentDescription = "Quote Ridge brand logo",
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(62.dp)
                                 .clip(RoundedCornerShape(14.dp))
@@ -279,7 +280,7 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "This Admin account belongs to the owner of Quote Ridge. It only creates Artisan & Site Engineer accounts and sets their subscription limits. Each Artisan or Site Engineer gets their own business branding on their printed PDFs.",
+                                text = "This Admin account belongs to the owner of Quote Ridge. It only creates Artisan & Engineer accounts and sets their subscription limits. Each Artisan or Engineer gets their own business branding on their printed PDFs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -370,7 +371,7 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Log in with the credentials set up by the Quote Ridge Admin. Artisans & Site Engineers print PDFs with their own personal business branding and \"Powered by Quote Ridge\".",
+                                text = "Log in with the credentials set up by the Quote Ridge Admin. Artisans & Engineers print PDFs with their own personal business branding and \"Powered by Quote Ridge\".",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

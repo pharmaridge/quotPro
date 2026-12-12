@@ -192,7 +192,7 @@ class QuotationCalculatorTest {
 
         val engineer = artisan.copy(role = "SITE_ENGINEER", maxQuotes = -1)
         assertTrue(engineer.isSiteEngineer)
-        assertEquals("Site Engineer", engineer.roleDisplayLabel())
+        assertEquals("Engineer", engineer.roleDisplayLabel())
         assertTrue(engineer.hasRemainingQuoteCapacity(500))
 
         val owner = artisan.copy(role = "ADMIN")
@@ -1480,7 +1480,7 @@ class QuotationCalculatorTest {
             id = 42L,
             serviceCode = "custom_svc_42",
             name = "Scaffold Hire & Setup",
-            tradeCategory = "Site Engineering",
+            tradeCategory = "General Engineering",
             description = "Double lift steel scaffold",
             unitLabel = "bay",
             unitPriceNgn = 30_000.0,
@@ -1743,6 +1743,120 @@ class QuotationCalculatorTest {
         assertEquals(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, defaultFallback.first)
         assertEquals(QuoteWorkCategory.CONSTRUCTION, defaultFallback.second)
     }
+
+    @Test
+    fun manualDraftCalculationAndPersistenceModeRoundTripWorkAccurately() {
+        val rows = listOf(
+            ManualDraftRow(
+                id = "m1",
+                category = LineItemCategory.LABOR,
+                name = "Bricklayer 150-Block Laying",
+                specification = "Per 150 block lot",
+                quantity = 4.0,
+                unit = "lot",
+                unitPrice = 17_000.0,
+                stageOrder = 1,
+                stageName = "Setting Out, Digging & Footing"
+            ),
+            ManualDraftRow(
+                id = "m2",
+                category = LineItemCategory.MATERIAL,
+                name = "9-Inch Vibrated Blocks",
+                specification = "Standard 225mm hollow",
+                quantity = 600.0,
+                unit = "blocks",
+                unitPrice = 750.0,
+                stageOrder = 2,
+                stageName = "Block Laying, Columns & Lintels"
+            ),
+            ManualDraftRow(
+                id = "m3",
+                category = LineItemCategory.SERVICE,
+                name = "Water Tanker Supply",
+                specification = "1000L refill",
+                quantity = 2.0,
+                unit = "trip",
+                unitPrice = 10_000.0,
+                stageOrder = 0,
+                stageName = "Optional Site & Engineering Services"
+            ),
+            ManualDraftRow(
+                id = "m4",
+                category = LineItemCategory.DAMAGES_PLUS,
+                name = "Breakage Allowance",
+                specification = "Transit & cuts",
+                quantity = 1.0,
+                unit = "lot",
+                unitPrice = 15_000.0,
+                stageOrder = 2,
+                stageName = "Block Laying, Columns & Lintels"
+            ),
+            ManualDraftRow(
+                id = "m5",
+                category = LineItemCategory.DAMAGES_MINUS,
+                name = "Client Bulk Discount",
+                specification = "Direct yard payment",
+                quantity = 1.0,
+                unit = "lot",
+                unitPrice = 5_000.0,
+                stageOrder = 2,
+                stageName = "Block Laying, Columns & Lintels"
+            ),
+            ManualDraftRow(
+                id = "m_blank",
+                category = LineItemCategory.MATERIAL,
+                name = "",
+                specification = "",
+                quantity = 1.0,
+                unit = "pcs",
+                unitPrice = 0.0
+            )
+        )
+
+        val draft = QuotationCalculator.calculateManualDraft(
+            tradeType = TradeType.BLOCKWORK,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
+            manualRows = rows,
+            startDateEpoch = startEpoch,
+            workerCount = 4,
+            logisticsFee = 25_000.0,
+            stageDurationOverrides = mapOf(1 to 4, 2 to 6)
+        )
+
+        assertEquals(QuoteDraftingMode.MANUAL, draft.draftingMode)
+        assertEquals(5, draft.lineItems.size)
+        assertEquals(68_000.0, draft.effectiveLaborFee, 0.01)
+        assertEquals(450_000.0, draft.materialsSubtotal, 0.01)
+        assertEquals(20_000.0, draft.servicesSubtotal, 0.01)
+        assertEquals(15_000.0, draft.damagesPlusTotal, 0.01)
+        assertEquals(5_000.0, draft.damagesMinusTotal, 0.01)
+        assertEquals(10_000.0, draft.damagesNetAdjustment, 0.01)
+        assertEquals(573_000.0, draft.grandTotal, 0.01)
+        assertEquals(2, draft.stages.size)
+        assertEquals(100, draft.stages.sumOf { it.milestonePercent })
+        assertEquals(4, draft.stages.first().durationDays)
+
+        val ironBlueprints = manualCardBlueprintsFor(
+            TradeType.IRON_BENDING,
+            QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            QuoteWorkCategory.CONSTRUCTION
+        )
+        assertTrue(ironBlueprints.any { it.cardTitle.contains("Iron Bender") })
+        assertTrue(ironBlueprints.any { it.cardTitle.contains("Rebar") })
+
+        val woodBlueprints = manualCardBlueprintsFor(
+            TradeType.ROOFING_WOOD,
+            QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            QuoteWorkCategory.CONSTRUCTION
+        )
+        assertTrue(woodBlueprints.any { it.cardTitle.contains("Formwork") })
+
+        assertEquals(QuoteDraftingMode.MANUAL, QuotationRepository.parseDraftingMode("""{"draftingMode":"MANUAL"}"""))
+        assertEquals(QuoteDraftingMode.AUTO, QuotationRepository.parseDraftingMode("""{"draftingMode":"AUTO"}"""))
+        assertEquals(QuoteDraftingMode.AUTO, QuotationRepository.parseDraftingMode(null))
+    }
 }
+
 
 

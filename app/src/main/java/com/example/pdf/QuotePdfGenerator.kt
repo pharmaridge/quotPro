@@ -1,15 +1,22 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.pdf
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -51,7 +58,7 @@ object QuotePdfGenerator {
         activeSession: UserSession?
     ): File {
         val quote = details.quotation
-        // Always stamp the Artisan / Site Engineer's personal business branding — never the App Owner (Admin) branding.
+        // Always stamp the Artisan / Engineer's personal business branding — never the App Owner (Admin) branding.
         val sessionBrand = activeSession?.takeIf { !it.isAdmin }
         val brandBusiness = sessionBrand?.businessName?.takeIf { it.isNotBlank() } ?: quote.businessName
         val brandName = sessionBrand?.fullName?.takeIf { it.isNotBlank() } ?: quote.preparedByName
@@ -340,8 +347,133 @@ object QuotePdfGenerator {
         return Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Quotation: $quoteTitle")
+            putExtra(Intent.EXTRA_SUBJECT, "Quotation PDF: $quoteTitle")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    fun createSharePngIntent(context: Context, pngFile: File, quoteTitle: String): Intent {
+        val uri = getShareUri(context, pngFile)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "Quotation Image: $quoteTitle")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    fun renderPdfToStitchedPngFile(
+        context: Context,
+        pdfFile: File,
+        quoteNumber: String
+    ): File {
+        val quotesDir = File(context.filesDir, "quotes").apply { mkdirs() }
+        val safeRef = quoteNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val outPng = File(quotesDir, "$safeRef.png")
+
+        ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val count = renderer.pageCount.coerceAtLeast(1)
+                val targetWidth = 1240 // Sharp A4 PNG width at ~150 dpi without OOM on long quotes
+                val gapPx = 12
+                val maxCanvasHeight = 14000
+                var firstPageAspect = PAGE_HEIGHT.toFloat() / PAGE_WIDTH.toFloat()
+                renderer.openPage(0).use { first ->
+                    if (first.width > 0) {
+                        firstPageAspect = first.height.toFloat() / first.width.toFloat()
+                    }
+                }
+                val tentativePageHeight = (targetWidth * firstPageAspect).toInt().coerceAtLeast(400)
+                val totalDesiredHeight = (tentativePageHeight * count) + (gapPx * (count - 1))
+                val scaleDown = if (totalDesiredHeight > maxCanvasHeight) {
+                    maxCanvasHeight.toFloat() / totalDesiredHeight.toFloat()
+                } else 1f
+                val outW = (targetWidth * scaleDown).toInt().coerceAtLeast(640)
+                val pageH = (tentativePageHeight * scaleDown).toInt().coerceAtLeast(320)
+                val totalH = (pageH * count) + (gapPx * (count - 1))
+
+                val combined = Bitmap.createBitmap(outW, totalH, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(combined)
+                canvas.drawColor(Color.WHITE)
+
+                val dividerPaint = Paint().apply {
+                    color = COLOR_BORDER_STRONG
+                    strokeWidth = 2f
+                }
+
+                for (i in 0 until count) {
+                    renderer.openPage(i).use { page ->
+                        val pageBmp = Bitmap.createBitmap(outW, pageH, Bitmap.Config.ARGB_8888)
+                        pageBmp.eraseColor(Color.WHITE)
+                        page.render(pageBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val topY = i * (pageH + gapPx)
+                        canvas.drawBitmap(pageBmp, 0f, topY.toFloat(), null)
+                        pageBmp.recycle()
+                        if (i < count - 1) {
+                            val sepY = topY + pageH + (gapPx / 2f)
+                            canvas.drawLine(0f, sepY, outW.toFloat(), sepY, dividerPaint)
+                        }
+                    }
+                }
+
+                FileOutputStream(outPng).use { fos ->
+                    combined.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                }
+                combined.recycle()
+            }
+        }
+        return outPng
+    }
+
+    fun saveExportToDevicePublicFolder(
+        context: Context,
+        sourceFile: File,
+        displayFileName: String,
+        mimeType: String
+    ): Result<String> {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val isImage = mimeType.startsWith("image/")
+                val collectionUri = if (isImage) {
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                } else {
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                }
+                val relativeSubdir = if (isImage) {
+                    "${Environment.DIRECTORY_PICTURES}/Quote Ridge"
+                } else {
+                    "${Environment.DIRECTORY_DOWNLOADS}/Quote Ridge"
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayFileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativeSubdir)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val itemUri = resolver.insert(collectionUri, values)
+                    ?: error("Could not create MediaStore output file.")
+                try {
+                    resolver.openOutputStream(itemUri)?.use { out ->
+                        sourceFile.inputStream().use { input -> input.copyTo(out) }
+                    } ?: error("Could not open MediaStore output stream.")
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(itemUri, values, null, null)
+                } catch (t: Throwable) {
+                    resolver.delete(itemUri, null, null)
+                    throw t
+                }
+                if (isImage) "Saved to Pictures/Quote Ridge/$displayFileName" else "Saved to Downloads/Quote Ridge/$displayFileName"
+            } else {
+                val baseDir = context.getExternalFilesDir(
+                    if (mimeType.startsWith("image/")) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOCUMENTS
+                ) ?: context.filesDir
+                val targetDir = File(baseDir, "Quote Ridge").apply { mkdirs() }
+                val destFile = File(targetDir, displayFileName)
+                sourceFile.copyTo(destFile, overwrite = true)
+                "Saved to Quote Ridge/${destFile.name}"
+            }
         }
     }
 
@@ -918,19 +1050,25 @@ object QuotePdfGenerator {
         }
 
         val totalRect = RectF(MARGIN_X, drawY + boxH - totalBannerH, PAGE_WIDTH - MARGIN_X, drawY + boxH)
-        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = Color.BLACK })
+        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = Color.WHITE })
+        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f
+        })
         val totalLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 11.4f
+            color = Color.BLACK
+            textSize = 11.6f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val totalSubLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E5E7EB")
-            textSize = 7.8f
+            color = Color.parseColor("#111111")
+            textSize = 8.0f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val totalVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 16.0f
+            color = Color.BLACK
+            textSize = 16.8f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }

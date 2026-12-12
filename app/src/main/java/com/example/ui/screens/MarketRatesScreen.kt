@@ -858,7 +858,7 @@ private val MATERIAL_CATALOG_CATEGORIES = listOf(
     "P.O.P. & Ceilings"
 )
 
-private val SERVICE_CATALOG_CATEGORIES = MATERIAL_CATALOG_CATEGORIES + "Site Engineering"
+private val SERVICE_CATALOG_CATEGORIES = MATERIAL_CATALOG_CATEGORIES + "General Engineering"
 
 @Composable
 private fun AddCustomMaterialDialog(
@@ -962,7 +962,7 @@ private fun AddCustomServiceDialog(
     onAdd: (String, String, String, String, Double, Double, Int) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var tradeCat by remember { mutableStateOf("Site Engineering") }
+    var tradeCat by remember { mutableStateOf("General Engineering") }
     var desc by remember { mutableStateOf("") }
     var unitLabel by remember { mutableStateOf("service") }
     var unitQtyText by remember { mutableStateOf("1") }

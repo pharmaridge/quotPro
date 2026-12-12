@@ -146,7 +146,7 @@ fun CreateUserDialog(
                         FilterChip(
                             selected = role == "SITE_ENGINEER",
                             onClick = { role = "SITE_ENGINEER" },
-                            label = { Text("Site Engineer") }
+                            label = { Text("Engineer") }
                         )
                     }
                 }
@@ -360,7 +360,7 @@ fun ManageSubscriptionDialog(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Admin Subscriber Control")
                 Text(
-                    text = "${fullName.ifBlank { user.fullName }} • ${selectedVerticals.size} vertical(s) • ${if (role == "SITE_ENGINEER") "Site Engineer" else "Artisan"}",
+                    text = "${fullName.ifBlank { user.fullName }} • ${selectedVerticals.size} vertical(s) • ${if (role == "SITE_ENGINEER") "Engineer" else "Artisan"}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -678,7 +678,7 @@ fun ManageSubscriptionDialog(
                                 FilterChip(
                                     selected = role == "SITE_ENGINEER",
                                     onClick = { role = "SITE_ENGINEER" },
-                                    label = { Text("Site Engineer / QS") },
+                                    label = { Text("Engineer / QS") },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("manage_role_engineer")

@@ -394,6 +394,7 @@ class QuotationRepository(
         }
 
         val metadataObj = JSONObject().apply {
+            put("draftingMode", draft.draftingMode.name)
             put("executionMode", draft.executionMode.name)
             put("workCategory", draft.workCategory.name)
             if (draft.clientSuppliedChecklist.isNotEmpty()) {
@@ -414,6 +415,7 @@ class QuotationRepository(
         val blockJson = if (
             draft.blockDamageSummary != null ||
             draft.clientSuppliedChecklist.isNotEmpty() ||
+            draft.draftingMode != com.example.domain.model.QuoteDraftingMode.AUTO ||
             draft.executionMode != com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK ||
             draft.workCategory != com.example.domain.model.QuoteWorkCategory.CONSTRUCTION
         ) {
@@ -814,6 +816,21 @@ class QuotationRepository(
                 else -> com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK
             }
             return normalizedMode to normalizedCategory
+        }
+
+        fun parseDraftingMode(blockSummaryJson: String?): com.example.domain.model.QuoteDraftingMode {
+            if (blockSummaryJson.isNullOrBlank()) return com.example.domain.model.QuoteDraftingMode.AUTO
+            return try {
+                val map = classificationMapAdapter.fromJson(blockSummaryJson)
+                val raw = (map?.get("draftingMode") as? String)?.uppercase(Locale.US)
+                if (raw == com.example.domain.model.QuoteDraftingMode.MANUAL.name) {
+                    com.example.domain.model.QuoteDraftingMode.MANUAL
+                } else {
+                    com.example.domain.model.QuoteDraftingMode.AUTO
+                }
+            } catch (_: Exception) {
+                com.example.domain.model.QuoteDraftingMode.AUTO
+            }
         }
     }
 

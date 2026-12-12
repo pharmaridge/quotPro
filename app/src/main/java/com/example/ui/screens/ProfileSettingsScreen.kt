@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -159,7 +160,7 @@ fun ProfileSettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "You are signed in as the Quote Ridge App Owner. You create Artisan and Site Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Site Engineers use their own business branding on printed PDFs.",
+                                text = "You are signed in as the Quote Ridge App Owner. You create Artisan and Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Engineers use their own business branding on printed PDFs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -344,8 +345,9 @@ fun ProfileSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_quote_ridge_logo),
+                        painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
                         contentDescription = "Quote Ridge logo",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(10.dp))

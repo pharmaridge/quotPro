@@ -48,7 +48,7 @@ enum class PractitionerTier(
     ),
     ENGINEER_QS_PRO(
         shortLabel = "Engineer / QS Pro",
-        title = "Site Engineer / QS BOQ",
+        title = "Engineer / QS BOQ",
         subtitle = "Full engineering specs: mix ratios, caliper gauges, hydro & Megger QC",
         siteNote = "COREN/NIOB tolerances, caliper check, 6-bar pressure, Megger & BMS CAN/RS485 specs"
     )
@@ -962,10 +962,253 @@ data class BlockDamageSummary(
     val netUsableAfterDamage: Int
 )
 
+enum class QuoteDraftingMode(
+    val shortLabel: String,
+    val title: String,
+    val subtitle: String
+) {
+    AUTO(
+        shortLabel = "Auto",
+        title = "Auto Calculator",
+        subtitle = "Smart site formulas estimate materials, stages & labor from sizes"
+    ),
+    MANUAL(
+        shortLabel = "Manual",
+        title = "Manual Entry",
+        subtitle = "Type your own workmanship, materials & service rows freely"
+    )
+}
+
+data class ManualDraftRow(
+    val id: String = UUID.randomUUID().toString(),
+    val category: LineItemCategory,
+    val name: String = "",
+    val specification: String = "",
+    val quantity: Double = 1.0,
+    val unit: String = "unit",
+    val unitPrice: Double = 0.0,
+    val stageOrder: Int = 1,
+    val stageName: String = ""
+) {
+    val totalPrice: Double get() = quantity.coerceAtLeast(0.0) * unitPrice.coerceAtLeast(0.0)
+}
+
+data class ManualCardBlueprint(
+    val category: LineItemCategory,
+    val cardTitle: String,
+    val cardSubtitle: String,
+    val addButtonLabel: String,
+    val defaultUnit: String,
+    val namePlaceholder: String,
+    val specPlaceholder: String,
+    val defaultStageOrder: Int,
+    val defaultStageName: String
+)
+
+fun manualCardBlueprintsFor(
+    tradeType: TradeType,
+    executionMode: QuoteExecutionMode,
+    workCategory: QuoteWorkCategory
+): List<ManualCardBlueprint> {
+    val isLaborOnly = executionMode == QuoteExecutionMode.LABOR_ONLY
+    val isMaint = workCategory == QuoteWorkCategory.MAINTENANCE || executionMode == QuoteExecutionMode.MAINTENANCE
+
+    val laborTitle = when (tradeType) {
+        TradeType.ALUMINUM -> "Aluminum Fabrication & Installation Workmanship"
+        TradeType.WELDING -> "Welding Fabrication & Site Fixing Workmanship"
+        TradeType.BLOCKWORK -> "Mason, Diggers & Concrete Workmanship"
+        TradeType.IRON_BENDING -> "Iron Bender Cut, Bend & Tie Workmanship"
+        TradeType.ROOFING_WOOD -> "Carpentry, Truss & Formwork Workmanship"
+        TradeType.ELECTRICAL -> "Electrical Wiring, DB & Testing Workmanship"
+        TradeType.PLUMBING -> "Plumbing Piping & Fixture Workmanship"
+        TradeType.SOLAR -> "Solar Array, Inverter & Earthing Workmanship"
+        TradeType.TILING -> "Tiling, Screeding & Grouting Workmanship"
+        TradeType.POP -> "P.O.P. Casting & Ceiling Workmanship"
+    }
+    val laborSpecHint = when (tradeType) {
+        TradeType.BLOCKWORK -> "e.g. Laying 9\" blocks per 150 lot, trench digging, or plastering m²"
+        TradeType.IRON_BENDING -> "e.g. Column Y12/Y8 cage tying or beam stirrup bending per meter/length"
+        TradeType.ROOFING_WOOD -> "e.g. Truss framing, marine-board decking boxing, or sheet laying"
+        TradeType.ELECTRICAL -> "e.g. First-fix piping, cable drawing & DB dressing per point"
+        TradeType.PLUMBING -> "e.g. PPR hot/cold piping, soakaway drain & WC fitting"
+        TradeType.SOLAR -> "e.g. Roof rail mounting, inverter commissioning & DC earthing"
+        else -> if (isMaint) "e.g. Fault tracing, dismantling & repair labor" else "e.g. Workshop fabrication & site fixing crew"
+    }
+    val laborUnit = when (tradeType) {
+        TradeType.BLOCKWORK -> "lot"
+        TradeType.IRON_BENDING -> "length"
+        TradeType.ROOFING_WOOD, TradeType.TILING, TradeType.POP -> "m²"
+        TradeType.ELECTRICAL, TradeType.PLUMBING -> "point"
+        TradeType.SOLAR -> "system"
+        TradeType.ALUMINUM, TradeType.WELDING -> "unit"
+    }
+    val laborNameHint = when (tradeType) {
+        TradeType.BLOCKWORK -> "e.g. Bricklayer Block Laying (Per 150 Blocks)"
+        TradeType.IRON_BENDING -> "e.g. Lintel & Column Rebar Tying"
+        TradeType.ROOFING_WOOD -> "e.g. Carpentry Timber Formwork / Roof Framing"
+        TradeType.ELECTRICAL -> "e.g. Point-by-Point House Wiring"
+        TradeType.PLUMBING -> "e.g. Bathroom PPR & Sanitary Installation"
+        TradeType.SOLAR -> "e.g. Hybrid Inverter & Array Installation"
+        TradeType.ALUMINUM -> "e.g. Sliding Window Fabrication & Fixing"
+        TradeType.WELDING -> "e.g. Gate Welding & Site Anchoring"
+        TradeType.TILING -> "e.g. Floor Screeding & Porcelain Tiling"
+        TradeType.POP -> "e.g. Cast POP Ceiling Molding"
+    }
+
+    val materialsTitle = when {
+        isLaborOnly -> "Minor Consumables & Fixings (Optional)"
+        tradeType == TradeType.ALUMINUM -> "Aluminum Profiles, Glass, Net & Hardware"
+        tradeType == TradeType.WELDING -> "Steel Pipes, Sheets, Electrodes & Paint"
+        tradeType == TradeType.BLOCKWORK -> "Blocks, Cement, Sharp Sand & Granite"
+        tradeType == TradeType.IRON_BENDING -> "Y10/Y12/Y16/Y20 Rebar, Y8 Rings & Binding Wire"
+        tradeType == TradeType.ROOFING_WOOD -> "Timber, Marine Boards, Bamboo Props & Sheets"
+        tradeType == TradeType.ELECTRICAL -> "PVC Pipes, Copper Cables, DB Box & Switches"
+        tradeType == TradeType.PLUMBING -> "PPR / PVC Pipes, Fittings, Tank, Pump & WCs"
+        tradeType == TradeType.SOLAR -> "Inverter, Batteries, Solar Panels, Rails & Breakers"
+        tradeType == TradeType.TILING -> "Porcelain / Wall Tiles, Cement, Gum & Grout"
+        tradeType == TradeType.POP -> "40kg POP Bags, Filasse Fiber, Channels & Boards"
+        else -> "Materials & Supplies"
+    }
+    val materialsUnit = when (tradeType) {
+        TradeType.BLOCKWORK -> "blocks"
+        TradeType.IRON_BENDING -> "lengths"
+        TradeType.ROOFING_WOOD -> "lengths"
+        TradeType.ELECTRICAL -> "coils"
+        TradeType.TILING -> "cartons"
+        TradeType.POP -> "bags"
+        else -> "pcs"
+    }
+    val materialsNameHint = when (tradeType) {
+        TradeType.ALUMINUM -> "e.g. Heavy 1.2mm Aluminum Outer Frame 6.4m"
+        TradeType.WELDING -> "e.g. 40×40mm Square Pipe 6m"
+        TradeType.BLOCKWORK -> "e.g. 9-Inch Vibrated Blocks"
+        TradeType.IRON_BENDING -> "e.g. Y12 High-Yield Iron Rod 12m"
+        TradeType.ROOFING_WOOD -> "e.g. 2×6 Hardwood Timber 12ft / Marine Board"
+        TradeType.ELECTRICAL -> "e.g. 2.5mm² Nigerian Copper Cable Coil"
+        TradeType.PLUMBING -> "e.g. PN20 PPR Pipe 25mm + Brass Fittings"
+        TradeType.SOLAR -> "e.g. 5kVA Hybrid Inverter + 5kWh Lithium"
+        TradeType.TILING -> "e.g. 60×60cm Porcelain Floor Tile Carton"
+        TradeType.POP -> "e.g. Original 40kg POP Casting Powder"
+    }
+
+    val stageNames = manualStageNamesFor(tradeType, workCategory)
+    return listOf(
+        ManualCardBlueprint(
+            category = LineItemCategory.LABOR,
+            cardTitle = laborTitle,
+            cardSubtitle = "Enter gang fees, per-block/per-point/per-m² charges or stage workmanship",
+            addButtonLabel = "Add Workmanship Row",
+            defaultUnit = laborUnit,
+            namePlaceholder = laborNameHint,
+            specPlaceholder = laborSpecHint,
+            defaultStageOrder = 1,
+            defaultStageName = stageNames.first
+        ),
+        ManualCardBlueprint(
+            category = LineItemCategory.MATERIAL,
+            cardTitle = materialsTitle,
+            cardSubtitle = if (isLaborOnly) {
+                "Optional small consumables (silicone, nails, wire, electrodes) if supplied by you"
+            } else {
+                "Enter materials & hardware manually or pick saved Market Rates"
+            },
+            addButtonLabel = if (isLaborOnly) "Add Consumable Row" else "Add Material Row",
+            defaultUnit = materialsUnit,
+            namePlaceholder = materialsNameHint,
+            specPlaceholder = "Size, gauge, brand or specification note",
+            defaultStageOrder = 1,
+            defaultStageName = stageNames.first
+        ),
+        ManualCardBlueprint(
+            category = LineItemCategory.SERVICE,
+            cardTitle = "Site Services, Equipment & Extras",
+            cardSubtitle = "Scaffolding hire, inspections, testing, hacking, delivery prep or extra visits",
+            addButtonLabel = "Add Service Row",
+            defaultUnit = "service",
+            namePlaceholder = "e.g. Scaffolding Hire / Pressure Test / QA Visit",
+            specPlaceholder = "Scope or hire duration note",
+            defaultStageOrder = 0,
+            defaultStageName = "Optional Site & Engineering Services"
+        ),
+        ManualCardBlueprint(
+            category = LineItemCategory.DAMAGES_PLUS,
+            cardTitle = "Wastage Buffer (+) & Deductions (-)",
+            cardSubtitle = "Add breakage/offcut buffers (+) or agreed client discounts (-)",
+            addButtonLabel = "Add Adjustment Row",
+            defaultUnit = "lot",
+            namePlaceholder = "e.g. Block Breakage Buffer or Client Discount",
+            specPlaceholder = "Reason for addition or deduction",
+            defaultStageOrder = 2,
+            defaultStageName = stageNames.second
+        )
+    )
+}
+
+fun manualStageNamesFor(tradeType: TradeType, workCategory: QuoteWorkCategory): Triple<String, String, String> {
+    if (workCategory == QuoteWorkCategory.MAINTENANCE) {
+        return Triple(
+            "Inspection & Fault Isolation",
+            "Repairs, Parts & Replacement",
+            "Testing, Cleanup & Handover"
+        )
+    }
+    return when (tradeType) {
+        TradeType.ALUMINUM -> Triple("Site Measurement & Profile Cutting", "Frame Assembly, Glazing & Netting", "Site Installation & Sealing")
+        TradeType.WELDING -> Triple("Steel Cutting & Main Framing", "Infill Welding, Cladding & Grinding", "Site Fixing & Anti-Rust Finish")
+        TradeType.BLOCKWORK -> Triple("Setting Out, Digging & Footing", "Block Laying, Columns & Lintels", "Plastering & Handover")
+        TradeType.IRON_BENDING -> Triple("Cutting Schedule & Stirrup Bending", "Column & Footing Cage Tying", "Lintel, Beam & Decking Fixing")
+        TradeType.ROOFING_WOOD -> Triple("Timber / Formwork Preparation", "Truss Framing / Shuttering Boxing", "Roof Covering & Handover")
+        TradeType.ELECTRICAL -> Triple("First-Fix Conduit Piping", "Cable Drawing & DB Installation", "Switches, Fittings & Megger Test")
+        TradeType.PLUMBING -> Triple("Piping Rough-In & Drainage", "Pressure Test & Tank Setup", "Sanitary Wares & Commissioning")
+        TradeType.SOLAR -> Triple("Roof Array Mounting & Wiring", "Inverter, Battery & SPD Setup", "Earthing, Load Test & Handover")
+        TradeType.TILING -> Triple("Floor Screeding & Waterproofing", "Tile Setting & Perimeter Cuts", "Grouting, Trims & Polishing")
+        TradeType.POP -> Triple("Datum Leveling & Suspension Prep", "POP Casting / Board Installation", "Jointing, Lighting Cutouts & Sanding")
+    }
+}
+
+fun defaultManualRowsFor(
+    tradeType: TradeType,
+    executionMode: QuoteExecutionMode,
+    workCategory: QuoteWorkCategory
+): List<ManualDraftRow> {
+    val blueprints = manualCardBlueprintsFor(tradeType, executionMode, workCategory)
+    val stages = manualStageNamesFor(tradeType, workCategory)
+    val laborBp = blueprints.first { it.category == LineItemCategory.LABOR }
+    val matBp = blueprints.first { it.category == LineItemCategory.MATERIAL }
+    val rows = mutableListOf(
+        ManualDraftRow(
+            category = LineItemCategory.LABOR,
+            name = "${tradeType.shortTitle} Workmanship",
+            specification = if (workCategory == QuoteWorkCategory.MAINTENANCE) "Repair & servicing workmanship" else "Skilled craft & site execution",
+            quantity = 1.0,
+            unit = laborBp.defaultUnit,
+            unitPrice = 0.0,
+            stageOrder = 1,
+            stageName = stages.first
+        )
+    )
+    if (executionMode != QuoteExecutionMode.LABOR_ONLY) {
+        rows.add(
+            ManualDraftRow(
+                category = LineItemCategory.MATERIAL,
+                name = "",
+                specification = "",
+                quantity = 1.0,
+                unit = matBp.defaultUnit,
+                unitPrice = 0.0,
+                stageOrder = 1,
+                stageName = stages.first
+            )
+        )
+    }
+    return rows
+}
+
 data class CalculatedQuoteDraft(
     val tradeType: TradeType,
     val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
     val workCategory: QuoteWorkCategory = QuoteWorkCategory.CONSTRUCTION,
+    val draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO,
     val scopeSummary: String,
     val dimensionSummary: String,
     val lineItems: List<LineItemDraft>,

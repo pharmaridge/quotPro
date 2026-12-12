@@ -16,12 +16,16 @@ import com.example.data.local.UserSession
 import com.example.data.repository.QuotationRepository
 import com.example.domain.calculator.QuotationCalculator
 import com.example.domain.model.*
+import com.example.pdf.QuotePdfGenerator
 import com.example.pdf.QuotationPdfPrintService
 import com.example.util.Formatters
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 data class SelectedArtisanService(
@@ -43,6 +47,7 @@ data class QuoteBuilderState(
     val editingQuoteId: Long? = null,
     val editingQuoteNumber: String? = null,
     val lastSaveWasRevision: Boolean = false,
+    val draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO,
     val selectedTrade: TradeType = TradeType.ALUMINUM,
     val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
     val workCategory: QuoteWorkCategory = QuoteWorkCategory.CONSTRUCTION,
@@ -78,6 +83,11 @@ data class QuoteBuilderState(
     val lineItemOverrides: Map<String, Pair<Double, Double>> = emptyMap(),
     val lineItemLabelOverrides: Map<String, LineItemTextEdit> = emptyMap(),
     val stageDurationOverrides: Map<Int, Int> = emptyMap(),
+    val manualRows: List<ManualDraftRow> = defaultManualRowsFor(
+        TradeType.ALUMINUM,
+        QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+        QuoteWorkCategory.CONSTRUCTION
+    ),
     val duplicatedDraftBase: CalculatedQuoteDraft? = null,
     val editableDraft: CalculatedQuoteDraft? = null,
     val isSaving: Boolean = false,
@@ -158,6 +168,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     private val _generatedPdf = MutableStateFlow<File?>(null)
     val generatedPdf: StateFlow<File?> = _generatedPdf.asStateFlow()
 
+    private val _generatedPng = MutableStateFlow<File?>(null)
+    val generatedPng: StateFlow<File?> = _generatedPng.asStateFlow()
+
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
@@ -220,12 +233,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         tradeType: TradeType,
         project: ProjectEntity? = null,
         mode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-        workCategory: QuoteWorkCategory = QuoteWorkCategory.CONSTRUCTION
+        workCategory: QuoteWorkCategory = QuoteWorkCategory.CONSTRUCTION,
+        draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO
     ) {
         val normalizedCategory = if (mode == QuoteExecutionMode.MAINTENANCE) QuoteWorkCategory.MAINTENANCE else workCategory
         val normalizedMode = if (mode == QuoteExecutionMode.MAINTENANCE) QuoteExecutionMode.FULL_SUPPLY_AND_WORK else mode
         val defaultLogistics = defaultLogisticsFor(tradeType, normalizedMode, normalizedCategory)
         _builderState.value = QuoteBuilderState(
+            draftingMode = draftingMode,
             selectedTrade = tradeType,
             executionMode = normalizedMode,
             workCategory = normalizedCategory,
@@ -236,11 +251,156 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             projectStartDateEpoch = project?.startDateEpoch ?: System.currentTimeMillis(),
             workerCount = if (normalizedCategory == QuoteWorkCategory.MAINTENANCE) 2 else tradeType.defaultWorkers,
             logisticsFee = defaultLogistics,
+            manualRows = defaultManualRowsFor(tradeType, normalizedMode, normalizedCategory),
             maintenanceConfig = MaintenanceConfig(
                 selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(tradeType)
             )
         )
         recalculateDraft()
+    }
+
+    fun switchDraftingMode(targetMode: QuoteDraftingMode, copyAutoItems: Boolean = false) {
+        val prev = _builderState.value
+        if (prev.draftingMode == targetMode && !copyAutoItems) return
+        if (targetMode == QuoteDraftingMode.MANUAL) {
+            val nextRows = if (copyAutoItems && prev.editableDraft != null && prev.editableDraft.lineItems.isNotEmpty()) {
+                prev.editableDraft.lineItems.map { item ->
+                    ManualDraftRow(
+                        id = UUID.randomUUID().toString(),
+                        category = item.category,
+                        name = item.name,
+                        specification = item.specification,
+                        quantity = item.quantity,
+                        unit = item.unit,
+                        unitPrice = item.unitPrice,
+                        stageOrder = item.stageOrder,
+                        stageName = item.stageName
+                    )
+                }
+            } else if (prev.manualRows.isEmpty()) {
+                defaultManualRowsFor(prev.selectedTrade, prev.executionMode, prev.workCategory)
+            } else {
+                prev.manualRows
+            }
+            _builderState.update {
+                it.copy(
+                    draftingMode = QuoteDraftingMode.MANUAL,
+                    manualRows = nextRows
+                )
+            }
+            if (copyAutoItems) {
+                _toastMessage.value = "Copied items into editable Manual Entry rows."
+            }
+        } else {
+            val clearManualDup = prev.duplicatedDraftBase?.draftingMode == QuoteDraftingMode.MANUAL
+            _builderState.update {
+                it.copy(
+                    draftingMode = QuoteDraftingMode.AUTO,
+                    duplicatedDraftBase = if (clearManualDup) null else it.duplicatedDraftBase
+                )
+            }
+        }
+        recalculateDraft()
+    }
+
+    fun addManualRow(category: LineItemCategory) {
+        val state = _builderState.value
+        val blueprint = manualCardBlueprintsFor(
+            tradeType = state.selectedTrade,
+            executionMode = state.executionMode,
+            workCategory = state.workCategory
+        ).find { it.category == category }
+        val stages = manualStageNamesFor(state.selectedTrade, state.workCategory)
+        val stageOrder = blueprint?.defaultStageOrder ?: if (category == LineItemCategory.SERVICE) 0 else 1
+        val stageName = blueprint?.defaultStageName ?: when (stageOrder) {
+            0 -> "Optional Site & Engineering Services"
+            1 -> stages.first
+            2 -> stages.second
+            else -> stages.third
+        }
+        val newRow = ManualDraftRow(
+            id = UUID.randomUUID().toString(),
+            category = category,
+            name = "",
+            specification = "",
+            quantity = 1.0,
+            unit = blueprint?.defaultUnit ?: "unit",
+            unitPrice = 0.0,
+            stageOrder = stageOrder,
+            stageName = stageName
+        )
+        _builderState.update { it.copy(manualRows = it.manualRows + newRow) }
+        recalculateDraft()
+    }
+
+    fun updateManualRow(rowId: String, transform: (ManualDraftRow) -> ManualDraftRow) {
+        _builderState.update { state ->
+            state.copy(
+                manualRows = state.manualRows.map { row ->
+                    if (row.id == rowId) transform(row) else row
+                }
+            )
+        }
+        recalculateDraft()
+    }
+
+    fun removeManualRow(rowId: String) {
+        _builderState.update { state ->
+            state.copy(manualRows = state.manualRows.filterNot { it.id == rowId })
+        }
+        recalculateDraft()
+    }
+
+    fun addCatalogRateToManual(rate: MaterialRateEntity, stageOrder: Int = 1) {
+        val state = _builderState.value
+        val stages = manualStageNamesFor(state.selectedTrade, state.workCategory)
+        val resolvedStageOrder = stageOrder.coerceIn(1, 3)
+        val resolvedStageName = when (resolvedStageOrder) {
+            1 -> stages.first
+            2 -> stages.second
+            else -> stages.third
+        }
+        val spec = if (rate.unitQuantity > 1.0) {
+            "${rate.category} • Rate: ${Formatters.formatNaira(rate.unitPriceNgn)} / ${Formatters.formatQty(rate.unitQuantity)} ${rate.unit}"
+        } else {
+            "${rate.category} catalog rate"
+        }
+        val newRow = ManualDraftRow(
+            id = UUID.randomUUID().toString(),
+            category = LineItemCategory.MATERIAL,
+            name = rate.label,
+            specification = spec,
+            quantity = 1.0,
+            unit = rate.unit.ifBlank { "unit" },
+            unitPrice = rate.effectiveUnitPriceNgn(),
+            stageOrder = resolvedStageOrder,
+            stageName = resolvedStageName
+        )
+        _builderState.update { it.copy(manualRows = it.manualRows + newRow) }
+        recalculateDraft()
+        _toastMessage.value = "Added rate: ${rate.label}"
+    }
+
+    fun addCatalogServiceToManual(service: ArtisanServiceEntity) {
+        val unitLabel = if (service.unitQuantity > 1.0) {
+            "${Formatters.formatQty(service.unitQuantity)}-${service.unitLabel} lot"
+        } else {
+            service.unitLabel.ifBlank { "service" }
+        }
+        val newRow = ManualDraftRow(
+            id = UUID.randomUUID().toString(),
+            category = LineItemCategory.SERVICE,
+            name = service.name,
+            specification = service.description.ifBlank { "${service.tradeCategory} service" },
+            quantity = 1.0,
+            unit = unitLabel,
+            unitPrice = service.unitPriceNgn,
+            stageOrder = 0,
+            stageName = "Optional Site & Engineering Services"
+        )
+        _builderState.update { it.copy(manualRows = it.manualRows + newRow) }
+        recalculateDraft()
+        _toastMessage.value = "Added service: ${service.name}"
     }
 
     fun updateBuilder(transform: (QuoteBuilderState) -> QuoteBuilderState) {
@@ -250,6 +410,15 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val modeChanged = prev.executionMode != next.executionMode
         val categoryChanged = prev.workCategory != next.workCategory
         val isMaint = next.workCategory == QuoteWorkCategory.MAINTENANCE || next.executionMode == QuoteExecutionMode.MAINTENANCE
+        val manualRowsUntouched = prev.manualRows.all { row ->
+            row.unitPrice == 0.0 && (row.category != LineItemCategory.MATERIAL || row.name.isBlank()) &&
+                (row.category != LineItemCategory.LABOR || row.name == "${prev.selectedTrade.shortTitle} Workmanship")
+        }
+        val nextManualRows = if ((tradeChanged || modeChanged || categoryChanged) && manualRowsUntouched) {
+            defaultManualRowsFor(next.selectedTrade, next.executionMode, next.workCategory)
+        } else {
+            next.manualRows
+        }
         val cleaned = when {
             tradeChanged -> next.copy(
                 selectedServices = emptyList(),
@@ -260,6 +429,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 stageDurationOverrides = emptyMap(),
                 duplicatedDraftBase = null,
                 customLaborFee = null,
+                manualRows = nextManualRows,
                 workerCount = if (next.workerCount == prev.workerCount) {
                     if (isMaint) 2 else next.selectedTrade.defaultWorkers
                 } else {
@@ -277,6 +447,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 stageDurationOverrides = emptyMap(),
                 duplicatedDraftBase = null,
                 customLaborFee = null,
+                manualRows = nextManualRows,
                 logisticsFee = defaultLogisticsFor(next.selectedTrade, next.executionMode, next.workCategory),
                 workerCount = if (isMaint) 2 else next.selectedTrade.defaultWorkers,
                 maintenanceConfig = if (next.maintenanceConfig.selectedTaskIds.isEmpty()) {
@@ -291,6 +462,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val calcInputsChanged = tradeChanged ||
             modeChanged ||
             categoryChanged ||
+            prev.draftingMode != cleaned.draftingMode ||
+            prev.manualRows != cleaned.manualRows ||
             prev.duplicatedDraftBase != cleaned.duplicatedDraftBase ||
             prev.practitionerTier != cleaned.practitionerTier ||
             prev.includeMinorConsumablesInLaborOnly != cleaned.includeMinorConsumablesInLaborOnly ||
@@ -645,6 +818,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             blockSummaryJson = q.blockSummaryJson,
             materialsSubtotal = q.materialsSubtotal
         )
+        val parsedDraftingMode = QuotationRepository.parseDraftingMode(q.blockSummaryJson)
         val checklist = repository.parseClientChecklist(q.blockSummaryJson)
         val blockSummary = repository.parseBlockSummary(q.blockSummaryJson)
         val anchorEpoch = if (asDuplicate) System.currentTimeMillis() else q.projectStartDateEpoch
@@ -676,10 +850,30 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             )
         }
 
+        val loadedManualRows = if (parsedDraftingMode == QuoteDraftingMode.MANUAL) {
+            details.items.mapIndexed { idx, item ->
+                val cat = LineItemCategory.entries.find { it.name == item.category } ?: LineItemCategory.MATERIAL
+                ManualDraftRow(
+                    id = "loaded_${idx}_${item.id}",
+                    category = cat,
+                    name = item.name,
+                    specification = item.specification,
+                    quantity = item.quantity,
+                    unit = item.unit,
+                    unitPrice = item.unitPrice,
+                    stageOrder = item.stageOrder,
+                    stageName = item.stageName
+                )
+            }.ifEmpty { defaultManualRowsFor(trade, parsedMode, parsedCategory) }
+        } else {
+            defaultManualRowsFor(trade, parsedMode, parsedCategory)
+        }
+
         val baseDraft = CalculatedQuoteDraft(
             tradeType = trade,
             executionMode = parsedMode,
             workCategory = parsedCategory,
+            draftingMode = parsedDraftingMode,
             scopeSummary = q.scopeSummary,
             dimensionSummary = q.dimensionSummary,
             lineItems = mappedItems,
@@ -694,6 +888,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         return QuoteBuilderState(
             editingQuoteId = if (asDuplicate) null else q.id,
             editingQuoteNumber = if (asDuplicate) null else q.quoteNumber,
+            draftingMode = parsedDraftingMode,
             selectedTrade = trade,
             executionMode = parsedMode,
             workCategory = parsedCategory,
@@ -707,6 +902,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             workerCount = q.workerCount,
             logisticsFee = q.logisticsFee,
             notes = q.notes,
+            stageDurationOverrides = mappedStages.associate { it.stageOrder to it.durationDays },
+            manualRows = loadedManualRows,
             duplicatedDraftBase = baseDraft,
             editableDraft = baseDraft
         )
@@ -714,6 +911,21 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     fun recalculateDraft() {
         val state = _builderState.value
+        if (state.draftingMode == QuoteDraftingMode.MANUAL) {
+            val manualDraft = QuotationCalculator.calculateManualDraft(
+                tradeType = state.selectedTrade,
+                executionMode = state.executionMode,
+                workCategory = state.workCategory,
+                manualRows = state.manualRows,
+                startDateEpoch = state.projectStartDateEpoch,
+                workerCount = state.workerCount,
+                logisticsFee = state.logisticsFee,
+                stageDurationOverrides = state.stageDurationOverrides,
+                existingStages = state.duplicatedDraftBase?.stages.orEmpty()
+            )
+            _builderState.update { it.copy(editableDraft = manualDraft) }
+            return
+        }
         val rates = ratesMapFlow.value
         val rateBatchSpecs = rateBatchSpecsFlow.value
         val dupBase = state.duplicatedDraftBase
@@ -969,6 +1181,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val draft = state.editableDraft ?: return
         if (state.clientName.isBlank()) {
             _toastMessage.value = "Please enter the client's name."
+            return
+        }
+        if (state.draftingMode == QuoteDraftingMode.MANUAL && draft.lineItems.isEmpty() && draft.logisticsFee <= 0.0) {
+            _toastMessage.value = "Add at least one workmanship, material, or service row before saving."
             return
         }
         viewModelScope.launch {
@@ -1242,6 +1458,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     fun observeDetail(quoteId: Long) {
         _generatedPdf.value = null
+        _generatedPng.value = null
         selectedQuoteId.value = quoteId
     }
 
@@ -1391,16 +1608,95 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun generatePdfForSelected(context: Context, session: UserSession?) {
+    fun generatePdfForSelected(
+        context: Context,
+        session: UserSession?,
+        onReady: ((File) -> Unit)? = null
+    ) {
         val quoteId = _selectedQuote.value?.quotation?.id ?: return
         viewModelScope.launch {
-            val file = QuotationPdfPrintService.generatePdfFromRoom(context, quoteId, session)
+            val file = withContext(Dispatchers.IO) {
+                QuotationPdfPrintService.generatePdfFromRoom(context, quoteId, session)
+            }
             if (file != null) {
                 _generatedPdf.value = file
                 _toastMessage.value = "Branded PDF ready: ${file.name}"
+                onReady?.invoke(file)
             } else {
                 _toastMessage.value = "Could not load quotation from local database."
             }
+        }
+    }
+
+    fun generatePngForSelected(
+        context: Context,
+        session: UserSession?,
+        onReady: ((File) -> Unit)? = null
+    ) {
+        val quote = _selectedQuote.value?.quotation ?: return
+        viewModelScope.launch {
+            val pngFile = withContext(Dispatchers.IO) {
+                val pdf = _generatedPdf.value?.takeIf { it.exists() }
+                    ?: QuotationPdfPrintService.generatePdfFromRoom(context, quote.id, session)
+                if (pdf == null) null
+                else {
+                    _generatedPdf.value = pdf
+                    QuotePdfGenerator.renderPdfToStitchedPngFile(context, pdf, quote.quoteNumber)
+                }
+            }
+            if (pngFile != null) {
+                _generatedPng.value = pngFile
+                _toastMessage.value = "PNG image ready: ${pngFile.name}"
+                onReady?.invoke(pngFile)
+            } else {
+                _toastMessage.value = "Could not render quotation PNG."
+            }
+        }
+    }
+
+    fun savePdfToDevice(context: Context, session: UserSession?) {
+        val quote = _selectedQuote.value?.quotation ?: return
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val pdf = QuotationPdfPrintService.generatePdfFromRoom(context, quote.id, session)
+                    ?: return@withContext Result.failure<String>(IllegalStateException("Quotation not found."))
+                _generatedPdf.value = pdf
+                val safeRef = quote.quoteNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                QuotePdfGenerator.saveExportToDevicePublicFolder(
+                    context = context,
+                    sourceFile = pdf,
+                    displayFileName = "$safeRef.pdf",
+                    mimeType = "application/pdf"
+                )
+            }
+            res.fold(
+                onSuccess = { msg -> _toastMessage.value = msg },
+                onFailure = { err -> _toastMessage.value = err.message ?: "Failed to save PDF." }
+            )
+        }
+    }
+
+    fun savePngToDevice(context: Context, session: UserSession?) {
+        val quote = _selectedQuote.value?.quotation ?: return
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val pdf = QuotationPdfPrintService.generatePdfFromRoom(context, quote.id, session)
+                    ?: return@withContext Result.failure<String>(IllegalStateException("Quotation not found."))
+                _generatedPdf.value = pdf
+                val png = QuotePdfGenerator.renderPdfToStitchedPngFile(context, pdf, quote.quoteNumber)
+                _generatedPng.value = png
+                val safeRef = quote.quoteNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                QuotePdfGenerator.saveExportToDevicePublicFolder(
+                    context = context,
+                    sourceFile = png,
+                    displayFileName = "$safeRef.png",
+                    mimeType = "image/png"
+                )
+            }
+            res.fold(
+                onSuccess = { msg -> _toastMessage.value = msg },
+                onFailure = { err -> _toastMessage.value = err.message ?: "Failed to save PNG." }
+            )
         }
     }
 

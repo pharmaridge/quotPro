@@ -35,6 +35,7 @@ import com.example.data.repository.QuotationRepository
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
+import com.example.pdf.QuotePdfGenerator
 import com.example.ui.screens.*
 import com.example.ui.theme.QuoteRidgeTheme
 import com.example.ui.viewmodel.AuthViewModel
@@ -198,6 +199,7 @@ private fun AuthenticatedAppShell(
     val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
     val selectedQuote by quoteViewModel.selectedQuote.collectAsStateWithLifecycle()
     val generatedPdf by quoteViewModel.generatedPdf.collectAsStateWithLifecycle()
+    val generatedPng by quoteViewModel.generatedPng.collectAsStateWithLifecycle()
     val quoteToast by quoteViewModel.toastMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(quoteToast) {
@@ -226,8 +228,8 @@ private fun AuthenticatedAppShell(
         }
     }
 
-    // Admin is strictly the App Owner (manages Artisan/Site Engineer accounts & subscription limits only).
-    // Artisans & Site Engineers use Projects, Quotations, Materials/Services Catalog, and Personal PDF Branding.
+    // Admin is strictly the App Owner (manages Artisan/Engineer accounts & subscription limits only).
+    // Artisans & Engineers use Projects, Quotations, Materials/Services Catalog, and Personal PDF Branding.
     val startDestination = if (session.isAdmin) Routes.ADMIN_USERS else Routes.DASHBOARD
     val tabs = remember(session.isAdmin) {
         if (session.isAdmin) {
@@ -261,7 +263,7 @@ private fun AuthenticatedAppShell(
                             navController.navigate(Routes.QUOTE_BUILDER)
                         },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        text = { Text("New Quote") },
+                        text = { Text("Draft Quotation") },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.testTag("fab_new_quote")
@@ -528,7 +530,14 @@ private fun AuthenticatedAppShell(
                                     clockTampered = isClockTampered,
                                     saveAsNewCopy = true
                                 )
-                            }
+                            },
+                            marketRates = marketRates,
+                            onSwitchDraftingMode = quoteViewModel::switchDraftingMode,
+                            onAddManualRow = quoteViewModel::addManualRow,
+                            onUpdateManualRow = quoteViewModel::updateManualRow,
+                            onRemoveManualRow = quoteViewModel::removeManualRow,
+                            onPickRateForManual = quoteViewModel::addCatalogRateToManual,
+                            onPickServiceForManual = quoteViewModel::addCatalogServiceToManual
                         )
                     }
 
@@ -611,7 +620,34 @@ private fun AuthenticatedAppShell(
                                     newStageName = stageName
                                 )
                             },
-                            onUpdateStageDetails = quoteViewModel::updateSavedStageDetails
+                            onUpdateStageDetails = quoteViewModel::updateSavedStageDetails,
+                            generatedPng = generatedPng,
+                            onSavePdf = { quoteViewModel.savePdfToDevice(context, session) },
+                            onSavePng = { quoteViewModel.savePngToDevice(context, session) },
+                            onSharePdf = {
+                                quoteViewModel.generatePdfForSelected(context, session) { pdf ->
+                                    val shareIntent = QuotePdfGenerator.createShareIntent(
+                                        context,
+                                        pdf,
+                                        selectedQuote?.quotation?.title ?: "Quotation"
+                                    )
+                                    context.startActivity(
+                                        android.content.Intent.createChooser(shareIntent, "Share Quotation PDF")
+                                    )
+                                }
+                            },
+                            onSharePng = {
+                                quoteViewModel.generatePngForSelected(context, session) { png ->
+                                    val shareIntent = QuotePdfGenerator.createSharePngIntent(
+                                        context,
+                                        png,
+                                        selectedQuote?.quotation?.title ?: "Quotation"
+                                    )
+                                    context.startActivity(
+                                        android.content.Intent.createChooser(shareIntent, "Share Quotation PNG")
+                                    )
+                                }
+                            }
                         )
                     }
                 }

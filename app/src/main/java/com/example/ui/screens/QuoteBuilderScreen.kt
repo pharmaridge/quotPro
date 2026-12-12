@@ -16,11 +16,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -40,11 +42,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.CustomerProfileEntity
+import com.example.data.local.MaterialRateEntity
 import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.UserSession
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.LineItemDraft
+import com.example.domain.model.ManualDraftRow
 import com.example.domain.model.PractitionerTier
+import com.example.domain.model.QuoteDraftingMode
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
@@ -88,7 +93,14 @@ fun QuoteBuilderScreen(
     onQuickCreateCustomer: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
     onQuickCreateProject: (String, String, TradeType, String, Long?, Long) -> Unit = { _, _, _, _, _, _ -> },
     onQuickAddService: (String, TradeType, String, String, Double, Int, Double) -> Unit = { _, _, _, _, _, _, _ -> },
-    onSaveAsCopy: (() -> Unit)? = null
+    onSaveAsCopy: (() -> Unit)? = null,
+    marketRates: List<MaterialRateEntity> = emptyList(),
+    onSwitchDraftingMode: (QuoteDraftingMode, Boolean) -> Unit = { _, _ -> },
+    onAddManualRow: (LineItemCategory) -> Unit = {},
+    onUpdateManualRow: (String, (ManualDraftRow) -> ManualDraftRow) -> Unit = { _, _ -> },
+    onRemoveManualRow: (String) -> Unit = {},
+    onPickRateForManual: (MaterialRateEntity, Int) -> Unit = { _, _ -> },
+    onPickServiceForManual: (ArtisanServiceEntity) -> Unit = {}
 ) {
     var currentStep by remember { mutableIntStateOf(0) }
     var step1Tab by remember { mutableIntStateOf(0) }
@@ -102,12 +114,13 @@ fun QuoteBuilderScreen(
     val scrollState = rememberScrollState()
     val enabledTrades = remember(session) { session.enabledTrades() }
     val isRevising = state.editingQuoteId != null
+    val isManualMode = state.draftingMode == QuoteDraftingMode.MANUAL
 
-    BackHandler(enabled = currentStep > 0) {
+    BackHandler(enabled = !isManualMode && currentStep > 0) {
         currentStep = (currentStep - 1).coerceAtLeast(0)
     }
 
-    LaunchedEffect(currentStep, step1Tab) {
+    LaunchedEffect(currentStep, step1Tab, state.draftingMode) {
         scrollState.scrollTo(0)
     }
 
@@ -123,12 +136,12 @@ fun QuoteBuilderScreen(
                 title = {
                     Column {
                         Text(
-                            text = if (isRevising) "Revise ${state.editingQuoteNumber ?: "Quote"}" else "Create Quotation",
+                            text = if (isRevising) "Revise ${state.editingQuoteNumber ?: "Quote"}" else "Draft Quotation",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} (${state.workCategory.shortLabel})",
+                            text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} (${state.workCategory.shortLabel}) • ${state.draftingMode.shortLabel}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -136,7 +149,7 @@ fun QuoteBuilderScreen(
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = { if (currentStep > 0) currentStep-- else onBack() },
+                        onClick = { if (!isManualMode && currentStep > 0) currentStep-- else onBack() },
                         modifier = Modifier.testTag("builder_back_btn")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -177,7 +190,7 @@ fun QuoteBuilderScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (currentStep > 0) {
+                            if (!isManualMode && currentStep > 0) {
                                 OutlinedButton(
                                     onClick = { currentStep-- },
                                     modifier = Modifier
@@ -187,7 +200,7 @@ fun QuoteBuilderScreen(
                                     Text("Back")
                                 }
                             }
-                            if (currentStep < 2) {
+                            if (!isManualMode && currentStep < 2) {
                                 Button(
                                     onClick = { currentStep++ },
                                     modifier = Modifier
@@ -219,7 +232,7 @@ fun QuoteBuilderScreen(
                                 ) {
                                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (isRevising) "Update Quote" else "Save Quote")
+                                    Text(if (isRevising) "Update Quote" else "Save Quotation")
                                 }
                             }
                         }
@@ -243,9 +256,11 @@ fun QuoteBuilderScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                BuilderStepIndicator(
-                    currentStep = currentStep,
-                    onSelectStep = { currentStep = it }
+                DraftingModeSelectorCard(
+                    draftingMode = state.draftingMode,
+                    canCopyAutoItems = !isManualMode && !state.editableDraft?.lineItems.isNullOrEmpty(),
+                    onSelectMode = { mode -> onSwitchDraftingMode(mode, false) },
+                    onCopyAutoToManual = { onSwitchDraftingMode(QuoteDraftingMode.MANUAL, true) }
                 )
 
                 if (isRevising) {
@@ -270,16 +285,16 @@ fun QuoteBuilderScreen(
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                                 Text(
-                                    text = if (state.duplicatedDraftBase != null) {
-                                        "Saved line items preserved (does not use another quote slot)."
-                                    } else {
-                                        "Recalculating live from measurements."
+                                    text = when {
+                                        isManualMode -> "Manual rows preserved (does not use another quote slot)."
+                                        state.duplicatedDraftBase != null -> "Saved line items preserved (does not use another quote slot)."
+                                        else -> "Recalculating live from measurements."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
-                            if (state.duplicatedDraftBase != null) {
+                            if (!isManualMode && state.duplicatedDraftBase != null) {
                                 TextButton(
                                     onClick = onRecalculateFromMeasurements,
                                     modifier = Modifier
@@ -295,47 +310,77 @@ fun QuoteBuilderScreen(
                     }
                 }
 
-                when (currentStep) {
-                    0 -> BuilderStepOneClientAndMode(
+                if (isManualMode) {
+                    ManualQuoteBuilderContent(
                         session = session,
                         state = state,
-                        step1Tab = step1Tab,
-                        onSelectStep1Tab = { step1Tab = it },
                         enabledTrades = enabledTrades,
                         savedCustomers = savedCustomers,
                         savedProjects = savedProjects,
+                        marketRates = marketRates,
+                        availableServices = availableServices,
                         onSelectTrade = onSelectTrade,
                         onSelectCustomer = onSelectCustomer,
                         onSelectProject = onSelectProject,
                         onQuickAddClient = { showQuickClientDialog = true },
                         onQuickAddProject = { showQuickProjectDialog = true },
-                        onUpdateState = onUpdateState
-                    )
-
-                    1 -> BuilderStepTwoSpecsAndScope(
-                        state = state,
-                        availableServices = availableServices,
-                        servicesExpanded = servicesExpanded,
-                        onToggleExpandServices = { servicesExpanded = !servicesExpanded },
-                        onToggleService = onToggleService,
-                        onUpdateServiceQty = onUpdateServiceQty,
                         onQuickAddService = { showQuickServiceDialog = true },
-                        onUpdateState = onUpdateState
-                    )
-
-                    else -> BuilderStepThreeReviewAndSave(
-                        session = session,
-                        state = state,
-                        onJumpToClientStep = {
-                            currentStep = 0
-                            step1Tab = 1
-                        },
-                        onEditLineItem = { editingItem = it },
-                        onAddCustomLineItemClick = { showAddCustomItemDialog = true },
-                        onRestoreExcludedItems = onRestoreExcludedItems,
-                        onOpenQuickFinancialEdit = { showQuickFinancialEditDialog = true },
+                        onUpdateState = onUpdateState,
+                        onAddManualRow = onAddManualRow,
+                        onUpdateManualRow = onUpdateManualRow,
+                        onRemoveManualRow = onRemoveManualRow,
+                        onPickRateForManual = onPickRateForManual,
+                        onPickServiceForManual = onPickServiceForManual,
                         onEditStageDays = onEditStageDays
                     )
+                } else {
+                    BuilderStepIndicator(
+                        currentStep = currentStep,
+                        onSelectStep = { currentStep = it }
+                    )
+
+                    when (currentStep) {
+                        0 -> BuilderStepOneClientAndMode(
+                            session = session,
+                            state = state,
+                            step1Tab = step1Tab,
+                            onSelectStep1Tab = { step1Tab = it },
+                            enabledTrades = enabledTrades,
+                            savedCustomers = savedCustomers,
+                            savedProjects = savedProjects,
+                            onSelectTrade = onSelectTrade,
+                            onSelectCustomer = onSelectCustomer,
+                            onSelectProject = onSelectProject,
+                            onQuickAddClient = { showQuickClientDialog = true },
+                            onQuickAddProject = { showQuickProjectDialog = true },
+                            onUpdateState = onUpdateState
+                        )
+
+                        1 -> BuilderStepTwoSpecsAndScope(
+                            state = state,
+                            availableServices = availableServices,
+                            servicesExpanded = servicesExpanded,
+                            onToggleExpandServices = { servicesExpanded = !servicesExpanded },
+                            onToggleService = onToggleService,
+                            onUpdateServiceQty = onUpdateServiceQty,
+                            onQuickAddService = { showQuickServiceDialog = true },
+                            onUpdateState = onUpdateState
+                        )
+
+                        else -> BuilderStepThreeReviewAndSave(
+                            session = session,
+                            state = state,
+                            onJumpToClientStep = {
+                                currentStep = 0
+                                step1Tab = 1
+                            },
+                            onEditLineItem = { editingItem = it },
+                            onAddCustomLineItemClick = { showAddCustomItemDialog = true },
+                            onRestoreExcludedItems = onRestoreExcludedItems,
+                            onOpenQuickFinancialEdit = { showQuickFinancialEditDialog = true },
+                            onEditStageDays = onEditStageDays
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -441,6 +486,84 @@ fun QuoteBuilderScreen(
                 showQuickFinancialEditDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun DraftingModeSelectorCard(
+    draftingMode: QuoteDraftingMode,
+    canCopyAutoItems: Boolean,
+    onSelectMode: (QuoteDraftingMode) -> Unit,
+    onCopyAutoToManual: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Drafting Mode",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = draftingMode == QuoteDraftingMode.AUTO,
+                    onClick = { onSelectMode(QuoteDraftingMode.AUTO) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("Auto Calculator", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("draft_mode_auto")
+                )
+                FilterChip(
+                    selected = draftingMode == QuoteDraftingMode.MANUAL,
+                    onClick = { onSelectMode(QuoteDraftingMode.MANUAL) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.EditNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("Manual Entry", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("draft_mode_manual")
+                )
+            }
+            Text(
+                text = draftingMode.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (canCopyAutoItems) {
+                TextButton(
+                    onClick = onCopyAutoToManual,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("copy_auto_to_manual_btn")
+                ) {
+                    Text("Copy current Auto BOQ into Manual rows")
+                }
+            }
+        }
     }
 }
 
@@ -613,7 +736,7 @@ private fun BuilderStepOneClientAndMode(
                 )
 
                 HorizontalDivider()
-                Text("Quotation Detail Level (Artisan / Site Engineer)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Quotation Detail Level (Artisan / Engineer)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

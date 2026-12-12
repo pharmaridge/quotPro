@@ -110,7 +110,7 @@ data class UserSession(
 
     fun roleDisplayLabel(): String = when {
         isAdmin -> "App Owner (Admin)"
-        isSiteEngineer -> "Site Engineer"
+        isSiteEngineer -> "Engineer"
         else -> "Artisan"
     }
 
