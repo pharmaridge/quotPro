@@ -39,6 +39,8 @@ import com.example.domain.model.ManualDraftRow
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
+import com.example.domain.model.applyManualTotalPrice
+import com.example.domain.model.applyManualUnitPrice
 import com.example.domain.model.manualCardBlueprintsFor
 import com.example.domain.model.manualStageNamesFor
 import com.example.ui.components.DatePickerField
@@ -396,16 +398,18 @@ fun ManualQuoteBuilderContent(
                     }
                 } else {
                     cardRows.forEachIndexed { rowIdx, row ->
-                        ManualDraftRowCard(
-                            index = rowIdx,
-                            row = row,
-                            stageNames = stageNames,
-                            namePlaceholder = blueprint.namePlaceholder,
-                            specPlaceholder = blueprint.specPlaceholder,
-                            isAdjustmentGroup = blueprint.category == LineItemCategory.DAMAGES_PLUS,
-                            onChange = { transform -> onUpdateManualRow(row.id, transform) },
-                            onDelete = { onRemoveManualRow(row.id) }
-                        )
+                        key(row.id) {
+                            ManualDraftRowCard(
+                                index = rowIdx,
+                                row = row,
+                                stageNames = stageNames,
+                                namePlaceholder = blueprint.namePlaceholder,
+                                specPlaceholder = blueprint.specPlaceholder,
+                                isAdjustmentGroup = blueprint.category == LineItemCategory.DAMAGES_PLUS,
+                                onChange = { transform -> onUpdateManualRow(row.id, transform) },
+                                onDelete = { onRemoveManualRow(row.id) }
+                            )
+                        }
                     }
                 }
 
@@ -670,7 +674,7 @@ private fun ManualDraftRowCard(
                     label = "Qty",
                     isInteger = false,
                     modifier = Modifier
-                        .weight(0.9f)
+                        .weight(1f)
                         .testTag("manual_row_qty_${row.id}")
                 )
                 OutlinedTextField(
@@ -679,16 +683,28 @@ private fun ManualDraftRowCard(
                     label = { Text("Unit") },
                     placeholder = { Text("pcs, bags") },
                     singleLine = true,
-                    modifier = Modifier.weight(0.9f)
+                    modifier = Modifier.weight(1f)
                 )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ManualFocusNumberField(
                     value = row.unitPrice,
-                    onValueChange = { p -> onChange { it.copy(unitPrice = p.coerceAtLeast(0.0)) } },
+                    onValueChange = { p -> onChange { applyManualUnitPrice(it, p) } },
                     label = "Unit Price (₦)",
                     isInteger = false,
                     modifier = Modifier
-                        .weight(1.3f)
+                        .weight(1f)
                         .testTag("manual_row_price_${row.id}")
+                )
+                ManualFocusNumberField(
+                    value = row.totalPrice,
+                    onValueChange = { total -> onChange { applyManualTotalPrice(it, total) } },
+                    label = "Total Price (₦)",
+                    isInteger = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("manual_row_total_${row.id}")
                 )
             }
 

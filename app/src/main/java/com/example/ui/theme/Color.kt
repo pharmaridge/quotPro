@@ -65,3 +65,15 @@ val TradePopDark = Color(0xFFC8BAFF)
 
 val TradeIronBendingColor = Color(0xFF3E535E)
 val TradeIronBendingDark = Color(0xFF9BB0BA)
+
+val TradePaintingColor = Color(0xFFA83E6B)
+val TradePaintingDark = Color(0xFFF39EC1)
+
+val TradeInterlockColor = Color(0xFF6B593B)
+val TradeInterlockDark = Color(0xFFD9C096)
+
+val TradeHvacColor = Color(0xFF0A6C8F)
+val TradeHvacDark = Color(0xFF62D4FA)
+
+val TradeSecurityColor = Color(0xFF2D4A7C)
+val TradeSecurityDark = Color(0xFF96B9F8)

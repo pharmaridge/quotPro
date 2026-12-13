@@ -277,8 +277,10 @@ class SupabaseRpcSerializationTest {
             subscriptionEndIso = "2026-12-31T00:00:00Z"
         )
         assertTrue(createReq.allowedVerticals.contains("IRON_BENDING"))
-        assertTrue(createReq.allowedVerticals.contains("TILING"))
-        assertTrue(createReq.allowedVerticals.contains("POP"))
+        assertTrue(createReq.allowedVerticals.contains("PAINTING"))
+        assertTrue(createReq.allowedVerticals.contains("INTERLOCK"))
+        assertTrue(createReq.allowedVerticals.contains("HVAC_AC"))
+        assertTrue(createReq.allowedVerticals.contains("SECURITY_CCTV"))
 
         val updateReq = AdminUpdateSubscriptionRpcRequest(
             adminId = "a1",
@@ -289,8 +291,10 @@ class SupabaseRpcSerializationTest {
             isActive = true
         )
         assertTrue(updateReq.allowedVerticals.contains("IRON_BENDING"))
-        assertTrue(updateReq.allowedVerticals.contains("TILING"))
-        assertTrue(updateReq.allowedVerticals.contains("POP"))
+        assertTrue(updateReq.allowedVerticals.contains("PAINTING"))
+        assertTrue(updateReq.allowedVerticals.contains("INTERLOCK"))
+        assertTrue(updateReq.allowedVerticals.contains("HVAC_AC"))
+        assertTrue(updateReq.allowedVerticals.contains("SECURITY_CCTV"))
     }
 
     @Test

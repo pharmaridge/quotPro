@@ -100,7 +100,9 @@ fun QuoteBuilderScreen(
     onUpdateManualRow: (String, (ManualDraftRow) -> ManualDraftRow) -> Unit = { _, _ -> },
     onRemoveManualRow: (String) -> Unit = {},
     onPickRateForManual: (MaterialRateEntity, Int) -> Unit = { _, _ -> },
-    onPickServiceForManual: (ArtisanServiceEntity) -> Unit = {}
+    onPickServiceForManual: (ArtisanServiceEntity) -> Unit = {},
+    onGuidedStepChange: (Int) -> Unit = {},
+    onCompleteGuidedEntry: () -> Unit = {}
 ) {
     var currentStep by remember { mutableIntStateOf(0) }
     var step1Tab by remember { mutableIntStateOf(0) }
@@ -116,11 +118,27 @@ fun QuoteBuilderScreen(
     val isRevising = state.editingQuoteId != null
     val isManualMode = state.draftingMode == QuoteDraftingMode.MANUAL
 
-    BackHandler(enabled = !isManualMode && currentStep > 0) {
-        currentStep = (currentStep - 1).coerceAtLeast(0)
+    val handleGuidedOrBuilderBack: () -> Unit = {
+        when {
+            state.showGuidedEntry -> {
+                when {
+                    state.guidedStep == 2 -> onGuidedStepChange(1)
+                    state.guidedStep == 1 && enabledTrades.size > 1 -> onGuidedStepChange(0)
+                    else -> onBack()
+                }
+            }
+            !isManualMode && currentStep > 0 -> {
+                currentStep = (currentStep - 1).coerceAtLeast(0)
+            }
+            else -> onBack()
+        }
     }
 
-    LaunchedEffect(currentStep, step1Tab, state.draftingMode) {
+    BackHandler(enabled = state.showGuidedEntry || (!isManualMode && currentStep > 0)) {
+        handleGuidedOrBuilderBack()
+    }
+
+    LaunchedEffect(currentStep, step1Tab, state.draftingMode, state.showGuidedEntry, state.guidedStep) {
         scrollState.scrollTo(0)
     }
 
@@ -134,22 +152,39 @@ fun QuoteBuilderScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = if (isRevising) "Revise ${state.editingQuoteNumber ?: "Quote"}" else "Draft Quotation",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} (${state.workCategory.shortLabel}) • ${state.draftingMode.shortLabel}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    if (state.showGuidedEntry) {
+                        val totalGuidedSteps = if (enabledTrades.size > 1) 3 else 2
+                        val displayGuidedStep = if (enabledTrades.size > 1) state.guidedStep + 1 else state.guidedStep.coerceAtLeast(1)
+                        Column {
+                            Text(
+                                text = "Draft Quotation",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Quick Quote Guide • Step $displayGuidedStep of $totalGuidedSteps",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        Column {
+                            Text(
+                                text = if (isRevising) "Revise ${state.editingQuoteNumber ?: "Quote"}" else "Draft Quotation",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} (${state.workCategory.shortLabel}) • ${state.draftingMode.shortLabel}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = { if (!isManualMode && currentStep > 0) currentStep-- else onBack() },
+                        onClick = handleGuidedOrBuilderBack,
                         modifier = Modifier.testTag("builder_back_btn")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -158,12 +193,13 @@ fun QuoteBuilderScreen(
             )
         },
         bottomBar = {
-            val grandTotal = state.editableDraft?.grandTotal ?: 0.0
-            Surface(
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp,
-                color = MaterialTheme.colorScheme.surface
-            ) {
+            if (!state.showGuidedEntry) {
+                val grandTotal = state.editableDraft?.grandTotal ?: 0.0
+                Surface(
+                    tonalElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                    color = MaterialTheme.colorScheme.surface
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -239,6 +275,7 @@ fun QuoteBuilderScreen(
                     }
                 }
             }
+            }
         },
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
@@ -256,6 +293,35 @@ fun QuoteBuilderScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (state.showGuidedEntry) {
+                    GuidedDraftWizardSection(
+                        guidedStep = state.guidedStep,
+                        enabledTrades = enabledTrades,
+                        selectedTrade = state.selectedTrade,
+                        draftingMode = state.draftingMode,
+                        executionMode = state.executionMode,
+                        workCategory = state.workCategory,
+                        onSelectTradeAndNext = { trade ->
+                            onSelectTrade(trade)
+                            onGuidedStepChange(1)
+                        },
+                        onSelectDraftingModeAndNext = { mode ->
+                            onSwitchDraftingMode(mode, false)
+                            onGuidedStepChange(2)
+                        },
+                        onSelectExecutionMode = { mode ->
+                            onUpdateState { it.copy(executionMode = mode) }
+                        },
+                        onSelectWorkCategory = { cat ->
+                            onUpdateState { it.copy(workCategory = cat) }
+                        },
+                        onCompleteGuidedEntry = {
+                            currentStep = 0
+                            step1Tab = 1
+                            onCompleteGuidedEntry()
+                        }
+                    )
+                } else {
                 DraftingModeSelectorCard(
                     draftingMode = state.draftingMode,
                     canCopyAutoItems = !isManualMode && !state.editableDraft?.lineItems.isNullOrEmpty(),
@@ -381,6 +447,7 @@ fun QuoteBuilderScreen(
                             onEditStageDays = onEditStageDays
                         )
                     }
+                }
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -1126,6 +1193,34 @@ private fun BuilderStepTwoSpecsAndScope(
                             practitionerTier = state.practitionerTier,
                             subTabFilter = safeTab,
                             onChange = { cfg -> onUpdateState { it.copy(popConfig = cfg) } }
+                        )
+                        TradeType.PAINTING -> PaintingConfigSection(
+                            config = state.paintingConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(paintingConfig = cfg) } }
+                        )
+                        TradeType.INTERLOCK -> InterlockConfigSection(
+                            config = state.interlockConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(interlockConfig = cfg) } }
+                        )
+                        TradeType.HVAC_AC -> HvacAcConfigSection(
+                            config = state.hvacAcConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(hvacAcConfig = cfg) } }
+                        )
+                        TradeType.SECURITY_CCTV -> SecurityCctvConfigSection(
+                            config = state.securityCctvConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(securityCctvConfig = cfg) } }
                         )
                     }
                 }

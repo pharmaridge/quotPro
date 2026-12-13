@@ -17,15 +17,19 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Domain
 import androidx.compose.material.icons.outlined.Fence
+import androidx.compose.material.icons.outlined.FormatPaint
+import androidx.compose.material.icons.outlined.Foundation
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Hardware
 import androidx.compose.material.icons.outlined.HouseSiding
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Plumbing
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -151,11 +155,15 @@ fun TradeAccentColor(tradeType: TradeType): Color {
         TradeType.BLOCKWORK -> if (isDark) TradeBlockworkDark else TradeBlockworkColor
         TradeType.IRON_BENDING -> if (isDark) TradeIronBendingDark else TradeIronBendingColor
         TradeType.ROOFING_WOOD -> if (isDark) TradeRoofingDark else TradeRoofingColor
+        TradeType.PAINTING -> if (isDark) TradePaintingDark else TradePaintingColor
         TradeType.ELECTRICAL -> if (isDark) TradeElectricalDark else TradeElectricalColor
         TradeType.PLUMBING -> if (isDark) TradePlumbingDark else TradePlumbingColor
         TradeType.SOLAR -> if (isDark) TradeSolarDark else TradeSolarColor
         TradeType.TILING -> if (isDark) TradeTilingDark else TradeTilingColor
         TradeType.POP -> if (isDark) TradePopDark else TradePopColor
+        TradeType.INTERLOCK -> if (isDark) TradeInterlockDark else TradeInterlockColor
+        TradeType.HVAC_AC -> if (isDark) TradeHvacDark else TradeHvacColor
+        TradeType.SECURITY_CCTV -> if (isDark) TradeSecurityDark else TradeSecurityColor
     }
 }
 
@@ -165,11 +173,15 @@ fun tradeIconFor(tradeType: TradeType): ImageVector = when (tradeType) {
     TradeType.BLOCKWORK -> Icons.Outlined.Domain
     TradeType.IRON_BENDING -> Icons.Outlined.Hardware
     TradeType.ROOFING_WOOD -> Icons.Outlined.HouseSiding
+    TradeType.PAINTING -> Icons.Outlined.FormatPaint
     TradeType.ELECTRICAL -> Icons.Outlined.Bolt
     TradeType.PLUMBING -> Icons.Outlined.Plumbing
     TradeType.SOLAR -> Icons.Outlined.WbSunny
     TradeType.TILING -> Icons.Outlined.GridView
     TradeType.POP -> Icons.Outlined.Layers
+    TradeType.INTERLOCK -> Icons.Outlined.Foundation
+    TradeType.HVAC_AC -> Icons.Outlined.AcUnit
+    TradeType.SECURITY_CCTV -> Icons.Outlined.Videocam
 }
 
 @Composable

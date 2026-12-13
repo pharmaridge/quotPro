@@ -458,6 +458,68 @@ class MaterialQuantityEstimatorTest {
         assertTrue(marineReusedQty.formworkMarineBoards18mm >= 10.0)
         assertEquals(plankQty.formworkContactAreaSqM, marineReusedQty.formworkContactAreaSqM, 0.01)
     }
+
+    @Test
+    fun paintingInterlockHvacAndSecurityEstimatorsProduceAccurateNigerianQuantities() {
+        val paintQty = MaterialQuantityEstimator.estimatePaintingQuantities(
+            PaintingConfig(
+                includeWallScreeding = true,
+                coatsCount = 2,
+                doorsAndFramesCount = 5,
+                entries = listOf(
+                    DimensionEntry(label = "Walls", width = 25.0, widthUnit = DimensionUnit.M, height = 3.0, heightUnit = DimensionUnit.M, quantity = 4)
+                )
+            )
+        )
+        assertTrue(paintQty.screedPuttyBags20Kg > 0.0)
+        assertTrue(paintQty.primerBuckets20L > 0.0)
+        assertTrue(paintQty.finishPaintBuckets20L > 0.0)
+        assertTrue(paintQty.glossDoorPaintTins4L >= 1.0)
+
+        val interlockQty = MaterialQuantityEstimator.estimateInterlockQuantities(
+            InterlockConfig(
+                kerbLinearMeters = 50.0,
+                includeGraniteHardcoreBase = true,
+                entries = listOf(
+                    DimensionEntry(label = "Driveway", width = 20.0, widthUnit = DimensionUnit.M, height = 10.0, heightUnit = DimensionUnit.M, quantity = 1)
+                )
+            )
+        )
+        assertTrue(interlockQty.paverOrderSqM >= 200.0)
+        assertTrue(interlockQty.estimatedStonesCount > 0)
+        assertTrue(interlockQty.stoneDustTonnes > 0.0)
+        assertTrue(interlockQty.hardcoreGraniteTonnes > 0.0)
+        assertTrue(interlockQty.precastKerbs1mCount >= 50.0)
+
+        val hvacQty = MaterialQuantityEstimator.estimateHvacAcQuantities(
+            HvacAcConfig(
+                scope = HvacInstallationScope.SUPPLY_AND_INSTALL_FULL,
+                unitsCount = 3,
+                averagePipeRunMeters = 6.0
+            )
+        )
+        assertEquals(3, hvacQty.unitsCount)
+        assertEquals(18.0, hvacQty.totalCopperPipeMeters, 0.01)
+        assertTrue(hvacQty.isolatorAndAvsUnits >= 3.0)
+
+        val secQty = MaterialQuantityEstimator.estimateSecurityCctvQuantities(
+            SecurityCctvConfig(
+                scope = SecuritySystemScope.CCTV_AND_ELECTRIC_FENCE,
+                cameraCount = 6,
+                fencePerimeterMeters = 50.0
+            )
+        )
+        assertEquals(6, secQty.cameraCount)
+        assertTrue(secQty.cableRollsOrMeters > 0.0)
+        assertTrue(secQty.fencePolesCount > 0.0)
+        assertEquals(1.0, secQty.fenceEnergizerSets, 0.01)
+
+        val gateQty = MaterialQuantityEstimator.estimateSecurityCctvQuantities(
+            SecurityCctvConfig(scope = SecuritySystemScope.GATE_AUTOMATION_AND_INTERCOM)
+        )
+        assertEquals(1.0, gateQty.gateMotorUnits, 0.01)
+    }
 }
+
 
 

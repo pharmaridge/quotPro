@@ -144,7 +144,52 @@ object QuotationCalculator {
         "pop_metal_channel_len" to ("Galvanized Furring / Stud Ceiling Channel (3m Length)" to 3800.0),
         "pop_screw_tape_set" to ("Drywall Screws, Anchor Bolts & Fiber Joint Tape (Set)" to 6500.0),
         "pop_binding_primer_set" to ("P.O.P. Binding Agent, Mold Oil & Sanding Paper (Set)" to 5500.0),
-        "pop_labor_per_sqm" to ("P.O.P. Casting, Molding & Ceiling Fixing Labor (per m²)" to 4500.0)
+        "pop_labor_per_sqm" to ("P.O.P. Casting, Molding & Ceiling Fixing Labor (per m²)" to 4500.0),
+
+        // Painting, Wall Screeding & Coatings rates (NGN)
+        "paint_screed_putty_20kg" to ("POP Wall Screeding Putty / Filler (20kg Bag)" to 8500.0),
+        "paint_topbond_4l" to ("Acrylic Top-Bond Screeding Binder (4L Keg)" to 14500.0),
+        "paint_primer_20l" to ("Alkali-Resistant Primer / Undercoat (20L Bucket)" to 38000.0),
+        "paint_emulsion_20l" to ("Standard Emulsion Wall Paint (20L Bucket)" to 36000.0),
+        "paint_silk_20l" to ("Silk / Washable Vinyl Paint (20L Bucket)" to 78000.0),
+        "paint_satin_20l" to ("Luxury Satin Interior Paint (20L Bucket)" to 105000.0),
+        "paint_texcote_20l" to ("Textured Exterior Texcote Coat (20L Bucket)" to 64000.0),
+        "paint_gloss_4l" to ("Wood & Metal Oil Gloss Enamel (4L Tin)" to 18500.0),
+        "paint_roller_kit" to ("Rollers, Brushes, Sandpaper & Masking Tape (Set)" to 12500.0),
+        "paint_labor_per_sqm" to ("Wall Screeding & Painting Workmanship (per m²)" to 1450.0),
+
+        // Interlocking Pavers & Compound Kerbs rates (NGN)
+        "interlock_stone_60mm_sqm" to ("60mm Walkway Interlocking Stones (per m²)" to 11500.0),
+        "interlock_stone_80mm_sqm" to ("80mm Heavy Driveway Interlock Stones (per m²)" to 13800.0),
+        "interlock_stone_100mm_sqm" to ("100mm Estate / Truck Interlock Stones (per m²)" to 16800.0),
+        "interlock_stone_dust_tonne" to ("Granite Quarry Stone Dust (per Tonne)" to 22000.0),
+        "interlock_kerb_unit" to ("Precast Concrete Compound Kerb (1m Piece)" to 4200.0),
+        "interlock_compactor_lot" to ("Plate Compactor Hire, Fuel & Pressure Wash" to 38000.0),
+        "interlock_labor_per_sqm" to ("Ground Grading & Interlock Laying Labor (per m²)" to 3200.0),
+
+        // Air Conditioning & Split Cooling rates (NGN)
+        "hvac_split_1hp_unit" to ("1.0 HP Inverter Split Air Conditioner" to 345000.0),
+        "hvac_split_1_5hp_unit" to ("1.5 HP Inverter Split Air Conditioner" to 435000.0),
+        "hvac_split_2hp_unit" to ("2.0 HP Heavy Split Air Conditioner" to 580000.0),
+        "hvac_standing_3hp_unit" to ("3.0 HP Floor-Standing Cabinet AC" to 1150000.0),
+        "hvac_copper_pipe_m" to ("Insulated Copper Pipe Pair + Control Cable (per m)" to 14500.0),
+        "hvac_bracket_set" to ("Heavy-Gauge Outdoor Condenser Bracket & Bolts (Set)" to 18500.0),
+        "hvac_isolator_avs_unit" to ("30A AC Isolator / Surge Protector AVS (Unit)" to 26000.0),
+        "hvac_gas_vacuum_lot" to ("R410A / R32 Refrigerant Trim & Vacuum Sundries (per AC)" to 24000.0),
+        "hvac_labor_per_unit" to ("AC Piping, Mounting & Commissioning Labor (per unit)" to 38000.0),
+
+        // CCTV, Electric Fence & Gate Security rates (NGN)
+        "sec_camera_hd_unit" to ("5MP Night-Vision Outdoor/Indoor CCTV Camera" to 34000.0),
+        "sec_dvr_4ch_kit" to ("4-Channel HD DVR/NVR + 1TB Surveillance HDD" to 135000.0),
+        "sec_dvr_8ch_kit" to ("8-Channel HD DVR/NVR + 2TB Surveillance HDD" to 195000.0),
+        "sec_dvr_16ch_kit" to ("16-Channel NVR/DVR + 4TB Surveillance HDD" to 340000.0),
+        "sec_cable_m" to ("Pure Copper Cat6 / RG59+Power CCTV Cable (per m)" to 850.0),
+        "sec_psu_ups_set" to ("12V CCTV Power Box, Connectors & 1kVA Backup UPS" to 58000.0),
+        "sec_fence_energizer_set" to ("Electric Fence Energizer, Siren, Battery & Earth Kit" to 185000.0),
+        "sec_fence_pole_unit" to ("Insulated Galvanized / Square Fence Pole" to 7500.0),
+        "sec_fence_ht_wire_roll" to ("Galvanized / Stainless High-Tensile Wire (100m Roll)" to 32000.0),
+        "sec_gate_motor_kit" to ("Heavy Sliding Gate Motor Kit + Remotes + Video Bell" to 480000.0),
+        "sec_labor_per_point" to ("CCTV, Electric Fence & Gate Security Labor (per point/zone)" to 18000.0)
     )
 
     fun rate(rates: Map<String, Double>, key: String): Double {
@@ -4532,7 +4577,816 @@ object QuotationCalculator {
     }
 
     // -------------------------------------------------------------------------
-    // 10. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 9 VERTICALS
+    // 9B. PAINTING, WALL SCREEDING & COATINGS (STAGE-BY-STAGE)
+    // -------------------------------------------------------------------------
+
+    fun calculatePainting(
+        config: PaintingConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = 2,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 18000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimatePaintingQuantities(config)
+        val isRepaintOnly = config.approach == PaintingApproach.REPAINT_AND_TOUCHUP_ONLY
+        val rawStages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Wall Screeding, Putty & P120 Sanding Prep", if (isRepaintOnly) 1 else 2, 30),
+                Triple("Alkali Primer Sealing & Masking Tape Protection", 1, 25),
+                Triple("Final ${config.coatsCount}-Coat Finish Paint & Gloss Doors", 2, 45)
+            )
+        )
+        val s1 = rawStages[0]
+        val s2 = rawStages[1]
+        val s3 = rawStages[2]
+        val baseLaborRate = rate(rates, "paint_labor_per_sqm") * when (config.approach) {
+            PaintingApproach.FULL_SCREED_PRIMER_AND_PAINT -> 1.15
+            PaintingApproach.REPAINT_AND_TOUCHUP_ONLY -> 0.85
+            PaintingApproach.EXTERIOR_TEXCOTE_WEATHERPROOF -> 1.25
+        }
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        if (qty.screedPuttyBags20Kg > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "POP Wall Screeding Putty (20kg Bag)",
+                    specification = "Smooth mirror wall skim for ${fmt(qty.wallAreaSqM)}m² walls",
+                    quantity = qty.screedPuttyBags20Kg,
+                    unit = "bags",
+                    unitPrice = rate(rates, "paint_screed_putty_20kg"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Acrylic Top-Bond Screeding Binder (4L Keg)",
+                    specification = "Locks putty grip so screed never flakes or bubbles",
+                    quantity = ceil(qty.screedPuttyBags20Kg / 3.0).coerceAtLeast(1.0),
+                    unit = "kegs (4L)",
+                    unitPrice = rate(rates, "paint_topbond_4l"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Paint Rollers, Brushes, Sandpaper & Masking Kit",
+                specification = "Wool/microfiber sleeves, P120/P180 abrasive sheets & floor drop-cloth",
+                quantity = qty.rollerBrushAndMaskingSets,
+                unit = "sets",
+                unitPrice = rate(rates, "paint_roller_kit"),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Wall Scraping, Screed Putty & Sanding Prep",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Scrapes sand bumps & applies smooth wall putty",
+                    "Floodlight grazing check & uniform sanding dust-down",
+                    "Dual-skim putty coat with floodlight flatness QA"
+                ),
+                rawUnits = qty.wallAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseLaborRate * 0.35),
+                rule = config.laborRateRule,
+                rateKey = "paint_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName,
+                stageShare = 0.35
+            )
+        )
+
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Alkali-Resistant Undercoat / Primer (20L Bucket)",
+                specification = "Seals fresh cement & prevents damp efflorescence",
+                quantity = qty.primerBuckets20L,
+                unit = "buckets",
+                unitPrice = rate(rates, "paint_primer_20l"),
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName
+            )
+        )
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Surface Masking & Alkali Primer Coat",
+                specification = "Masks switches, cornices & tiles before primer rolling",
+                rawUnits = qty.wallAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseLaborRate * 0.25),
+                rule = config.laborRateRule,
+                rateKey = "paint_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName,
+                stageShare = 0.25
+            )
+        )
+
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = config.finishGrade.label,
+                specification = "${config.coatsCount} finish coats across ${fmt(qty.grossPaintAreaSqM)}m² (incl. ${config.wastagePercent.toInt()}% buffer)",
+                quantity = qty.finishPaintBuckets20L,
+                unit = "buckets",
+                unitPrice = rate(rates, config.finishGrade.rateKey),
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName
+            )
+        )
+        if (qty.glossDoorPaintTins4L > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Oil Gloss Enamel Paint (4L Tin) — Doors & Frames",
+                    specification = "Covers ${config.doorsAndFramesCount} timber/metal doors & frames",
+                    quantity = qty.glossDoorPaintTins4L,
+                    unit = "tins (4L)",
+                    unitPrice = rate(rates, "paint_gloss_4l"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Final ${config.coatsCount}-Coat Cutting-In, Rolling & Trim",
+                specification = "Crisp ceiling line cutting & roller finish across ${fmt(qty.wallAreaSqM)}m²",
+                rawUnits = qty.wallAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseLaborRate * 0.40),
+                rule = config.laborRateRule,
+                rateKey = "paint_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName,
+                stageShare = 0.40
+            )
+        )
+
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = rawStages,
+            stagePhases = listOf(
+                PaintingPhase.WALL_SCREEDING_SANDING,
+                PaintingPhase.PRIMER_FIRST_COAT,
+                PaintingPhase.FINAL_FINISH_GLOSS
+            ),
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.PAINTING,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.approach.label} • ${config.finishGrade.label}$phaseNote",
+            dimensionSummary = "${fmt(qty.wallAreaSqM)}m² walls • ${config.coatsCount} coats • ${config.doorsAndFramesCount} doors/frames",
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 9C. INTERLOCKING PAVERS & COMPOUND KERBS (STAGE-BY-STAGE)
+    // -------------------------------------------------------------------------
+
+    fun calculateInterlock(
+        config: InterlockConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = 3,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 35000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateInterlockQuantities(config)
+        val rawStages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Site Clearing, Drainage Slope & Sub-Base Compaction", 2, 25),
+                Triple("Stone Dust Screeding & Interlock Stone Laying", 3, 50),
+                Triple("Precast Kerbs, Cement Edge Haunch & Joint Grout", 2, 25)
+            )
+        )
+        val s1 = rawStages[0]
+        val s2 = rawStages[1]
+        val s3 = rawStages[2]
+        val baseLaborSqm = rate(rates, "interlock_labor_per_sqm")
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        if (qty.hardcoreGraniteTonnes > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Crushed Granite / Hardcore Base (per Tonne)",
+                    specification = "Load-bearing sub-base under driveway & compound",
+                    quantity = qty.hardcoreGraniteTonnes,
+                    unit = "tonnes",
+                    unitPrice = rate(rates, "granite_tonne"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        if (config.includeVibroCompactorAndWash) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Plate Compactor Hire, Fuel & Joint Sand",
+                    specification = "Mechanical ramming so heavy cars never sink pavers",
+                    quantity = 1.0,
+                    unit = "lot",
+                    unitPrice = rate(rates, "interlock_compactor_lot"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Compound Grading, Fall Slope & Compaction",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Levels soil & drains rainwater cleanly to gate channel",
+                    "Sub-base stringline grading (1:60 drain fall) + plate ramming",
+                    "Compacted sub-base >= 95% MDD slope verified to drain"
+                ),
+                rawUnits = qty.pavedAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseLaborSqm * 0.25),
+                rule = config.laborRateRule,
+                rateKey = "interlock_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName,
+                stageShare = 0.25
+            )
+        )
+
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Granite Quarry Stone Dust Bed (per Tonne)",
+                specification = "50mm screeded bedding layer beneath paving stones",
+                quantity = qty.stoneDustTonnes,
+                unit = "tonnes",
+                unitPrice = rate(rates, "interlock_stone_dust_tonne"),
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName
+            )
+        )
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = config.stoneType.label,
+                specification = "~${qty.estimatedStonesCount} vibrated stones (incl. ${config.wastagePercent.toInt()}% edge cuts)",
+                quantity = qty.paverOrderSqM,
+                unit = "m²",
+                unitPrice = rate(rates, config.stoneType.rateKey),
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName
+            )
+        )
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Stone Dust Screeding, Pattern Laying & Edge Cuts",
+                specification = "Stringline straight joints, diamond saw cuts & locking",
+                rawUnits = qty.pavedAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseLaborSqm * 0.50),
+                rule = config.laborRateRule,
+                rateKey = "interlock_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName,
+                stageShare = 0.50
+            )
+        )
+
+        if (qty.precastKerbs1mCount > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Precast Concrete Garden / Driveway Kerbs (1m)",
+                    specification = "Perimeter retaining kerbs across ${fmt(config.kerbLinearMeters)}m border",
+                    quantity = qty.precastKerbs1mCount,
+                    unit = "pcs",
+                    unitPrice = rate(rates, "interlock_kerb_unit"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Portland Cement 50kg (Kerb Haunch & Edge Lock)",
+                specification = "Secures perimeter kerbs and border stones against shifting",
+                quantity = qty.cementBags50Kg,
+                unit = "bags",
+                unitPrice = rate(rates, "cement_bag_50kg"),
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName
+            )
+        )
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Kerb Bedding, Edge Concreting & Final Compaction",
+                specification = "Edge haunching, dry stone-dust sweeping & surface wash",
+                rawUnits = qty.pavedAreaSqM,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseLaborSqm * 0.25),
+                rule = config.laborRateRule,
+                rateKey = "interlock_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName,
+                stageShare = 0.25
+            )
+        )
+
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = rawStages,
+            stagePhases = listOf(
+                InterlockPhase.SUBBASE_GRADING_COMPACTION,
+                InterlockPhase.STONE_DUST_AND_LAYING,
+                InterlockPhase.KERBS_GROUT_SEALING
+            ),
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.INTERLOCK,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.stoneType.label}$phaseNote",
+            dimensionSummary = "${fmt(qty.pavedAreaSqM)}m² paved area (~${qty.estimatedStonesCount} stones) • ${fmt(qty.precastKerbs1mCount)}m kerbs",
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 9D. AIR CONDITIONING & SPLIT COOLING (STAGE-BY-STAGE)
+    // -------------------------------------------------------------------------
+
+    fun calculateHvacAc(
+        config: HvacAcConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = 2,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 18000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateHvacAcQuantities(config)
+        val isPipingOnly = config.scope == HvacInstallationScope.PIPING_FIRST_FIX_ONLY
+        val supplyMachines = config.scope == HvacInstallationScope.SUPPLY_AND_INSTALL_FULL
+        val rawStages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Insulated Copper Piping, Drain PVC & Wall Brackets", 1, 35),
+                Triple("Indoor Evaporator, Outdoor Condenser & AVS Isolator", 1, 40),
+                Triple("Nitrogen/Vacuum Purge, Gas Check & Cooling Test Run", 1, 25)
+            )
+        )
+        val s1 = rawStages[0]
+        val s2 = rawStages[1]
+        val s3 = rawStages[2]
+        val baseLaborPerUnit = rate(rates, "hvac_labor_per_unit") * if (isPipingOnly) 0.55 else 1.0
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Insulated Copper Pipe Pair + 4-Core Control Cable",
+                specification = "${qty.unitsCount} AC point(s) × ${fmt(config.averagePipeRunMeters)}m average run w/ Armaflex foam",
+                quantity = qty.totalCopperPipeMeters,
+                unit = "meters",
+                unitPrice = rate(rates, "hvac_copper_pipe_m"),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+        if (qty.drainPipeLengths > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "25mm Condensate Drain PVC Pipe & Elbows (4m)",
+                    specification = "Chased sloped drain lines preventing indoor wall dampness",
+                    quantity = qty.drainPipeLengths,
+                    unit = "lengths",
+                    unitPrice = rate(rates, "elec_pvc_pipe_25mm"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        if (qty.outdoorBracketSets > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Heavy-Duty Outdoor Condenser Wall Brackets & Bolts",
+                    specification = "Powder-coated L-brackets w/ rubber vibration dampers",
+                    quantity = qty.outdoorBracketSets,
+                    unit = "sets",
+                    unitPrice = rate(rates, "hvac_bracket_set"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Wall Chasing, Copper Piping & Bracket Fixing",
+                specification = "Pressure-sealed copper bends, drain slope & bracket anchoring",
+                rawUnits = qty.unitsCount.toDouble(),
+                singularUnit = "AC",
+                pluralUnit = "ACs",
+                defaultUnitRate = round(baseLaborPerUnit * 0.35),
+                rule = config.laborRateRule,
+                rateKey = "hvac_labor_per_unit",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName,
+                stageShare = 0.35
+            )
+        )
+
+        if (!isPipingOnly) {
+            if (supplyMachines) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "${config.unitCapacity.label} (${config.unitCapacity.btuLabel})",
+                        specification = "Indoor blower, outdoor compressor, remote & warranty card",
+                        quantity = qty.unitsCount.toDouble(),
+                        unit = "units",
+                        unitPrice = rate(rates, config.unitCapacity.rateKey),
+                        stageOrder = s2.stageOrder,
+                        stageName = s2.stageName
+                    )
+                )
+            }
+            if (qty.isolatorAndAvsUnits > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "30A AC DP Isolator Switch + AVS Surge Guard",
+                        specification = "Voltage spike protection against PHCN/generator fluctuations",
+                        quantity = qty.isolatorAndAvsUnits,
+                        unit = "units",
+                        unitPrice = rate(rates, "hvac_isolator_avs_unit"),
+                        stageOrder = s2.stageOrder,
+                        stageName = s2.stageName
+                    )
+                )
+            }
+            rawItems.add(
+                flexibleLaborLine(
+                    name = "Workmanship: Indoor/Outdoor Mounting, Flaring & Wiring",
+                    specification = "Laser level indoor backing plate, flare nut torque & isolator tie",
+                    rawUnits = qty.unitsCount.toDouble(),
+                    singularUnit = "AC",
+                    pluralUnit = "ACs",
+                    defaultUnitRate = round(baseLaborPerUnit * 0.40),
+                    rule = config.laborRateRule,
+                    rateKey = "hvac_labor_per_unit",
+                    rateBatchSpecs = rateBatchSpecs,
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName,
+                    stageShare = 0.40
+                )
+            )
+
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "R410A / R32 Refrigerant Trim, Vacuum Pump & Leak Sundries",
+                    specification = "Deep vacuuming & top-up for long copper pipe runs",
+                    quantity = qty.gasAndSundrySets,
+                    unit = "sets",
+                    unitPrice = rate(rates, "hvac_gas_vacuum_lot"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+            rawItems.add(
+                flexibleLaborLine(
+                    name = "Workmanship: Vacuuming, Gas Check & Cooling Performance Test",
+                    specification = tierSpec(
+                        practitionerTier,
+                        "Verifies cold air temp & zero water drip",
+                        "Leak-soaps all flares, drains test water & confirms amp draw",
+                        "500-micron vacuum pull, Delta-T cooling check & current log"
+                    ),
+                    rawUnits = qty.unitsCount.toDouble(),
+                    singularUnit = "AC",
+                    pluralUnit = "ACs",
+                    defaultUnitRate = round(baseLaborPerUnit * 0.25),
+                    rule = config.laborRateRule,
+                    rateKey = "hvac_labor_per_unit",
+                    rateBatchSpecs = rateBatchSpecs,
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName,
+                    stageShare = 0.25
+                )
+            )
+        }
+
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = rawStages,
+            stagePhases = listOf(
+                HvacPhase.CONCEALED_PIPING_BRACKETS,
+                HvacPhase.INDOOR_OUTDOOR_MOUNTING,
+                HvacPhase.VACUUM_GAS_COMMISSIONING
+            ),
+            rawItems = rawItems,
+            selectedPhases = if (isPipingOnly) setOf(HvacPhase.CONCEALED_PIPING_BRACKETS) else config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.HVAC_AC,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.scope.label} • ${config.unitCapacity.label}$phaseNote",
+            dimensionSummary = "${qty.unitsCount} AC unit(s) • ${fmt(qty.totalCopperPipeMeters)}m copper pipe",
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 9E. CCTV, ELECTRIC FENCE & GATE SECURITY (STAGE-BY-STAGE)
+    // -------------------------------------------------------------------------
+
+    fun calculateSecurityCctv(
+        config: SecurityCctvConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = 2,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 18000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateSecurityCctvQuantities(config)
+        val rawStages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Cabling Conduit, Fence Poles & High-Tensile Wire", 1, 35),
+                Triple("Cameras, DVR/HDD, Energizer / Gate Motor Mounting", 2, 45),
+                Triple("Phone App Sync, UPS Backup & Perimeter Test", 1, 20)
+            )
+        )
+        val s1 = rawStages[0]
+        val s2 = rawStages[1]
+        val s3 = rawStages[2]
+        val totalPoints = (qty.cameraCount + if (qty.fenceEnergizerSets > 0.0) 4 else 0 + if (qty.gateMotorUnits > 0.0) 2 else 0).coerceAtLeast(2)
+        val basePointRate = rate(rates, "sec_labor_per_point")
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        if (qty.cableRollsOrMeters > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Pure-Copper Cat6 / RG59+Power Security Cable",
+                    specification = "Weather-protected cable run w/ PVC conduit clips",
+                    quantity = qty.cableRollsOrMeters,
+                    unit = "meters",
+                    unitPrice = rate(rates, "sec_cable_m"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        if (qty.fencePolesCount > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Insulated Security Fence Strainer & Intermediate Poles",
+                    specification = "Spaced along ${fmt(config.fencePerimeterMeters)}m perimeter wall coping",
+                    quantity = qty.fencePolesCount,
+                    unit = "poles",
+                    unitPrice = rate(rates, "sec_fence_pole_unit"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "High-Tensile Electric Fence Wire & Tension Springs (100m)",
+                    specification = "6-line/8-line perimeter shock barrier w/ warning tags",
+                    quantity = qty.fenceHtWireRolls,
+                    unit = "rolls",
+                    unitPrice = rate(rates, "sec_fence_ht_wire_roll"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Conduit Cabling, Wall Drilling & Pole Mounting",
+                specification = "Concealed/trunked wiring & rawl-bolted fence pole alignment",
+                rawUnits = totalPoints.toDouble(),
+                singularUnit = "point",
+                pluralUnit = "points",
+                defaultUnitRate = round(basePointRate * 0.35),
+                rule = config.laborRateRule,
+                rateKey = "sec_labor_per_point",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName,
+                stageShare = 0.35
+            )
+        )
+
+        if (qty.cameraCount > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = config.channelPack.label,
+                    specification = "DVR/NVR recorder pre-fitted with surveillance storage HDD",
+                    quantity = 1.0,
+                    unit = "kit",
+                    unitPrice = rate(rates, config.channelPack.recorderRateKey),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "5MP Color-Night-Vision Weatherproof CCTV Camera",
+                    specification = "Outdoor/indoor IP66 dome & bullet camera coverage",
+                    quantity = qty.cameraCount.toDouble(),
+                    unit = "cameras",
+                    unitPrice = rate(rates, "sec_camera_hd_unit"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        if (qty.fenceEnergizerSets > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "High-Voltage Fence Energizer, Siren, Backup Battery & Earth Kit",
+                    specification = "12-hour battery backup + anti-tamper alarm siren",
+                    quantity = 1.0,
+                    unit = "set",
+                    unitPrice = rate(rates, "sec_fence_energizer_set"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        if (qty.gateMotorUnits > 0.0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Motorized Sliding Gate Opener Kit + Remotes + Video Intercom",
+                    specification = "Gear rack, safety photocell beam, 2 remotes & gate bell",
+                    quantity = 1.0,
+                    unit = "kit",
+                    unitPrice = rate(rates, "sec_gate_motor_kit"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Device Mounting, Crimping & Hardware Integration",
+                specification = "Weatherproof junction boxes, BNC/RJ45 crimping & energizer/motor fix",
+                rawUnits = totalPoints.toDouble(),
+                singularUnit = "point",
+                pluralUnit = "points",
+                defaultUnitRate = round(basePointRate * 0.45),
+                rule = config.laborRateRule,
+                rateKey = "sec_labor_per_point",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName,
+                stageShare = 0.45
+            )
+        )
+
+        if (config.includeMonitorAndBackupUps) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "12V PSU Distribution Box, Baluns & 1kVA Backup UPS",
+                    specification = "Keeps cameras online through NEPA changeovers",
+                    quantity = qty.powerBoxAndBalunSets.coerceAtLeast(1.0),
+                    unit = "sets",
+                    unitPrice = rate(rates, "sec_psu_ups_set"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Network Setup, Mobile Phone Live-View & Handover",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Sets angles & links mobile phone live camera app",
+                    "Schedules motion recording, cleans blind spots & tests alarm siren",
+                    "Static LAN/P2P app setup, IR glare tuning & earth spike <5 Ohm test"
+                ),
+                rawUnits = totalPoints.toDouble(),
+                singularUnit = "point",
+                pluralUnit = "points",
+                defaultUnitRate = round(basePointRate * 0.20),
+                rule = config.laborRateRule,
+                rateKey = "sec_labor_per_point",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName,
+                stageShare = 0.20
+            )
+        )
+
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = rawStages,
+            stagePhases = listOf(
+                SecurityPhase.CONDUIT_CABLING_FENCE_POLES,
+                SecurityPhase.CAMERAS_DVR_ENERGIZER,
+                SecurityPhase.COMMISSIONING_PHONE_VIEW
+            ),
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val dimSummary = buildList {
+            if (qty.cameraCount > 0) add("${qty.cameraCount} cameras (${config.channelPack.label})")
+            if (qty.fenceEnergizerSets > 0.0) add("${fmt(config.fencePerimeterMeters)}m electric fence")
+            if (qty.gateMotorUnits > 0.0) add("1 sliding gate motor")
+        }.joinToString(" • ")
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.SECURITY_CCTV,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.scope.label}$phaseNote",
+            dimensionSummary = dimSummary,
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 14 VERTICALS
     // -------------------------------------------------------------------------
 
     fun calculateLaborOnly(
@@ -4554,7 +5408,11 @@ object QuotationCalculator {
         popConfig: PopConfig = PopConfig(),
         practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
         rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap(),
-        ironBendingConfig: IronBendingConfig = IronBendingConfig()
+        ironBendingConfig: IronBendingConfig = IronBendingConfig(),
+        paintingConfig: PaintingConfig = PaintingConfig(),
+        interlockConfig: InterlockConfig = InterlockConfig(),
+        hvacAcConfig: HvacAcConfig = HvacAcConfig(),
+        securityCctvConfig: SecurityCctvConfig = SecurityCctvConfig()
     ): CalculatedQuoteDraft {
         val fullDraft = when (tradeType) {
             TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
@@ -4562,11 +5420,15 @@ object QuotationCalculator {
             TradeType.BLOCKWORK -> calculateBlockwork(blockworkConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.IRON_BENDING -> calculateIronBending(ironBendingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.ROOFING_WOOD -> calculateRoofingWood(roofingWoodConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.PAINTING -> calculatePainting(paintingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.SOLAR -> calculateSolar(solarConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.TILING -> calculateTiling(tilingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.POP -> calculatePop(popConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.INTERLOCK -> calculateInterlock(interlockConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.HVAC_AC -> calculateHvacAc(hvacAcConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.SECURITY_CCTV -> calculateSecurityCctv(securityCctvConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
         }
 
         val checklist = fullDraft.lineItems
@@ -4614,12 +5476,16 @@ object QuotationCalculator {
             TradeType.WELDING -> Triple("Minor Site Consumables (Fastener Bolts, Primer & Masking)", "Provided by welder alongside client steel", 14500.0)
             TradeType.BLOCKWORK -> Triple("Minor Site Consumables (Mason Line, Plumb & Binding Ties)", "Site setting-out & tie consumables", 9500.0)
             TradeType.IRON_BENDING -> Triple("Minor Site Consumables (Chalk, Bending Keys & Tie Hooks)", "Site marking & bar-tying sundries", 9000.0)
-            TradeType.ROOFING_WOOD -> Triple("Minor Site Consumables (Cap Washers, Silicone & Chalk Line)", "Fastener accessories during erection", 11000.0)
+            TradeType.ROOFING_WOOD -> Triple("Minor Site Consumables (Cap Washers, Silicone & Chalk Line)", "Fastener accessories during erection & shuttering", 11000.0)
+            TradeType.PAINTING -> Triple("Minor Site Consumables (Masking Tape, Drop Sheets & Abrasive Pads)", "Masking & surface prep sundries", 8500.0)
             TradeType.ELECTRICAL -> Triple("Minor Site Consumables (Insulation Tape, Cable Ties, Screws & Draw Wire)", "Termination & fixing sundry consumables", 12000.0)
             TradeType.PLUMBING -> Triple("Minor Site Consumables (PTFE Thread Tape, Tangit Gum & Clips)", "Joint sealing sundries", 11500.0)
             TradeType.SOLAR -> Triple("Minor Site Consumables (MC4 Connectors, Cable Ties, Rawl Bolts & Ferrule)", "Roof waterproof & DC termination sundries", 16000.0)
             TradeType.TILING -> Triple("Minor Site Consumables (Tile Spacers, Diamond Blade Wear & Sponge)", "Alignment spacers & cutting disc consumables", 10500.0)
             TradeType.POP -> Triple("Minor Site Consumables (Cast Mold Oil, Sandpaper & Water-Level Hose)", "Casting bench & smoothing consumables", 9500.0)
+            TradeType.INTERLOCK -> Triple("Minor Site Consumables (Mason Stringline, Pegs & Diamond Blade Wear)", "Alignment & paver edge-cut consumables", 10500.0)
+            TradeType.HVAC_AC -> Triple("Minor Site Consumables (Flare Tape, Rawl Bolts, Insulation Tape & Soap Leak Test)", "Piping & mounting sundries", 9500.0)
+            TradeType.SECURITY_CCTV -> Triple("Minor Site Consumables (BNC/DC Plugs, Rawl Plugs, Cable Clips & Heat-Shrink)", "Termination & fixing sundries", 10000.0)
         }
         return LineItemDraft(
             category = LineItemCategory.MATERIAL,

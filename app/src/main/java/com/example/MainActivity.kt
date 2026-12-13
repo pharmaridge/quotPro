@@ -259,7 +259,7 @@ private fun AuthenticatedAppShell(
                 if (!session.isAdmin && currentRoute == Routes.DASHBOARD) {
                     ExtendedFloatingActionButton(
                         onClick = {
-                            quoteViewModel.startNewQuote(session.enabledTrades().firstOrNull() ?: TradeType.ALUMINUM)
+                            quoteViewModel.startGuidedDraft(session.enabledTrades())
                             navController.navigate(Routes.QUOTE_BUILDER)
                         },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -368,6 +368,10 @@ private fun AuthenticatedAppShell(
                             onUpdateQuoteStatus = quoteViewModel::updateQuoteStatus,
                             onCreateQuoteForCustomer = { customer, trade, mode, workCategory ->
                                 quoteViewModel.startNewQuoteForCustomer(customer, trade, mode, workCategory)
+                                navController.navigate(Routes.QUOTE_BUILDER)
+                            },
+                            onStartGuidedDraft = {
+                                quoteViewModel.startGuidedDraft(session.enabledTrades())
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             }
                         )
@@ -537,7 +541,9 @@ private fun AuthenticatedAppShell(
                             onUpdateManualRow = quoteViewModel::updateManualRow,
                             onRemoveManualRow = quoteViewModel::removeManualRow,
                             onPickRateForManual = quoteViewModel::addCatalogRateToManual,
-                            onPickServiceForManual = quoteViewModel::addCatalogServiceToManual
+                            onPickServiceForManual = quoteViewModel::addCatalogServiceToManual,
+                            onGuidedStepChange = quoteViewModel::setGuidedStep,
+                            onCompleteGuidedEntry = quoteViewModel::completeGuidedEntry
                         )
                     }
 

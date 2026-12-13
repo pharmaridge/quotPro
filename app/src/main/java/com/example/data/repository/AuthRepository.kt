@@ -159,18 +159,22 @@ fun computeAdminDashboardStats(
 }
 
 enum class AdminVerticalPreset(val label: String, val trades: List<TradeType>) {
-    ALL_VERTICALS("All 10 Trades", TradeType.entries),
+    ALL_VERTICALS("All 14 Trades", TradeType.entries),
     STRUCTURAL_CIVIL(
         "Structural & Civil",
         listOf(TradeType.BLOCKWORK, TradeType.IRON_BENDING, TradeType.ROOFING_WOOD, TradeType.WELDING, TradeType.ALUMINUM)
     ),
     MEP_AND_SOLAR(
-        "MEP & Solar",
-        listOf(TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SOLAR)
+        "MEP, AC & Solar",
+        listOf(TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SOLAR, TradeType.HVAC_AC)
     ),
     INTERIOR_FINISHES(
-        "Finishes & Interiors",
-        listOf(TradeType.TILING, TradeType.POP, TradeType.ALUMINUM)
+        "Finishes & Painting",
+        listOf(TradeType.PAINTING, TradeType.TILING, TradeType.POP, TradeType.ALUMINUM)
+    ),
+    EXTERIOR_AND_SECURITY(
+        "Paving & Security",
+        listOf(TradeType.INTERLOCK, TradeType.SECURITY_CCTV, TradeType.WELDING, TradeType.SOLAR)
     )
 }
 

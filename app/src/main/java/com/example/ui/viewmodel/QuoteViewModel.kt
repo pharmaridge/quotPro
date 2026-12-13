@@ -47,6 +47,8 @@ data class QuoteBuilderState(
     val editingQuoteId: Long? = null,
     val editingQuoteNumber: String? = null,
     val lastSaveWasRevision: Boolean = false,
+    val showGuidedEntry: Boolean = false,
+    val guidedStep: Int = 0,
     val draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO,
     val selectedTrade: TradeType = TradeType.ALUMINUM,
     val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
@@ -74,6 +76,10 @@ data class QuoteBuilderState(
     val solarConfig: SolarConfig = SolarConfig(),
     val tilingConfig: TilingConfig = TilingConfig(),
     val popConfig: PopConfig = PopConfig(),
+    val paintingConfig: PaintingConfig = PaintingConfig(),
+    val interlockConfig: InterlockConfig = InterlockConfig(),
+    val hvacAcConfig: HvacAcConfig = HvacAcConfig(),
+    val securityCctvConfig: SecurityCctvConfig = SecurityCctvConfig(),
     val maintenanceConfig: MaintenanceConfig = MaintenanceConfig(
         selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(TradeType.ALUMINUM)
     ),
@@ -220,13 +226,63 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             TradeType.BLOCKWORK -> 45000.0
             TradeType.IRON_BENDING -> 35000.0
             TradeType.ROOFING_WOOD -> 35000.0
+            TradeType.PAINTING -> 20000.0
             TradeType.ELECTRICAL -> 20000.0
             TradeType.PLUMBING -> 25000.0
             TradeType.SOLAR -> 25000.0
             TradeType.TILING -> 30000.0
             TradeType.POP -> 25000.0
+            TradeType.INTERLOCK -> 40000.0
+            TradeType.HVAC_AC -> 22000.0
+            TradeType.SECURITY_CCTV -> 20000.0
         }
         return if (mode == QuoteExecutionMode.LABOR_ONLY) (base * 0.6).coerceAtLeast(15000.0) else base
+    }
+
+    fun startGuidedDraft(
+        enabledTrades: List<TradeType>,
+        project: ProjectEntity? = null
+    ) {
+        val initialTrade = enabledTrades.firstOrNull() ?: TradeType.ALUMINUM
+        val initialGuidedStep = if (enabledTrades.size <= 1) 1 else 0
+        val defaultLogistics = defaultLogisticsFor(
+            tradeType = initialTrade,
+            mode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            workCategory = QuoteWorkCategory.CONSTRUCTION
+        )
+        _builderState.value = QuoteBuilderState(
+            showGuidedEntry = true,
+            guidedStep = initialGuidedStep,
+            draftingMode = QuoteDraftingMode.AUTO,
+            selectedTrade = initialTrade,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
+            selectedProjectId = project?.id,
+            selectedCustomerId = project?.customerId,
+            title = project?.title.orEmpty(),
+            clientAddress = project?.siteAddress.orEmpty(),
+            projectStartDateEpoch = project?.startDateEpoch ?: System.currentTimeMillis(),
+            workerCount = initialTrade.defaultWorkers,
+            logisticsFee = defaultLogistics,
+            manualRows = defaultManualRowsFor(
+                initialTrade,
+                QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+                QuoteWorkCategory.CONSTRUCTION
+            ),
+            maintenanceConfig = MaintenanceConfig(
+                selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(initialTrade)
+            )
+        )
+        recalculateDraft()
+    }
+
+    fun setGuidedStep(step: Int) {
+        _builderState.update { it.copy(guidedStep = step.coerceIn(0, 2)) }
+    }
+
+    fun completeGuidedEntry() {
+        _builderState.update { it.copy(showGuidedEntry = false) }
+        recalculateDraft()
     }
 
     fun startNewQuote(
@@ -240,6 +296,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val normalizedMode = if (mode == QuoteExecutionMode.MAINTENANCE) QuoteExecutionMode.FULL_SUPPLY_AND_WORK else mode
         val defaultLogistics = defaultLogisticsFor(tradeType, normalizedMode, normalizedCategory)
         _builderState.value = QuoteBuilderState(
+            showGuidedEntry = false,
+            guidedStep = 0,
             draftingMode = draftingMode,
             selectedTrade = tradeType,
             executionMode = normalizedMode,
@@ -481,6 +539,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             prev.solarConfig != cleaned.solarConfig ||
             prev.tilingConfig != cleaned.tilingConfig ||
             prev.popConfig != cleaned.popConfig ||
+            prev.paintingConfig != cleaned.paintingConfig ||
+            prev.interlockConfig != cleaned.interlockConfig ||
+            prev.hvacAcConfig != cleaned.hvacAcConfig ||
+            prev.securityCctvConfig != cleaned.securityCctvConfig ||
             prev.maintenanceConfig != cleaned.maintenanceConfig ||
             prev.selectedServices != cleaned.selectedServices ||
             prev.customAddedItems != cleaned.customAddedItems ||
@@ -980,7 +1042,11 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 popConfig = state.popConfig,
                 practitionerTier = state.practitionerTier,
                 rateBatchSpecs = rateBatchSpecs,
-                ironBendingConfig = state.ironBendingConfig
+                ironBendingConfig = state.ironBendingConfig,
+                paintingConfig = state.paintingConfig,
+                interlockConfig = state.interlockConfig,
+                hvacAcConfig = state.hvacAcConfig,
+                securityCctvConfig = state.securityCctvConfig
             )
             QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
                 TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
@@ -1075,6 +1141,46 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 )
                 TradeType.POP -> QuotationCalculator.calculatePop(
                     config = state.popConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.PAINTING -> QuotationCalculator.calculatePainting(
+                    config = state.paintingConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.INTERLOCK -> QuotationCalculator.calculateInterlock(
+                    config = state.interlockConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.HVAC_AC -> QuotationCalculator.calculateHvacAc(
+                    config = state.hvacAcConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.SECURITY_CCTV -> QuotationCalculator.calculateSecurityCctv(
+                    config = state.securityCctvConfig,
                     rates = rates,
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,

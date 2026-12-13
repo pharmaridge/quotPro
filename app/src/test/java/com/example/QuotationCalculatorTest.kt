@@ -444,7 +444,11 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch),
-            QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch)
+            QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculatePainting(PaintingConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateInterlock(InterlockConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateHvacAc(HvacAcConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch)
         )
         assertEquals(TradeType.entries.size, fullDrafts.size)
 
@@ -775,8 +779,13 @@ class QuotationCalculatorTest {
             TradeType.PLUMBING to { tier -> QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.SOLAR to { tier -> QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.TILING to { tier -> QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
-            TradeType.POP to { tier -> QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch, practitionerTier = tier) }
+            TradeType.POP to { tier -> QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.PAINTING to { tier -> QuotationCalculator.calculatePainting(PaintingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.INTERLOCK to { tier -> QuotationCalculator.calculateInterlock(InterlockConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.HVAC_AC to { tier -> QuotationCalculator.calculateHvacAc(HvacAcConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.SECURITY_CCTV to { tier -> QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch, practitionerTier = tier) }
         )
+        assertEquals(14, TradeType.entries.size)
         assertEquals(TradeType.entries.size, fullCalculators.size)
 
         fullCalculators.forEach { (trade, runCalc) ->
@@ -1075,7 +1084,11 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculatePlumbing(PlumbingConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateSolar(SolarConfig(laborRateRule = perUnit), defaultRates, startEpoch),
             QuotationCalculator.calculateTiling(TilingConfig(laborRateRule = perTen), defaultRates, startEpoch),
-            QuotationCalculator.calculatePop(PopConfig(laborRateRule = perTen), defaultRates, startEpoch)
+            QuotationCalculator.calculatePop(PopConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculatePainting(PaintingConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateInterlock(InterlockConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateHvacAc(HvacAcConfig(laborRateRule = perUnit), defaultRates, startEpoch),
+            QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(laborRateRule = perUnit), defaultRates, startEpoch)
         )
         assertEquals(TradeType.entries.size, drafts.size)
 
@@ -1856,7 +1869,115 @@ class QuotationCalculatorTest {
         assertEquals(QuoteDraftingMode.AUTO, QuotationRepository.parseDraftingMode("""{"draftingMode":"AUTO"}"""))
         assertEquals(QuoteDraftingMode.AUTO, QuotationRepository.parseDraftingMode(null))
     }
+
+    @Test
+    fun bidirectionalManualUnitPriceAndTotalPriceSyncRelatesThroughQuantity() {
+        val baseRow = ManualDraftRow(
+            id = "bi1",
+            category = LineItemCategory.MATERIAL,
+            name = "20L Satin Emulsion Paint",
+            quantity = 4.0,
+            unit = "bucket",
+            unitPrice = 38_000.0
+        )
+        assertEquals(152_000.0, baseRow.totalPrice, 0.01)
+
+        val afterUnitEdit = applyManualUnitPrice(baseRow, 45_000.0)
+        assertEquals(45_000.0, afterUnitEdit.unitPrice, 0.01)
+        assertEquals(180_000.0, afterUnitEdit.totalPrice, 0.01)
+
+        val afterTotalEdit = applyManualTotalPrice(afterUnitEdit, 200_000.0)
+        assertEquals(4.0, afterTotalEdit.quantity, 0.01)
+        assertEquals(50_000.0, afterTotalEdit.unitPrice, 0.01)
+        assertEquals(200_000.0, afterTotalEdit.totalPrice, 0.01)
+
+        // Zero-quantity fallback safely uses 1.0 so division by zero never happens
+        val zeroQtyRow = baseRow.copy(quantity = 0.0, unitPrice = 0.0)
+        val afterZeroTotal = applyManualTotalPrice(zeroQtyRow, 75_000.0)
+        assertEquals(1.0, afterZeroTotal.quantity, 0.01)
+        assertEquals(75_000.0, afterZeroTotal.unitPrice, 0.01)
+    }
+
+    @Test
+    fun fourNewEcosystemVerticalsComputeValidStageBoqsAndBlueprints() {
+        val painting = QuotationCalculator.calculatePainting(
+            config = PaintingConfig(
+                includeWallScreeding = true,
+                doorsAndFramesCount = 6,
+                entries = listOf(
+                    DimensionEntry(label = "Hall Walls", width = 40.0, widthUnit = DimensionUnit.M, height = 3.0, heightUnit = DimensionUnit.M, quantity = 3)
+                )
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertTrue(painting.lineItems.any { it.name.contains("Screeding", ignoreCase = true) || it.name.contains("Putty", ignoreCase = true) })
+        assertTrue(painting.lineItems.any { it.name.contains("Paint", ignoreCase = true) })
+        assertEquals(100, painting.stages.sumOf { it.milestonePercent })
+        assertTrue(painting.grandTotal > 0.0)
+
+        val interlock = QuotationCalculator.calculateInterlock(
+            config = InterlockConfig(
+                kerbLinearMeters = 45.0,
+                includeGraniteHardcoreBase = true,
+                entries = listOf(
+                    DimensionEntry(label = "Compound", width = 18.0, widthUnit = DimensionUnit.M, height = 10.0, heightUnit = DimensionUnit.M, quantity = 1)
+                )
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertTrue(interlock.lineItems.any { it.name.contains("Interlock", ignoreCase = true) || it.name.contains("Paver", ignoreCase = true) })
+        assertTrue(interlock.lineItems.any { it.name.contains("Kerb", ignoreCase = true) })
+        assertEquals(100, interlock.stages.sumOf { it.milestonePercent })
+        assertTrue(interlock.grandTotal > 0.0)
+
+        val hvac = QuotationCalculator.calculateHvacAc(
+            config = HvacAcConfig(
+                scope = HvacInstallationScope.SUPPLY_AND_INSTALL_FULL,
+                unitsCount = 4,
+                averagePipeRunMeters = 6.0
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertTrue(hvac.lineItems.any { it.name.contains("Copper", ignoreCase = true) })
+        assertTrue(hvac.lineItems.any { it.name.contains("AC", ignoreCase = true) || it.name.contains("Split", ignoreCase = true) })
+        assertEquals(100, hvac.stages.sumOf { it.milestonePercent })
+        assertTrue(hvac.grandTotal > 0.0)
+
+        val cctv = QuotationCalculator.calculateSecurityCctv(
+            config = SecurityCctvConfig(
+                scope = SecuritySystemScope.CCTV_AND_ELECTRIC_FENCE,
+                cameraCount = 8,
+                fencePerimeterMeters = 60.0
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertTrue(cctv.lineItems.any { it.name.contains("Camera", ignoreCase = true) })
+        assertTrue(cctv.lineItems.any { it.name.contains("Fence", ignoreCase = true) })
+        assertEquals(100, cctv.stages.sumOf { it.milestonePercent })
+        assertTrue(cctv.grandTotal > 0.0)
+
+        val gateMotor = QuotationCalculator.calculateSecurityCctv(
+            config = SecurityCctvConfig(
+                scope = SecuritySystemScope.GATE_AUTOMATION_AND_INTERCOM
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertTrue(gateMotor.lineItems.any { it.name.contains("Gate", ignoreCase = true) })
+        assertTrue(gateMotor.grandTotal > 0.0)
+
+        // Manual card blueprints exist for all 14 verticals
+        TradeType.entries.forEach { trade ->
+            val bps = manualCardBlueprintsFor(trade, QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteWorkCategory.CONSTRUCTION)
+            assertTrue("Expected non-empty manual blueprints for $trade", bps.isNotEmpty())
+        }
+    }
 }
+
 
 
 

@@ -60,8 +60,8 @@ enum class QuoteWorkCategory(
     val subtitle: String
 ) {
     CONSTRUCTION(
-        shortLabel = "Construction",
-        title = "New Construction & Fabrication",
+        shortLabel = "Fresh Work",
+        title = "Fresh Work & New Build",
         subtitle = "Fresh installation, structural framing, pouring prep & phase fabrication"
     ),
     MAINTENANCE(
@@ -124,10 +124,16 @@ enum class TradeType(
         defaultWorkers = 3
     ),
     ROOFING_WOOD(
-        title = "Roof Carpentry & Concrete Formwork",
-        shortTitle = "Roof & Wood",
+        title = "Woodwork, Roof & Concrete Formwork (Carpenter)",
+        shortTitle = "Wood & Formwork",
         subtitle = "Hardwood roof trusses, ceiling noggins, sheets & concrete formwork boxing",
         defaultWorkers = 4
+    ),
+    PAINTING(
+        title = "Painting, Wall Screeding & Coatings",
+        shortTitle = "Painting",
+        subtitle = "POP wall screeding, primer, satin/silk/emulsion & exterior Texcote",
+        defaultWorkers = 2
     ),
     ELECTRICAL(
         title = "House Wiring & Electrical",
@@ -158,6 +164,24 @@ enum class TradeType(
         shortTitle = "P.O.P.",
         subtitle = "Cast POP designs, filasse fiber, cove lighting & gypsum board",
         defaultWorkers = 3
+    ),
+    INTERLOCK(
+        title = "Interlocking Pavers & Compound Kerbs",
+        shortTitle = "Interlock",
+        subtitle = "60/80/100mm paving stones, stone dust bed, precast kerbs & grading",
+        defaultWorkers = 3
+    ),
+    HVAC_AC(
+        title = "Air Conditioning & Split Cooling",
+        shortTitle = "HVAC & AC",
+        subtitle = "Split/standing ACs, copper piping first-fix, isolators & gas charge",
+        defaultWorkers = 2
+    ),
+    SECURITY_CCTV(
+        title = "CCTV, Electric Fence & Gate Automation",
+        shortTitle = "CCTV & Security",
+        subtitle = "HD/IP cameras, NVR/DVR storage, security fence & gate motors",
+        defaultWorkers = 2
     )
 }
 
@@ -822,6 +846,179 @@ data class PopConfig(
     val laborRateRule: LaborRateRule = LaborRateRule()
 )
 
+// --- Painting, Wall Screeding & Coatings Config ---
+enum class PaintingApproach(val label: String, val summary: String) {
+    FULL_SCREED_PRIMER_AND_PAINT(
+        "Full Wall Screeding + Primer + Finish Paint",
+        "Skims rough plaster walls with POP putty/acrylic binder, sands smooth, primes & applies topcoats."
+    ),
+    REPAINT_AND_TOUCHUP_ONLY(
+        "Direct Primer + Repainting (Already Smooth Walls)",
+        "For previously painted or smooth walls: spot putty patching, undercoat & two finish coats."
+    ),
+    EXTERIOR_TEXCOTE_WEATHERPROOF(
+        "Exterior Texcote / Weather-Shield Coating",
+        "Roller-applied textured exterior coat + alkali-resistant primer for Nigerian rain & sun."
+    )
+}
+
+enum class PaintFinishGrade(
+    val label: String,
+    val sqMPer20LBucket: Double,
+    val rateKey: String
+) {
+    STANDARD_EMULSION("Standard Emulsion (20L Bucket)", 130.0, "paint_emulsion_20l"),
+    SILK_WASHABLE("Silk / Washable Vinyl Paint (20L Bucket)", 120.0, "paint_silk_20l"),
+    SATIN_LUXURY("Luxury Interior Satin Finish (20L Bucket)", 115.0, "paint_satin_20l"),
+    TEXCOTE_WEATHERPROOF("Textured Texcote Exterior Coat (20L Bucket)", 45.0, "paint_texcote_20l")
+}
+
+enum class PaintingPhase(val label: String, val shortHint: String) {
+    WALL_SCREEDING_SANDING("Wall Screeding & Sanding", "POP putty 20kg, top-bond & wall sanding"),
+    PRIMER_FIRST_COAT("Alkali Primer & Undercoat", "Undercoat sealer & masking protection"),
+    FINAL_FINISH_GLOSS("Topcoat & Wood/Door Gloss", "2-coat finish paint, rollers & gloss doors")
+}
+
+data class PaintingConfig(
+    val approach: PaintingApproach = PaintingApproach.FULL_SCREED_PRIMER_AND_PAINT,
+    val finishGrade: PaintFinishGrade = PaintFinishGrade.SILK_WASHABLE,
+    val coatsCount: Int = 2,
+    val doorsAndFramesCount: Int = 6,
+    val includeWallScreeding: Boolean = true,
+    val includeGlossDoorsAndTrim: Boolean = true,
+    val wastagePercent: Double = 8.0,
+    val entries: List<DimensionEntry> = listOf(
+        DimensionEntry(label = "Living & Dining Walls", width = 20.0, widthUnit = DimensionUnit.M, height = 3.0, heightUnit = DimensionUnit.M, quantity = 1),
+        DimensionEntry(label = "Bedroom Walls", width = 14.0, widthUnit = DimensionUnit.M, height = 3.0, heightUnit = DimensionUnit.M, quantity = 3)
+    ),
+    val customPhases: Set<PaintingPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+
+// --- Interlocking Pavers & Compound Kerbs Config ---
+enum class InterlockStoneType(
+    val label: String,
+    val rateKey: String
+) {
+    STANDARD_60MM("60mm Walkway / Compound Interlock Stone (per m²)", "interlock_stone_60mm_sqm"),
+    HEAVY_80MM("80mm Heavy SUV Driveway Paver (per m²)", "interlock_stone_80mm_sqm"),
+    COMMERCIAL_100MM("100mm Estate / Truck Load Paver (per m²)", "interlock_stone_100mm_sqm"),
+    STAMPED_CONCRETE_PAVING("In-Situ Stamped Pattern Concrete Paving (per m²)", "interlock_stone_80mm_sqm")
+}
+
+enum class InterlockPhase(val label: String, val shortHint: String) {
+    SUBBASE_GRADING_COMPACTION("Grading, Hardcore & Compaction", "Site cut/fill, hardcore & mechanical compactor"),
+    STONE_DUST_AND_LAYING("Stone Dust Bed & Paver Laying", "Granite stone dust screed & interlocking stones"),
+    KERBS_GROUT_SEALING("Kerbs, Grouting & Edge Haunch", "Precast garden kerbs, cement haunch & brush-in sand")
+}
+
+data class InterlockConfig(
+    val stoneType: InterlockStoneType = InterlockStoneType.HEAVY_80MM,
+    val kerbLinearMeters: Double = 36.0,
+    val includeGraniteHardcoreBase: Boolean = true,
+    val includePrecastKerbsAndCementHaunch: Boolean = true,
+    val includeVibroCompactorAndWash: Boolean = true,
+    val wastagePercent: Double = 7.0,
+    val entries: List<DimensionEntry> = listOf(
+        DimensionEntry(label = "Main Driveway & Car Park", width = 12.0, widthUnit = DimensionUnit.M, height = 7.5, heightUnit = DimensionUnit.M, quantity = 1),
+        DimensionEntry(label = "Side Walkway Apron", width = 16.0, widthUnit = DimensionUnit.M, height = 1.5, heightUnit = DimensionUnit.M, quantity = 1)
+    ),
+    val customPhases: Set<InterlockPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+
+// --- Air Conditioning & Split Cooling Systems Config ---
+enum class HvacInstallationScope(val label: String, val summary: String) {
+    SUPPLY_AND_INSTALL_FULL(
+        "Supply AC Units + Copper Piping + Full Install",
+        "Complete split/standing inverter AC units, copper pipe runs, brackets, 20A isolators & vacuuming."
+    ),
+    PIPING_FIRST_FIX_ONLY(
+        "Concealed Copper Piping & Drain Rough-In Only",
+        "Chases walls before plastering to bury insulated copper lines, control cable & drain PVC."
+    ),
+    INSTALL_CLIENT_AC_AND_PIPING(
+        "Install Client-Provided ACs (With Pipe Kit & Brackets)",
+        "Mounts indoor/outdoor client AC units using fresh copper pipe kits, steel brackets & gas check."
+    )
+}
+
+enum class HvacUnitCapacity(
+    val label: String,
+    val rateKey: String,
+    val btuLabel: String
+) {
+    SPLIT_1_0_HP("1.0 HP Inverter Split Unit (Bedroom)", "hvac_split_1hp_unit", "9,000 BTU"),
+    SPLIT_1_5_HP("1.5 HP Inverter Split Unit (Standard Room)", "hvac_split_1_5hp_unit", "12,000 BTU"),
+    SPLIT_2_0_HP("2.0 HP Heavy Split Unit (Parlour / Large Room)", "hvac_split_2hp_unit", "18,000 BTU"),
+    STANDING_3_0_HP("3.0 HP Floor-Standing Cabinet AC (Hall / Lounge)", "hvac_standing_3hp_unit", "24,000 BTU")
+}
+
+enum class HvacPhase(val label: String, val shortHint: String) {
+    CONCEALED_PIPING_BRACKETS("Copper Piping & Wall Brackets", "Insulated copper line, drain pipe & condenser bracket"),
+    INDOOR_OUTDOOR_MOUNTING("Indoor / Outdoor Unit Fixing", "AC unit mounting, flaring & 20A/32A isolator"),
+    VACUUM_GAS_COMMISSIONING("Vacuuming, Gas & Test Run", "Pressure/vacuum check, R410A/R32 trim & cooling audit")
+}
+
+data class HvacAcConfig(
+    val scope: HvacInstallationScope = HvacInstallationScope.SUPPLY_AND_INSTALL_FULL,
+    val unitCapacity: HvacUnitCapacity = HvacUnitCapacity.SPLIT_1_5_HP,
+    val unitsCount: Int = 3,
+    val averagePipeRunMeters: Double = 6.0,
+    val includeAvsSurgeAndIsolator: Boolean = true,
+    val includeDrainPiping: Boolean = true,
+    val customPhases: Set<HvacPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+
+// --- Security CCTV, Electric Fence & Gate Automation Config ---
+enum class SecuritySystemScope(val label: String, val summary: String) {
+    CCTV_FULL_KIT(
+        "HD / IP CCTV Camera Surveillance System",
+        "Cameras, 4/8/16-CH DVR/NVR, 2TB surveillance HDD, Cat6/RG59 cable, PSU & remote phone setup."
+    ),
+    ELECTRIC_FENCE_PERIMETER(
+        "High-Voltage Security Electric Fence Only",
+        "Energizer unit, tension/intermediate fence poles, HT wire runs, warning signs, siren & earth pit."
+    ),
+    CCTV_AND_ELECTRIC_FENCE(
+        "Combined CCTV Cameras + Perimeter Electric Fence",
+        "Complete compound camera coverage PLUS energized anti-intrusion perimeter fence protection."
+    ),
+    GATE_AUTOMATION_AND_INTERCOM(
+        "Sliding Gate Motor Automation + Video Intercom",
+        "Heavy sliding gate motor rack, remote transmitters, safety photocell beam & video gate bell."
+    )
+}
+
+enum class CctvChannelPack(
+    val label: String,
+    val defaultCameras: Int,
+    val recorderRateKey: String
+) {
+    CH_4_STARTER("4-Channel Home Kit (Up to 4 Cameras)", 4, "sec_dvr_4ch_kit"),
+    CH_8_HOME("8-Channel Standard Residence (Up to 8 Cameras)", 8, "sec_dvr_8ch_kit"),
+    CH_16_COMMERCIAL("16-Channel Estate / Office (Up to 16 Cameras)", 12, "sec_dvr_16ch_kit")
+}
+
+enum class SecurityPhase(val label: String, val shortHint: String) {
+    CONDUIT_CABLING_FENCE_POLES("Cabling & Perimeter Poles", "Cat6/RG59 conduit, fence poles & HT wire"),
+    CAMERAS_DVR_ENERGIZER("Devices, DVR & Energizer", "Cameras, DVR/HDD, fence energizer or gate motor"),
+    COMMISSIONING_PHONE_VIEW("Setup & Mobile Phone App", "Phone remote view, siren/beam test & UPS check")
+}
+
+data class SecurityCctvConfig(
+    val scope: SecuritySystemScope = SecuritySystemScope.CCTV_AND_ELECTRIC_FENCE,
+    val channelPack: CctvChannelPack = CctvChannelPack.CH_8_HOME,
+    val cameraCount: Int = 6,
+    val cableRunMeters: Double = 140.0,
+    val fencePerimeterMeters: Double = 60.0,
+    val includeMonitorAndBackupUps: Boolean = true,
+    val includeRemotePhoneViewingSetup: Boolean = true,
+    val customPhases: Set<SecurityPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+
 // --- Maintenance & Repairs Section for Every Vertical ---
 enum class MaintenanceUrgency(val label: String, val laborMultiplier: Double) {
     STANDARD("Normal Schedule (1-2 Days)", 1.0),
@@ -899,7 +1096,31 @@ object MaintenanceCatalog {
         MaintenanceTaskSpec("m_pop_leak", TradeType.POP, "Water-Stained / Sagging P.O.P. Patch & Recasting", "Cut moisture-damaged section, re-anchor hangers & cast fresh POP blend", 16500.0, 18000.0, "zone"),
         MaintenanceTaskSpec("m_pop_crack", TradeType.POP, "Ceiling Joint Hairline Crack Tape & Skim Coat", "Open ceiling hairline cracks, fiber-tape joints & sand smooth for paint", 8500.0, 11000.0, "room"),
         MaintenanceTaskSpec("m_pop_cornice", TradeType.POP, "Broken Perimeter Cornice & Center Dome Molding", "Cast matching cornice profile lengths & blend invisible joints", 13000.0, 14500.0, "room"),
-        MaintenanceTaskSpec("m_pop_light", TradeType.POP, "Spotlight Cutouts & Cove Rope-Light Trough Modification", "Core clean recessed LED holes & rebuild crooked cove LED lips", 7000.0, 12000.0, "room")
+        MaintenanceTaskSpec("m_pop_light", TradeType.POP, "Spotlight Cutouts & Cove Rope-Light Trough Modification", "Core clean recessed LED holes & rebuild crooked cove LED lips", 7000.0, 12000.0, "room"),
+
+        // PAINTING
+        MaintenanceTaskSpec("m_paint_damp", TradeType.PAINTING, "Peeling Damp Wall Scrape, Anti-Damp Seal & Repaint", "Scrape blistered paint, treat damp stain w/ sealer, rescreed & apply 2 coats", 18500.0, 14500.0, "wall zone"),
+        MaintenanceTaskSpec("m_paint_room", TradeType.PAINTING, "Full Room Touch-Up & Fresh 2-Coat Refresh", "Fill nail holes/hairline cracks, sand & roll fresh emulsion/silk coat", 24000.0, 16000.0, "room"),
+        MaintenanceTaskSpec("m_paint_ext", TradeType.PAINTING, "Exterior Fence / Facade Algae Wash & Texcote Refresh", "Wire-brush green algae/dirt, primer seal & fresh exterior coat", 28000.0, 18000.0, "elevation"),
+        MaintenanceTaskSpec("m_paint_door", TradeType.PAINTING, "Door, Frame & Burglary Wood/Metal Gloss Repaint", "Sand peeling enamel, prime bare spots & brush fresh gloss oil paint", 9500.0, 7500.0, "door"),
+
+        // INTERLOCK
+        MaintenanceTaskSpec("m_interlock_sink", TradeType.INTERLOCK, "Sunken Driveway Paver Lifting, Re-Compaction & Reset", "Lift settled paving stones, ram fresh granite/stone dust bed & relay level", 16000.0, 19500.0, "zone"),
+        MaintenanceTaskSpec("m_interlock_kerb", TradeType.INTERLOCK, "Broken Precast Kerb & Edge Haunch Replacement", "Remove cracked edge kerbs & bed new kerbs in rich cement mortar", 14500.0, 12000.0, "length"),
+        MaintenanceTaskSpec("m_interlock_weed", TradeType.INTERLOCK, "Compound Pressure Wash, Weed Clearing & Sand Re-Grout", "Wash oil/moss stains, clear weeds & sweep dry polymer/sharp sand into joints", 9000.0, 15000.0, "compound"),
+        MaintenanceTaskSpec("m_interlock_drain", TradeType.INTERLOCK, "Drainage Fall Re-Grading Near Gate & Soakaway Grate", "Re-slope flat pooling patches toward compound channel drain", 17000.0, 21000.0, "zone"),
+
+        // HVAC / AC
+        MaintenanceTaskSpec("m_hvac_service", TradeType.HVAC_AC, "Split AC Deep Chemical Wash, Drain Flush & Filter Clean", "Pressure-wash indoor evaporator & outdoor condenser fins + clear blocked drain", 4500.0, 12000.0, "AC unit"),
+        MaintenanceTaskSpec("m_hvac_gas", TradeType.HVAC_AC, "R410A / R32 Refrigerant Leak Trace, Flare & Gas Top-Up", "Soap/nitrogen test leaking flare nuts, re-flare copper pipe & recharge cooling gas", 19500.0, 15000.0, "AC unit"),
+        MaintenanceTaskSpec("m_hvac_cap", TradeType.HVAC_AC, "Faulty Outdoor Compressor Capacitor / Contactor Swap", "Replace weak dual capacitor or burnt contactor stopping outdoor unit start", 14000.0, 11000.0, "AC unit"),
+        MaintenanceTaskSpec("m_hvac_relocate", TradeType.HVAC_AC, "AC Uninstall, Flush & Relocate to New Wall/Room", "Pump down gas safely, unmount brackets, run copper pipe & recommission", 18000.0, 24000.0, "AC unit"),
+
+        // SECURITY / CCTV
+        MaintenanceTaskSpec("m_sec_cam", TradeType.SECURITY_CCTV, "Faulty Camera / Balun / PSU Replacement & Re-Focus", "Replace dead CCTV camera, BNC/DC balun or 12V power box & clean lens", 18500.0, 11000.0, "camera"),
+        MaintenanceTaskSpec("m_sec_hdd", TradeType.SECURITY_CCTV, "DVR Hard Drive Swap & Mobile App Re-Connection", "Replace clicking 2TB HDD, format recording schedule & sync phones", 42000.0, 12000.0, "recorder"),
+        MaintenanceTaskSpec("m_sec_fence", TradeType.SECURITY_CCTV, "Electric Fence False-Alarm Short Trace & HT Wire Tension", "Replace broken insulators, cut tree branches touching wires & tension springs", 11500.0, 16000.0, "zone"),
+        MaintenanceTaskSpec("m_sec_gate", TradeType.SECURITY_CCTV, "Gate Motor Limit Switch, Gear Rack & Remote Programming", "Realign nylon/steel gear rack, replace limit sensor & code fresh remotes", 16000.0, 18000.0, "gate")
     )
 
     fun tasksForTrade(tradeType: TradeType): List<MaintenanceTaskSpec> {
@@ -993,6 +1214,16 @@ data class ManualDraftRow(
     val totalPrice: Double get() = quantity.coerceAtLeast(0.0) * unitPrice.coerceAtLeast(0.0)
 }
 
+fun applyManualUnitPrice(row: ManualDraftRow, newUnitPrice: Double): ManualDraftRow {
+    return row.copy(unitPrice = newUnitPrice.coerceAtLeast(0.0))
+}
+
+fun applyManualTotalPrice(row: ManualDraftRow, newTotalPrice: Double): ManualDraftRow {
+    val safeTotal = newTotalPrice.coerceAtLeast(0.0)
+    val effectiveQty = if (row.quantity > 0.0) row.quantity else 1.0
+    return row.copy(quantity = effectiveQty, unitPrice = safeTotal / effectiveQty)
+}
+
 data class ManualCardBlueprint(
     val category: LineItemCategory,
     val cardTitle: String,
@@ -1019,33 +1250,42 @@ fun manualCardBlueprintsFor(
         TradeType.BLOCKWORK -> "Mason, Diggers & Concrete Workmanship"
         TradeType.IRON_BENDING -> "Iron Bender Cut, Bend & Tie Workmanship"
         TradeType.ROOFING_WOOD -> "Carpentry, Truss & Formwork Workmanship"
+        TradeType.PAINTING -> "Wall Screeding, Primer & Painting Workmanship"
         TradeType.ELECTRICAL -> "Electrical Wiring, DB & Testing Workmanship"
         TradeType.PLUMBING -> "Plumbing Piping & Fixture Workmanship"
         TradeType.SOLAR -> "Solar Array, Inverter & Earthing Workmanship"
         TradeType.TILING -> "Tiling, Screeding & Grouting Workmanship"
         TradeType.POP -> "P.O.P. Casting & Ceiling Workmanship"
+        TradeType.INTERLOCK -> "Interlock Grading, Laying & Kerb Workmanship"
+        TradeType.HVAC_AC -> "AC Piping, Mounting & Gas Commissioning Workmanship"
+        TradeType.SECURITY_CCTV -> "CCTV, Electric Fence & Gate Security Workmanship"
     }
     val laborSpecHint = when (tradeType) {
         TradeType.BLOCKWORK -> "e.g. Laying 9\" blocks per 150 lot, trench digging, or plastering m²"
         TradeType.IRON_BENDING -> "e.g. Column Y12/Y8 cage tying or beam stirrup bending per meter/length"
         TradeType.ROOFING_WOOD -> "e.g. Truss framing, marine-board decking boxing, or sheet laying"
+        TradeType.PAINTING -> "e.g. Wall POP screeding, primer & 2 coats emulsion/silk per m² or room"
         TradeType.ELECTRICAL -> "e.g. First-fix piping, cable drawing & DB dressing per point"
         TradeType.PLUMBING -> "e.g. PPR hot/cold piping, soakaway drain & WC fitting"
         TradeType.SOLAR -> "e.g. Roof rail mounting, inverter commissioning & DC earthing"
+        TradeType.INTERLOCK -> "e.g. Compound compaction, stone dust bed & paving per m²"
+        TradeType.HVAC_AC -> "e.g. Concealed copper pipe run, AC mounting & vacuum charge per unit"
+        TradeType.SECURITY_CCTV -> "e.g. Camera cabling, DVR phone sync & electric fence tensioning"
         else -> if (isMaint) "e.g. Fault tracing, dismantling & repair labor" else "e.g. Workshop fabrication & site fixing crew"
     }
     val laborUnit = when (tradeType) {
         TradeType.BLOCKWORK -> "lot"
         TradeType.IRON_BENDING -> "length"
-        TradeType.ROOFING_WOOD, TradeType.TILING, TradeType.POP -> "m²"
-        TradeType.ELECTRICAL, TradeType.PLUMBING -> "point"
+        TradeType.ROOFING_WOOD, TradeType.PAINTING, TradeType.TILING, TradeType.POP, TradeType.INTERLOCK -> "m²"
+        TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SECURITY_CCTV -> "point"
         TradeType.SOLAR -> "system"
-        TradeType.ALUMINUM, TradeType.WELDING -> "unit"
+        TradeType.ALUMINUM, TradeType.WELDING, TradeType.HVAC_AC -> "unit"
     }
     val laborNameHint = when (tradeType) {
         TradeType.BLOCKWORK -> "e.g. Bricklayer Block Laying (Per 150 Blocks)"
         TradeType.IRON_BENDING -> "e.g. Lintel & Column Rebar Tying"
         TradeType.ROOFING_WOOD -> "e.g. Carpentry Timber Formwork / Roof Framing"
+        TradeType.PAINTING -> "e.g. Interior Wall Screeding & 2-Coat Silk Paint"
         TradeType.ELECTRICAL -> "e.g. Point-by-Point House Wiring"
         TradeType.PLUMBING -> "e.g. Bathroom PPR & Sanitary Installation"
         TradeType.SOLAR -> "e.g. Hybrid Inverter & Array Installation"
@@ -1053,6 +1293,9 @@ fun manualCardBlueprintsFor(
         TradeType.WELDING -> "e.g. Gate Welding & Site Anchoring"
         TradeType.TILING -> "e.g. Floor Screeding & Porcelain Tiling"
         TradeType.POP -> "e.g. Cast POP Ceiling Molding"
+        TradeType.INTERLOCK -> "e.g. Driveway Interlock Paving & Kerb Laying"
+        TradeType.HVAC_AC -> "e.g. Split AC Copper Piping & Commissioning"
+        TradeType.SECURITY_CCTV -> "e.g. 8-CH CCTV + Electric Fence Installation"
     }
 
     val materialsTitle = when {
@@ -1062,20 +1305,27 @@ fun manualCardBlueprintsFor(
         tradeType == TradeType.BLOCKWORK -> "Blocks, Cement, Sharp Sand & Granite"
         tradeType == TradeType.IRON_BENDING -> "Y10/Y12/Y16/Y20 Rebar, Y8 Rings & Binding Wire"
         tradeType == TradeType.ROOFING_WOOD -> "Timber, Marine Boards, Bamboo Props & Sheets"
+        tradeType == TradeType.PAINTING -> "Paint Buckets (20L), POP Putty, Primer & Rollers"
         tradeType == TradeType.ELECTRICAL -> "PVC Pipes, Copper Cables, DB Box & Switches"
         tradeType == TradeType.PLUMBING -> "PPR / PVC Pipes, Fittings, Tank, Pump & WCs"
         tradeType == TradeType.SOLAR -> "Inverter, Batteries, Solar Panels, Rails & Breakers"
         tradeType == TradeType.TILING -> "Porcelain / Wall Tiles, Cement, Gum & Grout"
         tradeType == TradeType.POP -> "40kg POP Bags, Filasse Fiber, Channels & Boards"
+        tradeType == TradeType.INTERLOCK -> "Interlock Stones (m²), Stone Dust, Kerbs & Cement"
+        tradeType == TradeType.HVAC_AC -> "AC Units, Insulated Copper Pipes, Brackets & Isolators"
+        tradeType == TradeType.SECURITY_CCTV -> "Cameras, DVR/HDD, Cat6 Cable, Fence Energizer & Motor"
         else -> "Materials & Supplies"
     }
     val materialsUnit = when (tradeType) {
         TradeType.BLOCKWORK -> "blocks"
-        TradeType.IRON_BENDING -> "lengths"
-        TradeType.ROOFING_WOOD -> "lengths"
+        TradeType.IRON_BENDING, TradeType.ROOFING_WOOD -> "lengths"
+        TradeType.PAINTING -> "buckets"
         TradeType.ELECTRICAL -> "coils"
         TradeType.TILING -> "cartons"
         TradeType.POP -> "bags"
+        TradeType.INTERLOCK -> "m²"
+        TradeType.HVAC_AC -> "meters"
+        TradeType.SECURITY_CCTV -> "units"
         else -> "pcs"
     }
     val materialsNameHint = when (tradeType) {
@@ -1084,11 +1334,15 @@ fun manualCardBlueprintsFor(
         TradeType.BLOCKWORK -> "e.g. 9-Inch Vibrated Blocks"
         TradeType.IRON_BENDING -> "e.g. Y12 High-Yield Iron Rod 12m"
         TradeType.ROOFING_WOOD -> "e.g. 2×6 Hardwood Timber 12ft / Marine Board"
+        TradeType.PAINTING -> "e.g. Silk Washable Paint 20L Bucket"
         TradeType.ELECTRICAL -> "e.g. 2.5mm² Nigerian Copper Cable Coil"
         TradeType.PLUMBING -> "e.g. PN20 PPR Pipe 25mm + Brass Fittings"
         TradeType.SOLAR -> "e.g. 5kVA Hybrid Inverter + 5kWh Lithium"
         TradeType.TILING -> "e.g. 60×60cm Porcelain Floor Tile Carton"
         TradeType.POP -> "e.g. Original 40kg POP Casting Powder"
+        TradeType.INTERLOCK -> "e.g. 80mm Heavy Driveway Interlock Stones"
+        TradeType.HVAC_AC -> "e.g. 1.5HP Inverter Split AC / Copper Pipe Kit"
+        TradeType.SECURITY_CCTV -> "e.g. 8-CH HD CCTV Kit + 2TB Surveillance HDD"
     }
 
     val stageNames = manualStageNamesFor(tradeType, workCategory)
@@ -1158,11 +1412,15 @@ fun manualStageNamesFor(tradeType: TradeType, workCategory: QuoteWorkCategory): 
         TradeType.BLOCKWORK -> Triple("Setting Out, Digging & Footing", "Block Laying, Columns & Lintels", "Plastering & Handover")
         TradeType.IRON_BENDING -> Triple("Cutting Schedule & Stirrup Bending", "Column & Footing Cage Tying", "Lintel, Beam & Decking Fixing")
         TradeType.ROOFING_WOOD -> Triple("Timber / Formwork Preparation", "Truss Framing / Shuttering Boxing", "Roof Covering & Handover")
+        TradeType.PAINTING -> Triple("Wall Screeding & Sanding", "Alkali Primer & Undercoat", "Topcoat Painting & Doors Gloss")
         TradeType.ELECTRICAL -> Triple("First-Fix Conduit Piping", "Cable Drawing & DB Installation", "Switches, Fittings & Megger Test")
         TradeType.PLUMBING -> Triple("Piping Rough-In & Drainage", "Pressure Test & Tank Setup", "Sanitary Wares & Commissioning")
         TradeType.SOLAR -> Triple("Roof Array Mounting & Wiring", "Inverter, Battery & SPD Setup", "Earthing, Load Test & Handover")
         TradeType.TILING -> Triple("Floor Screeding & Waterproofing", "Tile Setting & Perimeter Cuts", "Grouting, Trims & Polishing")
         TradeType.POP -> Triple("Datum Leveling & Suspension Prep", "POP Casting / Board Installation", "Jointing, Lighting Cutouts & Sanding")
+        TradeType.INTERLOCK -> Triple("Compound Grading & Compaction", "Stone Dust & Paver Laying", "Precast Kerbs & Joint Sand Sealing")
+        TradeType.HVAC_AC -> Triple("Concealed Copper Piping & Brackets", "AC Indoor & Outdoor Mounting", "Vacuuming, Gas Check & Test Run")
+        TradeType.SECURITY_CCTV -> Triple("Cabling & Perimeter Fence Poles", "Camera, DVR & Energizer Setup", "Mobile Phone Sync & Handover")
     }
 }
 

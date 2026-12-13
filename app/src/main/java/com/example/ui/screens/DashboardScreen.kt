@@ -1,6 +1,7 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -11,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -154,11 +157,20 @@ fun DashboardScreen(
     onCreateQuoteForCustomer: (CustomerProfileEntity, TradeType, QuoteExecutionMode, QuoteWorkCategory) -> Unit = { _, t, m, c ->
         onCreateQuote(t, null, m, c)
     },
+    onStartGuidedDraft: () -> Unit = {
+        val defaultTrade = session.enabledTrades().firstOrNull() ?: TradeType.ALUMINUM
+        onCreateQuote(defaultTrade, null, QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteWorkCategory.CONSTRUCTION)
+    },
     modifier: Modifier = Modifier
 ) {
+    var showWorkspaceDirectory by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(DashboardWorkspaceTab.QUOTES) }
     var quickMode by remember { mutableStateOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) }
     var quickCategory by remember { mutableStateOf(QuoteWorkCategory.CONSTRUCTION) }
+
+    BackHandler(enabled = showWorkspaceDirectory) {
+        showWorkspaceDirectory = false
+    }
     var quoteSearchQuery by remember { mutableStateOf("") }
     var projectSearchQuery by remember { mutableStateOf("") }
     var clientSearchQuery by remember { mutableStateOf("") }
@@ -387,71 +399,166 @@ fun DashboardScreen(
                 }
             }
 
-            // 2. Quick-Start Quote Strip (Level 1: Materials+Labor / Labor -> Level 2: Construction / Maintenance + Vertical Carousel)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!showWorkspaceDirectory) {
+                // 2. Card 1: Saved Quotes, Projects & Clients
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showWorkspaceDirectory = true }
+                            .testTag("saved_workspace_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.FolderShared,
+                                        contentDescription = "Saved quotes, projects and clients",
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Saved Quotes, Projects & Clients",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${quotations.size} quotes • ${projects.size} projects • ${savedCustomers.size} clients",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "View finished quotes, track building sites, and open client phone numbers",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Open saved records",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                // 3. Card 2 (Directly Below): Draft Quotation
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        ),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onStartGuidedDraft)
+                            .testTag("draft_quotation_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.PostAdd,
+                                        contentDescription = "Draft new quotation",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Draft Quotation",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Step-by-step guide: pick work type, Auto or Manual input, Materials + Labor or Labor, Fresh Work or Maintenance",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Start drafting quotation",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Workspace Directory Navigation Header
+                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        FilledTonalButton(
+                            onClick = { showWorkspaceDirectory = false },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("workspace_back_home_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Back to Home")
+                        }
                         Text(
-                            text = "Draft a Quotation",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${enabledTrades.size} work type(s)",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "Quotes, Projects & Clients",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteExecutionMode.LABOR_ONLY).forEach { mode ->
-                            FilterChip(
-                                selected = quickMode == mode,
-                                onClick = { quickMode = mode },
-                                label = { Text(mode.shortLabel) },
-                                modifier = Modifier.testTag("dashboard_mode_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Job:",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        QuoteWorkCategory.entries.forEach { category ->
-                            FilterChip(
-                                selected = quickCategory == category,
-                                onClick = { quickCategory = category },
-                                label = { Text(category.shortLabel) },
-                                modifier = Modifier.testTag("dashboard_category_${category.name.lowercase()}")
-                            )
-                        }
-                    }
-
-                    val combinedQuickLabel = "${quickMode.shortLabel} • ${quickCategory.shortLabel}"
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(enabledTrades) { trade ->
-                            TradeQuickCompactCard(
-                                trade = trade,
-                                modeLabel = combinedQuickLabel,
-                                onClick = { onCreateQuote(trade, null, quickMode, quickCategory) }
-                            )
-                        }
                     }
                 }
-            }
 
-            // 3. Uncluttered M3 Workspace Tab Switcher (Quotes | Projects | Clients)
-            item {
+                // Workspace Tab Switcher (Quotes | Projects | Clients)
+                item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -610,7 +717,7 @@ fun DashboardScreen(
                         item {
                             EmptyWorkspaceCard(
                                 title = if (quotations.isEmpty()) "No Quotes Yet" else "No Matching Quotes",
-                                subtitle = "Choose Materials + Labor or Labor above, pick Construction or Maintenance, then tap any work type card to create a Naira quote and PDF.",
+                                subtitle = "Tap Draft Quotation to pick Materials + Labor or Labor, Fresh Work or Maintenance, and create a Naira quote and PDF.",
                                 showIllustration = quotations.isEmpty()
                             )
                         }
@@ -971,6 +1078,7 @@ fun DashboardScreen(
                     }
                 }
             }
+            }
         }
     }
 
@@ -1063,72 +1171,6 @@ fun DashboardScreen(
             },
             dismissButton = { TextButton(onClick = { clientToDelete = null }) { Text("Cancel") } }
         )
-    }
-}
-
-@Composable
-private fun TradeQuickCompactCard(
-    trade: TradeType,
-    modeLabel: String,
-    onClick: () -> Unit
-) {
-    val accent = TradeAccentColor(trade)
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
-        modifier = Modifier
-            .width(156.dp)
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag("trade_card_${trade.name.lowercase()}")
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = accent.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = tradeIconFor(trade),
-                            contentDescription = trade.title,
-                            tint = accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = Icons.Default.AddCircleOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Text(
-                text = trade.shortTitle,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "$modeLabel • ${trade.subtitle}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 

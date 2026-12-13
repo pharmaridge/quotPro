@@ -851,11 +851,15 @@ private val MATERIAL_CATALOG_CATEGORIES = listOf(
     "Blockwork & Masonry",
     "Iron Bending",
     "Woodwork & Roofing",
+    "Painting",
     "Electrical",
     "Plumbing",
     "Solar & Power",
     "Tiling",
-    "P.O.P. & Ceilings"
+    "P.O.P. & Ceilings",
+    "Interlocking & Paving",
+    "HVAC & AC",
+    "CCTV & Security"
 )
 
 private val SERVICE_CATALOG_CATEGORIES = MATERIAL_CATALOG_CATEGORIES + "General Engineering"

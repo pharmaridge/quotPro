@@ -130,7 +130,7 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Aluminum • Welding • Blockwork • Iron Bending • Formwork & Roofing • Electrical • Plumbing • Solar • Tiling • P.O.P.",
+                                text = "14 Building Trades: Blockwork • Iron Bending • Wood & Formwork • Aluminum • Welding • Painting • Tiling • P.O.P. • Interlock • Electrical • Plumbing • Solar • AC/HVAC • CCTV Security",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f)
                             )

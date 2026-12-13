@@ -925,5 +925,123 @@ object MaterialQuantityEstimator {
             cuttingDiscPacks = discs
         )
     }
+
+    /**
+     * Physical material take-off for Painting, Wall Screeding & Coatings.
+     */
+    fun estimatePaintingQuantities(config: PaintingConfig): PaintingQuantityResult {
+        val rawArea = config.entries.sumOf { it.areaSqMeters }.coerceAtLeast(15.0)
+        val wallArea = (rawArea * 100.0).roundToInt() / 100.0
+        val effectiveCoats = config.coatsCount.coerceIn(1, 3)
+        val wasteMult = 1.0 + (config.wastagePercent.coerceIn(0.0, 25.0) / 100.0)
+        val grossArea = ((wallArea * wasteMult) * 100.0).roundToInt() / 100.0
+
+        val needsScreed = config.approach == PaintingApproach.FULL_SCREED_PRIMER_AND_PAINT && config.includeWallScreeding
+        val screedBags = if (needsScreed) ceil((grossArea / 22.0)).coerceAtLeast(1.0) else 0.0
+        val primerBuckets = ceil(grossArea / 140.0).coerceAtLeast(1.0)
+        val coveragePerBucket = config.finishGrade.sqMPer20LBucket.coerceAtLeast(25.0)
+        val finishBuckets = ceil((grossArea * effectiveCoats) / coveragePerBucket).coerceAtLeast(1.0)
+        val glossTins = if (config.includeGlossDoorsAndTrim && config.doorsAndFramesCount > 0) {
+            ceil(config.doorsAndFramesCount / 3.0).coerceAtLeast(1.0)
+        } else 0.0
+        val rollerSets = ceil(grossArea / 85.0).coerceAtLeast(1.0)
+
+        return PaintingQuantityResult(
+            wallAreaSqM = wallArea,
+            grossPaintAreaSqM = grossArea,
+            screedPuttyBags20Kg = screedBags,
+            primerBuckets20L = primerBuckets,
+            finishPaintBuckets20L = finishBuckets,
+            glossDoorPaintTins4L = glossTins,
+            rollerBrushAndMaskingSets = rollerSets
+        )
+    }
+
+    /**
+     * Physical material take-off for Interlocking Pavers & Compound Kerbs.
+     */
+    fun estimateInterlockQuantities(config: InterlockConfig): InterlockQuantityResult {
+        val rawArea = config.entries.sumOf { it.areaSqMeters }.coerceAtLeast(10.0)
+        val pavedArea = (rawArea * 100.0).roundToInt() / 100.0
+        val wasteMult = 1.0 + (config.wastagePercent.coerceIn(0.0, 20.0) / 100.0)
+        val orderSqM = ceil(pavedArea * wasteMult).coerceAtLeast(ceil(pavedArea))
+        val stonesCount = ceil(orderSqM * 40.0).toInt()
+        val stoneDustTonnes = ceil(pavedArea * 0.085).coerceAtLeast(1.0)
+        val hardcoreGranite = if (config.includeGraniteHardcoreBase) {
+            ceil(pavedArea * 0.095).coerceAtLeast(1.0)
+        } else 0.0
+        val kerbsCount = if (config.includePrecastKerbsAndCementHaunch && config.kerbLinearMeters > 0.0) {
+            ceil(config.kerbLinearMeters).coerceAtLeast(1.0)
+        } else 0.0
+        val cementBags = ceil((pavedArea / 18.0) + (kerbsCount * 0.25)).coerceAtLeast(1.0)
+
+        return InterlockQuantityResult(
+            pavedAreaSqM = pavedArea,
+            paverOrderSqM = orderSqM,
+            estimatedStonesCount = stonesCount,
+            stoneDustTonnes = stoneDustTonnes,
+            hardcoreGraniteTonnes = hardcoreGranite,
+            cementBags50Kg = cementBags,
+            precastKerbs1mCount = kerbsCount
+        )
+    }
+
+    /**
+     * Physical material take-off for Air Conditioning & Split Cooling.
+     */
+    fun estimateHvacAcQuantities(config: HvacAcConfig): HvacAcQuantityResult {
+        val count = config.unitsCount.coerceAtLeast(1)
+        val pipeMeters = ceil(count * config.averagePipeRunMeters.coerceAtLeast(2.0))
+        val drainLengths = if (config.includeDrainPiping) ceil((pipeMeters * 1.15) / 4.0).coerceAtLeast(1.0) else 0.0
+        val brackets = if (config.scope != HvacInstallationScope.PIPING_FIRST_FIX_ONLY) count.toDouble() else 0.0
+        val isolators = if (config.includeAvsSurgeAndIsolator && config.scope != HvacInstallationScope.PIPING_FIRST_FIX_ONLY) {
+            count.toDouble()
+        } else 0.0
+        val gasAndSundries = count.toDouble()
+
+        return HvacAcQuantityResult(
+            unitsCount = count,
+            totalCopperPipeMeters = pipeMeters,
+            drainPipeLengths = drainLengths,
+            outdoorBracketSets = brackets,
+            isolatorAndAvsUnits = isolators,
+            gasAndSundrySets = gasAndSundries
+        )
+    }
+
+    /**
+     * Physical material take-off for CCTV, Electric Fence & Gate Security.
+     */
+    fun estimateSecurityCctvQuantities(config: SecurityCctvConfig): SecurityCctvQuantityResult {
+        val includesCctv = config.scope == SecuritySystemScope.CCTV_FULL_KIT ||
+            config.scope == SecuritySystemScope.CCTV_AND_ELECTRIC_FENCE
+        val includesFence = config.scope == SecuritySystemScope.ELECTRIC_FENCE_PERIMETER ||
+            config.scope == SecuritySystemScope.CCTV_AND_ELECTRIC_FENCE
+        val includesGate = config.scope == SecuritySystemScope.GATE_AUTOMATION_AND_INTERCOM
+
+        val cams = if (includesCctv) config.cameraCount.coerceAtLeast(1) else 0
+        val cableMeters = when {
+            includesCctv -> config.cableRunMeters.coerceAtLeast(cams * 15.0)
+            includesGate -> 35.0
+            else -> 0.0
+        }
+        val psuSets = if (includesCctv) ceil(cams / 4.0).coerceAtLeast(1.0) else 0.0
+
+        val fenceM = if (includesFence) config.fencePerimeterMeters.coerceAtLeast(10.0) else 0.0
+        val poles = if (includesFence) ceil(fenceM / 2.8).coerceAtLeast(4.0) else 0.0
+        val htRolls = if (includesFence) ceil((fenceM * 6.0) / 100.0).coerceAtLeast(1.0) else 0.0
+        val energizers = if (includesFence) 1.0 else 0.0
+        val gateMotors = if (includesGate) 1.0 else 0.0
+
+        return SecurityCctvQuantityResult(
+            cameraCount = cams,
+            cableRollsOrMeters = cableMeters,
+            powerBoxAndBalunSets = psuSets,
+            fencePolesCount = poles,
+            fenceHtWireRolls = htRolls,
+            fenceEnergizerSets = energizers,
+            gateMotorUnits = gateMotors
+        )
+    }
 }
 

@@ -10,8 +10,8 @@
 
 ## 2. Invariants & Domain Rules
 1. **Default Seeded Nigerian Market Rates**:
-   - Covers all 10 verticals: Aluminum, Welding, Blockwork, Iron Bending (`iron_*`: Y10/Y16/Y20 12m bars, spacer biscuits, cutting discs, bar labor), Woodwork & Roofing / Concrete Formwork (`wood_marine_board_18mm`, `wood_bamboo_prop`, `wood_release_oil_4l`, `carpenter_formwork_sqm`), Electrical, Plumbing, Solar, Tiling (`tile_*`), and P.O.P. (`pop_*`), plus trade-specific maintenance and site services (`svc_iron_bbs`, `svc_iron_spacer_qa`, `svc_roof_formwork_prop`).
-   - `ensureSeededCatalog()` uses deterministic `itemKey` / `rateKey` and `serviceCode` identifiers and merges newly introduced defaults on Room schema upgrades (`version = 10`) without clobbering artisan edits.
+   - Covers all 14 verticals: Aluminum, Welding, Blockwork, Iron Bending, Woodwork & Formwork (Carpenter), Painting, Electrical, Plumbing, Solar, Tiling, P.O.P., Interlock, HVAC/AC, and CCTV & Security (`AppDatabase` `version = 12`).
+   - `ensureSeededCatalog()` uses deterministic `itemKey` / `rateKey` and `serviceCode` identifiers and merges newly introduced defaults on Room schema upgrades (`version = 12`) without clobbering artisan edits.
 2. **Artisan / Site Services**:
    - Users can add, toggle, and re-price extra engineering/site services (`ArtisanServiceEntity`) scoped per `TradeType` and included dynamically in **M1** quotations.
 3. **Inline & Batch Price Updates (`unitQuantity`)**:
@@ -27,6 +27,7 @@
 | 2026-12-10 | End-to-end schema-to-UI CRUD completion: full field editing for custom `MaterialRateEntity` (`label`, `category`, `unit`) & `ArtisanServiceEntity` (`name`, `tradeCategory`, `unitLabel`, `description`, `estimatedDays`), delete confirmation dialogs, `"Clear"` filter button on empty search states, scrollable dialogs, touch targets, & unit tests | `MarketRatesScreen.kt`, `QuoteViewModel.kt`, `MainActivity.kt`, `QuotationCalculatorTest.kt` | Close partial catalog update & unconfirmed delete gaps from Room entities to MarketRatesScreen UI | Worked |
 | 2026-12-11 | Seeded Iron Bending (`iron_*`, `svc_iron_bbs`, `svc_iron_spacer_qa`) & Concrete Formwork (`wood_marine_board_18mm`, `wood_bamboo_prop`, `wood_release_oil_4l`, `carpenter_formwork_sqm`, `svc_roof_formwork_prop`) rates and category tabs for Room `version = 10` | `AppDatabase.kt`, `QuotationCalculator.kt`, `MarketRatesScreen.kt` | Support full market rate overrides and custom services for Iron Bending & Carpenter Formwork | Worked |
 | 2026-12-12 | Updated catalog service filter & copy from `"Site Engineering"` to `"General Engineering"` (`MIGRATION_10_11` Room v11) and exposed saved rates/services directly inside Manual Quote Builder pickers | `AppDatabase.kt`, `MarketRatesScreen.kt`, `ManualQuoteBuilderSection.kt`, `QuotationCalculatorTest.kt` | Match unified Artisan & Engineer terminology and connect catalog inventory seamlessly to Manual drafting | Worked |
+| 2026-12-12 | Seeded market rates & artisan services for `PAINTING`, `INTERLOCK`, `HVAC_AC`, and `SECURITY_CCTV` (`MIGRATION_11_12` Room v12) and added 4 matching catalog category chips | `AppDatabase.kt`, `MarketRatesScreen.kt` | Support full unit/batch rate overrides and extra services across all 14 building verticals | Worked |
 
 ## 4. Protected Fixes
 - **Non-Destructive Catalog Seeding**: `ensureSeededCatalog()` preserves user-modified unit prices when seeding missing catalog keys after schema upgrades.

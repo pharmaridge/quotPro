@@ -439,6 +439,126 @@ private fun tierGuideFor(
             )
         )
     }
+
+    TradeType.PAINTING -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Painter Screed & Bucket Rule",
+            buyingFocus = "Check wall dampness first! Mix clean POP putty + top-bond for satin/silk skimming, sand twice and seal before topcoat.",
+            checkpoints = listOf(
+                "Stage 1 (Prep & Screed): Scrape loose sand, apply 2 thin coats of POP/acrylic screed putty & sand mirror-smooth.",
+                "Stage 2 (Primer Coat): Roll alkali-resistant undercoat sealer so walls don't drink expensive silk/satin buckets.",
+                "Stage 3 (Topcoat & Gloss): Cut ceiling corners clean, roll 2 full finish coats & spray/brush doors neatly."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Painting Foreman Sheen & Mask QA",
+            buyingFocus = "Mask aluminum windows, tiles & switches before rolling; keep exterior walls primed before heavy Texcote finish.",
+            checkpoints = listOf(
+                "Stage 1 (Moisture & Patch): Treat damp patches w/ anti-fungal sealer & touch-up POP/plaster cracks before full skim.",
+                "Stage 2 (Sanding & Prime): Torch-light wall graze check after sanding; confirm uniform white primer base.",
+                "Stage 3 (Final Coats): Maintain consistent roller nap & wet edge across rooms; inspect sheen under daylight."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Finishing Engineer Coating Spec",
+            buyingFocus = "Test plaster moisture < 12% before skimming; BS 6150 alkali primer + 2-coat acrylic emulsion/Texcote system & wet-film build.",
+            checkpoints = listOf(
+                "Stage 1 (Substrate QA): Wall alkalinity/moisture check, acrylic bonding primer & full 2-pass sanded skim putty.",
+                "Stage 2 (Primer / Undercoat): Seal coat absorption control, masked junctions & aluminum/tile floor drop-sheet protection.",
+                "Stage 3 (Final Inspection): 1.5m daylight & graze-light finish check, zero roller lap marks & clean enamel trim cuts."
+            )
+        )
+    }
+
+    TradeType.INTERLOCK -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Interlock & Paving Site Rule",
+            buyingFocus = "NEVER lay interlocks on soft clay! Grade drainage slope toward gate/gutter, ram granite hardcore & lay on leveled stone dust.",
+            checkpoints = listOf(
+                "Stage 1 (Grade & Base): Clear topsoil, compact granite hardcore base & lock precast concrete kerbs along edges.",
+                "Stage 2 (Stone Dust & Lay): Screed 50mm sharp stone dust evenly; tap stones tight with rubber mallet along string line.",
+                "Stage 3 (Compactor & Wash): Vibrate paved stones with plate compactor, sweep dry fine sand into joints & wash clean."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Compound Paving Foreman QA",
+            buyingFocus = "Use 80mm heavy SUV stones on driveways; keep min 1:60 drainage fall toward soakaway/channel and haunch kerbs in mortar.",
+            checkpoints = listOf(
+                "Stage 1 (Subgrade & Fall): Verify gate threshold & soakaway levels with water-tube/laser; compact hardcore subbase.",
+                "Stage 2 (Bedding & Pattern): Uniform screeded quarry dust bed (no footmarks before stone placement) & crisp mitered cuts.",
+                "Stage 3 (Lock-Up): 1:3 concrete kerb edge haunching, plate compactor pass & polymer/sharp sand joint saturation."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Civil Paving Engineer BS 7533 Spec",
+            buyingFocus = "BS 7533 / NIS vibro-pressed concrete pavers (80mm vehicular / 60mm footway), CBR-compacted crushed stone base & 1:60 fall.",
+            checkpoints = listOf(
+                "Stage 1 (Subbase & Drainage): CBR-grade hardcore compaction, storm fall >=1.5% & concrete haunched perimeter kerbs.",
+                "Stage 2 (Laying Course): 40–50mm screeded granite dust bedding course; uniform 2–4mm joint spacing & diamond edge cuts.",
+                "Stage 3 (Compaction & Handover): Mechanical plate compaction w/ protective mat, joint sand refusal & ponding flood test."
+            )
+        )
+    }
+
+    TradeType.HVAC_AC -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "AC Technician Pipe & Gas Rule",
+            buyingFocus = "Use thick pure copper pipe + full black armaflex insulation (both pipes insulated separately) + clean PVC drain slope.",
+            checkpoints = listOf(
+                "Stage 1 (Piping & Drain): Run insulated copper pipes, 4-core cable & sloped PVC drain cleanly; tape pressure gauge.",
+                "Stage 2 (Mount & Flare): Bolt indoor plate level & outdoor brackets solidly; flare brass nuts carefully & wire 20A/32A isolator.",
+                "Stage 3 (Vacuum & Cool): Vacuum lines for 15+ mins (never skip!), release gas, check amps & verify chilled airflow + drain flow."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "HVAC Foreman First-Fix QA",
+            buyingFocus = "Pressure-test concealed copper runs with nitrogen/gauge BEFORE mason closes chased walls; add AVS protector for PHCN surges.",
+            checkpoints = listOf(
+                "Stage 1 (Concealed First-Fix): Thick-wall 0.7mm+ soft copper insulated in separate sleeves + sloped >=1:50 drain trap.",
+                "Stage 2 (Outdoor / Isolator): Heavy L-brackets w/ rubber anti-vibration pads, double-pole weatherproof isolator & AVS relay.",
+                "Stage 3 (Vacuum & Subcool): 500-micron deep vacuum hold, weigh-in R410A/R32 charge & verify delta-T >=10°C across coil."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "MEP / HVAC Engineer Spec",
+            buyingFocus = "ASTM B280 refrigeration-grade copper, nitrogen purge brazing & holding test, deep vacuum <500 microns & BS 7671 isolator spurs.",
+            checkpoints = listOf(
+                "Stage 1 (First-Fix Concealment): Pressure-hold copper manifolds @ 350–450 PSI before plastering; insulated condensate drain test.",
+                "Stage 2 (Second-Fix Installation): Torque-wrench flared couplings, dedicated Type-C MCB + AVS surge protection & condenser clearance.",
+                "Stage 3 (Commissioning Log): <500-micron evacuation, compressor running amps vs nameplate, condensate flood test & delta-T log."
+            )
+        )
+    }
+
+    TradeType.SECURITY_CCTV -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Security & CCTV Installer Rule",
+            buyingFocus = "Always bury outdoor CCTV cables in PVC conduit, fit weatherproof junction boxes on joints & put DVR + fence on mini-UPS.",
+            checkpoints = listOf(
+                "Stage 1 (Conduit & Poles): Pull copper-clad/pure Cat6 or RG59 cleanly in PVC pipes; bolt electric fence poles straight on wall coping.",
+                "Stage 2 (Devices & DVR): Mount cameras with waterproof BNC/RJ45 boxes, tension fence HT wire, connect energizer & 2TB HDD.",
+                "Stage 3 (Phone & Test): Test night-vision angles, trip electric fence alarm zone & configure live remote viewing on client phone."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Security Foreman Zero-Blindspot QA",
+            buyingFocus = "Use pure copper Cat6/RG59 for clean night vision (no flickering), proper lightning diverter + separate copper earth pit for fence.",
+            checkpoints = listOf(
+                "Stage 1 (Cable & Fence Spec): Conduit armored runs, under-gate heavy duct sleeves & dedicated >=1.5m fence earth spike.",
+                "Stage 2 (Equipment Rack): Lockable DVR/NVR steel cabinet w/ fan, stabilized 12V PSU / PoE switch & backup mini-UPS/battery.",
+                "Stage 3 (Handover Test): Night IR reflection check, 24hr HDD playback verify, gate photocell safety test & phone QR pairing."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "ELV / Security Systems Engineer Spec",
+            buyingFocus = "IEC 60335-2-76 electric fence energizer w/ lightning diverter (<5 Ohm independent earth), pure-copper Cat6/PoE & 30-day HDD retention.",
+            checkpoints = listOf(
+                "Stage 1 (ELV Containment): Segregated ELV PVC/galvanized conduits, surge protection & IEC-compliant fence warning signs @ <=10m.",
+                "Stage 2 (System Architecture): NVR/DVR bitrate vs TB retention math, PoE/PSU load budget, gate motor obstacle-stop photocells.",
+                "Stage 3 (Commissioning): Night lux lux/motion zone test, fence loop KV/alarm trip test, UPS autonomy & client admin password handover."
+            )
+        )
+    }
 }
 
 @Composable

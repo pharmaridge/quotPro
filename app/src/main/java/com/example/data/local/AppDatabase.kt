@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         ArtisanServiceEntity::class,
         LocalAccountEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -215,6 +215,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE `local_accounts`
+                    SET `allowedVerticals` = '$DEFAULT_VERTICALS_CSV'
+                    WHERE `role` = 'ADMIN'
+                       OR TRIM(`allowedVerticals`) = ''
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP'
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -232,7 +248,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_8_9,
                         MIGRATION_9_10,
-                        MIGRATION_10_11
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
@@ -266,11 +283,15 @@ abstract class AppDatabase : RoomDatabase() {
                         key.startsWith("weld_") -> "Welding"
                         key.startsWith("iron_") -> "Iron Bending"
                         key.startsWith("wood_") || key.startsWith("roof_") || key.startsWith("carpenter_") -> "Woodwork & Roofing"
+                        key.startsWith("paint_") -> "Painting"
                         key.startsWith("elec_") -> "Electrical"
                         key.startsWith("plumb_") -> "Plumbing"
                         key.startsWith("solar_") -> "Solar & Power"
                         key.startsWith("tile_") -> "Tiling"
                         key.startsWith("pop_") -> "P.O.P. & Ceilings"
+                        key.startsWith("interlock_") -> "Interlocking & Paving"
+                        key.startsWith("hvac_") -> "HVAC & AC"
+                        key.startsWith("sec_") -> "CCTV & Security"
                         else -> "Blockwork & Masonry"
                     }
                     val unit = when {
@@ -279,19 +300,22 @@ abstract class AppDatabase : RoomDatabase() {
                         key.endsWith("_ctn") -> "carton"
                         key.endsWith("_set") -> "set"
                         key.endsWith("_pkt") -> "packet"
+                        key.endsWith("_20l") -> "bucket"
                         key.endsWith("_tin") || key.endsWith("_4l") -> "tin"
+                        key.endsWith("_kit") -> "kit"
                         key.endsWith("_tonne") -> "tonne"
                         key.endsWith("_kg") -> "kg"
                         key.endsWith("_50kg") || key.endsWith("_40kg") || key.endsWith("_20kg") || key.endsWith("_bag") -> "bag"
                         key.endsWith("_roll") -> "roll"
                         key.endsWith("_5kg") || key.endsWith("_pack") -> "pack"
                         key.endsWith("_coil") -> "coil"
-                        key.endsWith("_prop") -> "pole"
+                        key.endsWith("_prop") || key.endsWith("_pole_unit") -> "pole"
+                        key.endsWith("_camera_hd_unit") -> "camera"
                         key == "pop_gypsum_board_4x8" -> "board"
                         key.endsWith("_4x8") || key.endsWith("_18mm") -> "sheet"
                         key.endsWith("_lot") -> "lot"
                         key.endsWith("_m") -> "meter"
-                        key.endsWith("_avg") -> "point"
+                        key.endsWith("_avg") || key.endsWith("_per_point") -> "point"
                         key.endsWith("_bar_labor") -> "bar"
                         key.endsWith("_450w") || key.endsWith("_550w") -> "panel"
                         key.startsWith("block_") -> "block"
@@ -503,6 +527,46 @@ abstract class AppDatabase : RoomDatabase() {
                     description = "Clean LED lip plastering & precision core holes wired w/ electrician",
                     unitLabel = "room",
                     unitPriceNgn = 18000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_paint_damp_sealer",
+                    name = "Damp Wall Scraping, Anti-Fungus Seal & POP Screeding",
+                    tradeCategory = "Painting",
+                    description = "Scrapes peeling damp wall spots, treats algae & applies double POP skim coat",
+                    unitLabel = "wall zone",
+                    unitPriceNgn = 22000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_interlock_drain_grade",
+                    name = "Compound Drainage Grading & Plate Compactor Service",
+                    tradeCategory = "Interlocking & Paving",
+                    description = "Mechanical soil/hardcore compaction & storm fall grading toward compound drain",
+                    unitLabel = "compound",
+                    unitPriceNgn = 42000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_hvac_deep_wash",
+                    name = "Split AC High-Pressure Chemical Wash & Drain Flush",
+                    tradeCategory = "HVAC & AC",
+                    description = "Removes indoor coil slime, cleans outdoor condenser & clears blocked drain line",
+                    unitLabel = "AC unit",
+                    unitPriceNgn = 15000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_sec_phone_view",
+                    name = "CCTV Mobile Phone App Setup & Electric Fence Test",
+                    tradeCategory = "CCTV & Security",
+                    description = "Configures remote phone live view, DVR playback & perimeter fence alarm trip test",
+                    unitLabel = "site",
+                    unitPriceNgn = 20000.0,
                     estimatedDays = 1
                 ),
                 ArtisanServiceEntity(

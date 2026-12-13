@@ -236,6 +236,57 @@ data class PopQuantityResult(
 )
 
 /**
+ * Physical quantity output for Nigerian Painting, Wall Screeding & Coatings estimation.
+ */
+data class PaintingQuantityResult(
+    val wallAreaSqM: Double,
+    val grossPaintAreaSqM: Double,
+    val screedPuttyBags20Kg: Double,
+    val primerBuckets20L: Double,
+    val finishPaintBuckets20L: Double,
+    val glossDoorPaintTins4L: Double,
+    val rollerBrushAndMaskingSets: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Interlocking Pavers & Compound Kerbs estimation.
+ */
+data class InterlockQuantityResult(
+    val pavedAreaSqM: Double,
+    val paverOrderSqM: Double,
+    val estimatedStonesCount: Int,
+    val stoneDustTonnes: Double,
+    val hardcoreGraniteTonnes: Double,
+    val cementBags50Kg: Double,
+    val precastKerbs1mCount: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Air Conditioning & Split Cooling estimation.
+ */
+data class HvacAcQuantityResult(
+    val unitsCount: Int,
+    val totalCopperPipeMeters: Double,
+    val drainPipeLengths: Double,
+    val outdoorBracketSets: Double,
+    val isolatorAndAvsUnits: Double,
+    val gasAndSundrySets: Double
+)
+
+/**
+ * Physical quantity output for Nigerian CCTV, Electric Fence & Gate Security estimation.
+ */
+data class SecurityCctvQuantityResult(
+    val cameraCount: Int,
+    val cableRollsOrMeters: Double,
+    val powerBoxAndBalunSets: Double,
+    val fencePolesCount: Double,
+    val fenceHtWireRolls: Double,
+    val fenceEnergizerSets: Double,
+    val gateMotorUnits: Double
+)
+
+/**
  * Interactive Nigerian Solar Appliance Load Sizing Assistant output.
  * Sizes inverter capacity (0.8 PF + 25% surge), battery bank (80% DoD LiFePO4 vs 50% Tubular),
  * and PV panel count (4.5 peak sun hours @ 0.80 system efficiency).
