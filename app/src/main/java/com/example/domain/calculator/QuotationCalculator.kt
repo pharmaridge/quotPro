@@ -189,7 +189,87 @@ object QuotationCalculator {
         "sec_fence_pole_unit" to ("Insulated Galvanized / Square Fence Pole" to 7500.0),
         "sec_fence_ht_wire_roll" to ("Galvanized / Stainless High-Tensile Wire (100m Roll)" to 32000.0),
         "sec_gate_motor_kit" to ("Heavy Sliding Gate Motor Kit + Remotes + Video Bell" to 480000.0),
-        "sec_labor_per_point" to ("CCTV, Electric Fence & Gate Security Labor (per point/zone)" to 18000.0)
+        "sec_labor_per_point" to ("CCTV, Electric Fence & Gate Security Labor (per point/zone)" to 18000.0),
+
+        // Light-Gauge Steel Roof Truss rates (NGN)
+        "roof_steel_truss_c_6m" to ("Galvanized C-Channel Steel Truss Section (6.0m)" to 28500.0),
+        "roof_steel_batten_6m" to ("Galvanized Steel Z-Batten / Purlin (6.0m)" to 11500.0),
+        "roof_steel_screws_pkt" to ("Self-Drilling Tek Screws & Rivets (Pack)" to 9500.0),
+
+        // Excavation, Foundation & Concrete Casting rates (NGN)
+        "excav_clear_sqm" to ("Manual Bush Clearing & Topsoil Strip (per m²)" to 450.0),
+        "excav_trench_cum" to ("Foundation Trench Excavation Labor (per m³)" to 5200.0),
+        "excav_hardcore_tonne" to ("Oversite Hardcore / Boulders Base (per Tonne)" to 24000.0),
+        "excav_dpm_nylon_roll" to ("Heavy-Duty Damp-Proof Membrane Polythene (Roll)" to 38000.0),
+        "excav_plant_day" to ("Concrete Mixer & Poker Vibrator Site Hire (per Day)" to 45000.0),
+        "excav_cast_labor_cum" to ("Concrete Batching, Pouring & Vibrating Labor (per m³)" to 9500.0),
+
+        // Plastering & Wall Rendering rates (NGN)
+        "plaster_sand_tonne" to ("Screened Fine Plaster River Sand (per Tonne)" to 13500.0),
+        "plaster_bead_3m" to ("Galvanized Plaster Corner Bead (3.0m length)" to 3200.0),
+        "plaster_waterproof_5l" to ("Integral Waterproof Render Additive (5L Keg)" to 18500.0),
+        "plaster_tyrolean_bag" to ("Textured Tyrolean Exterior Bagged Coat (25kg)" to 16500.0),
+        "plaster_render_labor_sqm" to ("Wall Rendering & Float Finish Workmanship (per m²)" to 1950.0),
+
+        // Furniture & Kitchen Cabinetry Joinery rates (NGN)
+        "cab_mdf_board_4x8" to ("18mm High-Gloss / Melamine MDF Board (4ft×8ft)" to 52000.0),
+        "cab_hdf_board_4x8" to ("18mm Water-Resistant HDF Cabinet Board (4ft×8ft)" to 68000.0),
+        "cab_marine_ply_4x8" to ("18mm Marine Plywood + Formica Sheet (4ft×8ft)" to 74000.0),
+        "cab_hardwood_door_slab" to ("Seasoned Iroko / Mahogany Panel Door + Frame" to 165000.0),
+        "cab_edge_tape_roll" to ("2mm PVC Edge Banding + Contact Gum (Roll/Set)" to 14500.0),
+        "cab_hinge_slide_set" to ("Soft-Close Hinges, Drawer Runners & Handles (Set)" to 12500.0),
+        "cab_quartz_top_m" to ("Quartz Kitchen Worktop Slab Fabrication (per m)" to 95000.0),
+        "cab_labor_per_unit" to ("Cabinetry Cutting, Assembly & Fitting Labor (per sheet/unit)" to 18000.0),
+
+        // Glass & Shower Cubicles / Frameless Works rates (NGN)
+        "glass_tempered_10mm_sqm" to ("10mm Clear Toughened Safety Glass (per m²)" to 62000.0),
+        "glass_tempered_12mm_sqm" to ("12mm Heavy Clear / Frosted Tempered Glass (per m²)" to 78000.0),
+        "glass_laminated_135mm_sqm" to ("13.52mm Toughened Laminated Safety Glass (per m²)" to 118000.0),
+        "glass_spigot_patch_unit" to ("SS304 Balustrade Spigot / Spider / Patch Clamp" to 19500.0),
+        "glass_u_channel_3m" to ("Heavy Aluminum Framing U-Channel (3.0m)" to 24000.0),
+        "glass_handrail_3m" to ("SS304 Top Handrail Tube & Brackets (3.0m)" to 42000.0),
+        "glass_hinge_kit" to ("SS304 Shower Hinge Pair, Knob & Magnetic Seal (Set)" to 48000.0),
+        "glass_seal_kit" to ("Anti-Fungal Structural Silicone & EPDM Gaskets (Set)" to 9500.0),
+        "glass_labor_per_sqm" to ("Frameless Glass Templating & Fixing Labor (per m²)" to 14000.0),
+
+        // Smart Home & Access Control rates (NGN)
+        "smart_gate_motor_kit" to ("Automated Sliding / Swing Gate Opener + Rack" to 495000.0),
+        "smart_biometric_lock_unit" to ("WiFi Fingerprint / PIN Smart Mortise Door Lock" to 145000.0),
+        "smart_wifi_switch_unit" to ("Touch WiFi Smart Wall Switch (2/3-Gang)" to 28000.0),
+        "smart_video_bell_kit" to ("Smart HD Video Doorbell & Indoor Monitor Kit" to 135000.0),
+        "smart_hub_surge_kit" to ("Tuya/Zigbee Gateway Hub & Surge Earth Arrestor Kit" to 85000.0),
+        "smart_labor_per_point" to ("Smart Access & Automation Commissioning Labor (per pt)" to 22000.0),
+
+        // Borehole Drilling & Water Treatment rates (NGN)
+        "bore_geophysics_lot" to ("Hydro-Geophysical VES Water Survey (Lot)" to 95000.0),
+        "bore_drill_sedimentary_m" to ("Rotary Borehole Drilling — Sedimentary (per meter)" to 16500.0),
+        "bore_drill_rock_m" to ("Down-The-Hole Rock Borehole Drilling (per meter)" to 26000.0),
+        "bore_casing_pvc_3m" to ("Thick-Wall UPVC Borehole Casing/Screen Pipe (3m)" to 24000.0),
+        "bore_gravel_pack_lot" to ("Washed Quartz Gravel Pack & Bentonite Seal (Lot)" to 65000.0),
+        "bore_pump_1hp_set" to ("1.0 HP Submersible Pump, Control Box & Riser Pipe" to 265000.0),
+        "bore_pump_15hp_set" to ("1.5 HP Deep-Well Pump, Drop Cable & Riser Kit" to 345000.0),
+        "bore_pump_2hp_set" to ("2.0 HP High-Head Submersible Pump + Starter Kit" to 465000.0),
+        "bore_stanchion_lot" to ("Galvanized / Painted H-Beam Tank Stanchion Tower" to 420000.0),
+        "bore_treatment_kit" to ("Dual FRP Sand/Carbon Water Treatment + UV Plant" to 580000.0),
+        "bore_labor_lot" to ("Borehole Rigging, Air-Lift Flushing & Plant Labor" to 165000.0),
+
+        // Scaffolding & Equipment Rental rates (NGN)
+        "scaff_hframe_set_day" to ("H-Frame Steel Scaffold Set + Braces (per day)" to 2800.0),
+        "scaff_catwalk_plank_day" to ("Steel Catwalk Scaffold Plank (per day)" to 950.0),
+        "scaff_acrow_prop_day" to ("Adjustable Steel Acrow Shoring Prop (per day)" to 650.0),
+        "scaff_mixer_day" to ("Concrete Drum Mixer w/ Operator/Engine (per day)" to 38000.0),
+        "scaff_vibrator_day" to ("Concrete Poker Vibrator Machine (per day)" to 14000.0),
+        "scaff_rig_labor_set" to ("Scaffold Erection, Alignment & Dismantle Crew (per set)" to 4500.0),
+
+        // Landscaping & Horticulture rates (NGN)
+        "land_topsoil_lot" to ("Enriched Loamy Topsoil & Organic Manure Bed (Lot)" to 65000.0),
+        "land_carpet_grass_sqm" to ("Natural Port Harcourt / Carpet Grass Sod (per m²)" to 4800.0),
+        "land_artificial_turf_sqm" to ("35mm UV-Protected Artificial Grass Turf (per m²)" to 16500.0),
+        "land_palm_shrub_unit" to ("Ornamental Foxtail / Royal Palm & Hedge Cluster" to 18500.0),
+        "land_bollard_light_unit" to ("IP65 Weatherproof Outdoor Garden Bollard Light" to 26000.0),
+        "land_sprinkler_zone_kit" to ("Pop-Up Sprinkler Heads, Valve & HDPE Zone Pipe" to 68000.0),
+        "land_edging_kerb_m" to ("Decorative Garden Border Edging Kerb (per meter)" to 4500.0),
+        "land_labor_per_sqm" to ("Ground Prep, Turf Laying & Garden Setup Labor (per m²)" to 2200.0)
     )
 
     fun rate(rates: Map<String, Double>, key: String): Double {
@@ -204,7 +284,7 @@ object QuotationCalculator {
         }
     }
 
-    private fun flexibleLaborLine(
+    internal fun flexibleLaborLine(
         name: String,
         specification: String,
         rawUnits: Double,
@@ -1713,6 +1793,15 @@ object QuotationCalculator {
                     Triple("New Roofing Sheet Laying & Fastening", max(2, (qty.planAreaSqM / 65.0).toInt() + 1), 45),
                     Triple("Ridge Cap Flashing, Silicone & Cleanup", 1, 25)
                 )
+                effectiveConfig.approach == RoofingApproach.STEEL_TRUSS_CARCASS -> buildList {
+                    add(Triple("Ring-Beam Layout & Steel Anchor Cleats", 2, 20))
+                    add(Triple("Galvanized C-Channel Steel Truss Assembly", max(3, (qty.planAreaSqM / 45.0).toInt() + 1), 35))
+                    add(Triple("Steel Z-Battens & Fascia Alignment", max(2, (qty.planAreaSqM / 55.0).toInt() + 1), 25))
+                    add(Triple("Roofing Sheet Laying, Ridge Caps & Sealing", max(2, (qty.planAreaSqM / 60.0).toInt() + 1), 20))
+                    if (hasFormworkPhase) {
+                        add(Triple("Concrete Formwork Boxing & Propping", max(2, (qty.formworkContactAreaSqM / 25.0).toInt() + 1), 25))
+                    }
+                }
                 else -> buildList {
                     add(Triple("Timber Treatment & Wall Plate Anchoring", 2, 20))
                     add(Triple("Truss Fabrication & Erection", max(3, (qty.planAreaSqM / 40.0).toInt() + 1), 35))
@@ -1729,6 +1818,7 @@ object QuotationCalculator {
             RoofingApproach.TIMBER_KINGPOST_TRUSS -> 1.0
             RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM -> 0.88
             RoofingApproach.RE_ROOF_SHEETS_ONLY -> 0.45
+            RoofingApproach.STEEL_TRUSS_CARCASS -> 1.15
             RoofingApproach.CONCRETE_FORMWORK_ONLY -> 1.0
         }
         val slopeArea = qty.roofSlopeAreaSqM.coerceAtLeast(10.0)
@@ -2132,6 +2222,168 @@ object QuotationCalculator {
                     stageOrder = s3.stageOrder,
                     stageName = s3.stageName,
                     stageShare = 0.25
+                )
+            )
+        } else if (effectiveConfig.approach == RoofingApproach.STEEL_TRUSS_CARCASS) {
+            val s1 = stages[0]
+            val s2 = stages[1]
+            val s3 = stages[2]
+            val s4 = stages[3]
+
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Galvanized Steel Anchor Cleats & Self-Drilling Tek Screws (Pack)",
+                    specification = "Termite-proof steel roof fastening & ring-beam rawl anchor kit" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Heavy hex-washer Tek screws & anchor bolts",
+                            " • Torque-check anchor bolts into cured concrete roof beam",
+                            " • Hot-dip galvanized M10 anchor cleats & Class-3 Tek screws"
+                        ),
+                    quantity = qty.steelTekScrewPackets,
+                    unit = "packets",
+                    unitPrice = rate(rates, "roof_steel_screws_pkt"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+            rawItems.add(
+                flexibleLaborLine(
+                    name = "Workmanship: Ring-Beam Datum & Steel Anchor Cleat Fixing",
+                    specification = "Laser perimeter datum & steel base bracket anchoring",
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.20),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName,
+                    stageShare = 0.20
+                )
+            )
+
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Light-Gauge Galvanized C-Channel Steel Truss Sections (6.0m)",
+                    specification = "Non-combustible, termite-proof steel truss chords & webs (${qty.trussCount} bays @ ${config.pitchDegrees.toInt()}°)" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Buy straight 0.75–1.0mm galvanized C-channels",
+                            " • Cross-brace ridge apex & eaves chords tightly",
+                            " • AZ150 Galvalume G550 structural cold-formed steel truss schedule"
+                        ),
+                    quantity = qty.steelTrussCChannel6mLengths,
+                    unit = "lengths (6m)",
+                    unitPrice = rate(rates, "roof_steel_truss_c_6m"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+            rawItems.add(
+                flexibleLaborLine(
+                    name = "Workmanship: Steel Truss Fabrication, Hoisting & Bracing",
+                    specification = "${qty.trussCount} galvanized steel trusses @ ${config.pitchDegrees.toInt()}° pitch",
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.35),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName,
+                    stageShare = 0.35
+                )
+            )
+
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Galvanized Steel Z-Battens / Purlins (6.0m)",
+                    specification = "Spaced @ ${config.purlinSpacingMm.toInt()}mm c/c to match ${config.sheetType.label}",
+                    quantity = qty.steelBatten6mLengths,
+                    unit = "lengths (6m)",
+                    unitPrice = rate(rates, "roof_steel_batten_6m"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+            if (qty.fascia1x12Lengths > 0.0) {
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "Eaves Perimeter Fascia Trim Board (${fmt(timberLen)}m)",
+                        specification = "Weatherproof eaves fascia finish",
+                        quantity = qty.fascia1x12Lengths,
+                        unit = "lengths",
+                        unitPrice = rate(rates, "wood_fascia_1x12_12ft"),
+                        stageOrder = s3.stageOrder,
+                        stageName = s3.stageName
+                    )
+                )
+            }
+            rawItems.add(
+                flexibleLaborLine(
+                    name = "Workmanship: Steel Z-Batten Spacing & Eaves Fascia",
+                    specification = "Laser-aligned roof battening & eaves trim",
+                    rawUnits = slopeArea,
+                    singularUnit = "m²",
+                    pluralUnit = "m²",
+                    defaultUnitRate = round(basePerSqm * 0.25),
+                    rule = config.laborRateRule,
+                    rateKey = "carpenter_labor_sqm",
+                    rateBatchSpecs = rateBatchSpecs,
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName,
+                    stageShare = 0.25
+                )
+            )
+
+            rawItems.addAll(
+                listOf(
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = config.sheetType.label,
+                        specification = "Slope area incl. overlap & 8% offcut" + tierSpec(
+                            practitionerTier,
+                            " • Bundle lengths checked to eave overhang",
+                            " • Inspect coil thickness before hoisting",
+                            " • Caliper-tested coil thickness & 2-corrugation side-lap"
+                        ),
+                        quantity = qty.roofSlopeAreaSqM,
+                        unit = "m²",
+                        unitPrice = sheetUnitRate,
+                        stageOrder = s4.stageOrder,
+                        stageName = s4.stageName
+                    ),
+                    LineItemDraft(
+                        category = LineItemCategory.MATERIAL,
+                        name = "Ridge Caps, Hip Flashing & Valley Gutters",
+                        specification = "Weatherproof ridge/hip coverage",
+                        quantity = qty.ridgeAndValleyMeters,
+                        unit = "meters",
+                        unitPrice = rate(rates, "roof_ridge_cap_m"),
+                        stageOrder = s4.stageOrder,
+                        stageName = s4.stageName
+                    ),
+                    flexibleLaborLine(
+                        name = "Workmanship: Roofing Sheet Laying, Ridge Caps & Sealing",
+                        specification = "${config.sheetType.label} fastening onto steel battens",
+                        rawUnits = slopeArea,
+                        singularUnit = "m²",
+                        pluralUnit = "m²",
+                        defaultUnitRate = round(basePerSqm * 0.20),
+                        rule = config.laborRateRule,
+                        rateKey = "carpenter_labor_sqm",
+                        rateBatchSpecs = rateBatchSpecs,
+                        stageOrder = s4.stageOrder,
+                        stageName = s4.stageName,
+                        stageShare = 0.20
+                    )
                 )
             )
         } else {
@@ -5385,8 +5637,112 @@ object QuotationCalculator {
         )
     }
 
+    fun calculateExcavationConcrete(
+        config: ExcavationConcreteConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.EXCAVATION_CONCRETE.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 45000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateExcavationConcrete(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculatePlastering(
+        config: PlasteringConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.PLASTERING.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 25000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculatePlastering(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateCabinetryJoinery(
+        config: CabinetryJoineryConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.CABINETRY_JOINERY.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 30000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateCabinetryJoinery(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateGlassCubicles(
+        config: GlassCubiclesConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.GLASS_CUBICLES.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 35000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateGlassCubicles(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateSmartAccess(
+        config: SmartAccessConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.SMART_ACCESS.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 22000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateSmartAccess(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateBoreholeWater(
+        config: BoreholeWaterConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.BOREHOLE_WATER.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 65000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateBoreholeWater(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateScaffoldRental(
+        config: ScaffoldRentalConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.SCAFFOLD_RENTAL.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 45000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateScaffoldRental(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateLandscaping(
+        config: LandscapingConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.LANDSCAPING.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 30000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateLandscaping(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
     // -------------------------------------------------------------------------
-    // 10. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 14 VERTICALS
+    // 10. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 22 VERTICALS
     // -------------------------------------------------------------------------
 
     fun calculateLaborOnly(
@@ -5412,7 +5768,15 @@ object QuotationCalculator {
         paintingConfig: PaintingConfig = PaintingConfig(),
         interlockConfig: InterlockConfig = InterlockConfig(),
         hvacAcConfig: HvacAcConfig = HvacAcConfig(),
-        securityCctvConfig: SecurityCctvConfig = SecurityCctvConfig()
+        securityCctvConfig: SecurityCctvConfig = SecurityCctvConfig(),
+        excavationConcreteConfig: ExcavationConcreteConfig = ExcavationConcreteConfig(),
+        plasteringConfig: PlasteringConfig = PlasteringConfig(),
+        cabinetryJoineryConfig: CabinetryJoineryConfig = CabinetryJoineryConfig(),
+        glassCubiclesConfig: GlassCubiclesConfig = GlassCubiclesConfig(),
+        smartAccessConfig: SmartAccessConfig = SmartAccessConfig(),
+        boreholeWaterConfig: BoreholeWaterConfig = BoreholeWaterConfig(),
+        scaffoldRentalConfig: ScaffoldRentalConfig = ScaffoldRentalConfig(),
+        landscapingConfig: LandscapingConfig = LandscapingConfig()
     ): CalculatedQuoteDraft {
         val fullDraft = when (tradeType) {
             TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
@@ -5420,15 +5784,23 @@ object QuotationCalculator {
             TradeType.BLOCKWORK -> calculateBlockwork(blockworkConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.IRON_BENDING -> calculateIronBending(ironBendingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.ROOFING_WOOD -> calculateRoofingWood(roofingWoodConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.EXCAVATION_CONCRETE -> calculateExcavationConcrete(excavationConcreteConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.PLASTERING -> calculatePlastering(plasteringConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.PAINTING -> calculatePainting(paintingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.CABINETRY_JOINERY -> calculateCabinetryJoinery(cabinetryJoineryConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.GLASS_CUBICLES -> calculateGlassCubicles(glassCubiclesConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.ELECTRICAL -> calculateElectrical(electricalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.PLUMBING -> calculatePlumbing(plumbingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.BOREHOLE_WATER -> calculateBoreholeWater(boreholeWaterConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.SOLAR -> calculateSolar(solarConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.TILING -> calculateTiling(tilingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.POP -> calculatePop(popConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.INTERLOCK -> calculateInterlock(interlockConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.LANDSCAPING -> calculateLandscaping(landscapingConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.HVAC_AC -> calculateHvacAc(hvacAcConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.SECURITY_CCTV -> calculateSecurityCctv(securityCctvConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.SMART_ACCESS -> calculateSmartAccess(smartAccessConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.SCAFFOLD_RENTAL -> calculateScaffoldRental(scaffoldRentalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
         }
 
         val checklist = fullDraft.lineItems
@@ -5477,15 +5849,23 @@ object QuotationCalculator {
             TradeType.BLOCKWORK -> Triple("Minor Site Consumables (Mason Line, Plumb & Binding Ties)", "Site setting-out & tie consumables", 9500.0)
             TradeType.IRON_BENDING -> Triple("Minor Site Consumables (Chalk, Bending Keys & Tie Hooks)", "Site marking & bar-tying sundries", 9000.0)
             TradeType.ROOFING_WOOD -> Triple("Minor Site Consumables (Cap Washers, Silicone & Chalk Line)", "Fastener accessories during erection & shuttering", 11000.0)
+            TradeType.EXCAVATION_CONCRETE -> Triple("Minor Site Consumables (Timber Pegs, Nylon Line & Shovel Wear)", "Trench datum & concrete pour sundry consumables", 12000.0)
+            TradeType.PLASTERING -> Triple("Minor Site Consumables (Sponge Floats, Mason Line & Nail Ties)", "Wall plumb & smooth finishing consumables", 8500.0)
             TradeType.PAINTING -> Triple("Minor Site Consumables (Masking Tape, Drop Sheets & Abrasive Pads)", "Masking & surface prep sundries", 8500.0)
+            TradeType.CABINETRY_JOINERY -> Triple("Minor Site Consumables (Wood Glue, Dowels, Wall Plugs & Screws)", "Carcass joining & wall anchoring consumables", 11000.0)
+            TradeType.GLASS_CUBICLES -> Triple("Minor Site Consumables (Anchor Bolts, Clear Silicone & Shims)", "Waterproof sealing & stainless anchor sundries", 12500.0)
             TradeType.ELECTRICAL -> Triple("Minor Site Consumables (Insulation Tape, Cable Ties, Screws & Draw Wire)", "Termination & fixing sundry consumables", 12000.0)
             TradeType.PLUMBING -> Triple("Minor Site Consumables (PTFE Thread Tape, Tangit Gum & Clips)", "Joint sealing sundries", 11500.0)
+            TradeType.BOREHOLE_WATER -> Triple("Minor Site Consumables (Joint Solvent, Cable Splice Tape & Thread Seal)", "Submersible riser & PVC joint sundries", 16000.0)
             TradeType.SOLAR -> Triple("Minor Site Consumables (MC4 Connectors, Cable Ties, Rawl Bolts & Ferrule)", "Roof waterproof & DC termination sundries", 16000.0)
             TradeType.TILING -> Triple("Minor Site Consumables (Tile Spacers, Diamond Blade Wear & Sponge)", "Alignment spacers & cutting disc consumables", 10500.0)
             TradeType.POP -> Triple("Minor Site Consumables (Cast Mold Oil, Sandpaper & Water-Level Hose)", "Casting bench & smoothing consumables", 9500.0)
             TradeType.INTERLOCK -> Triple("Minor Site Consumables (Mason Stringline, Pegs & Diamond Blade Wear)", "Alignment & paver edge-cut consumables", 10500.0)
+            TradeType.LANDSCAPING -> Triple("Minor Site Consumables (Garden Twine, Stakes & PVC Joint Glue)", "Bed layout & sprinkler pipe sundries", 9000.0)
             TradeType.HVAC_AC -> Triple("Minor Site Consumables (Flare Tape, Rawl Bolts, Insulation Tape & Soap Leak Test)", "Piping & mounting sundries", 9500.0)
             TradeType.SECURITY_CCTV -> Triple("Minor Site Consumables (BNC/DC Plugs, Rawl Plugs, Cable Clips & Heat-Shrink)", "Termination & fixing sundries", 10000.0)
+            TradeType.SMART_ACCESS -> Triple("Minor Site Consumables (Rawl Bolts, Cable Ferrule & Heat-Shrink)", "Gate & smart lock wiring sundries", 10500.0)
+            TradeType.SCAFFOLD_RENTAL -> Triple("Minor Site Consumables (Base Jack Wedges, Tie Wire & Safety Tags)", "Scaffold locking pin & brace consumables", 8000.0)
         }
         return LineItemDraft(
             category = LineItemCategory.MATERIAL,
@@ -5664,7 +6044,7 @@ object QuotationCalculator {
         }
     }
 
-    private fun <P : Enum<P>> applyPhaseFilter(
+    internal fun <P : Enum<P>> applyPhaseFilter(
         startDateEpoch: Long,
         rawStages: List<StageEstimateDraft>,
         stagePhases: List<P>,
@@ -5710,7 +6090,7 @@ object QuotationCalculator {
         return normalizedStages to applyCustomLaborOverride(filteredItems, customLaborFee)
     }
 
-    private fun <P : Enum<P>> phaseSuffix(
+    internal fun <P : Enum<P>> phaseSuffix(
         selectedPhases: Set<P>,
         label: (P) -> String
     ): String {
@@ -6600,7 +6980,7 @@ object QuotationCalculator {
         )
     }
 
-    private fun buildStages(
+    internal fun buildStages(
         startDateEpoch: Long,
         specs: List<Triple<String, Int, Int>>
     ): List<StageEstimateDraft> {
@@ -6618,7 +6998,7 @@ object QuotationCalculator {
         }
     }
 
-    private fun tierSpec(
+    internal fun tierSpec(
         tier: PractitionerTier,
         artisanCue: String,
         foremanCue: String,
@@ -6629,7 +7009,7 @@ object QuotationCalculator {
         PractitionerTier.ENGINEER_QS_PRO -> engineerSpec
     }
 
-    private fun fmt(v: Double): String {
+    internal fun fmt(v: Double): String {
         return if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.2f", v)
     }
 }

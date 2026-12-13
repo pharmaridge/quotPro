@@ -559,6 +559,246 @@ private fun tierGuideFor(
             )
         )
     }
+
+    TradeType.EXCAVATION_CONCRETE -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Digging & Concrete Site Rule",
+            buyingFocus = "Measure trench centerline cleanly before digging, use washed sharp sand + 3/4\" granite, and keep concrete poker vibrator ready for pour day.",
+            checkpoints = listOf(
+                "Stage 1 (Clearing & Pegs): Strip topsoil & grass cleanly; set out profile boards with square 3-4-5 diagonal check.",
+                "Stage 2 (Trench & Blinding): Dig straight to firm stratum, compact base & cast 1:3:6 blinding before rebar cages enter.",
+                "Stage 3 (Slab & Decking): Lay compacted hardcore + thick DPM nylon before oversite cast; vibrate & cure with water for 7 days."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Substructure & Casting Foreman QA",
+            buyingFocus = "Verify footing trench level & concrete headroom (no mud contamination); match 1:3:6 blinding vs 1:2:4 structural mix with site batching box.",
+            checkpoints = listOf(
+                "Stage 1 (Datum & Trench): Confirm corner pegs & bottom compaction; pump out seepage before footing pour.",
+                "Stage 2 (Batching & Pour): Gauge sharp sand/granite cleanly, mix consistently with drum mixer & vibrate without segregating.",
+                "Stage 3 (Curing & Strike): Cover fresh slab & pond with water for 7–14 days; log pour date on site diary."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Civil Concrete Engineer BS 8110 Spec",
+            buyingFocus = "BS EN 206 / BS 8110 Grade C15 (1:3:6) blinding & Grade C20 (1:2:4) structural cast, 150µm DPM sheet & mechanical poker vibration.",
+            checkpoints = listOf(
+                "Stage 1 (Geotech & Setting Out): Verify bearing stratum uniformity, trench depth tolerance & 3-4-5 diagonal check.",
+                "Stage 2 (Concrete QC): Batch w/ calibrated headpan/gauge box, controlled W/C ratio, 100mm slump & full poker consolidation.",
+                "Stage 3 (Curing & Cube QA): Continuous wet curing >=7 days, cold-joint keying & compressive cube tracking."
+            )
+        )
+    }
+
+    TradeType.PLASTERING -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Mason Rendering Site Rule",
+            buyingFocus = "Soak dry sandcrete blocks with water first so walls don't suck water from plaster; sieve smooth plaster sand cleanly.",
+            checkpoints = listOf(
+                "Stage 1 (Prep & Dots): Hack off mortar bumps, soak walls thoroughly & fix metal corner beads plumb at pillar edges.",
+                "Stage 2 (Base Render): Dash 1:5 sand-cement mix cleanly and rule straight vertically & horizontally with long aluminum rod.",
+                "Stage 3 (Finish): Sponge-float smooth for painting OR apply uniform 1:4 waterproof coat + Tyrolean spray outside."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Plastering Foreman Plumb QA",
+            buyingFocus = "Never allow thick plaster (>20mm) in one pass—dub out hollows first, use chicken mesh over wall chases & protect window reveals.",
+            checkpoints = listOf(
+                "Stage 1 (Prep & Mesh): Clean dust, wire-mesh over electrical/plumbing chases & set plumb gauge dots at <=1.8m centers.",
+                "Stage 2 (Scratch & Rule): Apply first dubbing coat where needed, keep 12–15mm true line with aluminum straightedge.",
+                "Stage 3 (Curing & Check): Light water spray curing for 3 days to prevent shrinkage crazing; check diagonals under raking light."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Building Finishes Engineer BS 5492",
+            buyingFocus = "BS 5492 / EN 13914 12–15mm 1:5 internal & 1:4 waterproof external render, galvanized beads & alkali-mesh over service chases.",
+            checkpoints = listOf(
+                "Stage 1 (Substrate & Beads): Dampened blockwork, expanded metal lath across conduit chases & plumb galvanized angle beads.",
+                "Stage 2 (Coat Thickness): Screed dots/battens checked <=3mm in 2m straightedge; double-coat where total >15mm.",
+                "Stage 3 (Curing & Pull-Off): 72-hour mist curing, zero hollow tapping voids & crack-free handover for POP/painter."
+            )
+        )
+    }
+
+    TradeType.CABINETRY_JOINERY -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Cabinet & Joinery Workshop Rule",
+            buyingFocus = "Use water-resistant HDF or Marine Ply around sink cabinets, PVC edge-tape every cut edge & fit soft-close hinges.",
+            checkpoints = listOf(
+                "Stage 1 (Cut & Tape): Cut 4×8 sheets cleanly with zero chipping and hot-press PVC edge band on all exposed edges.",
+                "Stage 2 (Hardware Prep): Drill crisp 35mm hinge cups, align concealed drawer runners & pre-assemble carcass boxes.",
+                "Stage 3 (Site Fit): Bolt cabinets level to wall studs, fit plinth/quartz top & adjust every door gap evenly."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Joinery Foreman Moisture & Fit QA",
+            buyingFocus = "Keep sink base carcass strictly Marine Ply or WBP HDF with aluminum foil drip tray; use solid hardwood cleats behind wall cabinets.",
+            checkpoints = listOf(
+                "Stage 1 (Sheet Inspection): Confirm 18mm full-thickness HDF/Marine core (reject swollen 15mm boards) & matching edge tape.",
+                "Stage 2 (Dry Fit & Runners): Verify full-extension soft-close runners & heavy wall brackets cleared of concealed pipes.",
+                "Stage 3 (Finish & Alignment): Adjust 3D hinges to uniform 2mm shadow gaps, silicone backsplash joints & test locks."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Interior Fit-Out Engineer Spec",
+            buyingFocus = "EN 312 moisture-resistant P3/P5 18mm HDF/WBP marine carcass, 2mm ABS edge banding, concealed 35mm damped hinges & quartz countertop.",
+            checkpoints = listOf(
+                "Stage 1 (Site Laser Survey): Measure finished tiled walls/plumb corners & confirm MEP sink/cooker/extractor rough-ins.",
+                "Stage 2 (CNC / Shop QA): Sealed moisture edges, cam-lock/pocket-screw carcass rigidity & load-rated wall hanger rails.",
+                "Stage 3 (Installation): Laser level plinths, torque countertop seam epoxy, check door reveal tolerances <=1.5mm."
+            )
+        )
+    }
+
+    TradeType.GLASS_CUBICLES -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Frameless Glass & Cubicle Rule",
+            buyingFocus = "Wait for tiling to finish 100% before measuring! Tempered glass CANNOT be cut after factory heat-treatment.",
+            checkpoints = listOf(
+                "Stage 1 (Post-Tile Measure): Measure top, middle & bottom plumb widths after wall tiles dry; mark hinge cutouts accurately.",
+                "Stage 2 (Glass & SS304): Inspect 10mm/12mm toughened panels for polished edges & confirm genuine 304 stainless hardware.",
+                "Stage 3 (Seal & Handover): Fit magnetic/sweep door seals, anti-fungal neutral silicone & test smooth self-closing swing."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Architectural Glass Foreman QA",
+            buyingFocus = "Never use mild-steel/201 fittings in wet bathrooms—demand SS304 hardware & clear EPDM gaskets between all metal clamps and glass.",
+            checkpoints = listOf(
+                "Stage 1 (Laser Template): Check wall out-of-plumb & stair rake angles with digital angle gauge before tempering order.",
+                "Stage 2 (Fixing & Gaskets): Anchor U-channels/spigots into solid slab/wall (never hollow tile) with nylon sleeves on bolts.",
+                "Stage 3 (Water & Load Test): Flood-test shower floor sweep seals & push-test balustrade spigots + stainless handrail."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Glazing Engineer BS 6206 / BS 6180",
+            buyingFocus = "BS EN 12150 Class A tempered / BS 6180 laminated balustrade glazing, AISI 304/316 spigots & chemical anchor bolts >=0.74 kN/m line load.",
+            checkpoints = listOf(
+                "Stage 1 (Post-Finish Survey): Digital plumb/slope survey + rebar/pipe scan before drilling structural anchor holes.",
+                "Stage 2 (Material Certs): Verify BS EN 12150 toughened stamp, 1.52mm PVB interlayer (balustrades) & SS304/316 hardware.",
+                "Stage 3 (Handover Test): Uniform clearance gaps (3–4mm), structural silicone cure & static balustrade rigidity verify."
+            )
+        )
+    }
+
+    TradeType.BOREHOLE_WATER -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Borehole Drilling & Tank Rule",
+            buyingFocus = "Always do geophysical survey before rigging! Use thick blue Tiger/pressure PVC casing, pea gravel pack & flush crystal clear before dropping pump.",
+            checkpoints = listOf(
+                "Stage 1 (Survey & Drill): Mark VES water point, bore cleanly to aquifer depth, insert slotted screens & pack washed gravel.",
+                "Stage 2 (Air-Lift & Pump): Flush with compressor till water clears sand; lower pure-copper submersible pump on nylon safety rope.",
+                "Stage 3 (Stand & Filters): Weld strong overhead tank stanchion, mount Geepee tank & wire float switch + FRP treatment vessels."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Drilling Foreman Aquifer & Pump QA",
+            buyingFocus = "Never skip bentonite/sanitary top seal (prevents septic seepage into borehole!) and install dry-run control box on submersible pump.",
+            checkpoints = listOf(
+                "Stage 1 (Drilling & Seal): Log lithology samples per 3m, set screen strictly at aquifer zone & grout top 6m against surface pollution.",
+                "Stage 2 (Pump & Yield): Air-lift develop 3–4 hours, measure static/pumping water levels & fit check valve + waterproof splice kit.",
+                "Stage 3 (Treatment & Stand): Pressure-test galvanized/angle-iron stanchion footings, media vessels (sand/carbon/iron) & UV lamp."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Hydrogeological & Water Engineer Spec",
+            buyingFocus = "VES resistivity survey log, uPVC Class D/E casing, sanitary bentonite seal, pump TDH/yield sizing & WHO-compliant media/UV treatment.",
+            checkpoints = listOf(
+                "Stage 1 (Geophysics & Bore): VES profile depth target, driller penetration log, gravel pack gradation & annular sanitary grout.",
+                "Stage 2 (Hydro-Dev & Pump): Step-drawdown yield test, submersible TDH head curve match, IP68 resin splice & surge/dry-run panel.",
+                "Stage 3 (Commissioning): Raw vs treated TDS/pH/iron/coliform lab check, backwash valve sequence & stanchion weld inspection."
+            )
+        )
+    }
+
+    TradeType.LANDSCAPING -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Garden & Lawn Site Rule",
+            buyingFocus = "Strip builder's cement/rubble waste before laying topsoil! Grade lawn away from building wall & add sharp sand + cow dung/manure.",
+            checkpoints = listOf(
+                "Stage 1 (Clear & Grade): Remove cement debris 150mm deep, mix rich topsoil + manure and set concrete garden border kerbs.",
+                "Stage 2 (Turf & Palms): Lay fresh green Port Harcourt grass plugs tight, roll flat & plant ornamental palms/hedges.",
+                "Stage 3 (Lights & Water): Trench waterproof bollard cable in PVC conduit & test sprinkler spray reach over every corner."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Horticulture & Outdoor Foreman QA",
+            buyingFocus = "Check yard drainage slope before turfing (standing water rots carpet grass), and use IP65/IP67 armored cable runs for bollard lights.",
+            checkpoints = listOf(
+                "Stage 1 (Soil & Sub-Drain): Perforated drainage sock in clay zones, 100mm amended sandy-loam topsoil & haunched edge kerbs.",
+                "Stage 2 (Planting & Turf): Healthy weed-free carpet sodding (or UV artificial turf w/ weed membrane) & staked rootballs for palms.",
+                "Stage 3 (MEP & Finish): RCCB-protected outdoor lighting circuit, zone isolation valves on sprinklers & initial deep soak."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Landscape Architect & Irrigation Spec",
+            buyingFocus = "150mm screened sandy-loam + organic compost topsoil, 1:80 positive surface drainage, IP65 ELV/RCCB garden lighting & zoned pop-up irrigation.",
+            checkpoints = listOf(
+                "Stage 1 (Subgrade & Soil): Subsoil decompaction, geotextile/gravel sub-drainage & pH-balanced topsoil profile compaction.",
+                "Stage 2 (Softscape & Turf): Verified turf density/UV backing warranty, root-flare palm planting & moisture retention mulch.",
+                "Stage 3 (Irrigation & Lux): Hydraulic sprinkler head overlap uniformity, timer solenoid check & night bollard lux walk."
+            )
+        )
+    }
+
+    TradeType.SMART_ACCESS -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Electric Fence & Gate Automation Rule",
+            buyingFocus = "Give electric fence its OWN deep copper earth rod (never share with NEPA/house earth!), and cast solid concrete pad for gate motor.",
+            checkpoints = listOf(
+                "Stage 1 (Poles & Gate Prep): Bolt fence brackets plumb on wall, string 6–8 lines of HT wire tight & weld steel rack straight on gate.",
+                "Stage 2 (Motors & Locks): Bolt gate motor above flood level, align magnetic limit stops, mount smart door locks & WiFi switches.",
+                "Stage 3 (App & Alarm): Test photocell reverse-on-obstacle safety, siren trigger on fence cut & pair mobile app for client."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Smart Security Foreman QA",
+            buyingFocus = "Always fit surge/lightning diverter + backup 12V/24V batteries on fence energizer and gate opener—PHCN surges burn boards fast.",
+            checkpoints = listOf(
+                "Stage 1 (Containment & Earth): Armored PVC conduits under driveway, independent <=5 Ohm fence earth pit & weatherproof gate base.",
+                "Stage 2 (Hardware & Wiring): Smooth manual gate roll before motor mount, neutral wire verified at wall boxes for WiFi switches.",
+                "Stage 3 (Fail-Safe Test): Gate pinch-stop photocell test, 7kV+ fence voltage check, manual key override & cloud app handover."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "ELV Smart Integration Engineer Spec",
+            buyingFocus = "IEC 60335-2-76 compliant energizer (<5 Ohm independent earth + lightning choke), EN 12453 gate safety photocells & Zigbee/WiFi neutral-wired switches.",
+            checkpoints = listOf(
+                "Stage 1 (RF & Containment): Segregated high-voltage HT fence leads (>=50mm from LV Cat6), WiFi mesh coverage check at smart doors/switches.",
+                "Stage 2 (Access & Fail-Safe): Battery autonomy calculation, biometric mortise template precision & surge arrestor bonding.",
+                "Stage 3 (Commissioning): Full scene automation, remote gate/lock audit log, obstruction force trip test & admin credential transfer."
+            )
+        )
+    }
+
+    TradeType.SCAFFOLD_RENTAL -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Scaffolding & Plant Hire Site Rule",
+            buyingFocus = "Inspect every H-frame lock pin & weld before loading lorry! Level base jacks on timber sole plates—never stand steel legs on soft mud.",
+            checkpoints = listOf(
+                "Stage 1 (Dispatch & Rig): Count frames, braces, base jacks & planks cleanly on waybill; erect plumb with full diagonal cross-braces.",
+                "Stage 2 (Plant Check): Test concrete mixer drum belt/diesel engine & poker vibrator shaft/needle before pour day.",
+                "Stage 3 (Strike & Return): Wash concrete splashes off mixer/props immediately after pour & tally every pin/plank on return waybill."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Site Equipment & Access Foreman QA",
+            buyingFocus = "Tie tall H-frame towers (>2 tiers) back to building columns/walls and keep full steel catwalk planks + guardrails on work deck.",
+            checkpoints = listOf(
+                "Stage 1 (Pre-Erect QA): Check zero bent legs or cracked welds, solid timber sole plates & plumb spirit-level tower checks.",
+                "Stage 2 (Hire Monitoring): Daily mixer grease/fuel check, spare poker needle backup on decking pours & acrow prop spacing <=1.2m.",
+                "Stage 3 (Off-Hire & Signoff): Controlled top-down dismantling (never throw frames!), joint damage check & client off-hire signoff."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "Temporary Works Engineer BS EN 12811",
+            buyingFocus = "BS EN 12811 / TG20 safe scaffold loading (timber sole plates, wall ties @ <=4m, double guardrails + toe-boards) & signed plant inspection logs.",
+            checkpoints = listOf(
+                "Stage 1 (Design & Delivery): Bearing check on sole plates, rated acrow prop safe working load (kN) spacing & serialized hire manifest.",
+                "Stage 2 (Erection & Tagging): Plumb tolerance <=15mm/tier, complete plan/facade bracing, work-deck edge protection & green Scafftag.",
+                "Stage 3 (Off-Hire Audit): Post-curing prop striking sequence, mechanical plant hour log & damage-free return reconciliation."
+            )
+        )
+    }
 }
 
 @Composable

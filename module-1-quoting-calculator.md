@@ -3,10 +3,13 @@
 ## 1. Scope & Ownership
 - **Domain Models**:
   - `app/src/main/java/com/example/domain/model/TradeModels.kt`
+  - `app/src/main/java/com/example/domain/model/ExtendedTradeConfigs.kt`
   - `app/src/main/java/com/example/domain/model/GeometryQuantityModels.kt`
 - **Calculators & Estimators**:
   - `app/src/main/java/com/example/domain/calculator/QuotationCalculator.kt`
   - `app/src/main/java/com/example/domain/calculator/MaterialQuantityEstimator.kt`
+  - `app/src/main/java/com/example/domain/calculator/ExtendedQuantityEstimators.kt`
+  - `app/src/main/java/com/example/domain/calculator/ExtendedTradeCalculators.kt`
 - **ViewModel & UI**:
   - `app/src/main/java/com/example/ui/viewmodel/QuoteViewModel.kt`
   - `app/src/main/java/com/example/ui/screens/QuoteBuilderScreen.kt`
@@ -14,12 +17,13 @@
   - `app/src/main/java/com/example/ui/screens/ManualQuoteBuilderSection.kt`
   - `app/src/main/java/com/example/ui/screens/TradeConfigSections.kt`
   - `app/src/main/java/com/example/ui/screens/TradeConfigExtendedSections.kt`
+  - `app/src/main/java/com/example/ui/screens/TradeConfigPhase3Sections.kt`
   - `app/src/main/java/com/example/ui/screens/TradeConfigHelpers.kt`
   - `app/src/main/java/com/example/ui/components/QuoteLineItemDialogs.kt`
 
 ## 2. Invariants & Nigerian Market Domain Rules
-1. **Fourteen Building Ecosystem Verticals (`TradeType`)**:
-   - `BLOCKWORK` (Blockwork, Digging & Concrete), `IRON_BENDING` (Iron Bending & Rebar Fabrication), `ROOFING_WOOD` (Woodwork, Roof & Concrete Formwork — Carpenter), `PAINTING` (Painting, Wall Screeding & Coatings), `ALUMINUM`, `WELDING`, `ELECTRICAL`, `PLUMBING`, `SOLAR`, `TILING`, `POP`, `INTERLOCK` (Interlocking Pavers & Compound Kerbs), `HVAC_AC` (Air Conditioning & Split Cooling), and `SECURITY_CCTV` (CCTV, Electric Fence & Gate Automation).
+1. **Twenty-Two Building Ecosystem Verticals (`TradeType`)**:
+   - `BLOCKWORK`, `IRON_BENDING`, `ROOFING_WOOD` (Roofing, Carcass & Formwork — Carpenter, including `RoofingApproach.STEEL_TRUSS_CARCASS`), `EXCAVATION_CONCRETE`, `PLASTERING`, `PAINTING`, `CABINETRY_JOINERY`, `GLASS_CUBICLES`, `ALUMINUM`, `WELDING`, `ELECTRICAL`, `PLUMBING`, `BOREHOLE_WATER`, `SOLAR`, `TILING`, `POP`, `INTERLOCK`, `LANDSCAPING`, `HVAC_AC`, `SECURITY_CCTV`, `SMART_ACCESS`, and `SCAFFOLD_RENTAL`.
 2. **Guided Entry & Two-Level Classification (`QuoteDraftingMode` × `QuoteExecutionMode` × `QuoteWorkCategory`)**:
    - Step 0: Select Vertical (`TradeType`) — automatically skipped (`guidedStep = 1`) when `enabledTrades.size <= 1`.
    - Step 1: Select `Auto Calculate` (`AUTO`) vs `Manual Input` (`MANUAL`).
@@ -49,6 +53,7 @@
 | 2026-12-11 | Implemented two-level `How Are You Quoting?` (`Materials + Labor` / `Labor` × `Construction` / `Maintenance`), added 10th vertical `TradeType.IRON_BENDING` (Nigerian BS 4449 rebar cage fabrication across 4 phases + BBS take-off), upgraded `TradeType.ROOFING_WOOD` carpenter workflow with standalone & combined Concrete Formwork Boxing (`1×12` planks vs `18mm` marine board, reuse cycles, bamboo props, mould release oil), added `timberGrade` visibility on formwork & `parseQuoteClassification` Moshi compatibility, and passed full 10-vertical unit tests + audit | `TradeModels.kt`, `GeometryQuantityModels.kt`, `MaterialQuantityEstimator.kt`, `QuotationCalculator.kt`, `QuotationRepository.kt`, `QuoteViewModel.kt`, `QuoteBuilderScreen.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `MainActivity.kt`, `DashboardScreen.kt`, `MaterialQuantityEstimatorTest.kt`, `QuotationCalculatorTest.kt` | Align supply vs work category hierarchy and model Nigerian structural rebar bender & concrete shuttering carpenter workflows independently without regressions | Worked |
 | 2026-12-12 | Simplified Artisan & Engineer builder flow: renamed `"Create Quotation"` -> `"Draft Quotation"`, updated `"Site Engineer"` -> `"Engineer"` across UI, added dual `QuoteDraftingMode` (`AUTO` calculator vs `MANUAL` vertical-tailored Workmanship/Materials/Services/Adjustments input row cards with `manualCardBlueprintsFor`, `calculateManualDraft`, saved rate/service pickers, and `"draftingMode"` persistence in `blockSummaryJson`) | `TradeModels.kt`, `QuotationCalculator.kt`, `QuotationRepository.kt`, `QuoteViewModel.kt`, `QuoteBuilderScreen.kt`, `ManualQuoteBuilderSection.kt`, `DashboardScreen.kt`, `MainActivity.kt`, `QuotationCalculatorTest.kt` | Give Nigerian artisans and engineers direct manual row-by-row quoting alongside smart Auto calculation while simplifying copy | Worked |
 | 2026-12-12 | Expanded ecosystem from 10 to 14 verticals (`PAINTING`, `INTERLOCK`, `HVAC_AC`, `SECURITY_CCTV`), emphasized Carpenter `ROOFING_WOOD` as `Woodwork, Roof & Concrete Formwork (Carpenter)`, renamed `"Construction"` UI label to `"Fresh Work"`, added `GuidedDraftWizardSection` (auto-skipping vertical pick when `enabledTrades.size <= 1`), and added live bidirectional `Unit Price (₦)` <-> `Total Price (₦)` manual row sync (`applyManualUnitPrice` / `applyManualTotalPrice`) | `TradeModels.kt`, `GeometryQuantityModels.kt`, `MaterialQuantityEstimator.kt`, `QuotationCalculator.kt`, `TradeConfigHelpers.kt`, `TradeConfigExtendedSections.kt`, `GuidedDraftWizardSection.kt`, `ManualQuoteBuilderSection.kt`, `QuoteViewModel.kt`, `QuoteBuilderScreen.kt`, `QuotationCalculatorTest.kt`, `MaterialQuantityEstimatorTest.kt` | Make quotation entry streamlined and accessible for users with minimal formal education while covering all residential building trades | Worked |
+| 2026-12-13 | Completed expansion from 14 to 22 Nigerian construction ecosystem verticals (`EXCAVATION_CONCRETE`, `PLASTERING`, `CABINETRY_JOINERY`, `GLASS_CUBICLES`, `BOREHOLE_WATER`, `LANDSCAPING`, `SMART_ACCESS`, `SCAFFOLD_RENTAL`) plus `RoofingApproach.STEEL_TRUSS_CARCASS` (light-gauge C-channel/Z-batten trusses), extracted modular phase-3 models/estimators/calculators/Compose UI sections, and verified full 22-vertical BOQ, labor-only, maintenance, manual & test parity | `TradeModels.kt`, `ExtendedTradeConfigs.kt`, `GeometryQuantityModels.kt`, `ExtendedQuantityEstimators.kt`, `MaterialQuantityEstimator.kt`, `ExtendedTradeCalculators.kt`, `QuotationCalculator.kt`, `TradeConfigHelpers.kt`, `TradeConfigSections.kt`, `TradeConfigPhase3Sections.kt`, `QuoteBuilderScreen.kt`, `QuoteViewModel.kt`, `QuotationCalculatorTest.kt`, `MaterialQuantityEstimatorTest.kt` | Close all missing structural carcass, plastering, joinery, frameless glass, borehole water, smart access, scaffold rental, and landscaping trades in the Nigerian construction lifecycle | Worked |
 
 ## 4. Protected Fixes
 - **Centerline Foundation Trench Formula**: Diggers charge per **linear centerline meter** (`totalCenterlineMeters * ratePerMeter`), separate from foundation footing concrete mixing and blockwork stages.

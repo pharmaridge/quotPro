@@ -851,15 +851,23 @@ private val MATERIAL_CATALOG_CATEGORIES = listOf(
     "Blockwork & Masonry",
     "Iron Bending",
     "Woodwork & Roofing",
+    "Excavation & Concrete",
+    "Plastering & Rendering",
     "Painting",
+    "Cabinetry & Joinery",
+    "Glass & Cubicles",
     "Electrical",
     "Plumbing",
+    "Borehole & Water",
     "Solar & Power",
     "Tiling",
     "P.O.P. & Ceilings",
     "Interlocking & Paving",
+    "Landscaping & Garden",
     "HVAC & AC",
-    "CCTV & Security"
+    "CCTV & Security",
+    "Smart & Access",
+    "Scaffolding & Hire"
 )
 
 private val SERVICE_CATALOG_CATEGORIES = MATERIAL_CATALOG_CATEGORIES + "General Engineering"

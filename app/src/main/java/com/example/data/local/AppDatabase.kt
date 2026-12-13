@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
         ArtisanServiceEntity::class,
         LocalAccountEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -231,6 +231,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE `local_accounts`
+                    SET `allowedVerticals` = '$DEFAULT_VERTICALS_CSV'
+                    WHERE `role` = 'ADMIN'
+                       OR TRIM(`allowedVerticals`) = ''
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,PAINTING,ELECTRICAL,PLUMBING,SOLAR,TILING,POP,INTERLOCK,HVAC_AC,SECURITY_CCTV'
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -249,7 +266,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_8_9,
                         MIGRATION_9_10,
                         MIGRATION_10_11,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
@@ -283,24 +301,38 @@ abstract class AppDatabase : RoomDatabase() {
                         key.startsWith("weld_") -> "Welding"
                         key.startsWith("iron_") -> "Iron Bending"
                         key.startsWith("wood_") || key.startsWith("roof_") || key.startsWith("carpenter_") -> "Woodwork & Roofing"
+                        key.startsWith("excav_") -> "Excavation & Concrete"
+                        key.startsWith("plaster_") -> "Plastering & Rendering"
                         key.startsWith("paint_") -> "Painting"
+                        key.startsWith("cab_") -> "Cabinetry & Joinery"
+                        key.startsWith("glass_") -> "Glass & Cubicles"
                         key.startsWith("elec_") -> "Electrical"
                         key.startsWith("plumb_") -> "Plumbing"
+                        key.startsWith("bore_") -> "Borehole & Water"
                         key.startsWith("solar_") -> "Solar & Power"
                         key.startsWith("tile_") -> "Tiling"
                         key.startsWith("pop_") -> "P.O.P. & Ceilings"
                         key.startsWith("interlock_") -> "Interlocking & Paving"
+                        key.startsWith("land_") -> "Landscaping & Garden"
                         key.startsWith("hvac_") -> "HVAC & AC"
                         key.startsWith("sec_") -> "CCTV & Security"
+                        key.startsWith("smart_") -> "Smart & Access"
+                        key.startsWith("scaff_") -> "Scaffolding & Hire"
                         else -> "Blockwork & Masonry"
                     }
                     val unit = when {
-                        key.endsWith("_6m") || key.endsWith("_12ft") || key.endsWith("_12m") || key.endsWith("_len") || key.endsWith("_riser") || key.endsWith("_20mm") || key.endsWith("_25mm") -> "length"
+                        key.endsWith("_6m") || key.endsWith("_12ft") || key.endsWith("_12m") || key.endsWith("_3m") || key.endsWith("_len") || key.endsWith("_riser") || key.endsWith("_20mm") || key.endsWith("_25mm") -> "length"
+                        key.endsWith("_set_day") -> "set-day"
+                        key.endsWith("_plank_day") -> "plank-day"
+                        key.endsWith("_prop_day") -> "prop-day"
+                        key.endsWith("_day") -> "day"
+                        key.endsWith("_cum") -> "m³"
                         key.endsWith("_sqm") -> "m²"
                         key.endsWith("_ctn") -> "carton"
                         key.endsWith("_set") -> "set"
                         key.endsWith("_pkt") -> "packet"
                         key.endsWith("_20l") -> "bucket"
+                        key.endsWith("_5l") -> "keg"
                         key.endsWith("_tin") || key.endsWith("_4l") -> "tin"
                         key.endsWith("_kit") -> "kit"
                         key.endsWith("_tonne") -> "tonne"
@@ -311,6 +343,7 @@ abstract class AppDatabase : RoomDatabase() {
                         key.endsWith("_coil") -> "coil"
                         key.endsWith("_prop") || key.endsWith("_pole_unit") -> "pole"
                         key.endsWith("_camera_hd_unit") -> "camera"
+                        key.endsWith("_door_slab") -> "door"
                         key == "pop_gypsum_board_4x8" -> "board"
                         key.endsWith("_4x8") || key.endsWith("_18mm") -> "sheet"
                         key.endsWith("_lot") -> "lot"
@@ -567,6 +600,86 @@ abstract class AppDatabase : RoomDatabase() {
                     description = "Configures remote phone live view, DVR playback & perimeter fence alarm trip test",
                     unitLabel = "site",
                     unitPriceNgn = 20000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_excav_settingout",
+                    name = "Building Profile Setting-Out & Cube Compressive Test",
+                    tradeCategory = "Excavation & Concrete",
+                    description = "3-4-5 squareness triangulation, profile boards & BS 8110 concrete slump/cube check",
+                    unitLabel = "project",
+                    unitPriceNgn = 48000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_plaster_waterproof",
+                    name = "Damp Wall Hacking, Chase Mesh & Waterproof Render Coat",
+                    tradeCategory = "Plastering & Rendering",
+                    description = "Expanded metal lath over pipe chases + damp-proof external rendering prep",
+                    unitLabel = "wall zone",
+                    unitPriceNgn = 28000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_cab_3d_design",
+                    name = "Kitchen / Wardrobe Laser Survey & 3D Cut Optimization",
+                    tradeCategory = "Cabinetry & Joinery",
+                    description = "Plumb wall laser survey, MEP sink/socket check & 4×8 sheet nesting cutlist",
+                    unitLabel = "kitchen/room",
+                    unitPriceNgn = 35000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_glass_laser_template",
+                    name = "Post-Tiling Digital Glass Template & Silicone Cure Check",
+                    tradeCategory = "Glass & Cubicles",
+                    description = "Precision laser width/rake measurement after tiling + watertight sweep seal test",
+                    unitLabel = "enclosure",
+                    unitPriceNgn = 22000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_bore_water_test",
+                    name = "Borehole Water Lab TDS/pH/Iron Analysis & Pump Servicing",
+                    tradeCategory = "Borehole & Water",
+                    description = "Raw vs treated water quality lab report + media backwash & float switch calibration",
+                    unitLabel = "borehole",
+                    unitPriceNgn = 32000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_land_irrigation_tune",
+                    name = "Garden Drainage Grading & Sprinkler Zone Balancing",
+                    tradeCategory = "Landscaping & Garden",
+                    description = "Strips cement rubble, grades 1:80 lawn drainage & calibrates sprinkler head arcs",
+                    unitLabel = "compound",
+                    unitPriceNgn = 36000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_smart_app_setup",
+                    name = "Smart Home App Integration, Fence Earth Check & Gate Tune",
+                    tradeCategory = "Smart & Access",
+                    description = "Independent <5 Ohm fence earth spike test, gate safety photocell & phone app sync",
+                    unitLabel = "site",
+                    unitPriceNgn = 26000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_scaff_safety_audit",
+                    name = "Scaffold Tower Tie-In Safety Audit & Plant Operator Day",
+                    tradeCategory = "Scaffolding & Hire",
+                    description = "BS EN 12811 plumb, wall-tie & guardrail check + dedicated mixer/vibrator operator",
+                    unitLabel = "day",
+                    unitPriceNgn = 24000.0,
                     estimatedDays = 1
                 ),
                 ArtisanServiceEntity(

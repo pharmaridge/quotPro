@@ -1438,7 +1438,7 @@ fun RoofingWoodConfigSection(
                     testTag = "roof_sheet_dropdown"
                 )
             }
-            if ((hasRoofScopes || includesFormwork) && !isLaborOnly) {
+            if ((hasRoofScopes || includesFormwork) && !isLaborOnly && config.approach != RoofingApproach.STEEL_TRUSS_CARCASS) {
                 EnumDropdownField(
                     label = "Timber Species & Hardness",
                     selectedLabel = config.timberGrade.label,
@@ -1481,15 +1481,17 @@ fun RoofingWoodConfigSection(
                             modifier = Modifier.testTag("roof_purlin_spacing_slider")
                         )
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Timber Length Bought at Market", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(3.66 to "3.66m (12ft)", 4.88 to "4.88m (16ft)").forEach { (len, lbl) ->
-                                FilterChip(
-                                    selected = kotlin.math.abs(config.standardTimberLengthMeters - len) < 0.05,
-                                    onClick = { onChange(config.copy(standardTimberLengthMeters = len)) },
-                                    label = { Text(lbl) }
-                                )
+                    if (config.approach != RoofingApproach.STEEL_TRUSS_CARCASS) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Timber Length Bought at Market", style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(3.66 to "3.66m (12ft)", 4.88 to "4.88m (16ft)").forEach { (len, lbl) ->
+                                    FilterChip(
+                                        selected = kotlin.math.abs(config.standardTimberLengthMeters - len) < 0.05,
+                                        onClick = { onChange(config.copy(standardTimberLengthMeters = len)) },
+                                        label = { Text(lbl) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1498,7 +1500,7 @@ fun RoofingWoodConfigSection(
             if (!isLaborOnly && (includesFormwork || config.scope != RoofingScope.CEILING_WOODWORK_ONLY)) {
                 Column {
                     Text(
-                        text = if (isFormworkOnly) "Board & Waler Offcut Allowance: ${config.wastagePercent.toInt()}%" else "Wood & Sheet Offcut Allowance: ${config.wastagePercent.toInt()}%",
+                        text = if (isFormworkOnly) "Board & Waler Offcut Allowance: ${config.wastagePercent.toInt()}%" else "Carcass & Sheet Offcut Allowance: ${config.wastagePercent.toInt()}%",
                         style = MaterialTheme.typography.titleSmall
                     )
                     Slider(
@@ -1622,17 +1624,35 @@ fun RoofingWoodConfigSection(
                 if (includesFormwork) {
                     HorizontalDivider()
                 }
+                val isSteelTruss = config.approach == RoofingApproach.STEEL_TRUSS_CARCASS
                 LiveQuantitySummaryCard(
-                    title = "Live Timber & Roofing Sheet Take-Off",
+                    title = if (isSteelTruss) "Live Steel Truss & Roofing Sheet Take-Off" else "Live Timber & Roofing Sheet Take-Off",
                     practitionerTier = practitionerTier,
-                    metrics = listOf(
-                        QuantityMetricItem("Roof Area", "${Formatters.formatQty(qty.roofSlopeAreaSqM)} m²"),
-                        QuantityMetricItem("Trusses", "${qty.trussCount}"),
-                        QuantityMetricItem("2×6 Wood", "${qty.rafterAndTieBeam2x6Lengths.toInt()}"),
-                        QuantityMetricItem("2×3 Purlin", "${qty.purlin2x3Lengths.toInt()}")
-                    ),
-                    engineeringTip = "Check coil thickness with digital caliper before factory cut; keep wall-plate anchored with damp-proof felt & Solignum.",
-                    artisanTip = "Yard rule: buy ${config.standardTimberLengthMeters}m seasoned rafters/purlins, Solignum & zinc nails; confirm sheet meters before cut."
+                    metrics = if (isSteelTruss) {
+                        listOf(
+                            QuantityMetricItem("Roof Area", "${Formatters.formatQty(qty.roofSlopeAreaSqM)} m²"),
+                            QuantityMetricItem("Trusses", "${qty.trussCount}"),
+                            QuantityMetricItem("C-Channel 6m", "${qty.steelTrussCChannel6mLengths.toInt()}"),
+                            QuantityMetricItem("Z-Batten 6m", "${qty.steelBatten6mLengths.toInt()}")
+                        )
+                    } else {
+                        listOf(
+                            QuantityMetricItem("Roof Area", "${Formatters.formatQty(qty.roofSlopeAreaSqM)} m²"),
+                            QuantityMetricItem("Trusses", "${qty.trussCount}"),
+                            QuantityMetricItem("2×6 Wood", "${qty.rafterAndTieBeam2x6Lengths.toInt()}"),
+                            QuantityMetricItem("2×3 Purlin", "${qty.purlin2x3Lengths.toInt()}")
+                        )
+                    },
+                    engineeringTip = if (isSteelTruss) {
+                        "Verify AZ150 Galvalume G550 C-channel gauge, bolt cleats cleanly into cured concrete roof-beam & use Class-3 Tek screws."
+                    } else {
+                        "Check coil thickness with digital caliper before factory cut; keep wall-plate anchored with damp-proof felt & Solignum."
+                    },
+                    artisanTip = if (isSteelTruss) {
+                        "Yard rule: buy ${qty.steelTrussCChannel6mLengths.toInt()} C-channel 6m + ${qty.steelBatten6mLengths.toInt()} Z-batten 6m lengths + Tek screws; termite-proof carcass."
+                    } else {
+                        "Yard rule: buy ${config.standardTimberLengthMeters}m seasoned rafters/purlins, Solignum & zinc nails; confirm sheet meters before cut."
+                    }
                 )
 
                 DimensionFieldWithUnit(

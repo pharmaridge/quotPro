@@ -440,15 +440,23 @@ class QuotationCalculatorTest {
             plasterBlockwork,
             QuotationCalculator.calculateIronBending(IronBendingConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateExcavationConcrete(ExcavationConcreteConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculatePlastering(PlasteringConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculatePainting(PaintingConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateCabinetryJoinery(CabinetryJoineryConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateGlassCubicles(GlassCubiclesConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateBoreholeWater(BoreholeWaterConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch),
-            QuotationCalculator.calculatePainting(PaintingConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateInterlock(InterlockConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateLandscaping(LandscapingConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateHvacAc(HvacAcConfig(), defaultRates, startEpoch),
-            QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch)
+            QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateSmartAccess(SmartAccessConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(), defaultRates, startEpoch)
         )
         assertEquals(TradeType.entries.size, fullDrafts.size)
 
@@ -768,24 +776,32 @@ class QuotationCalculatorTest {
     }
 
     @Test
-    fun allTenVerticalsDifferentiateLowMidHighNigerianReasoning() {
+    fun allTwentyTwoVerticalsDifferentiateLowMidHighNigerianReasoning() {
         val fullCalculators: List<Pair<TradeType, (PractitionerTier) -> CalculatedQuoteDraft>> = listOf(
             TradeType.ALUMINUM to { tier -> QuotationCalculator.calculateAluminum(AluminumConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.WELDING to { tier -> QuotationCalculator.calculateWelding(WeldingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.BLOCKWORK to { tier -> QuotationCalculator.calculateBlockwork(BlockworkConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.IRON_BENDING to { tier -> QuotationCalculator.calculateIronBending(IronBendingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.ROOFING_WOOD to { tier -> QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.EXCAVATION_CONCRETE to { tier -> QuotationCalculator.calculateExcavationConcrete(ExcavationConcreteConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.PLASTERING to { tier -> QuotationCalculator.calculatePlastering(PlasteringConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.PAINTING to { tier -> QuotationCalculator.calculatePainting(PaintingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.CABINETRY_JOINERY to { tier -> QuotationCalculator.calculateCabinetryJoinery(CabinetryJoineryConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.GLASS_CUBICLES to { tier -> QuotationCalculator.calculateGlassCubicles(GlassCubiclesConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.ELECTRICAL to { tier -> QuotationCalculator.calculateElectrical(ElectricalConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.PLUMBING to { tier -> QuotationCalculator.calculatePlumbing(PlumbingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.BOREHOLE_WATER to { tier -> QuotationCalculator.calculateBoreholeWater(BoreholeWaterConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.SOLAR to { tier -> QuotationCalculator.calculateSolar(SolarConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.TILING to { tier -> QuotationCalculator.calculateTiling(TilingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.POP to { tier -> QuotationCalculator.calculatePop(PopConfig(), defaultRates, startEpoch, practitionerTier = tier) },
-            TradeType.PAINTING to { tier -> QuotationCalculator.calculatePainting(PaintingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.INTERLOCK to { tier -> QuotationCalculator.calculateInterlock(InterlockConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.LANDSCAPING to { tier -> QuotationCalculator.calculateLandscaping(LandscapingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.HVAC_AC to { tier -> QuotationCalculator.calculateHvacAc(HvacAcConfig(), defaultRates, startEpoch, practitionerTier = tier) },
-            TradeType.SECURITY_CCTV to { tier -> QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch, practitionerTier = tier) }
+            TradeType.SECURITY_CCTV to { tier -> QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.SMART_ACCESS to { tier -> QuotationCalculator.calculateSmartAccess(SmartAccessConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.SCAFFOLD_RENTAL to { tier -> QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(), defaultRates, startEpoch, practitionerTier = tier) }
         )
-        assertEquals(14, TradeType.entries.size)
+        assertEquals(22, TradeType.entries.size)
         assertEquals(TradeType.entries.size, fullCalculators.size)
 
         fullCalculators.forEach { (trade, runCalc) ->
@@ -1070,7 +1086,7 @@ class QuotationCalculatorTest {
     }
 
     @Test
-    fun flexiblePerUnitAndPerBatchLaborRulesWorkAcrossAllTenVerticals() {
+    fun flexiblePerUnitAndPerBatchLaborRulesWorkAcrossAllVerticals() {
         val perUnit = LaborRateRule(LaborBillingBasis.CUSTOM_PER_UNIT, batchSize = 1.0, rateNgn = 5000.0)
         val perTen = LaborRateRule(LaborBillingBasis.CUSTOM_PER_BATCH, batchSize = 10.0, rateNgn = 45000.0)
 
@@ -1080,15 +1096,23 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateBlockwork(BlockworkConfig(laborRateRule = perTen, ancillaryLaborRule = perUnit), defaultRates, startEpoch),
             QuotationCalculator.calculateIronBending(IronBendingConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateRoofingWood(RoofingWoodConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateExcavationConcrete(ExcavationConcreteConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculatePlastering(PlasteringConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculatePainting(PaintingConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateCabinetryJoinery(CabinetryJoineryConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateGlassCubicles(GlassCubiclesConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateElectrical(ElectricalConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculatePlumbing(PlumbingConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateBoreholeWater(BoreholeWaterConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateSolar(SolarConfig(laborRateRule = perUnit), defaultRates, startEpoch),
             QuotationCalculator.calculateTiling(TilingConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculatePop(PopConfig(laborRateRule = perTen), defaultRates, startEpoch),
-            QuotationCalculator.calculatePainting(PaintingConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateInterlock(InterlockConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateLandscaping(LandscapingConfig(laborRateRule = perTen), defaultRates, startEpoch),
             QuotationCalculator.calculateHvacAc(HvacAcConfig(laborRateRule = perUnit), defaultRates, startEpoch),
-            QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(laborRateRule = perUnit), defaultRates, startEpoch)
+            QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(laborRateRule = perUnit), defaultRates, startEpoch),
+            QuotationCalculator.calculateSmartAccess(SmartAccessConfig(laborRateRule = perUnit), defaultRates, startEpoch),
+            QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(laborRateRule = perTen), defaultRates, startEpoch)
         )
         assertEquals(TradeType.entries.size, drafts.size)
 
@@ -1970,10 +1994,119 @@ class QuotationCalculatorTest {
         assertTrue(gateMotor.lineItems.any { it.name.contains("Gate", ignoreCase = true) })
         assertTrue(gateMotor.grandTotal > 0.0)
 
-        // Manual card blueprints exist for all 14 verticals
+        // Manual card blueprints exist for all 22 verticals
         TradeType.entries.forEach { trade ->
             val bps = manualCardBlueprintsFor(trade, QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteWorkCategory.CONSTRUCTION)
             assertTrue("Expected non-empty manual blueprints for $trade", bps.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun steelRoofTrussAndEightExtendedEcosystemVerticalsCalculateEndToEnd() {
+        val steelRoof = QuotationCalculator.calculateRoofingWood(
+            config = RoofingWoodConfig(
+                approach = RoofingApproach.STEEL_TRUSS_CARCASS,
+                scope = RoofingScope.HIP_ROOF,
+                sheetType = RoofingSheetType.STONE_COATED
+            ),
+            rates = defaultRates,
+            startDateEpoch = startEpoch
+        )
+        assertTrue(steelRoof.lineItems.any { it.name.contains("C-Channel", ignoreCase = true) })
+        assertTrue(steelRoof.lineItems.any { it.name.contains("Z-Batten", ignoreCase = true) })
+        assertTrue(steelRoof.lineItems.none { it.name.contains("2×6 Rafters", ignoreCase = true) })
+        assertEquals(100, steelRoof.stages.sumOf { it.milestonePercent })
+        assertTrue(steelRoof.grandTotal > 0.0)
+
+        val excav = QuotationCalculator.calculateExcavationConcrete(ExcavationConcreteConfig(), defaultRates, startEpoch)
+        assertTrue(excav.lineItems.any { it.name.contains("Cement", ignoreCase = true) })
+        assertEquals(100, excav.stages.sumOf { it.milestonePercent })
+        assertTrue(excav.grandTotal > 0.0)
+
+        val plaster = QuotationCalculator.calculatePlastering(PlasteringConfig(), defaultRates, startEpoch)
+        assertTrue(plaster.lineItems.any { it.name.contains("Plaster Sand", ignoreCase = true) })
+        assertEquals(100, plaster.stages.sumOf { it.milestonePercent })
+        assertTrue(plaster.grandTotal > 0.0)
+
+        val cabinetry = QuotationCalculator.calculateCabinetryJoinery(
+            CabinetryJoineryConfig(includeQuartzCountertop = true),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(cabinetry.lineItems.any { it.name.contains("Quartz", ignoreCase = true) })
+        assertEquals(100, cabinetry.stages.sumOf { it.milestonePercent })
+        assertTrue(cabinetry.grandTotal > 0.0)
+
+        val glass = QuotationCalculator.calculateGlassCubicles(
+            GlassCubiclesConfig(scope = GlassCubiclesScope.STAIR_BALCONY_BALUSTRADE),
+            defaultRates,
+            startEpoch
+        )
+        assertTrue(glass.lineItems.any { it.name.contains("Tempered", ignoreCase = true) || it.name.contains("Toughened", ignoreCase = true) })
+        assertTrue(glass.lineItems.any { it.name.contains("Handrail", ignoreCase = true) })
+        assertEquals(100, glass.stages.sumOf { it.milestonePercent })
+        assertTrue(glass.grandTotal > 0.0)
+
+        val borehole = QuotationCalculator.calculateBoreholeWater(BoreholeWaterConfig(), defaultRates, startEpoch)
+        assertTrue(borehole.lineItems.any { it.name.contains("Submersible", ignoreCase = true) })
+        assertTrue(borehole.lineItems.any { it.name.contains("Treatment", ignoreCase = true) })
+        assertEquals(100, borehole.stages.sumOf { it.milestonePercent })
+        assertTrue(borehole.grandTotal > 0.0)
+
+        val landscaping = QuotationCalculator.calculateLandscaping(LandscapingConfig(), defaultRates, startEpoch)
+        assertTrue(landscaping.lineItems.any { it.name.contains("Grass", ignoreCase = true) || it.name.contains("Turf", ignoreCase = true) })
+        assertEquals(100, landscaping.stages.sumOf { it.milestonePercent })
+        assertTrue(landscaping.grandTotal > 0.0)
+
+        val smart = QuotationCalculator.calculateSmartAccess(SmartAccessConfig(), defaultRates, startEpoch)
+        assertTrue(smart.lineItems.any { it.name.contains("Gate", ignoreCase = true) })
+        assertTrue(smart.lineItems.any { it.name.contains("Smart Mortise Door Lock", ignoreCase = true) })
+        assertEquals(100, smart.stages.sumOf { it.milestonePercent })
+        assertTrue(smart.grandTotal > 0.0)
+
+        val scaffold = QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(), defaultRates, startEpoch)
+        assertTrue(scaffold.lineItems.any { it.name.contains("H-Frame", ignoreCase = true) })
+        assertEquals(100, scaffold.stages.sumOf { it.milestonePercent })
+        assertTrue(scaffold.grandTotal > 0.0)
+
+        val newTrades = listOf(
+            TradeType.EXCAVATION_CONCRETE,
+            TradeType.PLASTERING,
+            TradeType.CABINETRY_JOINERY,
+            TradeType.GLASS_CUBICLES,
+            TradeType.BOREHOLE_WATER,
+            TradeType.LANDSCAPING,
+            TradeType.SMART_ACCESS,
+            TradeType.SCAFFOLD_RENTAL
+        )
+        newTrades.forEach { trade ->
+            val laborOnly = QuotationCalculator.calculateLaborOnly(
+                tradeType = trade,
+                aluminumConfig = AluminumConfig(),
+                weldingConfig = WeldingConfig(),
+                blockworkConfig = BlockworkConfig(),
+                roofingWoodConfig = RoofingWoodConfig(),
+                electricalConfig = ElectricalConfig(),
+                plumbingConfig = PlumbingConfig(),
+                solarConfig = SolarConfig(),
+                rates = defaultRates,
+                startDateEpoch = startEpoch,
+                workerCount = trade.defaultWorkers,
+                logisticsFee = 15000.0,
+                includeMinorConsumables = false
+            )
+            assertEquals("Expected zero materials subtotal in Labor-Only for $trade", 0.0, laborOnly.materialsSubtotal, 0.01)
+            assertTrue("Expected positive laborFee in Labor-Only for $trade", laborOnly.laborFee > 0.0)
+            assertTrue("Expected client-supplied checklist in Labor-Only for $trade", laborOnly.clientSuppliedChecklist.isNotEmpty())
+
+            val tasks = MaintenanceCatalog.tasksForTrade(trade)
+            assertTrue("Expected maintenance tasks for $trade", tasks.isNotEmpty())
+            val maintDraft = QuotationCalculator.calculateMaintenance(
+                tradeType = trade,
+                config = MaintenanceConfig(selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(trade)),
+                startDateEpoch = startEpoch
+            )
+            assertTrue("Expected positive Maintenance grandTotal for $trade", maintDraft.grandTotal > 0.0)
         }
     }
 }

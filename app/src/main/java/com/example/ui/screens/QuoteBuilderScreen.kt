@@ -1222,6 +1222,62 @@ private fun BuilderStepTwoSpecsAndScope(
                             subTabFilter = safeTab,
                             onChange = { cfg -> onUpdateState { it.copy(securityCctvConfig = cfg) } }
                         )
+                        TradeType.EXCAVATION_CONCRETE -> ExcavationConcreteConfigSection(
+                            config = state.excavationConcreteConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(excavationConcreteConfig = cfg) } }
+                        )
+                        TradeType.PLASTERING -> PlasteringConfigSection(
+                            config = state.plasteringConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(plasteringConfig = cfg) } }
+                        )
+                        TradeType.CABINETRY_JOINERY -> CabinetryJoineryConfigSection(
+                            config = state.cabinetryJoineryConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(cabinetryJoineryConfig = cfg) } }
+                        )
+                        TradeType.GLASS_CUBICLES -> GlassCubiclesConfigSection(
+                            config = state.glassCubiclesConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(glassCubiclesConfig = cfg) } }
+                        )
+                        TradeType.BOREHOLE_WATER -> BoreholeWaterConfigSection(
+                            config = state.boreholeWaterConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(boreholeWaterConfig = cfg) } }
+                        )
+                        TradeType.LANDSCAPING -> LandscapingConfigSection(
+                            config = state.landscapingConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(landscapingConfig = cfg) } }
+                        )
+                        TradeType.SMART_ACCESS -> SmartAccessConfigSection(
+                            config = state.smartAccessConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(smartAccessConfig = cfg) } }
+                        )
+                        TradeType.SCAFFOLD_RENTAL -> ScaffoldRentalConfigSection(
+                            config = state.scaffoldRentalConfig,
+                            isLaborOnly = isLaborOnly,
+                            practitionerTier = state.practitionerTier,
+                            subTabFilter = safeTab,
+                            onChange = { cfg -> onUpdateState { it.copy(scaffoldRentalConfig = cfg) } }
+                        )
                     }
                 }
             }

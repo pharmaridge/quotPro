@@ -311,14 +311,15 @@ object MaterialQuantityEstimator {
         val timberLen = config.standardTimberLengthMeters.coerceAtLeast(3.0)
 
         val isReRoofOnly = config.approach == RoofingApproach.RE_ROOF_SHEETS_ONLY
+        val isSteelTruss = config.approach == RoofingApproach.STEEL_TRUSS_CARCASS
         val isFormworkOnly = config.approach == RoofingApproach.CONCRETE_FORMWORK_ONLY ||
             config.scope == RoofingScope.CONCRETE_FORMWORK_SHUTTERING
         val includeRoofStructure = !isFormworkOnly && config.scope != RoofingScope.CEILING_WOODWORK_ONLY
         val isLeanCouple = config.approach == RoofingApproach.CLOSE_COUPLE_RIDGE_BEAM
 
-        val wallPlateLengths = if (isReRoofOnly || isFormworkOnly) 0.0 else fullLengthsNeeded(perimeterM, timberLen, config.wastagePercent, 2.0)
+        val wallPlateLengths = if (isReRoofOnly || isFormworkOnly || isSteelTruss) 0.0 else fullLengthsNeeded(perimeterM, timberLen, config.wastagePercent, 2.0)
         val nogginLinearM = ((ceil(widthM / 0.6) + 1.0) * lengthM) + ((ceil(lengthM / 0.6) + 1.0) * widthM)
-        val nogginLengths = if (isReRoofOnly || isFormworkOnly) 0.0 else fullLengthsNeeded(nogginLinearM, timberLen, config.wastagePercent, 4.0)
+        val nogginLengths = if (isReRoofOnly || isFormworkOnly || isSteelTruss) 0.0 else fullLengthsNeeded(nogginLinearM, timberLen, config.wastagePercent, 4.0)
         val fasciaLengths = if (isReRoofOnly || isFormworkOnly) 0.0 else fullLengthsNeeded(2.0 * (effectiveW + effectiveL), timberLen, config.wastagePercent, 4.0)
 
         var slopeFactor = 1.0
@@ -327,6 +328,9 @@ object MaterialQuantityEstimator {
         var lengths2x6 = 0.0
         var lengths2x4 = 0.0
         var lengths2x3 = 0.0
+        var steelTrussCChannel6m = 0.0
+        var steelBatten6m = 0.0
+        var steelTekScrewPackets = 0.0
         var roofSlopeArea = if (includeRoofStructure) planAreaSqM else 0.0
         var ridgeMeters = 0.0
 
@@ -338,37 +342,47 @@ object MaterialQuantityEstimator {
 
             val rafterRunPerTruss = effectiveW * slopeFactor
             val tieBeamPerTruss = effectiveW
-            val net2x6LinearM = if (isReRoofOnly) {
-                0.0
-            } else if (isLeanCouple) {
-                (trusses * rafterRunPerTruss * config.scope.pitchMultiplierFactor) + (effectiveL * 1.15)
-            } else {
-                trusses * (rafterRunPerTruss + tieBeamPerTruss) * config.scope.pitchMultiplierFactor
-            }
-            lengths2x6 = if (isReRoofOnly) 0.0 else fullLengthsNeeded(net2x6LinearM, timberLen, config.wastagePercent, 4.0)
-
             kingpostHeight = (effectiveW / 2.0) * tan(pitchRad)
-            val net2x4LinearM = if (isReRoofOnly) {
-                0.0
-            } else if (isLeanCouple) {
-                trusses * (effectiveW * 0.28)
-            } else {
-                trusses * (kingpostHeight + effectiveW * 0.65)
-            }
-            lengths2x4 = if (isReRoofOnly) 0.0 else fullLengthsNeeded(net2x4LinearM, timberLen, config.wastagePercent, 2.0)
 
             val rafterHalfSlope = (effectiveW / 2.0) * slopeFactor
             val purlinRowsPerSide = ceil(rafterHalfSlope / (config.purlinSpacingMm / 1000.0)).coerceAtLeast(3.0)
             val purlinRowsTotal = if (config.scope == RoofingScope.MONO_PITCH) purlinRowsPerSide else purlinRowsPerSide * 2.0
-            val net2x3LinearM = purlinRowsTotal * effectiveL * config.scope.pitchMultiplierFactor * (if (isReRoofOnly) 0.15 else 1.0)
-            lengths2x3 = fullLengthsNeeded(net2x3LinearM, timberLen, config.wastagePercent, if (isReRoofOnly) 2.0 else 4.0)
+
+            if (isSteelTruss) {
+                val netSteelTrussM = trusses * (rafterRunPerTruss + tieBeamPerTruss + kingpostHeight + effectiveW * 0.55) * config.scope.pitchMultiplierFactor
+                steelTrussCChannel6m = fullLengthsNeeded(netSteelTrussM, 6.0, config.wastagePercent, 4.0)
+                val netBattenM = purlinRowsTotal * effectiveL * config.scope.pitchMultiplierFactor
+                steelBatten6m = fullLengthsNeeded(netBattenM, 6.0, config.wastagePercent, 4.0)
+                steelTekScrewPackets = ceil(planAreaSqM / 35.0).coerceAtLeast(2.0)
+            } else {
+                val net2x6LinearM = if (isReRoofOnly) {
+                    0.0
+                } else if (isLeanCouple) {
+                    (trusses * rafterRunPerTruss * config.scope.pitchMultiplierFactor) + (effectiveL * 1.15)
+                } else {
+                    trusses * (rafterRunPerTruss + tieBeamPerTruss) * config.scope.pitchMultiplierFactor
+                }
+                lengths2x6 = if (isReRoofOnly) 0.0 else fullLengthsNeeded(net2x6LinearM, timberLen, config.wastagePercent, 4.0)
+
+                val net2x4LinearM = if (isReRoofOnly) {
+                    0.0
+                } else if (isLeanCouple) {
+                    trusses * (effectiveW * 0.28)
+                } else {
+                    trusses * (kingpostHeight + effectiveW * 0.65)
+                }
+                lengths2x4 = if (isReRoofOnly) 0.0 else fullLengthsNeeded(net2x4LinearM, timberLen, config.wastagePercent, 2.0)
+
+                val net2x3LinearM = purlinRowsTotal * effectiveL * config.scope.pitchMultiplierFactor * (if (isReRoofOnly) 0.15 else 1.0)
+                lengths2x3 = fullLengthsNeeded(net2x3LinearM, timberLen, config.wastagePercent, if (isReRoofOnly) 2.0 else 4.0)
+            }
 
             roofSlopeArea = (planAreaSqM * slopeFactor * config.scope.pitchMultiplierFactor * 1.08 * 10.0).roundToInt() / 10.0
             ridgeMeters = ceil(if (config.scope == RoofingScope.HIP_ROOF) effectiveL + effectiveW else effectiveL)
         }
 
-        val nailBags = if (isFormworkOnly) 0.0 else ceil(planAreaSqM / (if (isReRoofOnly) 75.0 else 45.0)).coerceAtLeast(1.0)
-        val solignumTins = if (isReRoofOnly || isFormworkOnly) 0.0 else ceil(planAreaSqM / 55.0).coerceAtLeast(1.0)
+        val nailBags = if (isFormworkOnly || isSteelTruss) 0.0 else ceil(planAreaSqM / (if (isReRoofOnly) 75.0 else 45.0)).coerceAtLeast(1.0)
+        val solignumTins = if (isReRoofOnly || isFormworkOnly || isSteelTruss) 0.0 else ceil(planAreaSqM / 55.0).coerceAtLeast(1.0)
 
         // Concrete Formwork Shuttering (supports iron benders' rebar cages for columns, lintels/beams, slabs & stairs)
         val fwColArea = config.formworkColumnCount.coerceAtLeast(0) * 0.90 * config.formworkColumnHeightMeters.coerceIn(1.2, 6.0)
@@ -431,7 +445,10 @@ object MaterialQuantityEstimator {
             formworkWaler2x4Lengths = fwWaler2x4,
             formworkBambooProps = fwProps,
             formworkNailBags = fwNailBags,
-            formworkReleaseOilTins4L = fwReleaseOil
+            formworkReleaseOilTins4L = fwReleaseOil,
+            steelTrussCChannel6mLengths = steelTrussCChannel6m,
+            steelBatten6mLengths = steelBatten6m,
+            steelTekScrewPackets = steelTekScrewPackets
         )
     }
 
@@ -1043,5 +1060,29 @@ object MaterialQuantityEstimator {
             gateMotorUnits = gateMotors
         )
     }
+
+    fun estimateExcavationConcreteQuantities(config: ExcavationConcreteConfig): ExcavationConcreteQuantityResult =
+        ExtendedQuantityEstimators.estimateExcavationConcrete(config)
+
+    fun estimatePlasteringQuantities(config: PlasteringConfig): PlasteringQuantityResult =
+        ExtendedQuantityEstimators.estimatePlastering(config)
+
+    fun estimateCabinetryJoineryQuantities(config: CabinetryJoineryConfig): CabinetryJoineryQuantityResult =
+        ExtendedQuantityEstimators.estimateCabinetryJoinery(config)
+
+    fun estimateGlassCubiclesQuantities(config: GlassCubiclesConfig): GlassCubiclesQuantityResult =
+        ExtendedQuantityEstimators.estimateGlassCubicles(config)
+
+    fun estimateSmartAccessQuantities(config: SmartAccessConfig): SmartAccessQuantityResult =
+        ExtendedQuantityEstimators.estimateSmartAccess(config)
+
+    fun estimateBoreholeWaterQuantities(config: BoreholeWaterConfig): BoreholeWaterQuantityResult =
+        ExtendedQuantityEstimators.estimateBoreholeWater(config)
+
+    fun estimateScaffoldRentalQuantities(config: ScaffoldRentalConfig): ScaffoldRentalQuantityResult =
+        ExtendedQuantityEstimators.estimateScaffoldRental(config)
+
+    fun estimateLandscapingQuantities(config: LandscapingConfig): LandscapingQuantityResult =
+        ExtendedQuantityEstimators.estimateLandscaping(config)
 }
 

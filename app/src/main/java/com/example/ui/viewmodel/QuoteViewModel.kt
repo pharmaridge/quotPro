@@ -80,6 +80,14 @@ data class QuoteBuilderState(
     val interlockConfig: InterlockConfig = InterlockConfig(),
     val hvacAcConfig: HvacAcConfig = HvacAcConfig(),
     val securityCctvConfig: SecurityCctvConfig = SecurityCctvConfig(),
+    val excavationConcreteConfig: ExcavationConcreteConfig = ExcavationConcreteConfig(),
+    val plasteringConfig: PlasteringConfig = PlasteringConfig(),
+    val cabinetryJoineryConfig: CabinetryJoineryConfig = CabinetryJoineryConfig(),
+    val glassCubiclesConfig: GlassCubiclesConfig = GlassCubiclesConfig(),
+    val smartAccessConfig: SmartAccessConfig = SmartAccessConfig(),
+    val boreholeWaterConfig: BoreholeWaterConfig = BoreholeWaterConfig(),
+    val scaffoldRentalConfig: ScaffoldRentalConfig = ScaffoldRentalConfig(),
+    val landscapingConfig: LandscapingConfig = LandscapingConfig(),
     val maintenanceConfig: MaintenanceConfig = MaintenanceConfig(
         selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(TradeType.ALUMINUM)
     ),
@@ -235,6 +243,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             TradeType.INTERLOCK -> 40000.0
             TradeType.HVAC_AC -> 22000.0
             TradeType.SECURITY_CCTV -> 20000.0
+            TradeType.EXCAVATION_CONCRETE -> 45000.0
+            TradeType.PLASTERING -> 30000.0
+            TradeType.CABINETRY_JOINERY -> 32000.0
+            TradeType.GLASS_CUBICLES -> 30000.0
+            TradeType.BOREHOLE_WATER -> 55000.0
+            TradeType.LANDSCAPING -> 30000.0
+            TradeType.SMART_ACCESS -> 22000.0
+            TradeType.SCAFFOLD_RENTAL -> 40000.0
         }
         return if (mode == QuoteExecutionMode.LABOR_ONLY) (base * 0.6).coerceAtLeast(15000.0) else base
     }
@@ -543,6 +559,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             prev.interlockConfig != cleaned.interlockConfig ||
             prev.hvacAcConfig != cleaned.hvacAcConfig ||
             prev.securityCctvConfig != cleaned.securityCctvConfig ||
+            prev.excavationConcreteConfig != cleaned.excavationConcreteConfig ||
+            prev.plasteringConfig != cleaned.plasteringConfig ||
+            prev.cabinetryJoineryConfig != cleaned.cabinetryJoineryConfig ||
+            prev.glassCubiclesConfig != cleaned.glassCubiclesConfig ||
+            prev.smartAccessConfig != cleaned.smartAccessConfig ||
+            prev.boreholeWaterConfig != cleaned.boreholeWaterConfig ||
+            prev.scaffoldRentalConfig != cleaned.scaffoldRentalConfig ||
+            prev.landscapingConfig != cleaned.landscapingConfig ||
             prev.maintenanceConfig != cleaned.maintenanceConfig ||
             prev.selectedServices != cleaned.selectedServices ||
             prev.customAddedItems != cleaned.customAddedItems ||
@@ -1046,7 +1070,15 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 paintingConfig = state.paintingConfig,
                 interlockConfig = state.interlockConfig,
                 hvacAcConfig = state.hvacAcConfig,
-                securityCctvConfig = state.securityCctvConfig
+                securityCctvConfig = state.securityCctvConfig,
+                excavationConcreteConfig = state.excavationConcreteConfig,
+                plasteringConfig = state.plasteringConfig,
+                cabinetryJoineryConfig = state.cabinetryJoineryConfig,
+                glassCubiclesConfig = state.glassCubiclesConfig,
+                smartAccessConfig = state.smartAccessConfig,
+                boreholeWaterConfig = state.boreholeWaterConfig,
+                scaffoldRentalConfig = state.scaffoldRentalConfig,
+                landscapingConfig = state.landscapingConfig
             )
             QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
                 TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
@@ -1181,6 +1213,86 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 )
                 TradeType.SECURITY_CCTV -> QuotationCalculator.calculateSecurityCctv(
                     config = state.securityCctvConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.EXCAVATION_CONCRETE -> QuotationCalculator.calculateExcavationConcrete(
+                    config = state.excavationConcreteConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.PLASTERING -> QuotationCalculator.calculatePlastering(
+                    config = state.plasteringConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.CABINETRY_JOINERY -> QuotationCalculator.calculateCabinetryJoinery(
+                    config = state.cabinetryJoineryConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.GLASS_CUBICLES -> QuotationCalculator.calculateGlassCubicles(
+                    config = state.glassCubiclesConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.BOREHOLE_WATER -> QuotationCalculator.calculateBoreholeWater(
+                    config = state.boreholeWaterConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.LANDSCAPING -> QuotationCalculator.calculateLandscaping(
+                    config = state.landscapingConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.SMART_ACCESS -> QuotationCalculator.calculateSmartAccess(
+                    config = state.smartAccessConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.SCAFFOLD_RENTAL -> QuotationCalculator.calculateScaffoldRental(
+                    config = state.scaffoldRentalConfig,
                     rates = rates,
                     startDateEpoch = state.projectStartDateEpoch,
                     workerCount = state.workerCount,

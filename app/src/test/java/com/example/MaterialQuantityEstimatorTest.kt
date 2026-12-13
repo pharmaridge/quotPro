@@ -519,6 +519,64 @@ class MaterialQuantityEstimatorTest {
         )
         assertEquals(1.0, gateQty.gateMotorUnits, 0.01)
     }
+
+    @Test
+    fun steelRoofTrussesAndEightExtendedVerticalEstimatorsProduceAccurateTakeOffs() {
+        val steelRoofQty = MaterialQuantityEstimator.estimateRoofingWoodQuantities(
+            RoofingWoodConfig(
+                approach = RoofingApproach.STEEL_TRUSS_CARCASS,
+                scope = RoofingScope.HIP_ROOF,
+                buildingLength = 15.0,
+                buildingLengthUnit = DimensionUnit.M,
+                buildingWidth = 10.0,
+                buildingWidthUnit = DimensionUnit.M
+            )
+        )
+        assertEquals(0.0, steelRoofQty.wallPlate3x4Lengths, 0.01)
+        assertEquals(0.0, steelRoofQty.rafterAndTieBeam2x6Lengths, 0.01)
+        assertEquals(0.0, steelRoofQty.kingpostAndStrut2x4Lengths, 0.01)
+        assertEquals(0.0, steelRoofQty.purlin2x3Lengths, 0.01)
+        assertTrue(steelRoofQty.steelTrussCChannel6mLengths > 0.0)
+        assertTrue(steelRoofQty.steelBatten6mLengths > 0.0)
+        assertTrue(steelRoofQty.steelTekScrewPackets > 0.0)
+
+        val excavQty = MaterialQuantityEstimator.estimateExcavationConcreteQuantities(ExcavationConcreteConfig())
+        assertTrue(excavQty.excavationVolumeCuM > 0.0)
+        assertTrue(excavQty.cementBags50Kg > 0.0)
+        assertTrue(excavQty.graniteTonnes > 0.0)
+
+        val plasterQty = MaterialQuantityEstimator.estimatePlasteringQuantities(PlasteringConfig())
+        assertTrue(plasterQty.netPlasterAreaSqM > 0.0)
+        assertTrue(plasterQty.smoothPlasterSandTonnes > 0.0)
+
+        val cabQty = MaterialQuantityEstimator.estimateCabinetryJoineryQuantities(
+            CabinetryJoineryConfig(includeQuartzCountertop = true)
+        )
+        assertTrue(cabQty.boardSheets4x8 > 0.0)
+        assertTrue(cabQty.quartzCountertopMeters > 0.0)
+
+        val glassQty = MaterialQuantityEstimator.estimateGlassCubiclesQuantities(GlassCubiclesConfig())
+        assertTrue(glassQty.orderGlassAreaSqM > glassQty.netGlassAreaSqM)
+        assertTrue(glassQty.showerHingeSets > 0.0)
+
+        val smartQty = MaterialQuantityEstimator.estimateSmartAccessQuantities(SmartAccessConfig())
+        assertTrue(smartQty.fencePolesCount > 0.0)
+        assertTrue(smartQty.gateMotorUnits > 0)
+        assertTrue(smartQty.smartSwitchUnits > 0)
+
+        val boreQty = MaterialQuantityEstimator.estimateBoreholeWaterQuantities(BoreholeWaterConfig())
+        assertTrue(boreQty.pvcCasingLengths3m > 0.0)
+        assertEquals(1.0, boreQty.submersiblePumpUnits, 0.01)
+        assertEquals(1.0, boreQty.treatmentPlantKits, 0.01)
+
+        val scaffQty = MaterialQuantityEstimator.estimateScaffoldRentalQuantities(ScaffoldRentalConfig())
+        assertTrue(scaffQty.scaffoldSetDays > 0.0)
+        assertTrue(scaffQty.acrowPropDays > 0.0)
+
+        val landQty = MaterialQuantityEstimator.estimateLandscapingQuantities(LandscapingConfig())
+        assertTrue(landQty.turfOrderSqM > landQty.lawnAreaSqM)
+        assertTrue(landQty.gardenEdgingMeters > 0.0)
+    }
 }
 
 

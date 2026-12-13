@@ -159,22 +159,46 @@ fun computeAdminDashboardStats(
 }
 
 enum class AdminVerticalPreset(val label: String, val trades: List<TradeType>) {
-    ALL_VERTICALS("All 14 Trades", TradeType.entries),
+    ALL_VERTICALS("All 22 Trades", TradeType.entries),
     STRUCTURAL_CIVIL(
         "Structural & Civil",
-        listOf(TradeType.BLOCKWORK, TradeType.IRON_BENDING, TradeType.ROOFING_WOOD, TradeType.WELDING, TradeType.ALUMINUM)
+        listOf(
+            TradeType.EXCAVATION_CONCRETE,
+            TradeType.BLOCKWORK,
+            TradeType.IRON_BENDING,
+            TradeType.ROOFING_WOOD,
+            TradeType.PLASTERING,
+            TradeType.SCAFFOLD_RENTAL,
+            TradeType.WELDING,
+            TradeType.ALUMINUM
+        )
     ),
     MEP_AND_SOLAR(
-        "MEP, AC & Solar",
-        listOf(TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SOLAR, TradeType.HVAC_AC)
+        "MEP, Borehole & Solar",
+        listOf(TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.BOREHOLE_WATER, TradeType.SOLAR, TradeType.HVAC_AC)
     ),
     INTERIOR_FINISHES(
-        "Finishes & Painting",
-        listOf(TradeType.PAINTING, TradeType.TILING, TradeType.POP, TradeType.ALUMINUM)
+        "Finishes & Cabinetry",
+        listOf(
+            TradeType.PLASTERING,
+            TradeType.PAINTING,
+            TradeType.TILING,
+            TradeType.POP,
+            TradeType.CABINETRY_JOINERY,
+            TradeType.GLASS_CUBICLES,
+            TradeType.ALUMINUM
+        )
     ),
     EXTERIOR_AND_SECURITY(
-        "Paving & Security",
-        listOf(TradeType.INTERLOCK, TradeType.SECURITY_CCTV, TradeType.WELDING, TradeType.SOLAR)
+        "Paving, Garden & Smart Security",
+        listOf(
+            TradeType.INTERLOCK,
+            TradeType.LANDSCAPING,
+            TradeType.SECURITY_CCTV,
+            TradeType.SMART_ACCESS,
+            TradeType.WELDING,
+            TradeType.SOLAR
+        )
     )
 }
 

@@ -124,15 +124,39 @@ enum class TradeType(
         defaultWorkers = 3
     ),
     ROOFING_WOOD(
-        title = "Woodwork, Roof & Concrete Formwork (Carpenter)",
-        shortTitle = "Wood & Formwork",
-        subtitle = "Hardwood roof trusses, ceiling noggins, sheets & concrete formwork boxing",
+        title = "Roofing, Carcass & Formwork (Carpenter)",
+        shortTitle = "Roof & Formwork",
+        subtitle = "Timber/steel roof trusses, stone-coated & long-span sheets, fascia & concrete formwork",
         defaultWorkers = 4
+    ),
+    EXCAVATION_CONCRETE(
+        title = "Excavation, Foundation & Concrete Casting",
+        shortTitle = "Excavation & Concrete",
+        subtitle = "Site clearing, trench digging, blinding, footing & decking slab concrete pours",
+        defaultWorkers = 4
+    ),
+    PLASTERING(
+        title = "Plastering & Wall Rendering",
+        shortTitle = "Plastering",
+        subtitle = "Internal/external 12–20mm sand-cement wall plaster, smooth plaster sand & Tyrolean",
+        defaultWorkers = 3
     ),
     PAINTING(
         title = "Painting, Wall Screeding & Coatings",
         shortTitle = "Painting",
         subtitle = "POP wall screeding, primer, satin/silk/emulsion & exterior Texcote",
+        defaultWorkers = 2
+    ),
+    CABINETRY_JOINERY(
+        title = "Furniture & Kitchen Cabinetry (Joinery)",
+        shortTitle = "Cabinetry & Joinery",
+        subtitle = "Kitchen cabinets, wardrobes, panel/flush doors, 18mm MDF/HDF/marine boards & hardware",
+        defaultWorkers = 2
+    ),
+    GLASS_CUBICLES(
+        title = "Glass & Shower Cubicles / Frameless",
+        shortTitle = "Glass & Cubicles",
+        subtitle = "10/12mm tempered glass balustrades, frameless shower enclosures & spider facades",
         defaultWorkers = 2
     ),
     ELECTRICAL(
@@ -146,6 +170,12 @@ enum class TradeType(
         shortTitle = "Plumbing",
         subtitle = "PPR piping, soakaway/chambers, WCs, Geepee tank & pump",
         defaultWorkers = 2
+    ),
+    BOREHOLE_WATER(
+        title = "Borehole Drilling & Water Treatment",
+        shortTitle = "Borehole & Water",
+        subtitle = "Geophysical survey, deep rotary drilling, casing, submersible pump & filtration plant",
+        defaultWorkers = 3
     ),
     SOLAR(
         title = "Solar & Inverter Power",
@@ -171,6 +201,12 @@ enum class TradeType(
         subtitle = "60/80/100mm paving stones, stone dust bed, precast kerbs & grading",
         defaultWorkers = 3
     ),
+    LANDSCAPING(
+        title = "Landscaping & Horticulture",
+        shortTitle = "Landscaping",
+        subtitle = "Carpet/artificial grass turf, topsoil manure, palms, bollard lights & sprinklers",
+        defaultWorkers = 3
+    ),
     HVAC_AC(
         title = "Air Conditioning & Split Cooling",
         shortTitle = "HVAC & AC",
@@ -178,9 +214,21 @@ enum class TradeType(
         defaultWorkers = 2
     ),
     SECURITY_CCTV(
-        title = "CCTV, Electric Fence & Gate Automation",
-        shortTitle = "CCTV & Security",
-        subtitle = "HD/IP cameras, NVR/DVR storage, security fence & gate motors",
+        title = "CCTV & Video Surveillance",
+        shortTitle = "CCTV Cameras",
+        subtitle = "HD/IP cameras, DVR/NVR storage, mobile remote view & backup UPS",
+        defaultWorkers = 2
+    ),
+    SMART_ACCESS(
+        title = "Smart Home & Access Control",
+        shortTitle = "Smart & Access",
+        subtitle = "Electric security fence, automated gate motors, video doorbells & biometric locks",
+        defaultWorkers = 2
+    ),
+    SCAFFOLD_RENTAL(
+        title = "Scaffolding & Equipment Rental",
+        shortTitle = "Scaffolding & Hire",
+        subtitle = "Daily/weekly hire of H-frame scaffolds, catwalk planks, concrete mixers & vibrators",
         defaultWorkers = 2
     )
 }
@@ -496,6 +544,10 @@ enum class RoofingApproach(val label: String, val summary: String) {
     RE_ROOF_SHEETS_ONLY(
         "Change Roofing Sheets Only (Old Wood Stays)",
         "Keeps existing roof wood; quotes new roofing sheets, ridge caps, 15% purlin repair, nails & labor."
+    ),
+    STEEL_TRUSS_CARCASS(
+        "Light-Gauge Steel Trusses & Carcass + Sheets",
+        "Termite-proof galvanized C-channel steel trusses, Z-battens, Tek screws, fascia & roofing sheets."
     ),
     CONCRETE_FORMWORK_ONLY(
         "Concrete Formwork Carpentry Only (For Iron Bender & Pour)",
@@ -1120,7 +1172,55 @@ object MaintenanceCatalog {
         MaintenanceTaskSpec("m_sec_cam", TradeType.SECURITY_CCTV, "Faulty Camera / Balun / PSU Replacement & Re-Focus", "Replace dead CCTV camera, BNC/DC balun or 12V power box & clean lens", 18500.0, 11000.0, "camera"),
         MaintenanceTaskSpec("m_sec_hdd", TradeType.SECURITY_CCTV, "DVR Hard Drive Swap & Mobile App Re-Connection", "Replace clicking 2TB HDD, format recording schedule & sync phones", 42000.0, 12000.0, "recorder"),
         MaintenanceTaskSpec("m_sec_fence", TradeType.SECURITY_CCTV, "Electric Fence False-Alarm Short Trace & HT Wire Tension", "Replace broken insulators, cut tree branches touching wires & tension springs", 11500.0, 16000.0, "zone"),
-        MaintenanceTaskSpec("m_sec_gate", TradeType.SECURITY_CCTV, "Gate Motor Limit Switch, Gear Rack & Remote Programming", "Realign nylon/steel gear rack, replace limit sensor & code fresh remotes", 16000.0, 18000.0, "gate")
+        MaintenanceTaskSpec("m_sec_gate", TradeType.SECURITY_CCTV, "Gate Motor Limit Switch, Gear Rack & Remote Programming", "Realign nylon/steel gear rack, replace limit sensor & code fresh remotes", 16000.0, 18000.0, "gate"),
+
+        // EXCAVATION & CONCRETE
+        MaintenanceTaskSpec("m_excav_sink", TradeType.EXCAVATION_CONCRETE, "Settled Oversite / Driveway Subbase Excavation & Re-Pour", "Break settled concrete slab, compact fresh granite hardcore & cast 1:2:4 slab", 26000.0, 18000.0, "bay"),
+        MaintenanceTaskSpec("m_excav_drain", TradeType.EXCAVATION_CONCRETE, "Compound Storm-Drain Trench Clearing & Concrete Lining", "Excavate silted compound trench, lay blinding & cast concrete gutter invert", 14500.0, 15000.0, "bay"),
+        MaintenanceTaskSpec("m_excav_underpin", TradeType.EXCAVATION_CONCRETE, "Undermined Wall Footing Pit Digging & Concrete Underpinning", "Excavate safely in alternate bays & pour rich 1:2:4 granite underpinning pad", 24000.0, 22000.0, "pit"),
+        MaintenanceTaskSpec("m_excav_pump", TradeType.EXCAVATION_CONCRETE, "Waterlogged Trench Dewatering & Gravel Backfill", "Pump out groundwater seepage, lay crushed granite bedding & stabilize base", 12000.0, 16000.0, "trench"),
+
+        // PLASTERING
+        MaintenanceTaskSpec("m_plaster_hollow", TradeType.PLASTERING, "Hollow / Delaminated Wall Plaster Hacking & Re-Render", "Chip loose drummed render back to blockwork, wet wall & apply rich 1:4 plaster", 11000.0, 14500.0, "wall zone"),
+        MaintenanceTaskSpec("m_plaster_bead", TradeType.PLASTERING, "Chipped Pillar / Reveal Corner Bead Reset & Skim", "Install galvanized corner bead plumb & dress reveal edge with sharp/plaster sand", 7500.0, 9500.0, "corner"),
+        MaintenanceTaskSpec("m_plaster_tyrolean", TradeType.PLASTERING, "Flaking Exterior Tyrolean / Facade Render Patch", "Wire-brush chalky exterior patch, apply bonding coat & re-spray Tyrolean", 16500.0, 13000.0, "elevation"),
+        MaintenanceTaskSpec("m_plaster_waterproof", TradeType.PLASTERING, "Bathroom / Fence Rising-Damp Waterproof Render Repair", "Apply cementitious waterproofing additive into 1:4 smooth exterior/wetwall coat", 18000.0, 15000.0, "wall zone"),
+
+        // CABINETRY & JOINERY
+        MaintenanceTaskSpec("m_cab_hinge", TradeType.CABINETRY_JOINERY, "Sagging Cabinet Door / Soft-Close Hinge & Drawer Slide Swap", "Replace stripped concealed hinges, soft-close pistons or telescopic drawer runners", 12500.0, 9500.0, "unit"),
+        MaintenanceTaskSpec("m_cab_swollen", TradeType.CABINETRY_JOINERY, "Water-Swollen Under-Sink Kitchen Carcass Board Replacement", "Strip swollen MDF kickboard/sink cabinet & rebuild with 18mm marine ply", 32000.0, 22000.0, "bay"),
+        MaintenanceTaskSpec("m_cab_door", TradeType.CABINETRY_JOINERY, "Jammed Wooden Door Planing, Hinge & Mortise Lock Swap", "Trim rubbing door leaf, pack loose hinge screws & fit fresh lever lockset", 16500.0, 12000.0, "door"),
+        MaintenanceTaskSpec("m_cab_edge", TradeType.CABINETRY_JOINERY, "Peeling PVC Edge Tape & Wardrobe Rail Re-Anchoring", "Hot-press fresh 2mm PVC edge banding & reinforce heavy hanging rail brackets", 9000.0, 8500.0, "cabinet"),
+
+        // GLASS & SHOWER CUBICLES
+        MaintenanceTaskSpec("m_glass_seal", TradeType.GLASS_CUBICLES, "Leaking Shower Cubicle Silicone Strip & Water Barrier Swap", "Strip mouldy bottom sweep/magnetic seals, scrub track & apply anti-fungal silicone", 12000.0, 11000.0, "cubicle"),
+        MaintenanceTaskSpec("m_glass_hinge", TradeType.GLASS_CUBICLES, "Dropped Frameless Glass Door Hinge / Patch Fitting Re-Align", "Replace worn SS304 wall-to-glass hinge gaskets & plumb swinging glass leaf", 24000.0, 15000.0, "door"),
+        MaintenanceTaskSpec("m_glass_pane", TradeType.GLASS_CUBICLES, "Shattered 10mm/12mm Tempered Balustrade / Shower Panel Swap", "Site laser re-template & fit replacement factory-toughened safety glass panel", 68000.0, 22000.0, "panel"),
+        MaintenanceTaskSpec("m_glass_spigot", TradeType.GLASS_CUBICLES, "Loose Balcony Glass Spigot / Handrail Anchor Tightening", "Re-anchor SS304 floor spigots with chemical resin bolts & rubber shims", 16000.0, 14000.0, "bay"),
+
+        // SMART HOME & ACCESS
+        MaintenanceTaskSpec("m_smart_fence", TradeType.SMART_ACCESS, "Electric Fence Energizer Battery & Short-Circuit Repair", "Replace weak 12V energizer backup battery, faulty HT jumper & broken bobbins", 22000.0, 15000.0, "zone"),
+        MaintenanceTaskSpec("m_smart_gate", TradeType.SMART_ACCESS, "Automated Gate Motor PCB, Limit Sensor & Remote Servicing", "Clean gear rack, replace tripped photocell/limit switch & pair new remotes", 24000.0, 18000.0, "gate"),
+        MaintenanceTaskSpec("m_smart_lock", TradeType.SMART_ACCESS, "Biometric Smart Door Lock Mortise & Sensor Servicing", "Realign striker plate, refresh fingerprint module & replace backup cylinder", 18000.0, 14000.0, "door"),
+        MaintenanceTaskSpec("m_smart_switch", TradeType.SMART_ACCESS, "Offline Smart WiFi Switch / Video Bell Reset & Neutral Fix", "Stabilize neutral wire feed, upgrade smart capacitor & pair to home WiFi", 14500.0, 11000.0, "point"),
+
+        // BOREHOLE & WATER TREATMENT
+        MaintenanceTaskSpec("m_bore_pump", TradeType.BOREHOLE_WATER, "Burnt Submersible Pump Pulling, Replacement & Control Box Swap", "Hoist submersible pump up riser pipe, fit new pump/capacitor box & test yield", 95000.0, 45000.0, "borehole"),
+        MaintenanceTaskSpec("m_bore_flush", TradeType.BOREHOLE_WATER, "Silted / Low-Yield Borehole Compressor Air-Lift Flushing", "Lower air hose & flush mud/sand silt out of borehole screen for clear flow", 15000.0, 65000.0, "borehole"),
+        MaintenanceTaskSpec("m_bore_media", TradeType.BOREHOLE_WATER, "Water Treatment Plant Filter Media & UV Lamp Replacement", "Backwash FRP tanks, replace exhausted activated carbon/sand media & UV bulb", 65000.0, 28000.0, "plant"),
+        MaintenanceTaskSpec("m_bore_stand", TradeType.BOREHOLE_WATER, "Rusted Overhead Tank Stanchion Welding Brace & Repaint", "Wire-brush rust scale, weld gusset braces & coat with anti-rust Red Oxide", 24000.0, 22000.0, "stand"),
+
+        // SCAFFOLDING & EQUIPMENT RENTAL
+        MaintenanceTaskSpec("m_scaff_brace", TradeType.SCAFFOLD_RENTAL, "Damaged Scaffold Cross-Brace / Base Jack Replacement", "Swap bent H-frame pins/braces & plumb adjustable screw jacks safely", 9500.0, 12000.0, "bay"),
+        MaintenanceTaskSpec("m_scaff_mixer", TradeType.SCAFFOLD_RENTAL, "Site Concrete Mixer Belt, Starter & Drum Bearing Service", "Replace worn V-belt, grease drum bearings & service diesel/petrol engine", 18000.0, 16000.0, "machine"),
+        MaintenanceTaskSpec("m_scaff_poker", TradeType.SCAFFOLD_RENTAL, "Concrete Poker Vibrator Flexible Shaft & Head Repair", "Swap seized vibrator poker needle or flexible drive cable", 22000.0, 14000.0, "unit"),
+        MaintenanceTaskSpec("m_scaff_plank", TradeType.SCAFFOLD_RENTAL, "Catwalk Plank Locking Hook & Guardrail Safety Refit", "Weld/bolt loose galvanized plank hooks & fit toe-board rails", 11000.0, 10000.0, "set"),
+
+        // LANDSCAPING & HORTICULTURE
+        MaintenanceTaskSpec("m_land_lawn", TradeType.LANDSCAPING, "Patchy / Flooded Lawn Re-Leveling, Topdressing & Turf Patch", "Fill settled lawn hollows with rich topsoil/manure & lay fresh carpet grass rolls", 18500.0, 14000.0, "zone"),
+        MaintenanceTaskSpec("m_land_prune", TradeType.LANDSCAPING, "Overgrown Palms, Hedges & Organic Fertilizer Feeding", "Prune tall palm fronds, shear hedges crisp & apply NPK/organic compost dressing", 12000.0, 16000.0, "compound"),
+        MaintenanceTaskSpec("m_land_light", TradeType.LANDSCAPING, "Faulty Outdoor Garden Bollard Light & Underground Cable Repair", "Replace water-damaged LED bollard fitting & resin-seal IP67 underground joints", 24000.0, 14000.0, "point"),
+        MaintenanceTaskSpec("m_land_sprink", TradeType.LANDSCAPING, "Blocked Pop-Up Sprinkler Nozzle & Drip Line Overhaul", "Flush clogged irrigation zones, swap cracked pop-up heads & calibrate timer", 11500.0, 13500.0, "zone")
     )
 
     fun tasksForTrade(tradeType: TradeType): List<MaintenanceTaskSpec> {
@@ -1250,52 +1350,78 @@ fun manualCardBlueprintsFor(
         TradeType.BLOCKWORK -> "Mason, Diggers & Concrete Workmanship"
         TradeType.IRON_BENDING -> "Iron Bender Cut, Bend & Tie Workmanship"
         TradeType.ROOFING_WOOD -> "Carpentry, Truss & Formwork Workmanship"
+        TradeType.EXCAVATION_CONCRETE -> "Excavation, Blinding & Concrete Pour Workmanship"
+        TradeType.PLASTERING -> "Wall Plastering & Rendering Mason Workmanship"
         TradeType.PAINTING -> "Wall Screeding, Primer & Painting Workmanship"
+        TradeType.CABINETRY_JOINERY -> "Cabinetry, Door Hanging & Joinery Workmanship"
+        TradeType.GLASS_CUBICLES -> "Tempered Glass & Shower Cubicle Workmanship"
         TradeType.ELECTRICAL -> "Electrical Wiring, DB & Testing Workmanship"
         TradeType.PLUMBING -> "Plumbing Piping & Fixture Workmanship"
+        TradeType.BOREHOLE_WATER -> "Borehole Drilling, Pump & Plant Workmanship"
         TradeType.SOLAR -> "Solar Array, Inverter & Earthing Workmanship"
         TradeType.TILING -> "Tiling, Screeding & Grouting Workmanship"
         TradeType.POP -> "P.O.P. Casting & Ceiling Workmanship"
         TradeType.INTERLOCK -> "Interlock Grading, Laying & Kerb Workmanship"
+        TradeType.LANDSCAPING -> "Soil Grading, Lawn Turfing & Garden Workmanship"
         TradeType.HVAC_AC -> "AC Piping, Mounting & Gas Commissioning Workmanship"
-        TradeType.SECURITY_CCTV -> "CCTV, Electric Fence & Gate Security Workmanship"
+        TradeType.SECURITY_CCTV -> "CCTV Camera & DVR Surveillance Workmanship"
+        TradeType.SMART_ACCESS -> "Electric Fence, Gate Motor & Smart Access Workmanship"
+        TradeType.SCAFFOLD_RENTAL -> "Scaffold Rigging, Strike & Machine Operator Pay"
     }
     val laborSpecHint = when (tradeType) {
         TradeType.BLOCKWORK -> "e.g. Laying 9\" blocks per 150 lot, trench digging, or plastering m²"
         TradeType.IRON_BENDING -> "e.g. Column Y12/Y8 cage tying or beam stirrup bending per meter/length"
-        TradeType.ROOFING_WOOD -> "e.g. Truss framing, marine-board decking boxing, or sheet laying"
+        TradeType.ROOFING_WOOD -> "e.g. Timber/steel truss framing, marine-board decking boxing, or sheet laying"
+        TradeType.EXCAVATION_CONCRETE -> "e.g. Site clearing, trench digging per m, or slab casting per m³"
+        TradeType.PLASTERING -> "e.g. Internal/external 12mm sand-cement plastering or Tyrolean spray per m²"
         TradeType.PAINTING -> "e.g. Wall POP screeding, primer & 2 coats emulsion/silk per m² or room"
+        TradeType.CABINETRY_JOINERY -> "e.g. Kitchen cabinet carcass assembly, door hanging & quartz fitting"
+        TradeType.GLASS_CUBICLES -> "e.g. Laser templating, spigot bolting & frameless glass sealing"
         TradeType.ELECTRICAL -> "e.g. First-fix piping, cable drawing & DB dressing per point"
         TradeType.PLUMBING -> "e.g. PPR hot/cold piping, soakaway drain & WC fitting"
+        TradeType.BOREHOLE_WATER -> "e.g. Rotary boring rig crew, pump lowering & treatment plant hookup"
         TradeType.SOLAR -> "e.g. Roof rail mounting, inverter commissioning & DC earthing"
         TradeType.INTERLOCK -> "e.g. Compound compaction, stone dust bed & paving per m²"
+        TradeType.LANDSCAPING -> "e.g. Topsoil leveling, carpet grass laying & bollard light installation"
         TradeType.HVAC_AC -> "e.g. Concealed copper pipe run, AC mounting & vacuum charge per unit"
-        TradeType.SECURITY_CCTV -> "e.g. Camera cabling, DVR phone sync & electric fence tensioning"
+        TradeType.SECURITY_CCTV -> "e.g. Camera cabling, DVR phone sync & UPS backup setup"
+        TradeType.SMART_ACCESS -> "e.g. Fence pole drilling, gate rack welding & biometric lock programming"
+        TradeType.SCAFFOLD_RENTAL -> "e.g. Erecting/striking H-frame scaffold sets & running concrete mixer"
         else -> if (isMaint) "e.g. Fault tracing, dismantling & repair labor" else "e.g. Workshop fabrication & site fixing crew"
     }
     val laborUnit = when (tradeType) {
         TradeType.BLOCKWORK -> "lot"
         TradeType.IRON_BENDING -> "length"
-        TradeType.ROOFING_WOOD, TradeType.PAINTING, TradeType.TILING, TradeType.POP, TradeType.INTERLOCK -> "m²"
-        TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SECURITY_CCTV -> "point"
-        TradeType.SOLAR -> "system"
-        TradeType.ALUMINUM, TradeType.WELDING, TradeType.HVAC_AC -> "unit"
+        TradeType.ROOFING_WOOD, TradeType.PLASTERING, TradeType.PAINTING, TradeType.TILING, TradeType.POP, TradeType.INTERLOCK, TradeType.GLASS_CUBICLES, TradeType.LANDSCAPING -> "m²"
+        TradeType.EXCAVATION_CONCRETE -> "m³"
+        TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SECURITY_CCTV, TradeType.SMART_ACCESS -> "point"
+        TradeType.SOLAR, TradeType.BOREHOLE_WATER -> "system"
+        TradeType.ALUMINUM, TradeType.WELDING, TradeType.HVAC_AC, TradeType.CABINETRY_JOINERY -> "unit"
+        TradeType.SCAFFOLD_RENTAL -> "set"
     }
     val laborNameHint = when (tradeType) {
         TradeType.BLOCKWORK -> "e.g. Bricklayer Block Laying (Per 150 Blocks)"
         TradeType.IRON_BENDING -> "e.g. Lintel & Column Rebar Tying"
-        TradeType.ROOFING_WOOD -> "e.g. Carpentry Timber Formwork / Roof Framing"
+        TradeType.ROOFING_WOOD -> "e.g. Carpentry / Steel Truss Framing / Formwork"
+        TradeType.EXCAVATION_CONCRETE -> "e.g. Trench Excavation & Decking Concrete Cast"
+        TradeType.PLASTERING -> "e.g. Internal & External Wall Plastering"
         TradeType.PAINTING -> "e.g. Interior Wall Screeding & 2-Coat Silk Paint"
+        TradeType.CABINETRY_JOINERY -> "e.g. Fitted Kitchen Cabinet Fabrication & Install"
+        TradeType.GLASS_CUBICLES -> "e.g. Frameless Shower Cubicle & Balustrade Fitting"
         TradeType.ELECTRICAL -> "e.g. Point-by-Point House Wiring"
         TradeType.PLUMBING -> "e.g. Bathroom PPR & Sanitary Installation"
+        TradeType.BOREHOLE_WATER -> "e.g. 60m Borehole Drilling, Pump & Filtration Hookup"
         TradeType.SOLAR -> "e.g. Hybrid Inverter & Array Installation"
         TradeType.ALUMINUM -> "e.g. Sliding Window Fabrication & Fixing"
         TradeType.WELDING -> "e.g. Gate Welding & Site Anchoring"
         TradeType.TILING -> "e.g. Floor Screeding & Porcelain Tiling"
         TradeType.POP -> "e.g. Cast POP Ceiling Molding"
         TradeType.INTERLOCK -> "e.g. Driveway Interlock Paving & Kerb Laying"
+        TradeType.LANDSCAPING -> "e.g. Compound Grass Turfing, Palms & Garden Lights"
         TradeType.HVAC_AC -> "e.g. Split AC Copper Piping & Commissioning"
-        TradeType.SECURITY_CCTV -> "e.g. 8-CH CCTV + Electric Fence Installation"
+        TradeType.SECURITY_CCTV -> "e.g. 8-CH HD CCTV & Remote Phone Setup"
+        TradeType.SMART_ACCESS -> "e.g. Electric Fence + Gate Motor + Biometric Lock"
+        TradeType.SCAFFOLD_RENTAL -> "e.g. 14-Day H-Frame Scaffold & Mixer Hire"
     }
 
     val materialsTitle = when {
@@ -1304,28 +1430,38 @@ fun manualCardBlueprintsFor(
         tradeType == TradeType.WELDING -> "Steel Pipes, Sheets, Electrodes & Paint"
         tradeType == TradeType.BLOCKWORK -> "Blocks, Cement, Sharp Sand & Granite"
         tradeType == TradeType.IRON_BENDING -> "Y10/Y12/Y16/Y20 Rebar, Y8 Rings & Binding Wire"
-        tradeType == TradeType.ROOFING_WOOD -> "Timber, Marine Boards, Bamboo Props & Sheets"
+        tradeType == TradeType.ROOFING_WOOD -> "Timber / Steel Trusses, Marine Boards & Roof Sheets"
+        tradeType == TradeType.EXCAVATION_CONCRETE -> "Cement Bags, Granite, Sharp Sand, Hardcore & DPM"
+        tradeType == TradeType.PLASTERING -> "Cement Bags, Plaster Sand, Corner Beads & Tyrolean"
         tradeType == TradeType.PAINTING -> "Paint Buckets (20L), POP Putty, Primer & Rollers"
+        tradeType == TradeType.CABINETRY_JOINERY -> "18mm MDF/HDF Boards, Edge Tape, Hinges & Runners"
+        tradeType == TradeType.GLASS_CUBICLES -> "10/12mm Tempered Glass, Spigots, Hinges & Silicone"
         tradeType == TradeType.ELECTRICAL -> "PVC Pipes, Copper Cables, DB Box & Switches"
         tradeType == TradeType.PLUMBING -> "PPR / PVC Pipes, Fittings, Tank, Pump & WCs"
+        tradeType == TradeType.BOREHOLE_WATER -> "PVC Casing, Submersible Pump, Tank, Stanchion & Filters"
         tradeType == TradeType.SOLAR -> "Inverter, Batteries, Solar Panels, Rails & Breakers"
         tradeType == TradeType.TILING -> "Porcelain / Wall Tiles, Cement, Gum & Grout"
         tradeType == TradeType.POP -> "40kg POP Bags, Filasse Fiber, Channels & Boards"
         tradeType == TradeType.INTERLOCK -> "Interlock Stones (m²), Stone Dust, Kerbs & Cement"
+        tradeType == TradeType.LANDSCAPING -> "Topsoil, Carpet Grass, Palms, Bollard Lights & Sprinklers"
         tradeType == TradeType.HVAC_AC -> "AC Units, Insulated Copper Pipes, Brackets & Isolators"
-        tradeType == TradeType.SECURITY_CCTV -> "Cameras, DVR/HDD, Cat6 Cable, Fence Energizer & Motor"
+        tradeType == TradeType.SECURITY_CCTV -> "Cameras, DVR/NVR, Surveillance HDD, Cable & UPS"
+        tradeType == TradeType.SMART_ACCESS -> "Fence Energizer, Poles, Gate Motor, Smart Locks & Switches"
+        tradeType == TradeType.SCAFFOLD_RENTAL -> "H-Frame Sets, Catwalk Planks, Acrow Props & Mixers"
         else -> "Materials & Supplies"
     }
     val materialsUnit = when (tradeType) {
         TradeType.BLOCKWORK -> "blocks"
         TradeType.IRON_BENDING, TradeType.ROOFING_WOOD -> "lengths"
+        TradeType.EXCAVATION_CONCRETE, TradeType.PLASTERING, TradeType.POP -> "bags"
         TradeType.PAINTING -> "buckets"
+        TradeType.CABINETRY_JOINERY -> "sheets"
+        TradeType.GLASS_CUBICLES, TradeType.INTERLOCK, TradeType.LANDSCAPING -> "m²"
         TradeType.ELECTRICAL -> "coils"
         TradeType.TILING -> "cartons"
-        TradeType.POP -> "bags"
-        TradeType.INTERLOCK -> "m²"
-        TradeType.HVAC_AC -> "meters"
-        TradeType.SECURITY_CCTV -> "units"
+        TradeType.HVAC_AC, TradeType.BOREHOLE_WATER -> "meters"
+        TradeType.SECURITY_CCTV, TradeType.SMART_ACCESS -> "units"
+        TradeType.SCAFFOLD_RENTAL -> "days"
         else -> "pcs"
     }
     val materialsNameHint = when (tradeType) {
@@ -1333,16 +1469,24 @@ fun manualCardBlueprintsFor(
         TradeType.WELDING -> "e.g. 40×40mm Square Pipe 6m"
         TradeType.BLOCKWORK -> "e.g. 9-Inch Vibrated Blocks"
         TradeType.IRON_BENDING -> "e.g. Y12 High-Yield Iron Rod 12m"
-        TradeType.ROOFING_WOOD -> "e.g. 2×6 Hardwood Timber 12ft / Marine Board"
+        TradeType.ROOFING_WOOD -> "e.g. 2×6 Hardwood Timber / Steel C-Channel 6m"
+        TradeType.EXCAVATION_CONCRETE -> "e.g. Portland Cement 50kg & Crushed Granite Tonne"
+        TradeType.PLASTERING -> "e.g. Screened Smooth Plaster Sand & Cement"
         TradeType.PAINTING -> "e.g. Silk Washable Paint 20L Bucket"
+        TradeType.CABINETRY_JOINERY -> "e.g. 18mm High-Gloss HDF Board (4ft×8ft)"
+        TradeType.GLASS_CUBICLES -> "e.g. 12mm Clear Tempered Safety Glass (m²)"
         TradeType.ELECTRICAL -> "e.g. 2.5mm² Nigerian Copper Cable Coil"
         TradeType.PLUMBING -> "e.g. PN20 PPR Pipe 25mm + Brass Fittings"
+        TradeType.BOREHOLE_WATER -> "e.g. 1.5HP Submersible Pump & FRP Filtration Kit"
         TradeType.SOLAR -> "e.g. 5kVA Hybrid Inverter + 5kWh Lithium"
         TradeType.TILING -> "e.g. 60×60cm Porcelain Floor Tile Carton"
         TradeType.POP -> "e.g. Original 40kg POP Casting Powder"
         TradeType.INTERLOCK -> "e.g. 80mm Heavy Driveway Interlock Stones"
+        TradeType.LANDSCAPING -> "e.g. Natural Port Harcourt Carpet Grass (m²)"
         TradeType.HVAC_AC -> "e.g. 1.5HP Inverter Split AC / Copper Pipe Kit"
         TradeType.SECURITY_CCTV -> "e.g. 8-CH HD CCTV Kit + 2TB Surveillance HDD"
+        TradeType.SMART_ACCESS -> "e.g. Sliding Gate Motor + Electric Fence Energizer"
+        TradeType.SCAFFOLD_RENTAL -> "e.g. H-Frame Scaffold Set (Daily Rental Rate)"
     }
 
     val stageNames = manualStageNamesFor(tradeType, workCategory)
@@ -1411,16 +1555,24 @@ fun manualStageNamesFor(tradeType: TradeType, workCategory: QuoteWorkCategory): 
         TradeType.WELDING -> Triple("Steel Cutting & Main Framing", "Infill Welding, Cladding & Grinding", "Site Fixing & Anti-Rust Finish")
         TradeType.BLOCKWORK -> Triple("Setting Out, Digging & Footing", "Block Laying, Columns & Lintels", "Plastering & Handover")
         TradeType.IRON_BENDING -> Triple("Cutting Schedule & Stirrup Bending", "Column & Footing Cage Tying", "Lintel, Beam & Decking Fixing")
-        TradeType.ROOFING_WOOD -> Triple("Timber / Formwork Preparation", "Truss Framing / Shuttering Boxing", "Roof Covering & Handover")
+        TradeType.ROOFING_WOOD -> Triple("Timber / Steel / Formwork Prep", "Truss Erection / Shuttering Boxing", "Roof Covering & Handover")
+        TradeType.EXCAVATION_CONCRETE -> Triple("Site Clearing & Trench Digging", "Footing Blinding & Hardcore/DPM", "Slab Concrete Pour & Curing")
+        TradeType.PLASTERING -> Triple("Wall Wetting, Prep & Corner Beads", "Base Sand-Cement Render Coat", "Smooth Float / Tyrolean Finish")
         TradeType.PAINTING -> Triple("Wall Screeding & Sanding", "Alkali Primer & Undercoat", "Topcoat Painting & Doors Gloss")
+        TradeType.CABINETRY_JOINERY -> Triple("Board Cutting & Carcass Assembly", "Edge Taping, Hinges & Slides", "Site Fitting, Doors & Countertop")
+        TradeType.GLASS_CUBICLES -> Triple("Laser Template & Factory Temper", "Tempered Panels & Channel Fit", "Stainless Hardware, Seal & Test")
         TradeType.ELECTRICAL -> Triple("First-Fix Conduit Piping", "Cable Drawing & DB Installation", "Switches, Fittings & Megger Test")
         TradeType.PLUMBING -> Triple("Piping Rough-In & Drainage", "Pressure Test & Tank Setup", "Sanitary Wares & Commissioning")
+        TradeType.BOREHOLE_WATER -> Triple("Survey, Rotary Drilling & Casing", "Pump Installation & Bore Flushing", "Tank Stanchion & Water Treatment")
         TradeType.SOLAR -> Triple("Roof Array Mounting & Wiring", "Inverter, Battery & SPD Setup", "Earthing, Load Test & Handover")
         TradeType.TILING -> Triple("Floor Screeding & Waterproofing", "Tile Setting & Perimeter Cuts", "Grouting, Trims & Polishing")
         TradeType.POP -> Triple("Datum Leveling & Suspension Prep", "POP Casting / Board Installation", "Jointing, Lighting Cutouts & Sanding")
         TradeType.INTERLOCK -> Triple("Compound Grading & Compaction", "Stone Dust & Paver Laying", "Precast Kerbs & Joint Sand Sealing")
+        TradeType.LANDSCAPING -> Triple("Soil Grading, Manure & Edging", "Carpet Grass & Palm Planting", "Bollard Lights & Sprinkler Setup")
         TradeType.HVAC_AC -> Triple("Concealed Copper Piping & Brackets", "AC Indoor & Outdoor Mounting", "Vacuuming, Gas Check & Test Run")
-        TradeType.SECURITY_CCTV -> Triple("Cabling & Perimeter Fence Poles", "Camera, DVR & Energizer Setup", "Mobile Phone Sync & Handover")
+        TradeType.SECURITY_CCTV -> Triple("CCTV Cabling & Conduit Runs", "Cameras, DVR & HDD Setup", "Mobile App Live-View & UPS Test")
+        TradeType.SMART_ACCESS -> Triple("Fence Poles & Conduits Prep", "Energizer, Gate Motor & Locks", "App Control Pairing & Safety Test")
+        TradeType.SCAFFOLD_RENTAL -> Triple("Equipment Delivery & Rigging", "Active Site Hire Period", "Safe Dismantle & Return Haulage")
     }
 }
 

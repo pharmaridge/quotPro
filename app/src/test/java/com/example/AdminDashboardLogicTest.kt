@@ -324,18 +324,26 @@ class AdminDashboardLogicTest {
     }
 
     @Test
-    fun defaultVerticalsCsvAndParserIncludeAllFourteenVerticals() {
+    fun defaultVerticalsCsvAndParserIncludeAllTwentyTwoVerticals() {
         val parsed = parseAllowedVerticalsCsv(DEFAULT_VERTICALS_CSV)
-        assertEquals(14, TradeType.entries.size)
+        assertEquals(22, TradeType.entries.size)
         assertEquals(TradeType.entries.size, parsed.size)
         assertTrue(parsed.contains("IRON_BENDING"))
+        assertTrue(parsed.contains("EXCAVATION_CONCRETE"))
+        assertTrue(parsed.contains("PLASTERING"))
         assertTrue(parsed.contains("PAINTING"))
+        assertTrue(parsed.contains("CABINETRY_JOINERY"))
+        assertTrue(parsed.contains("GLASS_CUBICLES"))
+        assertTrue(parsed.contains("BOREHOLE_WATER"))
         assertTrue(parsed.contains("INTERLOCK"))
+        assertTrue(parsed.contains("LANDSCAPING"))
         assertTrue(parsed.contains("HVAC_AC"))
         assertTrue(parsed.contains("SECURITY_CCTV"))
+        assertTrue(parsed.contains("SMART_ACCESS"))
+        assertTrue(parsed.contains("SCAFFOLD_RENTAL"))
 
-        val subset = parseAllowedVerticalsCsv("iron_bending, painting, interlock, unknown_trade")
-        assertEquals(listOf("IRON_BENDING", "PAINTING", "INTERLOCK"), subset)
+        val subset = parseAllowedVerticalsCsv("excavation_concrete, borehole_water, smart_access, unknown_trade")
+        assertEquals(listOf("EXCAVATION_CONCRETE", "BOREHOLE_WATER", "SMART_ACCESS"), subset)
     }
 
     @Test

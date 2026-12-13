@@ -92,7 +92,10 @@ data class RoofingWoodQuantityResult(
     val formworkWaler2x4Lengths: Double = 0.0,
     val formworkBambooProps: Double = 0.0,
     val formworkNailBags: Double = 0.0,
-    val formworkReleaseOilTins4L: Double = 0.0
+    val formworkReleaseOilTins4L: Double = 0.0,
+    val steelTrussCChannel6mLengths: Double = 0.0,
+    val steelBatten6mLengths: Double = 0.0,
+    val steelTekScrewPackets: Double = 0.0
 )
 
 /**
@@ -299,4 +302,116 @@ data class SolarLoadEstimate(
     val suggestedPanelCount: Int,
     val backupEnergyKwhNeeded: Double
 )
+
+/**
+ * Physical quantity output for Nigerian Excavation, Foundation & Concrete Casting estimation.
+ */
+data class ExcavationConcreteQuantityResult(
+    val clearingAreaSqM: Double,
+    val trenchCenterLineMeters: Double,
+    val excavationVolumeCuM: Double,
+    val footingConcreteCuM: Double,
+    val slabConcreteCuM: Double,
+    val cementBags50Kg: Double,
+    val sharpSandTonnes: Double,
+    val graniteTonnes: Double,
+    val hardcoreGraniteTonnes: Double,
+    val dpmNylonRolls: Double,
+    val plantHireDays: Int
+)
+
+/**
+ * Physical quantity output for Nigerian Plastering & Wall Rendering estimation.
+ */
+data class PlasteringQuantityResult(
+    val grossWallAreaSqM: Double,
+    val netPlasterAreaSqM: Double,
+    val cementBags50Kg: Double,
+    val smoothPlasterSandTonnes: Double,
+    val sharpSandTonnes: Double,
+    val cornerBeads3mCount: Double,
+    val waterproofKegs5L: Double,
+    val tyroleanBags: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Furniture & Kitchen Cabinetry (Joinery) estimation.
+ */
+data class CabinetryJoineryQuantityResult(
+    val unitCount: Int,
+    val linearRunMeters: Double,
+    val boardSheets4x8: Double,
+    val doorSlabsCount: Int,
+    val edgeTapeRolls: Double,
+    val softCloseHardwareSets: Double,
+    val quartzCountertopMeters: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Glass & Shower Cubicles / Frameless Works estimation.
+ */
+data class GlassCubiclesQuantityResult(
+    val netGlassAreaSqM: Double,
+    val orderGlassAreaSqM: Double,
+    val spigotOrPatchUnits: Double,
+    val uChannelLengths3m: Double,
+    val handrailLengths3m: Double,
+    val showerHingeSets: Double,
+    val siliconeAndSealSets: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Smart Home & Access Control estimation.
+ */
+data class SmartAccessQuantityResult(
+    val fencePolesCount: Double,
+    val fenceHtWireRolls: Double,
+    val fenceEnergizerSets: Double,
+    val gateMotorUnits: Int,
+    val smartLockUnits: Int,
+    val smartSwitchUnits: Int,
+    val videoIntercomUnits: Int,
+    val surgeAndHubSets: Double,
+    val totalDevicePoints: Int
+)
+
+/**
+ * Physical quantity output for Nigerian Borehole Drilling & Water Treatment estimation.
+ */
+data class BoreholeWaterQuantityResult(
+    val drillingDepthMeters: Double,
+    val pvcCasingLengths3m: Double,
+    val gravelPackLots: Double,
+    val submersiblePumpUnits: Double,
+    val tankStanchionLots: Double,
+    val overheadTankUnits: Double,
+    val treatmentPlantKits: Double
+)
+
+/**
+ * Physical quantity output for Nigerian Scaffolding & Equipment Rental estimation.
+ */
+data class ScaffoldRentalQuantityResult(
+    val rentalDays: Int,
+    val scaffoldSetDays: Double,
+    val catwalkPlankDays: Double,
+    val acrowPropDays: Double,
+    val mixerHireDays: Double,
+    val vibratorHireDays: Double,
+    val riggingSets: Int
+)
+
+/**
+ * Physical quantity output for Nigerian Landscaping & Horticulture estimation.
+ */
+data class LandscapingQuantityResult(
+    val lawnAreaSqM: Double,
+    val topsoilLots: Double,
+    val turfOrderSqM: Double,
+    val palmsAndShrubsCount: Int,
+    val bollardLightsCount: Int,
+    val sprinklerZonesCount: Int,
+    val gardenEdgingMeters: Double
+)
+
 

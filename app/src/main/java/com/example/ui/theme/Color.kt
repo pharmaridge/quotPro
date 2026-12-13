@@ -77,3 +77,27 @@ val TradeHvacDark = Color(0xFF62D4FA)
 
 val TradeSecurityColor = Color(0xFF2D4A7C)
 val TradeSecurityDark = Color(0xFF96B9F8)
+
+val TradeExcavationColor = Color(0xFF6B4226)
+val TradeExcavationDark = Color(0xFFDFAB86)
+
+val TradePlasteringColor = Color(0xFF7B6340)
+val TradePlasteringDark = Color(0xFFE0C8A4)
+
+val TradeCabinetryColor = Color(0xFF6E3F24)
+val TradeCabinetryDark = Color(0xFFE8B08E)
+
+val TradeGlassColor = Color(0xFF0E7490)
+val TradeGlassDark = Color(0xFF67E8F9)
+
+val TradeBoreholeColor = Color(0xFF1D4ED8)
+val TradeBoreholeDark = Color(0xFF93C5FD)
+
+val TradeLandscapingColor = Color(0xFF2F6F2E)
+val TradeLandscapingDark = Color(0xFF8CE08A)
+
+val TradeSmartAccessColor = Color(0xFF4F46E5)
+val TradeSmartAccessDark = Color(0xFFA5B4FC)
+
+val TradeScaffoldColor = Color(0xFFB45309)
+val TradeScaffoldDark = Color(0xFFFBBF24)

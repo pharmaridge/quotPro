@@ -277,9 +277,14 @@ class SupabaseRpcSerializationTest {
             subscriptionEndIso = "2026-12-31T00:00:00Z"
         )
         assertTrue(createReq.allowedVerticals.contains("IRON_BENDING"))
-        assertTrue(createReq.allowedVerticals.contains("PAINTING"))
-        assertTrue(createReq.allowedVerticals.contains("INTERLOCK"))
-        assertTrue(createReq.allowedVerticals.contains("HVAC_AC"))
+        assertTrue(createReq.allowedVerticals.contains("EXCAVATION_CONCRETE"))
+        assertTrue(createReq.allowedVerticals.contains("PLASTERING"))
+        assertTrue(createReq.allowedVerticals.contains("CABINETRY_JOINERY"))
+        assertTrue(createReq.allowedVerticals.contains("GLASS_CUBICLES"))
+        assertTrue(createReq.allowedVerticals.contains("BOREHOLE_WATER"))
+        assertTrue(createReq.allowedVerticals.contains("LANDSCAPING"))
+        assertTrue(createReq.allowedVerticals.contains("SMART_ACCESS"))
+        assertTrue(createReq.allowedVerticals.contains("SCAFFOLD_RENTAL"))
         assertTrue(createReq.allowedVerticals.contains("SECURITY_CCTV"))
 
         val updateReq = AdminUpdateSubscriptionRpcRequest(
@@ -290,10 +295,14 @@ class SupabaseRpcSerializationTest {
             maxQuotes = 30,
             isActive = true
         )
-        assertTrue(updateReq.allowedVerticals.contains("IRON_BENDING"))
-        assertTrue(updateReq.allowedVerticals.contains("PAINTING"))
-        assertTrue(updateReq.allowedVerticals.contains("INTERLOCK"))
-        assertTrue(updateReq.allowedVerticals.contains("HVAC_AC"))
+        assertTrue(updateReq.allowedVerticals.contains("EXCAVATION_CONCRETE"))
+        assertTrue(updateReq.allowedVerticals.contains("PLASTERING"))
+        assertTrue(updateReq.allowedVerticals.contains("CABINETRY_JOINERY"))
+        assertTrue(updateReq.allowedVerticals.contains("GLASS_CUBICLES"))
+        assertTrue(updateReq.allowedVerticals.contains("BOREHOLE_WATER"))
+        assertTrue(updateReq.allowedVerticals.contains("LANDSCAPING"))
+        assertTrue(updateReq.allowedVerticals.contains("SMART_ACCESS"))
+        assertTrue(updateReq.allowedVerticals.contains("SCAFFOLD_RENTAL"))
         assertTrue(updateReq.allowedVerticals.contains("SECURITY_CCTV"))
     }
 
