@@ -51,6 +51,7 @@ fun ProfileSettingsScreen(
     themeMode: AppThemeMode,
     quoteCount: Int,
     isSupabaseConfigured: Boolean,
+    pendingOfflineSyncCount: Int = 0,
     isSyncing: Boolean,
     onChangeThemeMode: (AppThemeMode) -> Unit,
     onSyncProfile: () -> Unit,
@@ -332,7 +333,10 @@ fun ProfileSettingsScreen(
                 }
             }
 
-            OfflineStorageBanner(isSupabaseConfigured = isSupabaseConfigured)
+            OfflineStorageBanner(
+                isSupabaseConfigured = isSupabaseConfigured,
+                pendingOfflineSyncCount = pendingOfflineSyncCount
+            )
 
             Surface(
                 shape = RoundedCornerShape(14.dp),

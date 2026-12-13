@@ -13,7 +13,12 @@ import com.example.data.local.QuotationWithDetails
 import com.example.data.repository.QuotationRepository
 import com.example.domain.calculator.QuotationCalculator
 import com.example.domain.model.*
+import com.example.ui.screens.AutoGuideStep
 import com.example.ui.screens.QuoteSortOrder
+import com.example.ui.screens.autoGuideStepsFor
+import com.example.ui.screens.autoNextButtonLabel
+import com.example.ui.screens.autoStepChipLabel
+import com.example.ui.screens.autoStepTag
 import com.example.ui.screens.filterAndSortQuotations
 import com.example.ui.screens.filterProjectsList
 import org.junit.Assert.*
@@ -2108,6 +2113,71 @@ class QuotationCalculatorTest {
             )
             assertTrue("Expected positive Maintenance grandTotal for $trade", maintDraft.grandTotal > 0.0)
         }
+    }
+
+    @Test
+    fun autoGuideProgressionCoversEveryStageWithoutHiddenTabsAndManualBlueprintsKeepSequentialTransportHeading() {
+        val constructionSteps = autoGuideStepsFor(
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+        )
+        assertEquals(
+            listOf(
+                AutoGuideStep.CLIENT_SITE,
+                AutoGuideStep.SPECS_AND_GRADE,
+                AutoGuideStep.MEASUREMENTS_AND_PHASES,
+                AutoGuideStep.CREW_SERVICES_TERMS,
+                AutoGuideStep.REVIEW_AND_SAVE
+            ),
+            constructionSteps
+        )
+        assertEquals("Next: Grade", autoNextButtonLabel(constructionSteps, 0))
+        assertEquals("Next: Sizes", autoNextButtonLabel(constructionSteps, 1))
+        assertEquals("Next: Crew & Terms", autoNextButtonLabel(constructionSteps, 2))
+        assertEquals("Check Price", autoNextButtonLabel(constructionSteps, 3))
+        assertEquals("Save Quotation", autoNextButtonLabel(constructionSteps, 4))
+        assertEquals("builder_step_0", autoStepTag(constructionSteps[0], 0, constructionSteps.lastIndex))
+        assertEquals("builder_step_1", autoStepTag(constructionSteps[1], 1, constructionSteps.lastIndex))
+        assertEquals("builder_step_2", autoStepTag(constructionSteps[4], 4, constructionSteps.lastIndex))
+        assertEquals("3. Sizes", autoStepChipLabel(constructionSteps[2], 2))
+
+        val laborConstructionSteps = autoGuideStepsFor(
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
+            executionMode = QuoteExecutionMode.LABOR_ONLY
+        )
+        assertEquals(constructionSteps, laborConstructionSteps)
+
+        val maintenanceSteps = autoGuideStepsFor(
+            workCategory = QuoteWorkCategory.MAINTENANCE,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+        )
+        assertEquals(
+            listOf(
+                AutoGuideStep.CLIENT_SITE,
+                AutoGuideStep.FAULTS_AND_SCOPE,
+                AutoGuideStep.CREW_SERVICES_TERMS,
+                AutoGuideStep.REVIEW_AND_SAVE
+            ),
+            maintenanceSteps
+        )
+        assertEquals("Next: Faults", autoNextButtonLabel(maintenanceSteps, 0))
+        assertEquals("Next: Crew & Terms", autoNextButtonLabel(maintenanceSteps, 1))
+
+        val fullBlueprints = manualCardBlueprintsFor(
+            tradeType = TradeType.BLOCKWORK,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            workCategory = QuoteWorkCategory.CONSTRUCTION
+        )
+        val laborBlueprints = manualCardBlueprintsFor(
+            tradeType = TradeType.BLOCKWORK,
+            executionMode = QuoteExecutionMode.LABOR_ONLY,
+            workCategory = QuoteWorkCategory.CONSTRUCTION
+        )
+        assertEquals(4, fullBlueprints.size)
+        assertEquals(4, laborBlueprints.size)
+        assertTrue(laborBlueprints.any { it.cardTitle.contains("Minor Consumables") })
+        assertEquals(6, fullBlueprints.size + 2)
+        assertEquals(6, laborBlueprints.size + 2)
     }
 }
 

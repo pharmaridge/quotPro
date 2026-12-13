@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.TradeType
@@ -522,10 +523,20 @@ fun QuickSiteServiceDialog(
         unitPriceNgn: Double,
         estimatedDays: Int,
         unitQuantity: Double
-    ) -> Unit
+    ) -> Unit,
+    onAddWithCategory: ((
+        name: String,
+        tradeCategoryKey: String,
+        description: String,
+        unitLabel: String,
+        unitPriceNgn: Double,
+        estimatedDays: Int,
+        unitQuantity: Double
+    ) -> Unit)? = null
 ) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var selectedCategory by remember(defaultTrade) { mutableStateOf(defaultTrade.name) }
     var unitLabel by remember { mutableStateOf("service") }
     var priceText by remember { mutableStateOf("") }
     var batchQtyText by remember { mutableStateOf("1") }
@@ -543,12 +554,33 @@ fun QuickSiteServiceDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Saved to your ${defaultTrade.shortTitle} catalog and attached to this quote immediately.",
+                    text = "Saved to your service catalog and attached to this quote immediately.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 errMsg?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                Text("Service Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = selectedCategory == defaultTrade.name,
+                        onClick = { selectedCategory = defaultTrade.name },
+                        label = { Text(defaultTrade.shortTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("quick_service_cat_trade")
+                    )
+                    FilterChip(
+                        selected = selectedCategory == "General Engineering",
+                        onClick = { selectedCategory = "General Engineering" },
+                        label = { Text("General", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("quick_service_cat_general")
+                    )
                 }
                 OutlinedTextField(
                     value = name,
@@ -616,15 +648,30 @@ fun QuickSiteServiceDialog(
                         name.isBlank() -> errMsg = "Service name is required."
                         price == null || price < 0.0 -> errMsg = "Enter a valid price in Naira."
                         batch <= 0.0 -> errMsg = "Batch size must be positive."
-                        else -> onAdd(
-                            name,
-                            defaultTrade,
-                            description,
-                            unitLabel.ifBlank { "service" },
-                            price,
-                            days.coerceAtLeast(1),
-                            batch
-                        )
+                        else -> {
+                            val cleanUnit = unitLabel.ifBlank { "service" }
+                            if (onAddWithCategory != null) {
+                                onAddWithCategory(
+                                    name,
+                                    selectedCategory,
+                                    description,
+                                    cleanUnit,
+                                    price,
+                                    days.coerceAtLeast(1),
+                                    batch
+                                )
+                            } else {
+                                onAdd(
+                                    name,
+                                    defaultTrade,
+                                    description,
+                                    cleanUnit,
+                                    price,
+                                    days.coerceAtLeast(1),
+                                    batch
+                                )
+                            }
+                        }
                     }
                 },
                 modifier = Modifier

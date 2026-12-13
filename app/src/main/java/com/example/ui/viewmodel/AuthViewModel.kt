@@ -9,10 +9,13 @@ import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.ManagedUserAccount
 import com.example.domain.model.TradeType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,9 +32,11 @@ data class AuthUiState(
     val authoritativeNowEpoch: Long = System.currentTimeMillis(),
     val isClockTampered: Boolean = false,
     val managedUsers: List<ManagedUserAccount> = emptyList(),
-    val isAdminBusy: Boolean = false
+    val isAdminBusy: Boolean = false,
+    val pendingOfflineSyncCount: Int = 0
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
     val sessionState: StateFlow<UserSession?> = authRepository.sessionFlow
@@ -51,6 +56,19 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
             authRepository.forcedLogoutReasonFlow.collect { reason ->
                 _uiState.update { it.copy(forcedLogoutMessage = reason) }
             }
+        }
+        viewModelScope.launch {
+            sessionState
+                .flatMapLatest { session ->
+                    if (session == null || session.authSource != "SUPABASE") {
+                        flowOf(0)
+                    } else {
+                        authRepository.observePendingOfflineSyncCount(session.userId)
+                    }
+                }
+                .collect { pendingCount ->
+                    _uiState.update { it.copy(pendingOfflineSyncCount = pendingCount) }
+                }
         }
         evaluateClockTick()
         checkInitialSetupAndSync()

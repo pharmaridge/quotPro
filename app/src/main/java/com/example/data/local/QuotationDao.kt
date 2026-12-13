@@ -128,6 +128,9 @@ interface QuotationDao {
     @Query("SELECT * FROM local_accounts WHERE id = :userId LIMIT 1")
     suspend fun getLocalAccountById(userId: String): LocalAccountEntity?
 
+    @Query("SELECT * FROM local_accounts WHERE id = :userId LIMIT 1")
+    fun observeLocalAccountById(userId: String): Flow<LocalAccountEntity?>
+
     @Query("SELECT COUNT(*) FROM local_accounts WHERE role = 'ADMIN'")
     suspend fun countLocalAdmins(): Int
 

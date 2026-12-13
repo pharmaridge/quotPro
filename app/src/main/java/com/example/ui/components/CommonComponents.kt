@@ -264,6 +264,7 @@ fun StatusPill(
 @Composable
 fun OfflineStorageBanner(
     isSupabaseConfigured: Boolean,
+    pendingOfflineSyncCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -283,15 +284,26 @@ fun OfflineStorageBanner(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
             )
-            Text(
-                text = if (isSupabaseConfigured) {
-                    "Offline-first: Quotes stay strictly on this device. Account & subscription sync via Supabase."
-                } else {
-                    "Offline Local Mode: Quotes & accounts stored locally. Add Supabase keys in Secrets for team sync."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (isSupabaseConfigured) {
+                        "Offline-first: Quotes stay strictly on this device. Account & subscription sync via Supabase."
+                    } else {
+                        "Offline Local Mode: Quotes & accounts stored locally. Add Supabase keys in Secrets for team sync."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                if (pendingOfflineSyncCount > 0) {
+                    Text(
+                        text = "$pendingOfflineSyncCount offline quote usage record(s) queued — tap Sync when back online.",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("pending_offline_sync_notice")
+                    )
+                }
+            }
         }
     }
 }

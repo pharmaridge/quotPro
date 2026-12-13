@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MiscellaneousServices
 import androidx.compose.material.icons.filled.PersonAdd
@@ -38,6 +39,7 @@ import com.example.domain.model.LineItemCategory
 import com.example.domain.model.ManualDraftRow
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
+import com.example.domain.model.StageEstimateDraft
 import com.example.domain.model.TradeType
 import com.example.domain.model.applyManualTotalPrice
 import com.example.domain.model.applyManualUnitPrice
@@ -72,10 +74,13 @@ fun ManualQuoteBuilderContent(
     onRemoveManualRow: (String) -> Unit,
     onPickRateForManual: (MaterialRateEntity, Int) -> Unit,
     onPickServiceForManual: (ArtisanServiceEntity) -> Unit,
-    onEditStageDays: (String, Int) -> Unit
+    onEditStageDays: (String, Int) -> Unit,
+    onEditStageDetails: (StageEstimateDraft) -> Unit = {}
 ) {
     var showRatePicker by remember { mutableStateOf(false) }
     var showServicePicker by remember { mutableStateOf(false) }
+    var projectFilterQuery by remember { mutableStateOf("") }
+    var customerFilterQuery by remember { mutableStateOf("") }
 
     val stageNames = remember(state.selectedTrade, state.workCategory) {
         manualStageNamesFor(state.selectedTrade, state.workCategory)
@@ -138,6 +143,37 @@ fun ManualQuoteBuilderContent(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (savedProjects.size > 4) {
+                    OutlinedTextField(
+                        value = projectFilterQuery,
+                        onValueChange = { projectFilterQuery = it },
+                        placeholder = { Text("Search projects...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = if (projectFilterQuery.isNotBlank()) {
+                            {
+                                IconButton(
+                                    onClick = { projectFilterQuery = "" },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear project search")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("manual_project_search_input")
+                    )
+                }
+                val filteredProjects = remember(savedProjects, projectFilterQuery, state.selectedProjectId) {
+                    if (projectFilterQuery.isBlank()) savedProjects
+                    else savedProjects.filter { pwq ->
+                        pwq.project.id == state.selectedProjectId ||
+                            pwq.project.title.contains(projectFilterQuery, ignoreCase = true) ||
+                            pwq.project.siteAddress.contains(projectFilterQuery, ignoreCase = true) ||
+                            (pwq.customerProfile?.fullName?.contains(projectFilterQuery, ignoreCase = true) == true)
+                    }
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
@@ -147,7 +183,7 @@ fun ManualQuoteBuilderContent(
                             modifier = Modifier.minimumInteractiveComponentSize()
                         )
                     }
-                    items(savedProjects, key = { it.project.id }) { pwq ->
+                    items(filteredProjects, key = { it.project.id }) { pwq ->
                         FilterChip(
                             selected = state.selectedProjectId == pwq.project.id,
                             onClick = { onSelectProject(pwq) },
@@ -164,8 +200,39 @@ fun ManualQuoteBuilderContent(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (savedCustomers.size > 4) {
+                    OutlinedTextField(
+                        value = customerFilterQuery,
+                        onValueChange = { customerFilterQuery = it },
+                        placeholder = { Text("Search saved clients...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = if (customerFilterQuery.isNotBlank()) {
+                            {
+                                IconButton(
+                                    onClick = { customerFilterQuery = "" },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear client search")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("manual_customer_search_input")
+                    )
+                }
+                val filteredCustomers = remember(savedCustomers, customerFilterQuery, state.selectedCustomerId) {
+                    if (customerFilterQuery.isBlank()) savedCustomers
+                    else savedCustomers.filter { c ->
+                        c.id == state.selectedCustomerId ||
+                            c.fullName.contains(customerFilterQuery, ignoreCase = true) ||
+                            c.phone.contains(customerFilterQuery, ignoreCase = true) ||
+                            c.companyOrLabel.contains(customerFilterQuery, ignoreCase = true)
+                    }
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(savedCustomers, key = { it.id }) { customer ->
+                    items(filteredCustomers, key = { it.id }) { customer ->
                         FilterChip(
                             selected = state.selectedCustomerId == customer.id,
                             onClick = { onSelectCustomer(customer) },
@@ -180,6 +247,9 @@ fun ManualQuoteBuilderContent(
                 value = state.clientName,
                 onValueChange = { v -> onUpdateState { it.copy(clientName = v, selectedCustomerId = null) } },
                 label = { Text("Client Name *") },
+                supportingText = if (state.clientName.isBlank()) {
+                    { Text("Required before saving quote") }
+                } else null,
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -438,7 +508,7 @@ fun ManualQuoteBuilderContent(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "6. Transport, Schedule & Payment Terms",
+                text = "${blueprints.size + 2}. Transport, Schedule & Payment Terms",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -458,14 +528,15 @@ fun ManualQuoteBuilderContent(
             if (stages.isNotEmpty()) {
                 HorizontalDivider()
                 Text(
-                    text = "Stage Durations (Auto-updates client PDF finish dates)",
+                    text = "Stage Schedule (Tap stage to rename/edit milestone %)",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
                 stages.forEach { stage ->
                     ManualStageDurationRow(
                         stage = stage,
-                        onEditDays = { days -> onEditStageDays(stage.id, days) }
+                        onEditDays = { days -> onEditStageDays(stage.id, days) },
+                        onEditStageDetails = { onEditStageDetails(stage) }
                     )
                 }
             }
@@ -488,7 +559,25 @@ fun ManualQuoteBuilderContent(
         }
     }
 
-    // 4. Live Cost Summary Card
+    // 4. Missing client reminder + Live Cost Summary Card
+    if (state.clientName.isBlank()) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("manual_client_missing_banner")
+        ) {
+            Text(
+                text = "Enter or pick a Client Name in Section 1 before saving this quote.",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+        }
+    }
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
@@ -740,22 +829,39 @@ private fun ManualDraftRowCard(
 
 @Composable
 private fun ManualStageDurationRow(
-    stage: com.example.domain.model.StageEstimateDraft,
-    onEditDays: (Int) -> Unit
+    stage: StageEstimateDraft,
+    onEditDays: (Int) -> Unit,
+    onEditStageDetails: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onEditStageDetails)
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(
-                text = "Stage ${stage.stageOrder}: ${stage.stageName}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Stage ${stage.stageOrder}: ${stage.stageName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit stage name and milestone",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
             Text(
                 text = "Est. finish ${Formatters.formatDate(stage.estimatedCompletionEpoch)} (${stage.milestonePercent}%)",
                 style = MaterialTheme.typography.labelSmall,

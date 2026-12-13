@@ -34,13 +34,19 @@ data class SelectedArtisanService(
     val description: String,
     val unitLabel: String,
     val unitPrice: Double,
-    val quantity: Double = 1.0
+    val quantity: Double = 1.0,
+    val categoryOverride: LineItemCategory? = null,
+    val stageOrderOverride: Int? = null,
+    val stageNameOverride: String? = null
 )
 
 data class LineItemTextEdit(
     val name: String,
     val specification: String,
-    val unit: String
+    val unit: String,
+    val category: LineItemCategory? = null,
+    val stageOrder: Int? = null,
+    val stageName: String? = null
 )
 
 data class QuoteBuilderState(
@@ -97,6 +103,8 @@ data class QuoteBuilderState(
     val lineItemOverrides: Map<String, Pair<Double, Double>> = emptyMap(),
     val lineItemLabelOverrides: Map<String, LineItemTextEdit> = emptyMap(),
     val stageDurationOverrides: Map<Int, Int> = emptyMap(),
+    val stageNameOverrides: Map<Int, String> = emptyMap(),
+    val stageMilestoneOverrides: Map<Int, Int> = emptyMap(),
     val manualRows: List<ManualDraftRow> = defaultManualRowsFor(
         TradeType.ALUMINUM,
         QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
@@ -257,10 +265,17 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     fun startGuidedDraft(
         enabledTrades: List<TradeType>,
-        project: ProjectEntity? = null
+        project: ProjectEntity? = null,
+        customer: CustomerProfileEntity? = null
     ) {
-        val initialTrade = enabledTrades.firstOrNull() ?: TradeType.ALUMINUM
-        val initialGuidedStep = if (enabledTrades.size <= 1) 1 else 0
+        val projectTrade = project?.tradeCategory?.let { code ->
+            TradeType.entries.find { it.name == code }
+        }
+        val initialTrade = projectTrade?.takeIf { it in enabledTrades || enabledTrades.isEmpty() }
+            ?: enabledTrades.firstOrNull()
+            ?: TradeType.ALUMINUM
+        val skipTradeSelection = enabledTrades.size <= 1 || projectTrade != null
+        val initialGuidedStep = if (skipTradeSelection) 1 else 0
         val defaultLogistics = defaultLogisticsFor(
             tradeType = initialTrade,
             mode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
@@ -274,9 +289,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
             workCategory = QuoteWorkCategory.CONSTRUCTION,
             selectedProjectId = project?.id,
-            selectedCustomerId = project?.customerId,
+            selectedCustomerId = project?.customerId ?: customer?.id,
             title = project?.title.orEmpty(),
-            clientAddress = project?.siteAddress.orEmpty(),
+            clientName = customer?.fullName.orEmpty(),
+            clientPhone = customer?.phone.orEmpty(),
+            clientAddress = project?.siteAddress?.ifBlank { customer?.siteAddress.orEmpty() }
+                ?: customer?.siteAddress.orEmpty(),
             projectStartDateEpoch = project?.startDateEpoch ?: System.currentTimeMillis(),
             workerCount = initialTrade.defaultWorkers,
             logisticsFee = defaultLogistics,
@@ -501,6 +519,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 lineItemLabelOverrides = emptyMap(),
                 excludedItemKeys = emptySet(),
                 stageDurationOverrides = emptyMap(),
+                stageNameOverrides = emptyMap(),
+                stageMilestoneOverrides = emptyMap(),
                 duplicatedDraftBase = null,
                 customLaborFee = null,
                 manualRows = nextManualRows,
@@ -519,6 +539,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 lineItemLabelOverrides = emptyMap(),
                 excludedItemKeys = emptySet(),
                 stageDurationOverrides = emptyMap(),
+                stageNameOverrides = emptyMap(),
+                stageMilestoneOverrides = emptyMap(),
                 duplicatedDraftBase = null,
                 customLaborFee = null,
                 manualRows = nextManualRows,
@@ -661,13 +683,17 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         newSpecification: String?,
         newQuantity: Double,
         newUnit: String?,
-        newUnitPrice: Double
+        newUnitPrice: Double,
+        newCategory: LineItemCategory? = null,
+        newStageOrder: Int? = null,
+        newStageName: String? = null
     ) {
         val cleanQty = newQuantity.coerceAtLeast(0.0)
         val cleanRate = newUnitPrice.coerceAtLeast(0.0)
         val trimmedName = newName?.trim()?.takeIf { it.isNotBlank() }
         val trimmedSpec = newSpecification?.trim()
         val trimmedUnit = newUnit?.trim()?.takeIf { it.isNotBlank() }
+        val cleanStageName = newStageName?.trim()?.takeIf { it.isNotBlank() }
 
         when {
             itemId.startsWith("custom_") -> {
@@ -675,11 +701,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     val updatedCustom = state.customAddedItems.map { item ->
                         if (item.id == itemId) {
                             item.copy(
+                                category = newCategory ?: item.category,
                                 name = trimmedName ?: item.name,
                                 specification = trimmedSpec ?: item.specification,
                                 unit = trimmedUnit ?: item.unit,
                                 quantity = cleanQty,
-                                unitPrice = cleanRate
+                                unitPrice = cleanRate,
+                                stageOrder = newStageOrder ?: item.stageOrder,
+                                stageName = cleanStageName ?: item.stageName
                             )
                         } else item
                     }
@@ -697,7 +726,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                                 description = trimmedSpec ?: svc.description,
                                 unitLabel = trimmedUnit ?: svc.unitLabel,
                                 quantity = cleanQty.coerceAtLeast(0.0),
-                                unitPrice = cleanRate
+                                unitPrice = cleanRate,
+                                categoryOverride = newCategory ?: svc.categoryOverride,
+                                stageOrderOverride = newStageOrder ?: svc.stageOrderOverride,
+                                stageNameOverride = cleanStageName ?: svc.stageNameOverride
                             )
                         } else svc
                     }
@@ -711,12 +743,21 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     val target = currentDraft.lineItems.find { it.id == itemId } ?: return@update state
                     val stableKey = resolveStableKey(target)
                     val updatedOverrides = state.lineItemOverrides + (stableKey to (cleanQty to cleanRate))
-                    val updatedTextOverrides = if (trimmedName != null || trimmedSpec != null || trimmedUnit != null) {
+                    val hasTextOrMetaOverride = trimmedName != null ||
+                        trimmedSpec != null ||
+                        trimmedUnit != null ||
+                        newCategory != null ||
+                        newStageOrder != null ||
+                        cleanStageName != null
+                    val updatedTextOverrides = if (hasTextOrMetaOverride) {
                         state.lineItemLabelOverrides + (
                             stableKey to LineItemTextEdit(
                                 name = trimmedName ?: target.name,
                                 specification = trimmedSpec ?: target.specification,
-                                unit = trimmedUnit ?: target.unit
+                                unit = trimmedUnit ?: target.unit,
+                                category = newCategory ?: target.category,
+                                stageOrder = newStageOrder ?: target.stageOrder,
+                                stageName = cleanStageName ?: target.stageName
                             )
                         )
                     } else {
@@ -725,11 +766,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     val updatedItems = currentDraft.lineItems.map { item ->
                         if (item.id == itemId) {
                             item.copy(
+                                category = newCategory ?: item.category,
                                 name = trimmedName ?: item.name,
                                 specification = trimmedSpec ?: item.specification,
                                 unit = trimmedUnit ?: item.unit,
                                 quantity = cleanQty,
-                                unitPrice = cleanRate
+                                unitPrice = cleanRate,
+                                stageOrder = newStageOrder ?: item.stageOrder,
+                                stageName = cleanStageName ?: item.stageName
                             )
                         } else item
                     }
@@ -864,6 +908,39 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             } ?: state.stageDurationOverrides
             state.copy(
                 stageDurationOverrides = updatedOverrides,
+                editableDraft = currentDraft.copy(stages = updatedStages)
+            )
+        }
+    }
+
+    fun updateStageDetails(
+        stageOrder: Int,
+        newStageName: String,
+        newDurationDays: Int,
+        newMilestonePercent: Int
+    ) {
+        val cleanName = newStageName.trim()
+        if (cleanName.isBlank()) return
+        val cleanDays = newDurationDays.coerceIn(1, 365)
+        val cleanMilestone = newMilestonePercent.coerceIn(0, 100)
+        _builderState.update { state ->
+            val currentDraft = state.editableDraft ?: return@update state
+            var cumulativeDays = 0
+            val updatedStages = currentDraft.stages.map { stage ->
+                val isTarget = stage.stageOrder == stageOrder
+                val days = if (isTarget) cleanDays else stage.durationDays
+                cumulativeDays += days
+                stage.copy(
+                    stageName = if (isTarget) cleanName else stage.stageName,
+                    durationDays = days,
+                    milestonePercent = if (isTarget) cleanMilestone else stage.milestonePercent,
+                    estimatedCompletionEpoch = state.projectStartDateEpoch + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
+                )
+            }
+            state.copy(
+                stageDurationOverrides = state.stageDurationOverrides + (stageOrder to cleanDays),
+                stageNameOverrides = state.stageNameOverrides + (stageOrder to cleanName),
+                stageMilestoneOverrides = state.stageMilestoneOverrides + (stageOrder to cleanMilestone),
                 editableDraft = currentDraft.copy(stages = updatedStages)
             )
         }
@@ -1009,7 +1086,13 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 stageDurationOverrides = state.stageDurationOverrides,
                 existingStages = state.duplicatedDraftBase?.stages.orEmpty()
             )
-            _builderState.update { it.copy(editableDraft = manualDraft) }
+            val patchedStages = manualDraft.stages.map { stage ->
+                stage.copy(
+                    stageName = state.stageNameOverrides[stage.stageOrder] ?: stage.stageName,
+                    milestonePercent = state.stageMilestoneOverrides[stage.stageOrder] ?: stage.milestonePercent
+                )
+            }
+            _builderState.update { it.copy(editableDraft = manualDraft.copy(stages = patchedStages)) }
             return
         }
         val rates = ratesMapFlow.value
@@ -1306,14 +1389,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         val serviceItems = state.selectedServices.map { svc ->
             LineItemDraft(
                 id = "svc_${svc.serviceId}",
-                category = LineItemCategory.SERVICE,
+                category = svc.categoryOverride ?: LineItemCategory.SERVICE,
                 name = svc.name,
                 specification = svc.description.ifBlank { "Artisan / Engineering Service" },
                 quantity = svc.quantity,
                 unit = svc.unitLabel,
                 unitPrice = svc.unitPrice,
-                stageOrder = 0,
-                stageName = "Optional Site & Engineering Services"
+                stageOrder = svc.stageOrderOverride ?: 0,
+                stageName = svc.stageNameOverride ?: "Optional Site & Engineering Services"
             )
         }
         val usedKeys = mutableMapOf<String, Int>()
@@ -1327,11 +1410,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             val textOv = state.lineItemLabelOverrides[stableKey]
             rawItem.copy(
                 id = "stable::$stableKey",
+                category = textOv?.category ?: rawItem.category,
                 name = textOv?.name ?: rawItem.name,
                 specification = textOv?.specification ?: rawItem.specification,
                 unit = textOv?.unit ?: rawItem.unit,
                 quantity = ov?.first ?: rawItem.quantity,
-                unitPrice = ov?.second ?: rawItem.unitPrice
+                unitPrice = ov?.second ?: rawItem.unitPrice,
+                stageOrder = textOv?.stageOrder ?: rawItem.stageOrder,
+                stageName = textOv?.stageName ?: rawItem.stageName
             )
         }
         val combinedItems = processedBaseItems + serviceItems + state.customAddedItems
@@ -1340,7 +1426,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             val days = state.stageDurationOverrides[stage.stageOrder] ?: stage.durationDays
             cumulativeDays += days
             stage.copy(
+                stageName = state.stageNameOverrides[stage.stageOrder] ?: stage.stageName,
                 durationDays = days,
+                milestonePercent = state.stageMilestoneOverrides[stage.stageOrder] ?: stage.milestonePercent,
                 estimatedCompletionEpoch = state.projectStartDateEpoch + TimeUnit.DAYS.toMillis(cumulativeDays.toLong())
             )
         }
@@ -1544,7 +1632,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         tradeCategory: TradeType,
         description: String,
         customerId: Long?,
-        startDateEpoch: Long
+        startDateEpoch: Long,
+        status: String = "PLANNING"
     ) {
         if (title.isBlank()) {
             _toastMessage.value = "Project title is required."
@@ -1559,6 +1648,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     siteAddress = siteAddress.trim(),
                     tradeCategory = tradeCategory.name,
                     description = description.trim(),
+                    status = status.ifBlank { "PLANNING" },
                     startDateEpoch = startDateEpoch
                 )
             )
@@ -1621,14 +1711,15 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         unitLabel: String,
         unitPriceNgn: Double,
         estimatedDays: Int = 1,
-        unitQuantity: Double = 1.0
+        unitQuantity: Double = 1.0,
+        tradeCategoryKey: String = tradeCategory.name
     ) {
         if (name.isBlank()) return
         viewModelScope.launch {
             val newId = repository.addCustomArtisanService(
                 ownerUserId = ownerUserId,
                 name = name,
-                tradeCategory = tradeCategory.name,
+                tradeCategory = tradeCategoryKey.ifBlank { tradeCategory.name },
                 description = description,
                 unitLabel = unitLabel,
                 unitPriceNgn = unitPriceNgn,

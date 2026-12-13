@@ -338,7 +338,14 @@ private fun AuthenticatedAppShell(
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             onCycleThemeMode = onChangeThemeMode,
                             onCreateQuote = { trade, project, mode, workCategory ->
-                                quoteViewModel.startNewQuote(trade, project, mode, workCategory)
+                                if (project != null) {
+                                    quoteViewModel.startGuidedDraft(
+                                        enabledTrades = session.enabledTrades(),
+                                        project = project
+                                    )
+                                } else {
+                                    quoteViewModel.startNewQuote(trade, null, mode, workCategory)
+                                }
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
                             onCreateProject = { title, address, trade, desc, customerId, startEpoch, status ->
@@ -366,8 +373,11 @@ private fun AuthenticatedAppShell(
                                 }
                             },
                             onUpdateQuoteStatus = quoteViewModel::updateQuoteStatus,
-                            onCreateQuoteForCustomer = { customer, trade, mode, workCategory ->
-                                quoteViewModel.startNewQuoteForCustomer(customer, trade, mode, workCategory)
+                            onCreateQuoteForCustomer = { customer, _, _, _ ->
+                                quoteViewModel.startGuidedDraft(
+                                    enabledTrades = session.enabledTrades(),
+                                    customer = customer
+                                )
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
                             onStartGuidedDraft = {
@@ -448,6 +458,7 @@ private fun AuthenticatedAppShell(
                             quoteCount = quotations.size,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             isSyncing = authUiState.isLoading,
+                            pendingOfflineSyncCount = authUiState.pendingOfflineSyncCount,
                             onChangeThemeMode = onChangeThemeMode,
                             onSyncProfile = authViewModel::refreshProfile,
                             onUpdateBranding = authViewModel::updateMyBranding,
@@ -543,7 +554,34 @@ private fun AuthenticatedAppShell(
                             onPickRateForManual = quoteViewModel::addCatalogRateToManual,
                             onPickServiceForManual = quoteViewModel::addCatalogServiceToManual,
                             onGuidedStepChange = quoteViewModel::setGuidedStep,
-                            onCompleteGuidedEntry = quoteViewModel::completeGuidedEntry
+                            onCompleteGuidedEntry = quoteViewModel::completeGuidedEntry,
+                            onEditLineItemDetailsFull = quoteViewModel::updateLineItemDetails,
+                            onEditStageDetails = quoteViewModel::updateStageDetails,
+                            onQuickCreateProjectWithStatus = { title, address, trade, desc, status, customerId, startEpoch ->
+                                quoteViewModel.createProjectQuickInBuilder(
+                                    ownerUserId = session.userId,
+                                    title = title,
+                                    siteAddress = address,
+                                    tradeCategory = trade,
+                                    description = desc,
+                                    customerId = customerId,
+                                    startDateEpoch = startEpoch,
+                                    status = status
+                                )
+                            },
+                            onQuickAddServiceWithCategory = { name, tradeCatKey, desc, unit, price, days, batchQty ->
+                                quoteViewModel.addAndSelectQuickServiceInBuilder(
+                                    ownerUserId = session.userId,
+                                    name = name,
+                                    tradeCategory = builderState.selectedTrade,
+                                    description = desc,
+                                    unitLabel = unit,
+                                    unitPriceNgn = price,
+                                    estimatedDays = days,
+                                    unitQuantity = batchQty,
+                                    tradeCategoryKey = tradeCatKey
+                                )
+                            }
                         )
                     }
 

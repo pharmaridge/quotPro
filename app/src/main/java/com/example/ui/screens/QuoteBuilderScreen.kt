@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,6 +54,7 @@ import com.example.domain.model.PractitionerTier
 import com.example.domain.model.QuoteDraftingMode
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
+import com.example.domain.model.StageEstimateDraft
 import com.example.domain.model.TradeType
 import com.example.ui.components.AddCustomLineItemDialog
 import com.example.ui.components.DatePickerField
@@ -102,11 +105,23 @@ fun QuoteBuilderScreen(
     onPickRateForManual: (MaterialRateEntity, Int) -> Unit = { _, _ -> },
     onPickServiceForManual: (ArtisanServiceEntity) -> Unit = {},
     onGuidedStepChange: (Int) -> Unit = {},
-    onCompleteGuidedEntry: () -> Unit = {}
+    onCompleteGuidedEntry: () -> Unit = {},
+    onEditLineItemDetailsFull: (String, String?, String?, Double, String?, Double, LineItemCategory?, Int?, String?) -> Unit = { id, n, s, q, u, r, _, _, _ ->
+        onEditLineItemDetails(id, n, s, q, u, r)
+    },
+    onEditStageDetails: (Int, String, Int, Int) -> Unit = { _, _, _, _ -> },
+    onQuickCreateProjectWithStatus: ((String, String, TradeType, String, String, Long?, Long) -> Unit)? = null,
+    onQuickAddServiceWithCategory: ((String, String, String, String, Double, Int, Double) -> Unit)? = null
 ) {
-    var currentStep by remember { mutableIntStateOf(0) }
-    var step1Tab by remember { mutableIntStateOf(0) }
+    val autoSteps = remember(state.workCategory, state.executionMode) {
+        autoGuideStepsFor(state.workCategory, state.executionMode)
+    }
+    var autoStepIndex by remember { mutableIntStateOf(0) }
+    val safeAutoStepIndex = autoStepIndex.coerceIn(0, autoSteps.lastIndex)
+    val activeAutoStep = autoSteps[safeAutoStepIndex]
+
     var editingItem by remember { mutableStateOf<LineItemDraft?>(null) }
+    var editingDraftStage by remember { mutableStateOf<StageEstimateDraft?>(null) }
     var showAddCustomItemDialog by remember { mutableStateOf(false) }
     var showQuickClientDialog by remember { mutableStateOf(false) }
     var showQuickProjectDialog by remember { mutableStateOf(false) }
@@ -118,6 +133,12 @@ fun QuoteBuilderScreen(
     val isRevising = state.editingQuoteId != null
     val isManualMode = state.draftingMode == QuoteDraftingMode.MANUAL
 
+    LaunchedEffect(autoSteps.size) {
+        if (autoStepIndex > autoSteps.lastIndex) {
+            autoStepIndex = autoSteps.lastIndex
+        }
+    }
+
     val handleGuidedOrBuilderBack: () -> Unit = {
         when {
             state.showGuidedEntry -> {
@@ -127,18 +148,18 @@ fun QuoteBuilderScreen(
                     else -> onBack()
                 }
             }
-            !isManualMode && currentStep > 0 -> {
-                currentStep = (currentStep - 1).coerceAtLeast(0)
+            !isManualMode && safeAutoStepIndex > 0 -> {
+                autoStepIndex = (safeAutoStepIndex - 1).coerceAtLeast(0)
             }
             else -> onBack()
         }
     }
 
-    BackHandler(enabled = state.showGuidedEntry || (!isManualMode && currentStep > 0)) {
+    BackHandler(enabled = state.showGuidedEntry || (!isManualMode && safeAutoStepIndex > 0)) {
         handleGuidedOrBuilderBack()
     }
 
-    LaunchedEffect(currentStep, step1Tab, state.draftingMode, state.showGuidedEntry, state.guidedStep) {
+    LaunchedEffect(safeAutoStepIndex, state.draftingMode, state.showGuidedEntry, state.guidedStep) {
         scrollState.scrollTo(0)
     }
 
@@ -177,7 +198,9 @@ fun QuoteBuilderScreen(
                             Text(
                                 text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} (${state.workCategory.shortLabel}) • ${state.draftingMode.shortLabel}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -226,9 +249,9 @@ fun QuoteBuilderScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!isManualMode && currentStep > 0) {
+                            if (!isManualMode && safeAutoStepIndex > 0) {
                                 OutlinedButton(
-                                    onClick = { currentStep-- },
+                                    onClick = { autoStepIndex = (safeAutoStepIndex - 1).coerceAtLeast(0) },
                                     modifier = Modifier
                                         .height(48.dp)
                                         .testTag("builder_prev_btn")
@@ -236,14 +259,14 @@ fun QuoteBuilderScreen(
                                     Text("Back")
                                 }
                             }
-                            if (!isManualMode && currentStep < 2) {
+                            if (!isManualMode && safeAutoStepIndex < autoSteps.lastIndex) {
                                 Button(
-                                    onClick = { currentStep++ },
+                                    onClick = { autoStepIndex = (safeAutoStepIndex + 1).coerceAtMost(autoSteps.lastIndex) },
                                     modifier = Modifier
                                         .height(48.dp)
                                         .testTag("builder_next_btn")
                                 ) {
-                                    Text(if (currentStep == 0) "Next: Sizes" else "Check Price")
+                                    Text(autoNextButtonLabel(autoSteps, safeAutoStepIndex), maxLines = 1)
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
@@ -260,7 +283,12 @@ fun QuoteBuilderScreen(
                                     }
                                 }
                                 Button(
-                                    onClick = onSave,
+                                    onClick = {
+                                        onSave()
+                                        if (!isManualMode && state.clientName.isBlank()) {
+                                            autoStepIndex = 0
+                                        }
+                                    },
                                     enabled = !state.isSaving,
                                     modifier = Modifier
                                         .height(48.dp)
@@ -316,15 +344,25 @@ fun QuoteBuilderScreen(
                             onUpdateState { it.copy(workCategory = cat) }
                         },
                         onCompleteGuidedEntry = {
-                            currentStep = 0
-                            step1Tab = 1
+                            autoStepIndex = 0
                             onCompleteGuidedEntry()
                         }
                     )
                 } else {
-                DraftingModeSelectorCard(
+                CompactQuoteModeBar(
+                    selectedTrade = state.selectedTrade,
+                    executionMode = state.executionMode,
+                    workCategory = state.workCategory,
                     draftingMode = state.draftingMode,
                     canCopyAutoItems = !isManualMode && !state.editableDraft?.lineItems.isNullOrEmpty(),
+                    onOpenQuickGuide = {
+                        onUpdateState {
+                            it.copy(
+                                showGuidedEntry = true,
+                                guidedStep = if (enabledTrades.size <= 1) 1 else 0
+                            )
+                        }
+                    },
                     onSelectMode = { mode -> onSwitchDraftingMode(mode, false) },
                     onCopyAutoToManual = { onSwitchDraftingMode(QuoteDraftingMode.MANUAL, true) }
                 )
@@ -397,20 +435,21 @@ fun QuoteBuilderScreen(
                         onRemoveManualRow = onRemoveManualRow,
                         onPickRateForManual = onPickRateForManual,
                         onPickServiceForManual = onPickServiceForManual,
-                        onEditStageDays = onEditStageDays
+                        onEditStageDays = onEditStageDays,
+                        onEditStageDetails = { editingDraftStage = it }
                     )
                 } else {
-                    BuilderStepIndicator(
-                        currentStep = currentStep,
-                        onSelectStep = { currentStep = it }
+                    AutoGuideProgressCard(
+                        steps = autoSteps,
+                        currentIndex = safeAutoStepIndex,
+                        clientMissing = state.clientName.isBlank(),
+                        onSelectIndex = { autoStepIndex = it }
                     )
 
-                    when (currentStep) {
-                        0 -> BuilderStepOneClientAndMode(
+                    when (activeAutoStep) {
+                        AutoGuideStep.CLIENT_SITE -> BuilderStepOneClientAndMode(
                             session = session,
                             state = state,
-                            step1Tab = step1Tab,
-                            onSelectStep1Tab = { step1Tab = it },
                             enabledTrades = enabledTrades,
                             savedCustomers = savedCustomers,
                             savedProjects = savedProjects,
@@ -422,7 +461,28 @@ fun QuoteBuilderScreen(
                             onUpdateState = onUpdateState
                         )
 
-                        1 -> BuilderStepTwoSpecsAndScope(
+                        AutoGuideStep.SPECS_AND_GRADE -> BuilderAutoTradeStepCard(
+                            state = state,
+                            subTabFilter = 0,
+                            isMaintenance = false,
+                            onUpdateState = onUpdateState
+                        )
+
+                        AutoGuideStep.MEASUREMENTS_AND_PHASES -> BuilderAutoTradeStepCard(
+                            state = state,
+                            subTabFilter = 1,
+                            isMaintenance = false,
+                            onUpdateState = onUpdateState
+                        )
+
+                        AutoGuideStep.FAULTS_AND_SCOPE -> BuilderAutoTradeStepCard(
+                            state = state,
+                            subTabFilter = 0,
+                            isMaintenance = true,
+                            onUpdateState = onUpdateState
+                        )
+
+                        AutoGuideStep.CREW_SERVICES_TERMS -> BuilderAutoCrewAndTermsCard(
                             state = state,
                             availableServices = availableServices,
                             servicesExpanded = servicesExpanded,
@@ -433,18 +493,16 @@ fun QuoteBuilderScreen(
                             onUpdateState = onUpdateState
                         )
 
-                        else -> BuilderStepThreeReviewAndSave(
+                        AutoGuideStep.REVIEW_AND_SAVE -> BuilderStepThreeReviewAndSave(
                             session = session,
                             state = state,
-                            onJumpToClientStep = {
-                                currentStep = 0
-                                step1Tab = 1
-                            },
+                            onJumpToClientStep = { autoStepIndex = 0 },
                             onEditLineItem = { editingItem = it },
                             onAddCustomLineItemClick = { showAddCustomItemDialog = true },
                             onRestoreExcludedItems = onRestoreExcludedItems,
                             onOpenQuickFinancialEdit = { showQuickFinancialEditDialog = true },
-                            onEditStageDays = onEditStageDays
+                            onEditStageDays = onEditStageDays,
+                            onEditStageFull = { editingDraftStage = it }
                         )
                     }
                 }
@@ -462,6 +520,16 @@ fun QuoteBuilderScreen(
             state.lineItemOverrides.containsKey(stableKey) ||
                 state.lineItemLabelOverrides.containsKey(stableKey)
             )
+        val stageOptions = remember(state.editableDraft?.stages, item.stageOrder, item.stageName) {
+            val base = state.editableDraft?.stages?.map { it.stageOrder to it.stageName }.orEmpty().toMutableList()
+            if (base.none { it.first == 0 }) {
+                base.add(0 to "Optional Site & Engineering Services")
+            }
+            if (base.none { it.first == item.stageOrder }) {
+                base.add(item.stageOrder to item.stageName.ifBlank { "Stage ${item.stageOrder}" })
+            }
+            base
+        }
         EditLineItemFlexibleDialog(
             title = "Adjust Line Item",
             initialName = item.name,
@@ -470,6 +538,10 @@ fun QuoteBuilderScreen(
             initialUnit = item.unit,
             initialUnitPrice = item.unitPrice,
             canResetOverride = hasOverride,
+            initialCategory = item.category,
+            categoryOptions = BUILDER_ITEM_CATEGORY_OPTIONS,
+            initialStageOrder = item.stageOrder,
+            stageOptions = stageOptions,
             onResetOverride = if (hasOverride) {
                 {
                     onResetLineItem(item)
@@ -484,6 +556,21 @@ fun QuoteBuilderScreen(
             onApply = { newName, newSpec, newQty, newUnit, newRate ->
                 onEditLineItemDetails(item.id, newName, newSpec, newQty, newUnit, newRate)
                 editingItem = null
+            },
+            onApplyExtended = { newName, newSpec, newQty, newUnit, newRate, newCat, newStageOrder, newStageName ->
+                onEditLineItemDetailsFull(item.id, newName, newSpec, newQty, newUnit, newRate, newCat, newStageOrder, newStageName)
+                editingItem = null
+            }
+        )
+    }
+
+    editingDraftStage?.let { stage ->
+        EditDraftStageDialog(
+            stage = stage,
+            onDismiss = { editingDraftStage = null },
+            onSave = { newName, newDays, newMilestone ->
+                onEditStageDetails(stage.stageOrder, newName, newDays, newMilestone)
+                editingDraftStage = null
             }
         )
     }
@@ -518,8 +605,12 @@ fun QuoteBuilderScreen(
             enabledTrades = enabledTrades,
             savedCustomers = savedCustomers,
             onDismiss = { showQuickProjectDialog = false },
-            onSubmit = { title, addr, trade, desc, _, customerId, startEpoch ->
-                onQuickCreateProject(title, addr, trade, desc, customerId, startEpoch)
+            onSubmit = { title, addr, trade, desc, status, customerId, startEpoch ->
+                if (onQuickCreateProjectWithStatus != null) {
+                    onQuickCreateProjectWithStatus(title, addr, trade, desc, status, customerId, startEpoch)
+                } else {
+                    onQuickCreateProject(title, addr, trade, desc, customerId, startEpoch)
+                }
                 showQuickProjectDialog = false
             }
         )
@@ -533,7 +624,14 @@ fun QuoteBuilderScreen(
                 onQuickAddService(name, trade, desc, unitLabel, price, days, batchQty)
                 servicesExpanded = true
                 showQuickServiceDialog = false
-            }
+            },
+            onAddWithCategory = if (onQuickAddServiceWithCategory != null) {
+                { name, catKey, desc, unitLabel, price, days, batchQty ->
+                    onQuickAddServiceWithCategory(name, catKey, desc, unitLabel, price, days, batchQty)
+                    servicesExpanded = true
+                    showQuickServiceDialog = false
+                }
+            } else null
         )
     }
 
@@ -556,140 +654,18 @@ fun QuoteBuilderScreen(
     }
 }
 
-@Composable
-private fun DraftingModeSelectorCard(
-    draftingMode: QuoteDraftingMode,
-    canCopyAutoItems: Boolean,
-    onSelectMode: (QuoteDraftingMode) -> Unit,
-    onCopyAutoToManual: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "Drafting Mode",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = draftingMode == QuoteDraftingMode.AUTO,
-                    onClick = { onSelectMode(QuoteDraftingMode.AUTO) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text("Auto Calculator", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("draft_mode_auto")
-                )
-                FilterChip(
-                    selected = draftingMode == QuoteDraftingMode.MANUAL,
-                    onClick = { onSelectMode(QuoteDraftingMode.MANUAL) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.EditNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text("Manual Entry", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("draft_mode_manual")
-                )
-            }
-            Text(
-                text = draftingMode.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (canCopyAutoItems) {
-                TextButton(
-                    onClick = onCopyAutoToManual,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("copy_auto_to_manual_btn")
-                ) {
-                    Text("Copy current Auto BOQ into Manual rows")
-                }
-            }
-        }
-    }
-}
+private val BUILDER_ITEM_CATEGORY_OPTIONS = listOf(
+    LineItemCategory.MATERIAL to "Material",
+    LineItemCategory.LABOR to "Labor",
+    LineItemCategory.SERVICE to "Service",
+    LineItemCategory.DAMAGES_PLUS to "+Buffer",
+    LineItemCategory.DAMAGES_MINUS to "-Deduction"
+)
 
-@Composable
-private fun BuilderStepIndicator(
-    currentStep: Int,
-    onSelectStep: (Int) -> Unit
-) {
-    val steps = listOf("1. Job & Client", "2. Sizes & Work", "3. Price & Save")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        steps.forEachIndexed { idx, label ->
-            val selected = currentStep == idx
-            val completed = idx < currentStep
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = when {
-                    selected -> MaterialTheme.colorScheme.primary
-                    completed -> MaterialTheme.colorScheme.primaryContainer
-                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectStep(idx) }
-                    .testTag("builder_step_$idx")
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = when {
-                            selected -> MaterialTheme.colorScheme.onPrimary
-                            completed -> MaterialTheme.colorScheme.onPrimaryContainer
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BuilderStepOneClientAndMode(
     session: UserSession,
     state: QuoteBuilderState,
-    step1Tab: Int,
-    onSelectStep1Tab: (Int) -> Unit,
     enabledTrades: List<TradeType>,
     savedCustomers: List<CustomerProfileEntity>,
     savedProjects: List<ProjectWithQuotations>,
@@ -700,317 +676,330 @@ private fun BuilderStepOneClientAndMode(
     onQuickAddProject: () -> Unit,
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+    var projectQuery by remember { mutableStateOf("") }
+    var clientQuery by remember { mutableStateOf("") }
+    var scopeExpanded by remember { mutableStateOf(false) }
+
+    val filteredProjects = remember(savedProjects, projectQuery) {
+        val q = projectQuery.trim()
+        if (q.isEmpty()) savedProjects else savedProjects.filter { pwq ->
+            pwq.project.title.contains(q, ignoreCase = true) ||
+                pwq.project.siteAddress.contains(q, ignoreCase = true)
+        }
+    }
+    val filteredCustomers = remember(savedCustomers, clientQuery) {
+        val q = clientQuery.trim()
+        if (q.isEmpty()) savedCustomers else savedCustomers.filter { c ->
+            c.fullName.contains(q, ignoreCase = true) ||
+                c.phone.contains(q, ignoreCase = true) ||
+                c.siteAddress.contains(q, ignoreCase = true)
+        }
+    }
+
+    // 1. Primary Client & Job Details Card (Always Visible First)
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        SecondaryTabRow(selectedTabIndex = step1Tab.coerceIn(0, 1)) {
-            Tab(
-                selected = step1Tab == 0,
-                onClick = { onSelectStep1Tab(0) },
-                text = {
-                    Text(
-                        text = "Trade & Level",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (step1Tab == 0) FontWeight.Bold else FontWeight.Medium
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Client & Job Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onQuickAddClient,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("builder_quick_add_client_btn")
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("New Client", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalButton(
+                    onClick = onQuickAddProject,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("builder_quick_add_project_btn")
+                ) {
+                    Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("New Project", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (savedProjects.isNotEmpty()) {
+                Text(
+                    text = "Add to Existing Project",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (savedProjects.size > 4) {
+                    OutlinedTextField(
+                        value = projectQuery,
+                        onValueChange = { projectQuery = it },
+                        placeholder = { Text("Search saved projects...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (projectQuery.isNotEmpty()) {
+                                IconButton(onClick = { projectQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                },
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = state.selectedProjectId == null,
+                            onClick = { onSelectProject(null) },
+                            label = { Text("Standalone Quote") },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        )
+                    }
+                    items(filteredProjects, key = { it.project.id }) { pwq ->
+                        FilterChip(
+                            selected = state.selectedProjectId == pwq.project.id,
+                            onClick = { onSelectProject(pwq) },
+                            label = { Text(pwq.project.title) },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        )
+                    }
+                }
+            }
+            if (savedCustomers.isNotEmpty()) {
+                Text(
+                    text = "Pick Saved Client",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (savedCustomers.size > 4) {
+                    OutlinedTextField(
+                        value = clientQuery,
+                        onValueChange = { clientQuery = it },
+                        placeholder = { Text("Search saved clients...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (clientQuery.isNotEmpty()) {
+                                IconButton(onClick = { clientQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filteredCustomers, key = { it.id }) { customer ->
+                        FilterChip(
+                            selected = state.selectedCustomerId == customer.id,
+                            onClick = { onSelectCustomer(customer) },
+                            label = { Text(customer.fullName) },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = state.clientName,
+                onValueChange = { v -> onUpdateState { it.copy(clientName = v, selectedCustomerId = null) } },
+                label = { Text("Client Name *") },
+                supportingText = if (state.clientName.isBlank()) {
+                    { Text("Required to save & brand the quotation") }
+                } else null,
+                singleLine = true,
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("builder_step1_tab_trade")
+                    .fillMaxWidth()
+                    .testTag("builder_client_name")
             )
-            Tab(
-                selected = step1Tab == 1,
-                onClick = { onSelectStep1Tab(1) },
-                text = {
-                    val clientLabel = if (state.clientName.isBlank()) "Client & Site *" else "Client & Site"
-                    Text(
-                        text = clientLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (step1Tab == 1) FontWeight.Bold else FontWeight.Medium
-                    )
-                },
+            OutlinedTextField(
+                value = state.title,
+                onValueChange = { v -> onUpdateState { it.copy(title = v) } },
+                label = { Text("Job Title (Optional)") },
+                placeholder = { Text("e.g. Lekki 4-Bed Solar & Inverter Setup") },
+                singleLine = true,
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("builder_step1_tab_client")
+                    .fillMaxWidth()
+                    .testTag("builder_project_title")
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = state.clientPhone,
+                    onValueChange = { v -> onUpdateState { it.copy(clientPhone = v) } },
+                    label = { Text("Client Phone") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = state.clientAddress,
+                    onValueChange = { v -> onUpdateState { it.copy(clientAddress = v) } },
+                    label = { Text("Site Address") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            DatePickerField(
+                label = "Work Start Date",
+                dateEpoch = state.projectStartDateEpoch,
+                onDateSelected = { epoch -> onUpdateState { it.copy(projectStartDateEpoch = epoch) } },
+                testTag = "builder_start_date"
             )
         }
     }
 
-    if (step1Tab == 0) {
-        // 1. Execution Mode, Practitioner Level & Trade Vertical
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("1. How Are You Quoting?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                val primaryModes = listOf(
-                    QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-                    QuoteExecutionMode.LABOR_ONLY
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    primaryModes.forEach { mode ->
-                        val selected = state.executionMode == mode
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onUpdateState { it.copy(executionMode = mode) } },
-                            label = { Text(mode.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("mode_${mode.name.lowercase()}")
-                        )
-                    }
-                }
-                Text(
-                    text = state.executionMode.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text("2. Work Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuoteWorkCategory.entries.forEach { category ->
-                        val selected = state.workCategory == category
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onUpdateState { it.copy(workCategory = category) } },
-                            label = { Text(category.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("category_${category.name.lowercase()}")
-                        )
-                    }
-                }
-                Text(
-                    text = state.workCategory.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                HorizontalDivider()
-                Text("Quotation Detail Level (Artisan / Engineer)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PractitionerTier.entries.forEach { tier ->
-                        FilterChip(
-                            selected = state.practitionerTier == tier,
-                            onClick = { onUpdateState { it.copy(practitionerTier = tier) } },
-                            label = { Text(tier.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tier_${tier.name.lowercase()}")
-                        )
-                    }
-                }
-                Text(
-                    text = state.practitionerTier.siteNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                HorizontalDivider()
-                Text("Choose Type of Work", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(enabledTrades) { trade ->
-                        val accent = TradeAccentColor(trade)
-                        FilterChip(
-                            selected = state.selectedTrade == trade,
-                            onClick = { onSelectTrade(trade) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = tradeIconFor(trade),
-                                    contentDescription = null,
-                                    tint = if (state.selectedTrade == trade) MaterialTheme.colorScheme.primary else accent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = { Text(trade.shortTitle) },
-                            modifier = Modifier.testTag("builder_trade_${trade.name.lowercase()}")
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth()
+    // 2. Collapsible Trade, Scope & Detail Level Card (Non-Blocking)
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .minimumInteractiveComponentSize()
+                    .clickable { scopeExpanded = !scopeExpanded }
+                    .testTag("builder_step1_tab_trade"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = if (state.clientName.isBlank()) "Client Details Pending" else "Client: ${state.clientName}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "Trade, Quote Scope & Detail Level",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (state.clientName.isBlank()) "Tap tab above or button to pick/enter client" else "Ready • ${state.title.ifBlank { state.selectedTrade.shortTitle }}",
+                        text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} • ${state.practitionerTier.shortLabel}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                FilledTonalButton(
-                    onClick = { onSelectStep1Tab(1) },
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text(if (state.clientName.isBlank()) "Enter Client" else "Edit Client")
-                }
+                Icon(
+                    imageVector = if (scopeExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (scopeExpanded) "Collapse quote scope options" else "Expand quote scope options"
+                )
             }
-        }
-    } else {
-        // 2. Client & Project Card
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Client & Job Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = onQuickAddClient,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("builder_quick_add_client_btn")
+
+            AnimatedVisibility(visible = scopeExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalDivider()
+                    Text("1. How Are You Quoting?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    val primaryModes = listOf(
+                        QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+                        QuoteExecutionMode.LABOR_ONLY
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("New Client", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        primaryModes.forEach { mode ->
+                            val selected = state.executionMode == mode
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateState { it.copy(executionMode = mode) } },
+                                label = { Text(mode.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("mode_${mode.name.lowercase()}")
+                            )
+                        }
                     }
-                    FilledTonalButton(
-                        onClick = onQuickAddProject,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("builder_quick_add_project_btn")
-                    ) {
-                        Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("New Project", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (savedProjects.isNotEmpty()) {
                     Text(
-                        text = "Add to Existing Project",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = state.executionMode.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Text("2. Work Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        QuoteWorkCategory.entries.forEach { category ->
+                            val selected = state.workCategory == category
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateState { it.copy(workCategory = category) } },
+                                label = { Text(category.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("category_${category.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = state.workCategory.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    HorizontalDivider()
+                    Text("Quotation Detail Level (Artisan / Engineer)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PractitionerTier.entries.forEach { tier ->
+                            FilterChip(
+                                selected = state.practitionerTier == tier,
+                                onClick = { onUpdateState { it.copy(practitionerTier = tier) } },
+                                label = { Text(tier.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("tier_${tier.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = state.practitionerTier.siteNote,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = state.selectedProjectId == null,
-                                onClick = { onSelectProject(null) },
-                                label = { Text("New Project") }
-                            )
-                        }
-                        items(savedProjects, key = { it.project.id }) { pwq ->
-                            FilterChip(
-                                selected = state.selectedProjectId == pwq.project.id,
-                                onClick = { onSelectProject(pwq) },
-                                label = { Text(pwq.project.title) }
-                            )
-                        }
-                    }
-                }
-                if (savedCustomers.isNotEmpty()) {
-                    Text(
-                        text = "Pick Saved Client",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(savedCustomers, key = { it.id }) { customer ->
-                            FilterChip(
-                                selected = state.selectedCustomerId == customer.id,
-                                onClick = { onSelectCustomer(customer) },
-                                label = { Text(customer.fullName) }
-                            )
+
+                    if (enabledTrades.size > 1) {
+                        HorizontalDivider()
+                        Text("Choose Type of Work", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(enabledTrades) { trade ->
+                                val accent = TradeAccentColor(trade)
+                                FilterChip(
+                                    selected = state.selectedTrade == trade,
+                                    onClick = { onSelectTrade(trade) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = tradeIconFor(trade),
+                                            contentDescription = null,
+                                            tint = if (state.selectedTrade == trade) MaterialTheme.colorScheme.primary else accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = { Text(trade.shortTitle) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("builder_trade_${trade.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = state.clientName,
-                    onValueChange = { v -> onUpdateState { it.copy(clientName = v, selectedCustomerId = null) } },
-                    label = { Text("Client Name *") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("builder_client_name")
-                )
-                OutlinedTextField(
-                    value = state.title,
-                    onValueChange = { v -> onUpdateState { it.copy(title = v) } },
-                    label = { Text("Job Title (Optional)") },
-                    placeholder = { Text("e.g. Lekki 4-Bed Solar & Inverter Setup") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("builder_project_title")
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = state.clientPhone,
-                        onValueChange = { v -> onUpdateState { it.copy(clientPhone = v) } },
-                        label = { Text("Client Phone") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = state.clientAddress,
-                        onValueChange = { v -> onUpdateState { it.copy(clientAddress = v) } },
-                        label = { Text("Site Address") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                DatePickerField(
-                    label = "Work Start Date",
-                    dateEpoch = state.projectStartDateEpoch,
-                    onDateSelected = { epoch -> onUpdateState { it.copy(projectStartDateEpoch = epoch) } },
-                    testTag = "builder_start_date"
-                )
             }
         }
     }
@@ -1029,24 +1018,16 @@ private fun BuilderStepOneClientAndMode(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BuilderStepTwoSpecsAndScope(
+private fun BuilderAutoTradeStepCard(
     state: QuoteBuilderState,
-    availableServices: List<ArtisanServiceEntity>,
-    servicesExpanded: Boolean,
-    onToggleExpandServices: () -> Unit,
-    onToggleService: (ArtisanServiceEntity) -> Unit,
-    onUpdateServiceQty: (Long, Double) -> Unit,
-    onQuickAddService: () -> Unit,
+    subTabFilter: Int,
+    isMaintenance: Boolean,
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
 ) {
-    val isMaintenance = state.workCategory == QuoteWorkCategory.MAINTENANCE ||
-        state.executionMode == QuoteExecutionMode.MAINTENANCE
     val isLaborOnly = state.executionMode == QuoteExecutionMode.LABOR_ONLY
-    var step2Tab by remember(state.selectedTrade, isMaintenance) { mutableIntStateOf(0) }
 
-    if (isLaborOnly) {
+    if (isLaborOnly && (isMaintenance || subTabFilter == 0)) {
         LaborOnlyChecklistBanner(
             checklistCount = state.editableDraft?.clientSuppliedChecklist?.size ?: 0,
             includeMinorConsumables = state.includeMinorConsumablesInLaborOnly,
@@ -1056,345 +1037,316 @@ private fun BuilderStepTwoSpecsAndScope(
         )
     }
 
-    val tabTitles = if (isMaintenance) {
-        listOf("Faults & Scope" to "builder_tab_faults", "Crew & Terms" to "builder_tab_crew")
-    } else {
-        listOf(
-            "Specs & Grade" to "builder_tab_specs",
-            "Sizes & Scope" to "builder_tab_sizes",
-            "Crew & Terms" to "builder_tab_crew"
-        )
-    }
-    val safeTab = step2Tab.coerceIn(0, tabTitles.lastIndex)
-
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        SecondaryTabRow(selectedTabIndex = safeTab) {
-            tabTitles.forEachIndexed { idx, (label, tag) ->
-                Tab(
-                    selected = safeTab == idx,
-                    onClick = { step2Tab = idx },
-                    text = {
-                        Text(
-                            text = label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (safeTab == idx) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag(tag)
-                )
-            }
-        }
-    }
-
-    val isCrewTab = if (isMaintenance) safeTab == 1 else safeTab == 2
-
-    if (!isCrewTab) {
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = when {
-                        isMaintenance -> "${state.selectedTrade.shortTitle} Maintenance & Faults"
-                        safeTab == 0 -> "${state.selectedTrade.shortTitle} • Market Grade & Specs"
-                        else -> "${state.selectedTrade.shortTitle} • Measurements & Scope"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+            Text(
+                text = when {
+                    isMaintenance -> "${state.selectedTrade.shortTitle} Maintenance & Faults"
+                    subTabFilter == 0 -> "${state.selectedTrade.shortTitle} • Market Grade & Specs"
+                    else -> "${state.selectedTrade.shortTitle} • Measurements & Scope"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (isMaintenance) {
+                MaintenanceConfigSection(
+                    tradeType = state.selectedTrade,
+                    config = state.maintenanceConfig,
+                    isLaborOnly = isLaborOnly,
+                    practitionerTier = state.practitionerTier,
+                    onChange = { cfg -> onUpdateState { it.copy(maintenanceConfig = cfg) } }
                 )
-                if (isMaintenance) {
-                    MaintenanceConfigSection(
-                        tradeType = state.selectedTrade,
-                        config = state.maintenanceConfig,
+            } else {
+                when (state.selectedTrade) {
+                    TradeType.ALUMINUM -> AluminumConfigSection(
+                        config = state.aluminumConfig,
                         isLaborOnly = isLaborOnly,
                         practitionerTier = state.practitionerTier,
-                        onChange = { cfg -> onUpdateState { it.copy(maintenanceConfig = cfg) } }
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(aluminumConfig = cfg) } }
                     )
-                } else {
-                    when (state.selectedTrade) {
-                        TradeType.ALUMINUM -> AluminumConfigSection(
-                            config = state.aluminumConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(aluminumConfig = cfg) } }
-                        )
-                        TradeType.WELDING -> WeldingConfigSection(
-                            config = state.weldingConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(weldingConfig = cfg) } }
-                        )
-                        TradeType.BLOCKWORK -> BlockworkConfigSection(
-                            config = state.blockworkConfig,
-                            blockDamageSummary = state.editableDraft?.blockDamageSummary,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(blockworkConfig = cfg) } }
-                        )
-                        TradeType.IRON_BENDING -> IronBendingConfigSection(
-                            config = state.ironBendingConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(ironBendingConfig = cfg) } }
-                        )
-                        TradeType.ROOFING_WOOD -> RoofingWoodConfigSection(
-                            config = state.roofingWoodConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(roofingWoodConfig = cfg) } }
-                        )
-                        TradeType.ELECTRICAL -> ElectricalConfigSection(
-                            config = state.electricalConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(electricalConfig = cfg) } }
-                        )
-                        TradeType.PLUMBING -> PlumbingConfigSection(
-                            config = state.plumbingConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(plumbingConfig = cfg) } }
-                        )
-                        TradeType.SOLAR -> SolarConfigSection(
-                            config = state.solarConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(solarConfig = cfg) } }
-                        )
-                        TradeType.TILING -> TilingConfigSection(
-                            config = state.tilingConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(tilingConfig = cfg) } }
-                        )
-                        TradeType.POP -> PopConfigSection(
-                            config = state.popConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(popConfig = cfg) } }
-                        )
-                        TradeType.PAINTING -> PaintingConfigSection(
-                            config = state.paintingConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(paintingConfig = cfg) } }
-                        )
-                        TradeType.INTERLOCK -> InterlockConfigSection(
-                            config = state.interlockConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(interlockConfig = cfg) } }
-                        )
-                        TradeType.HVAC_AC -> HvacAcConfigSection(
-                            config = state.hvacAcConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(hvacAcConfig = cfg) } }
-                        )
-                        TradeType.SECURITY_CCTV -> SecurityCctvConfigSection(
-                            config = state.securityCctvConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(securityCctvConfig = cfg) } }
-                        )
-                        TradeType.EXCAVATION_CONCRETE -> ExcavationConcreteConfigSection(
-                            config = state.excavationConcreteConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(excavationConcreteConfig = cfg) } }
-                        )
-                        TradeType.PLASTERING -> PlasteringConfigSection(
-                            config = state.plasteringConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(plasteringConfig = cfg) } }
-                        )
-                        TradeType.CABINETRY_JOINERY -> CabinetryJoineryConfigSection(
-                            config = state.cabinetryJoineryConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(cabinetryJoineryConfig = cfg) } }
-                        )
-                        TradeType.GLASS_CUBICLES -> GlassCubiclesConfigSection(
-                            config = state.glassCubiclesConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(glassCubiclesConfig = cfg) } }
-                        )
-                        TradeType.BOREHOLE_WATER -> BoreholeWaterConfigSection(
-                            config = state.boreholeWaterConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(boreholeWaterConfig = cfg) } }
-                        )
-                        TradeType.LANDSCAPING -> LandscapingConfigSection(
-                            config = state.landscapingConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(landscapingConfig = cfg) } }
-                        )
-                        TradeType.SMART_ACCESS -> SmartAccessConfigSection(
-                            config = state.smartAccessConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(smartAccessConfig = cfg) } }
-                        )
-                        TradeType.SCAFFOLD_RENTAL -> ScaffoldRentalConfigSection(
-                            config = state.scaffoldRentalConfig,
-                            isLaborOnly = isLaborOnly,
-                            practitionerTier = state.practitionerTier,
-                            subTabFilter = safeTab,
-                            onChange = { cfg -> onUpdateState { it.copy(scaffoldRentalConfig = cfg) } }
-                        )
-                    }
+                    TradeType.WELDING -> WeldingConfigSection(
+                        config = state.weldingConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(weldingConfig = cfg) } }
+                    )
+                    TradeType.BLOCKWORK -> BlockworkConfigSection(
+                        config = state.blockworkConfig,
+                        blockDamageSummary = state.editableDraft?.blockDamageSummary,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(blockworkConfig = cfg) } }
+                    )
+                    TradeType.IRON_BENDING -> IronBendingConfigSection(
+                        config = state.ironBendingConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(ironBendingConfig = cfg) } }
+                    )
+                    TradeType.ROOFING_WOOD -> RoofingWoodConfigSection(
+                        config = state.roofingWoodConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(roofingWoodConfig = cfg) } }
+                    )
+                    TradeType.ELECTRICAL -> ElectricalConfigSection(
+                        config = state.electricalConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(electricalConfig = cfg) } }
+                    )
+                    TradeType.PLUMBING -> PlumbingConfigSection(
+                        config = state.plumbingConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(plumbingConfig = cfg) } }
+                    )
+                    TradeType.SOLAR -> SolarConfigSection(
+                        config = state.solarConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(solarConfig = cfg) } }
+                    )
+                    TradeType.TILING -> TilingConfigSection(
+                        config = state.tilingConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(tilingConfig = cfg) } }
+                    )
+                    TradeType.POP -> PopConfigSection(
+                        config = state.popConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(popConfig = cfg) } }
+                    )
+                    TradeType.PAINTING -> PaintingConfigSection(
+                        config = state.paintingConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(paintingConfig = cfg) } }
+                    )
+                    TradeType.INTERLOCK -> InterlockConfigSection(
+                        config = state.interlockConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(interlockConfig = cfg) } }
+                    )
+                    TradeType.HVAC_AC -> HvacAcConfigSection(
+                        config = state.hvacAcConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(hvacAcConfig = cfg) } }
+                    )
+                    TradeType.SECURITY_CCTV -> SecurityCctvConfigSection(
+                        config = state.securityCctvConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(securityCctvConfig = cfg) } }
+                    )
+                    TradeType.EXCAVATION_CONCRETE -> ExcavationConcreteConfigSection(
+                        config = state.excavationConcreteConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(excavationConcreteConfig = cfg) } }
+                    )
+                    TradeType.PLASTERING -> PlasteringConfigSection(
+                        config = state.plasteringConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(plasteringConfig = cfg) } }
+                    )
+                    TradeType.CABINETRY_JOINERY -> CabinetryJoineryConfigSection(
+                        config = state.cabinetryJoineryConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(cabinetryJoineryConfig = cfg) } }
+                    )
+                    TradeType.GLASS_CUBICLES -> GlassCubiclesConfigSection(
+                        config = state.glassCubiclesConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(glassCubiclesConfig = cfg) } }
+                    )
+                    TradeType.BOREHOLE_WATER -> BoreholeWaterConfigSection(
+                        config = state.boreholeWaterConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(boreholeWaterConfig = cfg) } }
+                    )
+                    TradeType.LANDSCAPING -> LandscapingConfigSection(
+                        config = state.landscapingConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(landscapingConfig = cfg) } }
+                    )
+                    TradeType.SMART_ACCESS -> SmartAccessConfigSection(
+                        config = state.smartAccessConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(smartAccessConfig = cfg) } }
+                    )
+                    TradeType.SCAFFOLD_RENTAL -> ScaffoldRentalConfigSection(
+                        config = state.scaffoldRentalConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(scaffoldRentalConfig = cfg) } }
+                    )
                 }
             }
         }
-    } else {
-        // Collapsible Artisan Services + Inline Quick Add
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    }
+}
+
+@Composable
+private fun BuilderAutoCrewAndTermsCard(
+    state: QuoteBuilderState,
+    availableServices: List<ArtisanServiceEntity>,
+    servicesExpanded: Boolean,
+    onToggleExpandServices: () -> Unit,
+    onToggleService: (ArtisanServiceEntity) -> Unit,
+    onUpdateServiceQty: (Long, Double) -> Unit,
+    onQuickAddService: () -> Unit,
+    onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit
+) {
+    // Collapsible Artisan Services + Inline Quick Add
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onToggleExpandServices),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .clickable(onClick = onToggleExpandServices),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Optional Extra Site Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (state.selectedServices.isEmpty()) "Tap to add extra jobs (${availableServices.size} available)" else "${state.selectedServices.size} added",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Icon(
-                            imageVector = if (servicesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (servicesExpanded) "Hide extra services" else "Show extra services"
+                    Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Optional Extra Site Services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (state.selectedServices.isEmpty()) "Tap to add extra jobs (${availableServices.size} available)" else "${state.selectedServices.size} added",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    FilledTonalButton(
-                        onClick = onQuickAddService,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("builder_quick_add_service_btn")
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Custom")
-                    }
+                    Icon(
+                        imageVector = if (servicesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (servicesExpanded) "Hide extra services" else "Show extra services"
+                    )
                 }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = onQuickAddService,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("builder_quick_add_service_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Custom")
+                }
+            }
 
-                AnimatedVisibility(visible = servicesExpanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (availableServices.isEmpty()) {
-                            Text(
-                                text = "Tap Custom above to create an extra service right now.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            availableServices.forEach { svc ->
-                                val selected = state.selectedServices.find { it.serviceId == svc.id }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onToggleService(svc) }
+            AnimatedVisibility(visible = servicesExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (availableServices.isEmpty()) {
+                        Text(
+                            text = "Tap Custom above to create an extra service right now.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        availableServices.forEach { svc ->
+                            val selected = state.selectedServices.find { it.serviceId == svc.id }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleService(svc) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (selected != null) Icons.Default.CheckCircle else Icons.Default.Build,
-                                            contentDescription = null,
-                                            tint = if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
+                                    Icon(
+                                        imageVector = if (selected != null) Icons.Default.CheckCircle else Icons.Default.Build,
+                                        contentDescription = null,
+                                        tint = if (selected != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = "${svc.tradeCategory} • ${Formatters.formatNaira(svc.unitPriceNgn)} / ${svc.unitLabel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                text = "${svc.tradeCategory} • ${Formatters.formatNaira(svc.unitPriceNgn)} / ${svc.unitLabel}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                                    }
+                                    if (selected != null) {
+                                        var qtyFocused by remember(selected.serviceId) { mutableStateOf(false) }
+                                        var qtyStr by remember(selected.serviceId) {
+                                            mutableStateOf(Formatters.formatQty(selected.quantity))
                                         }
-                                        if (selected != null) {
-                                            var qtyFocused by remember(selected.serviceId) { mutableStateOf(false) }
-                                            var qtyStr by remember(selected.serviceId) {
-                                                mutableStateOf(Formatters.formatQty(selected.quantity))
+                                        LaunchedEffect(selected.quantity, qtyFocused) {
+                                            if (!qtyFocused) {
+                                                qtyStr = Formatters.formatQty(selected.quantity)
                                             }
-                                            LaunchedEffect(selected.quantity, qtyFocused) {
-                                                if (!qtyFocused) {
-                                                    qtyStr = Formatters.formatQty(selected.quantity)
-                                                }
-                                            }
-                                            OutlinedTextField(
-                                                value = qtyStr,
-                                                onValueChange = { raw ->
-                                                    qtyStr = raw
-                                                    raw.toDoubleOrNull()?.let { q -> onUpdateServiceQty(svc.id, q) }
-                                                },
-                                                label = { Text("Qty") },
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                                singleLine = true,
-                                                modifier = Modifier
-                                                    .width(72.dp)
-                                                    .onFocusChanged { qtyFocused = it.isFocused }
-                                            )
                                         }
+                                        OutlinedTextField(
+                                            value = qtyStr,
+                                            onValueChange = { raw ->
+                                                qtyStr = raw
+                                                raw.toDoubleOrNull()?.let { q -> onUpdateServiceQty(svc.id, q) }
+                                            },
+                                            label = { Text("Qty") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .width(72.dp)
+                                                .onFocusChanged { qtyFocused = it.isFocused }
+                                        )
                                     }
                                 }
                             }
@@ -1403,129 +1355,129 @@ private fun BuilderStepTwoSpecsAndScope(
                 }
             }
         }
+    }
 
-        // Crew, Labor Fee & Transport
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    // Crew, Labor Fee & Transport
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Engineering, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Workers, Workmanship & Transport", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    var workersFocused by remember { mutableStateOf(false) }
-                    var workersText by remember { mutableStateOf(state.workerCount.toString()) }
-                    LaunchedEffect(state.workerCount, workersFocused) {
-                        if (!workersFocused) {
-                            workersText = state.workerCount.toString()
-                        }
-                    }
-                    OutlinedTextField(
-                        value = workersText,
-                        onValueChange = { raw ->
-                            workersText = raw
-                            raw.toIntOrNull()?.let { w ->
-                                if (w >= 1) onUpdateState { it.copy(workerCount = w) }
-                            }
-                        },
-                        label = { Text("Workers on Site") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .onFocusChanged { workersFocused = it.isFocused }
-                            .testTag("builder_workers_input")
-                    )
-
-                    val effectiveLabor = state.customLaborFee ?: state.editableDraft?.effectiveLaborFee ?: 0.0
-                    var laborFocused by remember { mutableStateOf(false) }
-                    var laborText by remember {
-                        mutableStateOf(effectiveLabor.toLong().toString())
-                    }
-                    LaunchedEffect(effectiveLabor, laborFocused) {
-                        if (!laborFocused) {
-                            laborText = effectiveLabor.toLong().toString()
-                        }
-                    }
-                    OutlinedTextField(
-                        value = laborText,
-                        onValueChange = { raw ->
-                            laborText = raw
-                            if (raw.isBlank()) {
-                                onUpdateState { it.copy(customLaborFee = null) }
-                            } else {
-                                raw.toDoubleOrNull()?.let { f ->
-                                    if (f >= 0.0) onUpdateState { it.copy(customLaborFee = f) }
-                                }
-                            }
-                        },
-                        label = {
-                            Text(if (state.executionMode == QuoteExecutionMode.FULL_SUPPLY_AND_WORK) "Workmanship Fee (₦)" else "Total Labor Price (₦)")
-                        },
-                        trailingIcon = if (state.customLaborFee != null) {
-                            {
-                                TextButton(
-                                    onClick = {
-                                        onUpdateState { it.copy(customLaborFee = null) }
-                                        laborFocused = false
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 6.dp)
-                                ) {
-                                    Text("Auto", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        } else null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .onFocusChanged { laborFocused = it.isFocused }
-                            .testTag("builder_labor_input")
-                    )
-                }
-                var logisticsFocused by remember { mutableStateOf(false) }
-                var logisticsText by remember { mutableStateOf(state.logisticsFee.toLong().toString()) }
-                LaunchedEffect(state.logisticsFee, logisticsFocused) {
-                    if (!logisticsFocused) {
-                        logisticsText = state.logisticsFee.toLong().toString()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Engineering, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Workers, Workmanship & Transport", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                var workersFocused by remember { mutableStateOf(false) }
+                var workersText by remember { mutableStateOf(state.workerCount.toString()) }
+                LaunchedEffect(state.workerCount, workersFocused) {
+                    if (!workersFocused) {
+                        workersText = state.workerCount.toString()
                     }
                 }
                 OutlinedTextField(
-                    value = logisticsText,
+                    value = workersText,
                     onValueChange = { raw ->
-                        logisticsText = raw
-                        if (raw.isEmpty()) {
-                            onUpdateState { it.copy(logisticsFee = 0.0) }
-                        } else {
-                            raw.toDoubleOrNull()?.let { l ->
-                                if (l >= 0.0) onUpdateState { it.copy(logisticsFee = l) }
-                            }
+                        workersText = raw
+                        raw.toIntOrNull()?.let { w ->
+                            if (w >= 1) onUpdateState { it.copy(workerCount = w) }
                         }
                     },
-                    label = { Text("Transport & Delivery Fee (₦)") },
+                    label = { Text("Workers on Site") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { logisticsFocused = it.isFocused }
+                        .weight(1f)
+                        .onFocusChanged { workersFocused = it.isFocused }
+                        .testTag("builder_workers_input")
                 )
+
+                val effectiveLabor = state.customLaborFee ?: state.editableDraft?.effectiveLaborFee ?: 0.0
+                var laborFocused by remember { mutableStateOf(false) }
+                var laborText by remember {
+                    mutableStateOf(effectiveLabor.toLong().toString())
+                }
+                LaunchedEffect(effectiveLabor, laborFocused) {
+                    if (!laborFocused) {
+                        laborText = effectiveLabor.toLong().toString()
+                    }
+                }
                 OutlinedTextField(
-                    value = state.notes,
-                    onValueChange = { v -> onUpdateState { it.copy(notes = v) } },
-                    label = { Text("Payment Terms / Client Note") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                PaymentTermsPresetStrip(
-                    currentNotes = state.notes,
-                    onSelectPreset = { preset -> onUpdateState { it.copy(notes = preset) } }
+                    value = laborText,
+                    onValueChange = { raw ->
+                        laborText = raw
+                        if (raw.isBlank()) {
+                            onUpdateState { it.copy(customLaborFee = null) }
+                        } else {
+                            raw.toDoubleOrNull()?.let { f ->
+                                if (f >= 0.0) onUpdateState { it.copy(customLaborFee = f) }
+                            }
+                        }
+                    },
+                    label = {
+                        Text(if (state.executionMode == QuoteExecutionMode.FULL_SUPPLY_AND_WORK) "Workmanship Fee (₦)" else "Total Labor Price (₦)")
+                    },
+                    trailingIcon = if (state.customLaborFee != null) {
+                        {
+                            TextButton(
+                                onClick = {
+                                    onUpdateState { it.copy(customLaborFee = null) }
+                                    laborFocused = false
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp)
+                            ) {
+                                Text("Auto", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .onFocusChanged { laborFocused = it.isFocused }
+                        .testTag("builder_labor_input")
                 )
             }
+            var logisticsFocused by remember { mutableStateOf(false) }
+            var logisticsText by remember { mutableStateOf(state.logisticsFee.toLong().toString()) }
+            LaunchedEffect(state.logisticsFee, logisticsFocused) {
+                if (!logisticsFocused) {
+                    logisticsText = state.logisticsFee.toLong().toString()
+                }
+            }
+            OutlinedTextField(
+                value = logisticsText,
+                onValueChange = { raw ->
+                    logisticsText = raw
+                    if (raw.isEmpty()) {
+                        onUpdateState { it.copy(logisticsFee = 0.0) }
+                    } else {
+                        raw.toDoubleOrNull()?.let { l ->
+                            if (l >= 0.0) onUpdateState { it.copy(logisticsFee = l) }
+                        }
+                    }
+                },
+                label = { Text("Transport & Delivery Fee (₦)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { logisticsFocused = it.isFocused }
+            )
+            OutlinedTextField(
+                value = state.notes,
+                onValueChange = { v -> onUpdateState { it.copy(notes = v) } },
+                label = { Text("Payment Terms / Client Note") },
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            PaymentTermsPresetStrip(
+                currentNotes = state.notes,
+                onSelectPreset = { preset -> onUpdateState { it.copy(notes = preset) } }
+            )
         }
     }
 }
@@ -1540,7 +1492,8 @@ private fun BuilderStepThreeReviewAndSave(
     onAddCustomLineItemClick: () -> Unit,
     onRestoreExcludedItems: () -> Unit,
     onOpenQuickFinancialEdit: () -> Unit,
-    onEditStageDays: (String, Int) -> Unit
+    onEditStageDays: (String, Int) -> Unit,
+    onEditStageFull: (StageEstimateDraft) -> Unit
 ) {
     val draft = state.editableDraft ?: return
     var step3Tab by remember { mutableIntStateOf(0) }
@@ -1563,8 +1516,11 @@ private fun BuilderStepThreeReviewAndSave(
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = onJumpToClientStep) {
-                    Text("Step 1")
+                TextButton(
+                    onClick = onJumpToClientStep,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Enter Client")
                 }
             }
         }
@@ -1698,15 +1654,33 @@ private fun BuilderStepThreeReviewAndSave(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Work Stages & Finish Dates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Work Stages & Finish Dates (Tap stage to edit)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 draft.stages.forEach { stage ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clickable { onEditStageFull(stage) },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${stage.stageOrder}. ${stage.stageName}", style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "${stage.stageOrder}. ${stage.stageName}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit stage ${stage.stageOrder}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                             Text(
                                 text = "Finish Date: ${Formatters.formatDate(stage.estimatedCompletionEpoch)} (${stage.milestonePercent}%)",
                                 style = MaterialTheme.typography.bodySmall,

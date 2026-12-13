@@ -27,6 +27,7 @@ import com.example.data.remote.SupabaseUserDto
 import com.example.data.remote.UpdateBrandingRpcRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -303,6 +304,9 @@ class AuthRepository(
     val forcedLogoutReasonFlow: Flow<String?> = sessionPrefs.forcedLogoutReasonFlow
 
     fun isSupabaseConfigured(): Boolean = SupabaseClient.isConfigured()
+
+    fun observePendingOfflineSyncCount(userId: String): Flow<Int> =
+        dao.observeLocalAccountById(userId).map { it?.pendingQuotesDelta?.coerceAtLeast(0) ?: 0 }
 
     suspend fun dismissForcedLogoutReason() {
         sessionPrefs.setForcedLogoutReason(null)
