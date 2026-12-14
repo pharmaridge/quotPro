@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -125,7 +126,8 @@ class MainActivity : ComponentActivity() {
                             onBootstrapAdmin = authViewModel::bootstrapFirstAdmin,
                             onClearMessages = authViewModel::clearMessages,
                             onDismissForcedLogout = authViewModel::dismissForcedLogoutMessage,
-                            onRecheckSetup = authViewModel::checkInitialSetupAndSync
+                            onRecheckSetup = authViewModel::checkInitialSetupAndSync,
+                            onRemoveRememberedAccount = authViewModel::removeRememberedAccount
                         )
                     }
 
@@ -134,6 +136,7 @@ class MainActivity : ComponentActivity() {
                             session = session!!,
                             nowEpoch = nowEpoch,
                             clockTampered = isClockTampered,
+                            pendingOfflineSyncCount = authUiState.pendingOfflineSyncCount,
                             isLoading = authUiState.isLoading,
                             errorMessage = authUiState.errorMessage,
                             successMessage = authUiState.successMessage,
@@ -249,6 +252,7 @@ private fun AuthenticatedAppShell(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showTopChrome = currentRoute in tabs.map { it.route }
+    var showWorkspaceDirectory by rememberSaveable(session.userId) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 840.dp
@@ -256,7 +260,7 @@ private fun AuthenticatedAppShell(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                if (!session.isAdmin && currentRoute == Routes.DASHBOARD) {
+                if (!session.isAdmin && currentRoute == Routes.DASHBOARD && showWorkspaceDirectory) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             quoteViewModel.startGuidedDraft(session.enabledTrades())
@@ -336,6 +340,10 @@ private fun AuthenticatedAppShell(
                             savedCustomers = savedCustomers,
                             customersWithQuotations = customersWithQuotations,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
+                            pendingOfflineSyncCount = authUiState.pendingOfflineSyncCount,
+                            showWorkspaceDirectory = showWorkspaceDirectory,
+                            onShowWorkspaceDirectoryChange = { showWorkspaceDirectory = it },
+                            onSyncPendingQuotes = authViewModel::refreshProfile,
                             onCycleThemeMode = onChangeThemeMode,
                             onCreateQuote = { trade, project, mode, workCategory ->
                                 if (project != null) {

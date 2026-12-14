@@ -11,6 +11,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.TradeType
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -84,6 +87,75 @@ data class ClockAnchorState(
     val highWaterEpoch: Long = 0L,
     val clockTampered: Boolean = false
 )
+
+data class RememberedAccountHint(
+    val userId: String,
+    val email: String,
+    val fullName: String,
+    val businessName: String,
+    val role: String
+) {
+    fun roleDisplayLabel(): String = when {
+        role.equals("ADMIN", ignoreCase = true) -> "App Owner"
+        role.equals("SITE_ENGINEER", ignoreCase = true) -> "Engineer"
+        else -> "Artisan"
+    }
+}
+
+private val rememberedHintsMoshi: Moshi by lazy {
+    Moshi.Builder()
+        .addLast(KotlinJsonAdapterFactory())
+        .build()
+}
+
+private val rememberedHintsAdapter by lazy {
+    val listType = Types.newParameterizedType(List::class.java, RememberedAccountHint::class.java)
+    rememberedHintsMoshi.adapter<List<RememberedAccountHint>>(listType)
+}
+
+fun encodeRememberedAccountHints(hints: List<RememberedAccountHint>): String {
+    val sanitized = hints.filter { it.userId.isNotBlank() && it.email.isNotBlank() }
+    return rememberedHintsAdapter.toJson(sanitized)
+}
+
+fun decodeRememberedAccountHints(raw: String?): List<RememberedAccountHint> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        rememberedHintsAdapter.fromJson(raw).orEmpty()
+            .mapNotNull { hint ->
+                val cleanId = hint.userId.trim()
+                val cleanEmail = hint.email.trim()
+                if (cleanId.isBlank() || cleanEmail.isBlank()) {
+                    null
+                } else {
+                    RememberedAccountHint(
+                        userId = cleanId,
+                        email = cleanEmail,
+                        fullName = hint.fullName.trim(),
+                        businessName = hint.businessName.trim(),
+                        role = hint.role.trim().ifBlank { "ARTISAN" }
+                    )
+                }
+            }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+fun upsertRememberedAccountHint(
+    existing: List<RememberedAccountHint>,
+    hint: RememberedAccountHint,
+    maxItems: Int = 8
+): List<RememberedAccountHint> {
+    val cleanId = hint.userId.trim()
+    val cleanEmail = hint.email.trim().lowercase()
+    if (cleanId.isBlank() || cleanEmail.isBlank()) return existing
+    val normalized = hint.copy(userId = cleanId, email = cleanEmail)
+    val remaining = existing.filterNot {
+        it.userId == cleanId || it.email.trim().lowercase() == cleanEmail
+    }
+    return (listOf(normalized) + remaining).take(maxItems.coerceAtLeast(1))
+}
 
 data class UserSession(
     val userId: String,
@@ -192,7 +264,11 @@ class SessionPreferences(private val context: Context) {
         val HIGH_WATER_EPOCH = longPreferencesKey("high_water_epoch")
         val CLOCK_TAMPERED = booleanPreferencesKey("clock_tampered")
         val FORCED_LOGOUT_REASON = stringPreferencesKey("forced_logout_reason")
+        val REMEMBERED_ACCOUNTS_JSON = stringPreferencesKey("remembered_accounts_json")
     }
+
+    private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
+    private fun cachedAuthSourceKey(userId: String) = stringPreferencesKey("cached_supabase_auth_source_$userId")
 
     val themeModeFlow: Flow<AppThemeMode> = context.sessionDataStore.data.map { prefs ->
         val raw = prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM.name
@@ -353,6 +429,51 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.LAST_SYNCED] = session.lastSyncedEpoch
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
             prefs.remove(Keys.FORCED_LOGOUT_REASON)
+        }
+    }
+
+    val rememberedAccountsFlow: Flow<List<RememberedAccountHint>> = context.sessionDataStore.data.map { prefs ->
+        decodeRememberedAccountHints(prefs[Keys.REMEMBERED_ACCOUNTS_JSON])
+    }
+
+    suspend fun saveRememberedAccount(hint: RememberedAccountHint) {
+        context.sessionDataStore.edit { prefs ->
+            val current = decodeRememberedAccountHints(prefs[Keys.REMEMBERED_ACCOUNTS_JSON])
+            val updated = upsertRememberedAccountHint(current, hint)
+            prefs[Keys.REMEMBERED_ACCOUNTS_JSON] = encodeRememberedAccountHints(updated)
+        }
+    }
+
+    suspend fun removeRememberedAccount(userId: String) {
+        if (userId.isBlank()) return
+        context.sessionDataStore.edit { prefs ->
+            val current = decodeRememberedAccountHints(prefs[Keys.REMEMBERED_ACCOUNTS_JSON])
+            val filtered = current.filterNot { it.userId == userId }
+            prefs[Keys.REMEMBERED_ACCOUNTS_JSON] = encodeRememberedAccountHints(filtered)
+        }
+    }
+
+    suspend fun saveCachedSupabaseAuth(userId: String, sessionToken: String, authSource: String) {
+        if (userId.isBlank() || sessionToken.isBlank()) return
+        context.sessionDataStore.edit { prefs ->
+            prefs[cachedTokenKey(userId)] = sessionToken
+            prefs[cachedAuthSourceKey(userId)] = authSource.ifBlank { "SUPABASE" }
+        }
+    }
+
+    suspend fun getCachedSupabaseAuth(userId: String): Pair<String, String>? {
+        if (userId.isBlank()) return null
+        val prefs = context.sessionDataStore.data.first()
+        val token = prefs[cachedTokenKey(userId)].orEmpty()
+        val source = prefs[cachedAuthSourceKey(userId)].orEmpty()
+        return if (token.isNotBlank() && source.isNotBlank()) source to token else null
+    }
+
+    suspend fun clearCachedSupabaseAuth(userId: String) {
+        if (userId.isBlank()) return
+        context.sessionDataStore.edit { prefs ->
+            prefs.remove(cachedTokenKey(userId))
+            prefs.remove(cachedAuthSourceKey(userId))
         }
     }
 

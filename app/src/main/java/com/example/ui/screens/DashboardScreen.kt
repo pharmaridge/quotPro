@@ -114,6 +114,13 @@ internal fun filterProjectsList(
     }
 }
 
+internal fun nextProjectStatus(current: String): String = when (current.uppercase()) {
+    "PLANNING" -> "IN_PROGRESS"
+    "IN_PROGRESS" -> "ON_HOLD"
+    "ON_HOLD" -> "COMPLETED"
+    else -> "PLANNING"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
@@ -161,15 +168,24 @@ fun DashboardScreen(
         val defaultTrade = session.enabledTrades().firstOrNull() ?: TradeType.ALUMINUM
         onCreateQuote(defaultTrade, null, QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteWorkCategory.CONSTRUCTION)
     },
+    pendingOfflineSyncCount: Int = 0,
+    onSyncPendingQuotes: () -> Unit = {},
+    showWorkspaceDirectory: Boolean? = null,
+    onShowWorkspaceDirectoryChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var showWorkspaceDirectory by remember { mutableStateOf(false) }
+    var internalShowWorkspace by remember { mutableStateOf(false) }
+    val activeShowWorkspace = showWorkspaceDirectory ?: internalShowWorkspace
+    val setShowWorkspace: (Boolean) -> Unit = { value ->
+        internalShowWorkspace = value
+        onShowWorkspaceDirectoryChange?.invoke(value)
+    }
     var activeTab by remember { mutableStateOf(DashboardWorkspaceTab.QUOTES) }
     var quickMode by remember { mutableStateOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) }
     var quickCategory by remember { mutableStateOf(QuoteWorkCategory.CONSTRUCTION) }
 
-    BackHandler(enabled = showWorkspaceDirectory) {
-        showWorkspaceDirectory = false
+    BackHandler(enabled = activeShowWorkspace) {
+        setShowWorkspace(false)
     }
     var quoteSearchQuery by remember { mutableStateOf("") }
     var projectSearchQuery by remember { mutableStateOf("") }
@@ -269,7 +285,12 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = if (activeShowWorkspace) 96.dp else 20.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Compact Personal Branded Hero Card
@@ -355,7 +376,11 @@ fun DashboardScreen(
             }
 
             item {
-                OfflineStorageBanner(isSupabaseConfigured = isSupabaseConfigured)
+                OfflineStorageBanner(
+                    isSupabaseConfigured = isSupabaseConfigured,
+                    pendingOfflineSyncCount = pendingOfflineSyncCount,
+                    onSyncNow = if (pendingOfflineSyncCount > 0) onSyncPendingQuotes else null
+                )
             }
 
             if (!session.isAdmin) {
@@ -399,7 +424,7 @@ fun DashboardScreen(
                 }
             }
 
-            if (!showWorkspaceDirectory) {
+            if (!activeShowWorkspace) {
                 // 2. Card 1: Saved Quotes, Projects & Clients
                 item {
                     Card(
@@ -411,7 +436,7 @@ fun DashboardScreen(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(20.dp))
-                            .clickable { showWorkspaceDirectory = true }
+                            .clickable { setShowWorkspace(true) }
                             .testTag("saved_workspace_card")
                     ) {
                         Row(
@@ -535,7 +560,7 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilledTonalButton(
-                            onClick = { showWorkspaceDirectory = false },
+                            onClick = { setShowWorkspace(false) },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("workspace_back_home_btn")
@@ -891,11 +916,7 @@ fun DashboardScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    val nextStatus = when (proj.status) {
-                                        "PLANNING" -> "IN_PROGRESS"
-                                        "IN_PROGRESS" -> "COMPLETED"
-                                        else -> "PLANNING"
-                                    }
+                                    val nextStatus = nextProjectStatus(proj.status)
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant,

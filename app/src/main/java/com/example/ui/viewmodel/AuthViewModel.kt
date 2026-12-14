@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.RememberedAccountHint
 import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.ManagedUserAccount
@@ -33,7 +34,8 @@ data class AuthUiState(
     val isClockTampered: Boolean = false,
     val managedUsers: List<ManagedUserAccount> = emptyList(),
     val isAdminBusy: Boolean = false,
-    val pendingOfflineSyncCount: Int = 0
+    val pendingOfflineSyncCount: Int = 0,
+    val rememberedAccounts: List<RememberedAccountHint> = emptyList()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,6 +57,11 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         viewModelScope.launch {
             authRepository.forcedLogoutReasonFlow.collect { reason ->
                 _uiState.update { it.copy(forcedLogoutMessage = reason) }
+            }
+        }
+        viewModelScope.launch {
+            authRepository.rememberedAccountsFlow.collect { hints ->
+                _uiState.update { it.copy(rememberedAccounts = hints) }
             }
         }
         viewModelScope.launch {
@@ -92,6 +99,12 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
     fun dismissForcedLogoutMessage() {
         viewModelScope.launch {
             authRepository.dismissForcedLogoutReason()
+        }
+    }
+
+    fun removeRememberedAccount(userId: String) {
+        viewModelScope.launch {
+            authRepository.removeRememberedAccount(userId)
         }
     }
 

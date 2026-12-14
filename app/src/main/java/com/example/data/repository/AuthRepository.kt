@@ -8,6 +8,7 @@ import com.example.data.local.AuthoritativeClockResult
 import com.example.data.local.DEFAULT_VERTICALS_CSV
 import com.example.data.local.LocalAccountEntity
 import com.example.data.local.QuotationDao
+import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SessionPreferences
 import com.example.data.local.UserSession
 import com.example.data.local.parseAllowedVerticalsCsv
@@ -302,11 +303,16 @@ class AuthRepository(
 ) {
     val sessionFlow: Flow<UserSession?> = sessionPrefs.sessionFlow
     val forcedLogoutReasonFlow: Flow<String?> = sessionPrefs.forcedLogoutReasonFlow
+    val rememberedAccountsFlow: Flow<List<RememberedAccountHint>> = sessionPrefs.rememberedAccountsFlow
 
     fun isSupabaseConfigured(): Boolean = SupabaseClient.isConfigured()
 
     fun observePendingOfflineSyncCount(userId: String): Flow<Int> =
         dao.observeLocalAccountById(userId).map { it?.pendingQuotesDelta?.coerceAtLeast(0) ?: 0 }
+
+    suspend fun removeRememberedAccount(userId: String) {
+        sessionPrefs.removeRememberedAccount(userId)
+    }
 
     suspend fun dismissForcedLogoutReason() {
         sessionPrefs.setForcedLogoutReason(null)
@@ -398,6 +404,8 @@ class AuthRepository(
                     syncServerClockFromDto(primaryUser)
                     val session = primaryUser.toSession("SUPABASE")
                     cacheLocalPasswordAccount(session, password)
+                    sessionPrefs.saveCachedSupabaseAuth(session.userId, session.sessionToken, "SUPABASE")
+                    rememberAccountHint(session)
                     sessionPrefs.saveSession(session)
                     return Result.success(session)
                 }
@@ -457,6 +465,8 @@ class AuthRepository(
                                 }
                             }
                             cacheLocalPasswordAccount(session, password)
+                            sessionPrefs.saveCachedSupabaseAuth(session.userId, session.sessionToken, "SUPABASE")
+                            rememberAccountHint(session)
                             sessionPrefs.saveSession(session)
                             return Result.success(session)
                         }
@@ -512,6 +522,7 @@ class AuthRepository(
         )
         dao.upsertLocalAccount(local)
         val session = local.toSession("LOCAL_OFFLINE", UUID.randomUUID().toString())
+        rememberAccountHint(session)
         sessionPrefs.saveSession(session)
         return Result.success(session)
     }
@@ -581,8 +592,17 @@ class AuthRepository(
                     syncServerClockFromDto(user)
                     val session = user.toSession("SUPABASE")
                     cacheLocalPasswordAccount(session, password)
+                    sessionPrefs.saveCachedSupabaseAuth(session.userId, session.sessionToken, "SUPABASE")
+                    rememberAccountHint(session)
                     sessionPrefs.saveSession(session)
                     sessionPrefs.markAdminSetupCompleted()
+                    val cachedAfter = dao.getLocalAccountById(session.userId)
+                    if ((cachedAfter?.pendingQuotesDelta ?: 0) > 0 || !cachedAfter?.pendingQuoteUidsCsv.isNullOrBlank()) {
+                        val synced = refreshCurrentSession().getOrNull()
+                        if (synced != null) {
+                            return Result.success(synced)
+                        }
+                    }
                     return Result.success(session)
                 } else if (errCode in 400..499) {
                     if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
@@ -615,10 +635,22 @@ class AuthRepository(
         if (!cached.isActive) {
             return Result.failure(IllegalStateException("Your account has been suspended by the Admin."))
         }
+        val cachedAuth = sessionPrefs.getCachedSupabaseAuth(cached.id)
+        val restoredSource = if (cachedAuth?.first == "SUPABASE" && cachedAuth.second.isNotBlank()) {
+            "SUPABASE"
+        } else {
+            "LOCAL_OFFLINE"
+        }
+        val restoredToken = if (restoredSource == "SUPABASE") {
+            cachedAuth!!.second
+        } else {
+            UUID.randomUUID().toString()
+        }
         val session = cached.toSession(
-            authSource = "LOCAL_OFFLINE",
-            token = UUID.randomUUID().toString()
+            authSource = restoredSource,
+            token = restoredToken
         )
+        rememberAccountHint(session)
         sessionPrefs.saveSession(session)
         return Result.success(session)
     }
@@ -706,9 +738,12 @@ class AuthRepository(
                         pendingQuotesDelta = remainingPendingCount,
                         pendingQuoteUidsCsv = remainingPendingCsv
                     )
+                    sessionPrefs.saveCachedSupabaseAuth(updated.userId, updated.sessionToken, "SUPABASE")
+                    rememberAccountHint(updated)
                     sessionPrefs.saveSession(updated)
                     return Result.success(updated)
                 } else if (resp.isSuccessful && dto == null) {
+                    sessionPrefs.clearCachedSupabaseAuth(current.userId)
                     sessionPrefs.clearSession()
                     val reason = "Signed out automatically: this account was signed in on another device or access was reset by the App Owner."
                     sessionPrefs.setForcedLogoutReason(reason)
@@ -756,6 +791,7 @@ class AuthRepository(
                 sessionPrefs.saveSession(updated)
                 QuoteReservationOutcome.ReservedOnline(updated)
             } else if (resp.isSuccessful && dto == null) {
+                sessionPrefs.clearCachedSupabaseAuth(current.userId)
                 sessionPrefs.clearSession()
                 val reason = "Signed out automatically: this account was signed in on another device or access was reset by the App Owner."
                 sessionPrefs.setForcedLogoutReason(reason)
@@ -819,9 +855,12 @@ class AuthRepository(
                     syncServerClockFromDto(dto)
                     val updated = dto.toSession("SUPABASE").copy(sessionToken = currentSession.sessionToken)
                     syncCachedAccountMetadata(updated)
+                    sessionPrefs.saveCachedSupabaseAuth(updated.userId, updated.sessionToken, "SUPABASE")
+                    rememberAccountHint(updated)
                     sessionPrefs.saveSession(updated)
                     return Result.success(updated)
                 } else if (resp.isSuccessful && dto == null) {
+                    sessionPrefs.clearCachedSupabaseAuth(currentSession.userId)
                     sessionPrefs.clearSession()
                     val reason = "Signed out automatically: this account was signed in on another device or reset by the App Owner."
                     sessionPrefs.setForcedLogoutReason(reason)
@@ -854,6 +893,7 @@ class AuthRepository(
             businessAddress = businessAddress.trim(),
             lastSyncedEpoch = System.currentTimeMillis()
         )
+        rememberAccountHint(updated)
         sessionPrefs.saveSession(updated)
         return Result.success(updated)
     }
@@ -888,6 +928,7 @@ class AuthRepository(
                         lastSyncedEpoch = System.currentTimeMillis()
                     )
                     cacheLocalPasswordAccount(updated, newPassword)
+                    sessionPrefs.saveCachedSupabaseAuth(updated.userId, updated.sessionToken, "SUPABASE")
                     sessionPrefs.saveSession(updated)
                     Result.success(updated)
                 } else {
@@ -1154,6 +1195,9 @@ class AuthRepository(
             businessAddress = cleanBusinessAddress,
             quotesUsedOverride = safeQuotesUsedOverride
         )
+        if (!isActive) {
+            sessionPrefs.clearCachedSupabaseAuth(targetUserId)
+        }
         return Result.success(Unit)
     }
 
@@ -1178,6 +1222,7 @@ class AuthRepository(
                 if (resp.isSuccessful && ok) {
                     val cached = dao.getLocalAccountById(targetUserId)
                     dao.updateLocalDeviceStats(targetUserId, cached?.maxDevices ?: 1, 0)
+                    sessionPrefs.clearCachedSupabaseAuth(targetUserId)
                     return Result.success(Unit)
                 }
                 val rawErr = resp.errorBody()?.string()
@@ -1194,6 +1239,7 @@ class AuthRepository(
         }
         val cached = dao.getLocalAccountById(targetUserId)
         dao.updateLocalDeviceStats(targetUserId, cached?.maxDevices ?: 1, 0)
+        sessionPrefs.clearCachedSupabaseAuth(targetUserId)
         return Result.success(Unit)
     }
 
@@ -1251,6 +1297,7 @@ class AuthRepository(
 
         val (hash, salt) = hashPassword(newPassword)
         dao.updateLocalPassword(targetUserId, hash, salt)
+        sessionPrefs.clearCachedSupabaseAuth(targetUserId)
         return Result.success(Unit)
     }
 
@@ -1282,8 +1329,25 @@ class AuthRepository(
         )
     }
 
+    private suspend fun rememberAccountHint(session: UserSession) {
+        if (session.userId.isBlank() || session.email.isBlank()) return
+        sessionPrefs.saveRememberedAccount(
+            RememberedAccountHint(
+                userId = session.userId,
+                email = session.email,
+                fullName = session.fullName,
+                businessName = session.businessName,
+                role = session.role
+            )
+        )
+    }
+
     private suspend fun cacheLocalPasswordAccount(session: UserSession, rawPassword: String) {
         val (hash, salt) = hashPassword(rawPassword)
+        val existing = dao.getLocalAccountById(session.userId)
+        val preservePending = existing != null && session.subscriptionStartEpoch <= existing.subscriptionStartEpoch + 5_000L
+        val preservedDelta = if (preservePending) existing!!.pendingQuotesDelta else 0
+        val preservedCsv = if (preservePending) existing!!.pendingQuoteUidsCsv else ""
         dao.upsertLocalAccount(
             LocalAccountEntity(
                 id = session.userId,
@@ -1299,8 +1363,8 @@ class AuthRepository(
                 subscriptionEndEpoch = session.subscriptionEndEpoch,
                 maxQuotes = session.maxQuotes,
                 quotesUsed = session.quotesUsed,
-                pendingQuotesDelta = 0,
-                pendingQuoteUidsCsv = "",
+                pendingQuotesDelta = preservedDelta,
+                pendingQuoteUidsCsv = preservedCsv,
                 maxDevices = session.maxDevices,
                 activeDevicesCount = session.activeDevicesCount,
                 allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },

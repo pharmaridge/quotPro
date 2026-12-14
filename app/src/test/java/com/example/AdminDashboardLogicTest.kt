@@ -2,10 +2,14 @@
 package com.example
 
 import com.example.data.local.DEFAULT_VERTICALS_CSV
+import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
 import com.example.data.local.computeAuthoritativeNowEpoch
+import com.example.data.local.decodeRememberedAccountHints
+import com.example.data.local.encodeRememberedAccountHints
 import com.example.data.local.parseAllowedVerticalsCsv
+import com.example.data.local.upsertRememberedAccountHint
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.AdminVerticalPreset
@@ -18,6 +22,9 @@ import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.filterManagedAccounts
 import com.example.data.repository.summarizeVerticalDelta
 import com.example.domain.model.TradeType
+import com.example.ui.screens.TradeCategoryGroup
+import com.example.ui.screens.nextProjectStatus
+import com.example.ui.screens.tradeGroupFor
 import com.example.ui.viewmodel.AuthUiState
 import com.example.util.paginateItems
 import org.junit.Assert.assertEquals
@@ -385,5 +392,57 @@ class AdminDashboardLogicTest {
         assertTrue(summary.contains("+2 added"))
         assertTrue(summary.contains("-1 removed"))
         assertTrue(summarizeVerticalDelta(prev, prev).contains("unchanged"))
+    }
+
+    @Test
+    fun rememberedAccountHintsEncodeDecodeAndUpsertSafelyWithoutSecrets() {
+        val h1 = RememberedAccountHint("u1", "Artisan1@Example.com", "Chidi Okafor", "Chidi Glass", "ARTISAN")
+        val h2 = RememberedAccountHint("u2", "eng@example.com", "Ngozi Ade", "Ngozi Civil", "SITE_ENGINEER")
+
+        val merged = upsertRememberedAccountHint(listOf(h1), h2)
+        assertEquals(listOf("u2", "u1"), merged.map { it.userId })
+
+        // Re-upserting u1 updates fields, normalizes email lowercase, and moves to front without duplicating
+        val h1Updated = h1.copy(businessName = "Chidi Aluminum Pro")
+        val deduped = upsertRememberedAccountHint(merged, h1Updated)
+        assertEquals(listOf("u1", "u2"), deduped.map { it.userId })
+        assertEquals("artisan1@example.com", deduped.first().email)
+        assertEquals("Chidi Aluminum Pro", deduped.first().businessName)
+
+        // Caps at maxItems safely
+        val cappedList = (1..12).fold(emptyList<RememberedAccountHint>()) { acc, idx ->
+            upsertRememberedAccountHint(
+                acc,
+                RememberedAccountHint("id$idx", "u$idx@q.test", "User $idx", "Biz $idx", "ARTISAN"),
+                maxItems = 8
+            )
+        }
+        assertEquals(8, cappedList.size)
+        assertEquals("id12", cappedList.first().userId)
+
+        // JSON codec round-trip + malformed JSON resilience
+        val encoded = encodeRememberedAccountHints(deduped)
+        assertFalse(encoded.contains("password", ignoreCase = true))
+        assertFalse(encoded.contains("token", ignoreCase = true))
+        assertEquals(deduped, decodeRememberedAccountHints(encoded))
+        assertTrue(decodeRememberedAccountHints("not-valid-json").isEmpty())
+    }
+
+    @Test
+    fun projectStatusCycleAndGuidedTradeGroupsCoverAllSchemaValues() {
+        assertEquals("IN_PROGRESS", nextProjectStatus("PLANNING"))
+        assertEquals("ON_HOLD", nextProjectStatus("IN_PROGRESS"))
+        assertEquals("COMPLETED", nextProjectStatus("ON_HOLD"))
+        assertEquals("PLANNING", nextProjectStatus("COMPLETED"))
+        assertEquals("PLANNING", nextProjectStatus("UNKNOWN"))
+
+        val grouped = TradeType.entries.groupBy { tradeGroupFor(it) }
+        assertEquals(22, TradeType.entries.size)
+        assertFalse(grouped.containsKey(TradeCategoryGroup.ALL))
+        assertTrue(grouped[TradeCategoryGroup.BUILDING].orEmpty().isNotEmpty())
+        assertTrue(grouped[TradeCategoryGroup.FINISHES].orEmpty().isNotEmpty())
+        assertTrue(grouped[TradeCategoryGroup.MEP_SOLAR].orEmpty().isNotEmpty())
+        assertTrue(grouped[TradeCategoryGroup.OUTDOOR_HIRE].orEmpty().isNotEmpty())
+        assertEquals(22, grouped.values.sumOf { it.size })
     }
 }

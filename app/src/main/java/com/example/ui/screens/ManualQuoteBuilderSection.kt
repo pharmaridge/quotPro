@@ -1,6 +1,7 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MiscellaneousServices
 import androidx.compose.material.icons.filled.PersonAdd
@@ -81,6 +84,7 @@ fun ManualQuoteBuilderContent(
     var showServicePicker by remember { mutableStateOf(false) }
     var projectFilterQuery by remember { mutableStateOf("") }
     var customerFilterQuery by remember { mutableStateOf("") }
+    var scopeExpanded by remember { mutableStateOf(false) }
 
     val stageNames = remember(state.selectedTrade, state.workCategory) {
         manualStageNamesFor(state.selectedTrade, state.workCategory)
@@ -309,58 +313,91 @@ fun ManualQuoteBuilderContent(
             }
 
             HorizontalDivider()
-            Text("Quotation Scope & Trade", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable { scopeExpanded = !scopeExpanded }
+                    .testTag("manual_toggle_scope_btn"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteExecutionMode.LABOR_ONLY).forEach { mode ->
-                    FilterChip(
-                        selected = state.executionMode == mode,
-                        onClick = { onUpdateState { it.copy(executionMode = mode) } },
-                        label = { Text(mode.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("manual_mode_${mode.name.lowercase()}")
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Quotation Scope & Trade",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} • ${state.workCategory.shortLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Icon(
+                    imageVector = if (scopeExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (scopeExpanded) "Hide scope options" else "Change trade or work type"
+                )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QuoteWorkCategory.entries.forEach { category ->
-                    FilterChip(
-                        selected = state.workCategory == category,
-                        onClick = { onUpdateState { it.copy(workCategory = category) } },
-                        label = { Text(category.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("manual_category_${category.name.lowercase()}")
-                    )
-                }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(enabledTrades, key = { it.name }) { trade ->
-                    val accent = TradeAccentColor(trade)
-                    FilterChip(
-                        selected = state.selectedTrade == trade,
-                        onClick = { onSelectTrade(trade) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = tradeIconFor(trade),
-                                contentDescription = null,
-                                tint = if (state.selectedTrade == trade) MaterialTheme.colorScheme.primary else accent,
-                                modifier = Modifier.size(16.dp)
+            AnimatedVisibility(visible = scopeExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteExecutionMode.LABOR_ONLY).forEach { mode ->
+                            FilterChip(
+                                selected = state.executionMode == mode,
+                                onClick = { onUpdateState { it.copy(executionMode = mode) } },
+                                label = { Text(mode.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("manual_mode_${mode.name.lowercase()}")
                             )
-                        },
-                        label = { Text(trade.shortTitle) },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("manual_trade_${trade.name.lowercase()}")
-                    )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        QuoteWorkCategory.entries.forEach { category ->
+                            FilterChip(
+                                selected = state.workCategory == category,
+                                onClick = { onUpdateState { it.copy(workCategory = category) } },
+                                label = { Text(category.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("manual_category_${category.name.lowercase()}")
+                            )
+                        }
+                    }
+                    if (enabledTrades.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(enabledTrades, key = { it.name }) { trade ->
+                                val accent = TradeAccentColor(trade)
+                                FilterChip(
+                                    selected = state.selectedTrade == trade,
+                                    onClick = { onSelectTrade(trade) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = tradeIconFor(trade),
+                                            contentDescription = null,
+                                            tint = if (state.selectedTrade == trade) MaterialTheme.colorScheme.primary else accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = { Text(trade.shortTitle) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("manual_trade_${trade.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

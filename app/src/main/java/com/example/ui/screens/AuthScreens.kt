@@ -1,9 +1,13 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,12 +26,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.PasswordOutlinedTextField
+import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.viewmodel.AuthUiState
@@ -40,7 +47,8 @@ fun AuthGateScreen(
     onBootstrapAdmin: (String, String, String, String, String, String) -> Unit,
     onClearMessages: () -> Unit,
     onDismissForcedLogout: () -> Unit = {},
-    onRecheckSetup: () -> Unit = {}
+    onRecheckSetup: () -> Unit = {},
+    onRemoveRememberedAccount: (String) -> Unit = {}
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -371,10 +379,86 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Log in with the credentials set up by the Quote Ridge Admin. Artisans & Engineers print PDFs with their own personal business branding and \"Powered by Quote Ridge\".",
+                                text = "Log in with the credentials set up by the Quote Ridge Admin. Once signed in, you can also sign back in offline on this phone.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            if (uiState.rememberedAccounts.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Saved for Offline Sign-In (tap to fill email)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(uiState.rememberedAccounts, key = { it.userId }) { hint ->
+                                            val isSelected = email.trim().equals(hint.email, ignoreCase = true)
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                                },
+                                                border = BorderStroke(
+                                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                                ),
+                                                modifier = Modifier
+                                                    .widthIn(min = 170.dp, max = 240.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        email = hint.email
+                                                        password = ""
+                                                    }
+                                                    .testTag("remembered_account_chip_${hint.userId}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        Text(
+                                                            text = hint.fullName.ifBlank { hint.email },
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = hint.businessName.ifBlank { hint.email },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        StatusPill(
+                                                            text = hint.roleDisplayLabel(),
+                                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { onRemoveRememberedAccount(hint.userId) },
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("remove_remembered_${hint.userId}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Close,
+                                                            contentDescription = "Forget saved account",
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = email,
@@ -425,6 +509,7 @@ fun SubscriptionExpiredScreen(
     session: UserSession,
     nowEpoch: Long = System.currentTimeMillis(),
     clockTampered: Boolean = false,
+    pendingOfflineSyncCount: Int = 0,
     isLoading: Boolean,
     errorMessage: String? = null,
     successMessage: String? = null,
@@ -525,6 +610,15 @@ fun SubscriptionExpiredScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (reason == SubscriptionBlockReason.QUOTA_REACHED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
+                            if (pendingOfflineSyncCount > 0) {
+                                Text(
+                                    text = "$pendingOfflineSyncCount offline quote usage record(s) queued — tap Refresh Subscription Status when online to sync.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.testTag("expired_pending_sync_notice")
+                                )
+                            }
                         }
                     }
 

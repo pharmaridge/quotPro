@@ -13,25 +13,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +59,42 @@ import com.example.domain.model.TradeType
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.ui.components.tradeIconFor
+
+enum class TradeCategoryGroup(val label: String) {
+    ALL("All"),
+    BUILDING("Building"),
+    FINISHES("Finishes"),
+    MEP_SOLAR("MEP & Solar"),
+    OUTDOOR_HIRE("Outdoor & Hire")
+}
+
+internal fun tradeGroupFor(trade: TradeType): TradeCategoryGroup = when (trade) {
+    TradeType.EXCAVATION_CONCRETE,
+    TradeType.BLOCKWORK,
+    TradeType.IRON_BENDING,
+    TradeType.ROOFING_WOOD,
+    TradeType.PLASTERING,
+    TradeType.WELDING,
+    TradeType.ALUMINUM -> TradeCategoryGroup.BUILDING
+
+    TradeType.PAINTING,
+    TradeType.TILING,
+    TradeType.POP,
+    TradeType.CABINETRY_JOINERY,
+    TradeType.GLASS_CUBICLES -> TradeCategoryGroup.FINISHES
+
+    TradeType.ELECTRICAL,
+    TradeType.PLUMBING,
+    TradeType.BOREHOLE_WATER,
+    TradeType.SOLAR,
+    TradeType.HVAC_AC,
+    TradeType.SECURITY_CCTV,
+    TradeType.SMART_ACCESS -> TradeCategoryGroup.MEP_SOLAR
+
+    TradeType.INTERLOCK,
+    TradeType.LANDSCAPING,
+    TradeType.SCAFFOLD_RENTAL -> TradeCategoryGroup.OUTDOOR_HIRE
+}
 
 @Composable
 fun GuidedDraftWizardSection(
@@ -97,6 +145,9 @@ fun GuidedDraftWizardSection(
 
         when (guidedStep) {
             0 -> {
+                var tradeQuery by remember { mutableStateOf("") }
+                var selectedGroup by remember { mutableStateOf(TradeCategoryGroup.ALL) }
+
                 Text(
                     text = "What type of work is this?",
                     style = MaterialTheme.typography.headlineSmall,
@@ -108,23 +159,109 @@ fun GuidedDraftWizardSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                val rows = enabledTrades.chunked(2)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rows.forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            pair.forEach { trade ->
-                                GuidedTradeGridCard(
-                                    trade = trade,
-                                    isSelected = trade == selectedTrade,
-                                    onClick = { onSelectTradeAndNext(trade) },
-                                    modifier = Modifier.weight(1f)
-                                )
+                if (enabledTrades.size > 6) {
+                    val availableGroups = remember(enabledTrades) {
+                        val present = enabledTrades.map { tradeGroupFor(it) }.toSet()
+                        listOf(TradeCategoryGroup.ALL) + TradeCategoryGroup.entries.filter {
+                            it != TradeCategoryGroup.ALL && it in present
+                        }
+                    }
+                    OutlinedTextField(
+                        value = tradeQuery,
+                        onValueChange = { tradeQuery = it },
+                        placeholder = { Text("Search trade (e.g. Painting, Roofing, Solar)...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = if (tradeQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { tradeQuery = "" },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear trade search")
+                                }
                             }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
+                        } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guided_trade_search_input")
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(availableGroups, key = { it.name }) { group ->
+                            FilterChip(
+                                selected = selectedGroup == group,
+                                onClick = { selectedGroup = group },
+                                label = { Text(group.label) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("guided_trade_group_${group.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                val filteredTrades = remember(enabledTrades, tradeQuery, selectedGroup) {
+                    val q = tradeQuery.trim()
+                    enabledTrades.filter { trade ->
+                        val matchesGroup = selectedGroup == TradeCategoryGroup.ALL || tradeGroupFor(trade) == selectedGroup
+                        val matchesQuery = q.isEmpty() ||
+                            trade.shortTitle.contains(q, ignoreCase = true) ||
+                            trade.title.contains(q, ignoreCase = true) ||
+                            trade.subtitle.contains(q, ignoreCase = true)
+                        matchesGroup && matchesQuery
+                    }
+                }
+
+                if (filteredTrades.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "No matching trade found.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    tradeQuery = ""
+                                    selectedGroup = TradeCategoryGroup.ALL
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text("Show All")
+                            }
+                        }
+                    }
+                } else {
+                    val rows = filteredTrades.chunked(2)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { trade ->
+                                    GuidedTradeGridCard(
+                                        trade = trade,
+                                        isSelected = trade == selectedTrade,
+                                        onClick = { onSelectTradeAndNext(trade) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }

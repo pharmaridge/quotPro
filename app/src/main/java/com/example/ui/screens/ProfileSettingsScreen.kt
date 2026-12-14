@@ -335,7 +335,8 @@ fun ProfileSettingsScreen(
 
             OfflineStorageBanner(
                 isSupabaseConfigured = isSupabaseConfigured,
-                pendingOfflineSyncCount = pendingOfflineSyncCount
+                pendingOfflineSyncCount = pendingOfflineSyncCount,
+                onSyncNow = if (pendingOfflineSyncCount > 0) onSyncProfile else null
             )
 
             Surface(

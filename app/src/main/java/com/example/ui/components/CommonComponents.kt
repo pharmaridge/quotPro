@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.AcUnit
@@ -265,6 +266,7 @@ fun StatusPill(
 fun OfflineStorageBanner(
     isSupabaseConfigured: Boolean,
     pendingOfflineSyncCount: Int = 0,
+    onSyncNow: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -284,7 +286,10 @@ fun OfflineStorageBanner(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = if (isSupabaseConfigured) {
                         "Offline-first: Quotes stay strictly on this device. Account & subscription sync via Supabase."
@@ -302,6 +307,19 @@ fun OfflineStorageBanner(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("pending_offline_sync_notice")
                     )
+                }
+            }
+            if (pendingOfflineSyncCount > 0 && onSyncNow != null) {
+                FilledTonalButton(
+                    onClick = onSyncNow,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("offline_banner_sync_btn")
+                ) {
+                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Sync")
                 }
             }
         }
