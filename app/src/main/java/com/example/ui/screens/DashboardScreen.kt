@@ -181,8 +181,6 @@ fun DashboardScreen(
         onShowWorkspaceDirectoryChange?.invoke(value)
     }
     var activeTab by remember { mutableStateOf(DashboardWorkspaceTab.QUOTES) }
-    var quickMode by remember { mutableStateOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) }
-    var quickCategory by remember { mutableStateOf(QuoteWorkCategory.CONSTRUCTION) }
 
     BackHandler(enabled = activeShowWorkspace) {
         setShowWorkspace(false)
@@ -871,7 +869,14 @@ fun DashboardScreen(
                                         )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(
-                                                onClick = { onCreateQuote(trade, proj, quickMode, quickCategory) },
+                                                onClick = {
+                                                    onCreateQuote(
+                                                        trade,
+                                                        proj,
+                                                        QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+                                                        QuoteWorkCategory.CONSTRUCTION
+                                                    )
+                                                },
                                                 modifier = Modifier.minimumInteractiveComponentSize()
                                             ) {
                                                 Icon(Icons.Default.AddCircleOutline, contentDescription = "Add quote to project")
@@ -1032,7 +1037,12 @@ fun DashboardScreen(
                                             IconButton(
                                                 onClick = {
                                                     val trade = enabledTrades.firstOrNull() ?: TradeType.ALUMINUM
-                                                    onCreateQuoteForCustomer(c, trade, quickMode, quickCategory)
+                                                    onCreateQuoteForCustomer(
+                                                        c,
+                                                        trade,
+                                                        QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+                                                        QuoteWorkCategory.CONSTRUCTION
+                                                    )
                                                 },
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()

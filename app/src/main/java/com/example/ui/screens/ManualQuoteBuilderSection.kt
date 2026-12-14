@@ -1,7 +1,6 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,8 +15,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MiscellaneousServices
 import androidx.compose.material.icons.filled.PersonAdd
@@ -37,11 +34,8 @@ import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.CustomerProfileEntity
 import com.example.data.local.MaterialRateEntity
 import com.example.data.local.ProjectWithQuotations
-import com.example.data.local.UserSession
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.ManualDraftRow
-import com.example.domain.model.QuoteExecutionMode
-import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.StageEstimateDraft
 import com.example.domain.model.TradeType
 import com.example.domain.model.applyManualTotalPrice
@@ -51,21 +45,16 @@ import com.example.domain.model.manualStageNamesFor
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.PaymentTermsPresetStrip
 import com.example.ui.components.StatusPill
-import com.example.ui.components.TradeAccentColor
-import com.example.ui.components.tradeIconFor
 import com.example.ui.viewmodel.QuoteBuilderState
 import com.example.util.Formatters
 
 @Composable
 fun ManualQuoteBuilderContent(
-    session: UserSession,
     state: QuoteBuilderState,
-    enabledTrades: List<TradeType>,
     savedCustomers: List<CustomerProfileEntity>,
     savedProjects: List<ProjectWithQuotations>,
     marketRates: List<MaterialRateEntity>,
     availableServices: List<ArtisanServiceEntity>,
-    onSelectTrade: (TradeType) -> Unit,
     onSelectCustomer: (CustomerProfileEntity) -> Unit,
     onSelectProject: (ProjectWithQuotations?) -> Unit,
     onQuickAddClient: () -> Unit,
@@ -84,7 +73,6 @@ fun ManualQuoteBuilderContent(
     var showServicePicker by remember { mutableStateOf(false) }
     var projectFilterQuery by remember { mutableStateOf("") }
     var customerFilterQuery by remember { mutableStateOf("") }
-    var scopeExpanded by remember { mutableStateOf(false) }
 
     val stageNames = remember(state.selectedTrade, state.workCategory) {
         manualStageNamesFor(state.selectedTrade, state.workCategory)
@@ -310,95 +298,6 @@ fun ManualQuoteBuilderContent(
                         .weight(0.8f)
                         .testTag("manual_workers_input")
                 )
-            }
-
-            HorizontalDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clickable { scopeExpanded = !scopeExpanded }
-                    .testTag("manual_toggle_scope_btn"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = "Quotation Scope & Trade",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} • ${state.workCategory.shortLabel}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = if (scopeExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (scopeExpanded) "Hide scope options" else "Change trade or work type"
-                )
-            }
-            AnimatedVisibility(visible = scopeExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(QuoteExecutionMode.FULL_SUPPLY_AND_WORK, QuoteExecutionMode.LABOR_ONLY).forEach { mode ->
-                            FilterChip(
-                                selected = state.executionMode == mode,
-                                onClick = { onUpdateState { it.copy(executionMode = mode) } },
-                                label = { Text(mode.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("manual_mode_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        QuoteWorkCategory.entries.forEach { category ->
-                            FilterChip(
-                                selected = state.workCategory == category,
-                                onClick = { onUpdateState { it.copy(workCategory = category) } },
-                                label = { Text(category.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("manual_category_${category.name.lowercase()}")
-                            )
-                        }
-                    }
-                    if (enabledTrades.size > 1) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(enabledTrades, key = { it.name }) { trade ->
-                                val accent = TradeAccentColor(trade)
-                                FilterChip(
-                                    selected = state.selectedTrade == trade,
-                                    onClick = { onSelectTrade(trade) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = tradeIconFor(trade),
-                                            contentDescription = null,
-                                            tint = if (state.selectedTrade == trade) MaterialTheme.colorScheme.primary else accent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    label = { Text(trade.shortTitle) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("manual_trade_${trade.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }

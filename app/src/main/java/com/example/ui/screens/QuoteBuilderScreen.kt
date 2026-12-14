@@ -16,13 +16,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -30,7 +29,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,8 +61,6 @@ import com.example.ui.components.EditLineItemFlexibleDialog
 import com.example.ui.components.PaymentTermsPresetStrip
 import com.example.ui.components.QuickSiteServiceDialog
 import com.example.ui.components.StatusPill
-import com.example.ui.components.TradeAccentColor
-import com.example.ui.components.tradeIconFor
 import com.example.ui.viewmodel.QuoteBuilderState
 import com.example.util.Formatters
 
@@ -196,7 +193,7 @@ fun QuoteBuilderScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} (${state.workCategory.shortLabel}) • ${state.draftingMode.shortLabel}",
+                                text = state.selectedTrade.shortTitle,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -211,6 +208,23 @@ fun QuoteBuilderScreen(
                         modifier = Modifier.testTag("builder_back_btn")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (!state.showGuidedEntry) {
+                        IconButton(
+                            onClick = {
+                                onUpdateState {
+                                    it.copy(
+                                        showGuidedEntry = true,
+                                        guidedStep = if (enabledTrades.size <= 1) 1 else 0
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("reopen_quick_guide_btn")
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = "Change setup")
+                        }
                     }
                 }
             )
@@ -349,24 +363,6 @@ fun QuoteBuilderScreen(
                         }
                     )
                 } else {
-                CompactQuoteModeBar(
-                    selectedTrade = state.selectedTrade,
-                    executionMode = state.executionMode,
-                    workCategory = state.workCategory,
-                    draftingMode = state.draftingMode,
-                    canCopyAutoItems = !isManualMode && !state.editableDraft?.lineItems.isNullOrEmpty(),
-                    onOpenQuickGuide = {
-                        onUpdateState {
-                            it.copy(
-                                showGuidedEntry = true,
-                                guidedStep = if (enabledTrades.size <= 1) 1 else 0
-                            )
-                        }
-                    },
-                    onSelectMode = { mode -> onSwitchDraftingMode(mode, false) },
-                    onCopyAutoToManual = { onSwitchDraftingMode(QuoteDraftingMode.MANUAL, true) }
-                )
-
                 if (isRevising) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -390,7 +386,7 @@ fun QuoteBuilderScreen(
                                 )
                                 Text(
                                     text = when {
-                                        isManualMode -> "Manual rows preserved (does not use another quote slot)."
+                                        isManualMode -> "Entered rows preserved (does not use another quote slot)."
                                         state.duplicatedDraftBase != null -> "Saved line items preserved (does not use another quote slot)."
                                         else -> "Recalculating live from measurements."
                                     },
@@ -416,14 +412,11 @@ fun QuoteBuilderScreen(
 
                 if (isManualMode) {
                     ManualQuoteBuilderContent(
-                        session = session,
                         state = state,
-                        enabledTrades = enabledTrades,
                         savedCustomers = savedCustomers,
                         savedProjects = savedProjects,
                         marketRates = marketRates,
                         availableServices = availableServices,
-                        onSelectTrade = onSelectTrade,
                         onSelectCustomer = onSelectCustomer,
                         onSelectProject = onSelectProject,
                         onQuickAddClient = { showQuickClientDialog = true },
@@ -447,13 +440,10 @@ fun QuoteBuilderScreen(
                     )
 
                     when (activeAutoStep) {
-                        AutoGuideStep.CLIENT_SITE -> BuilderStepOneClientAndMode(
-                            session = session,
+                        AutoGuideStep.CLIENT_SITE -> BuilderStepOneClientCard(
                             state = state,
-                            enabledTrades = enabledTrades,
                             savedCustomers = savedCustomers,
                             savedProjects = savedProjects,
-                            onSelectTrade = onSelectTrade,
                             onSelectCustomer = onSelectCustomer,
                             onSelectProject = onSelectProject,
                             onQuickAddClient = { showQuickClientDialog = true },
@@ -663,13 +653,10 @@ private val BUILDER_ITEM_CATEGORY_OPTIONS = listOf(
 )
 
 @Composable
-private fun BuilderStepOneClientAndMode(
-    session: UserSession,
+private fun BuilderStepOneClientCard(
     state: QuoteBuilderState,
-    enabledTrades: List<TradeType>,
     savedCustomers: List<CustomerProfileEntity>,
     savedProjects: List<ProjectWithQuotations>,
-    onSelectTrade: (TradeType) -> Unit,
     onSelectCustomer: (CustomerProfileEntity) -> Unit,
     onSelectProject: (ProjectWithQuotations?) -> Unit,
     onQuickAddClient: () -> Unit,
@@ -678,7 +665,6 @@ private fun BuilderStepOneClientAndMode(
 ) {
     var projectQuery by remember { mutableStateOf("") }
     var clientQuery by remember { mutableStateOf("") }
-    var scopeExpanded by remember { mutableStateOf(false) }
 
     val filteredProjects = remember(savedProjects, projectQuery) {
         val q = projectQuery.trim()
@@ -696,7 +682,6 @@ private fun BuilderStepOneClientAndMode(
         }
     }
 
-    // 1. Primary Client & Job Details Card (Always Visible First)
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -856,166 +841,6 @@ private fun BuilderStepOneClientAndMode(
             )
         }
     }
-
-    // 2. Collapsible Trade, Scope & Detail Level Card (Non-Blocking)
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clickable { scopeExpanded = !scopeExpanded }
-                    .testTag("builder_step1_tab_trade"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = "Trade, Quote Scope & Detail Level",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${state.selectedTrade.shortTitle} • ${state.executionMode.shortLabel} • ${state.practitionerTier.shortLabel}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = if (scopeExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (scopeExpanded) "Collapse quote scope options" else "Expand quote scope options"
-                )
-            }
-
-            AnimatedVisibility(visible = scopeExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider()
-                    Text("1. How Are You Quoting?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    val primaryModes = listOf(
-                        QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-                        QuoteExecutionMode.LABOR_ONLY
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        primaryModes.forEach { mode ->
-                            val selected = state.executionMode == mode
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onUpdateState { it.copy(executionMode = mode) } },
-                                label = { Text(mode.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("mode_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
-                    Text(
-                        text = state.executionMode.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Text("2. Work Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        QuoteWorkCategory.entries.forEach { category ->
-                            val selected = state.workCategory == category
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onUpdateState { it.copy(workCategory = category) } },
-                                label = { Text(category.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("category_${category.name.lowercase()}")
-                            )
-                        }
-                    }
-                    Text(
-                        text = state.workCategory.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    HorizontalDivider()
-                    Text("Quotation Detail Level (Artisan / Engineer)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PractitionerTier.entries.forEach { tier ->
-                            FilterChip(
-                                selected = state.practitionerTier == tier,
-                                onClick = { onUpdateState { it.copy(practitionerTier = tier) } },
-                                label = { Text(tier.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("tier_${tier.name.lowercase()}")
-                            )
-                        }
-                    }
-                    Text(
-                        text = state.practitionerTier.siteNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    if (enabledTrades.size > 1) {
-                        HorizontalDivider()
-                        Text("Choose Type of Work", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(enabledTrades) { trade ->
-                                val accent = TradeAccentColor(trade)
-                                FilterChip(
-                                    selected = state.selectedTrade == trade,
-                                    onClick = { onSelectTrade(trade) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = tradeIconFor(trade),
-                                            contentDescription = null,
-                                            tint = if (state.selectedTrade == trade) MaterialTheme.colorScheme.primary else accent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    label = { Text(trade.shortTitle) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("builder_trade_${trade.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = "PDF Branding: ${session.businessName} (${session.fullName}) • Footer: Powered by Quote Ridge",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        )
-    }
 }
 
 @Composable
@@ -1054,6 +879,35 @@ private fun BuilderAutoTradeStepCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
+            if (isMaintenance || subTabFilter == 0) {
+                Text(
+                    text = "Quotation Detail Level (Artisan / Engineer)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PractitionerTier.entries.forEach { tier ->
+                        FilterChip(
+                            selected = state.practitionerTier == tier,
+                            onClick = { onUpdateState { it.copy(practitionerTier = tier) } },
+                            label = { Text(tier.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("tier_${tier.name.lowercase()}")
+                        )
+                    }
+                }
+                Text(
+                    text = state.practitionerTier.siteNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                HorizontalDivider()
+            }
             if (isMaintenance) {
                 MaintenanceConfigSection(
                     tradeType = state.selectedTrade,

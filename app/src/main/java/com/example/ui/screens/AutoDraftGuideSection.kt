@@ -22,18 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,11 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.domain.model.QuoteDraftingMode
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.StageEstimateDraft
-import com.example.domain.model.TradeType
 import com.example.ui.components.StatusPill
 
 enum class AutoGuideStep(
@@ -139,108 +131,6 @@ fun autoStepTag(step: AutoGuideStep, index: Int, lastIndex: Int): String = when 
     index == lastIndex -> "builder_step_2"
     step == AutoGuideStep.SPECS_AND_GRADE || step == AutoGuideStep.FAULTS_AND_SCOPE -> "builder_step_1"
     else -> "builder_step_${step.name.lowercase()}"
-}
-
-@Composable
-fun CompactQuoteModeBar(
-    selectedTrade: TradeType,
-    executionMode: QuoteExecutionMode,
-    workCategory: QuoteWorkCategory,
-    draftingMode: QuoteDraftingMode,
-    canCopyAutoItems: Boolean,
-    onOpenQuickGuide: () -> Unit,
-    onSelectMode: (QuoteDraftingMode) -> Unit,
-    onCopyAutoToManual: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = "${selectedTrade.shortTitle} • ${executionMode.shortLabel}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${workCategory.shortLabel} • ${draftingMode.shortLabel}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenQuickGuide,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("reopen_quick_guide_btn")
-                ) {
-                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Change Trade", maxLines = 1)
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = draftingMode == QuoteDraftingMode.AUTO,
-                    onClick = { onSelectMode(QuoteDraftingMode.AUTO) },
-                    leadingIcon = {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                    },
-                    label = { Text("Auto Calculate", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("draft_mode_auto")
-                )
-                FilterChip(
-                    selected = draftingMode == QuoteDraftingMode.MANUAL,
-                    onClick = { onSelectMode(QuoteDraftingMode.MANUAL) },
-                    leadingIcon = {
-                        Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
-                    },
-                    label = { Text("Manual Input", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("draft_mode_manual")
-                )
-            }
-
-            if (canCopyAutoItems) {
-                TextButton(
-                    onClick = onCopyAutoToManual,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("copy_auto_to_manual_btn")
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Copy Auto BOQ rows into Manual Input")
-                }
-            }
-        }
-    }
 }
 
 @Composable
