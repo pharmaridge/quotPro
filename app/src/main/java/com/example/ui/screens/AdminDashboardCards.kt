@@ -213,14 +213,15 @@ fun AdminSearchAndFilterBar(
 @Composable
 fun RegisteredAccountCard(
     user: ManagedUserAccount,
+    nowEpoch: Long = System.currentTimeMillis(),
     isBusy: Boolean,
     onToggleActive: (Boolean) -> Unit,
     onQuickExtend30Days: () -> Unit,
     onOpenManage: () -> Unit,
     onOpenResetPassword: () -> Unit = {}
 ) {
-    val accountStatus = user.status()
-    val daysLeft = user.daysRemaining()
+    val accountStatus = user.status(nowEpoch)
+    val daysLeft = user.daysRemaining(nowEpoch)
     val isBlockedStatus = accountStatus == AdminAccountStatus.SUSPENDED ||
         accountStatus == AdminAccountStatus.EXPIRED ||
         accountStatus == AdminAccountStatus.QUOTA_REACHED
@@ -340,14 +341,14 @@ fun RegisteredAccountCard(
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = if (user.isExpired()) {
+                            text = if (user.isExpired(nowEpoch)) {
                                 "Expired ${Formatters.formatDate(user.subscriptionEndEpoch)} (started ${Formatters.formatDate(user.subscriptionStartEpoch)})"
                             } else {
                                 "Started ${Formatters.formatDate(user.subscriptionStartEpoch)} • Ends ${Formatters.formatDate(user.subscriptionEndEpoch)} (${daysLeft}d left)"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (user.isExpired()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            color = if (user.isExpired(nowEpoch)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (user.maxQuotes < 0) {
@@ -365,6 +366,23 @@ fun RegisteredAccountCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (user.customPlanPriceNgn != null) {
+                            Text(
+                                text = "Agreed Fee: ${Formatters.formatNaira(user.customPlanPriceNgn)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (user.adminNotes.isNotBlank()) {
+                            Text(
+                                text = "Note: ${user.adminNotes}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

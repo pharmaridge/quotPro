@@ -21,9 +21,10 @@ import kotlinx.coroutines.launch
         ProjectStageEntity::class,
         MaterialRateEntity::class,
         ArtisanServiceEntity::class,
-        LocalAccountEntity::class
+        LocalAccountEntity::class,
+        PlatformSettingsEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -248,6 +249,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `customPlanPriceNgn` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `adminNotes` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `platform_settings` (
+                        `id` INTEGER NOT NULL PRIMARY KEY,
+                        `ownerContactPhone` TEXT NOT NULL,
+                        `ownerWhatsAppNumber` TEXT NOT NULL,
+                        `ownerBankName` TEXT NOT NULL,
+                        `ownerAccountNumber` TEXT NOT NULL,
+                        `ownerAccountName` TEXT NOT NULL,
+                        `ownerPaymentInstructions` TEXT NOT NULL,
+                        `ratePerDayNgn` REAL NOT NULL,
+                        `ratePerVerticalNgn` REAL NOT NULL,
+                        `ratePerQuoteNgn` REAL NOT NULL,
+                        `quotesPerRateUnit` INTEGER NOT NULL,
+                        `updatedAtEpoch` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -267,7 +293,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_9_10,
                         MIGRATION_10_11,
                         MIGRATION_11_12,
-                        MIGRATION_12_13
+                        MIGRATION_12_13,
+                        MIGRATION_13_14
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

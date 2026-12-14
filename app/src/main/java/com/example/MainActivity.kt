@@ -137,10 +137,12 @@ class MainActivity : ComponentActivity() {
                             nowEpoch = nowEpoch,
                             clockTampered = isClockTampered,
                             pendingOfflineSyncCount = authUiState.pendingOfflineSyncCount,
+                            paymentConfig = authUiState.paymentConfig,
                             isLoading = authUiState.isLoading,
                             errorMessage = authUiState.errorMessage,
                             successMessage = authUiState.successMessage,
                             onRefresh = authViewModel::refreshProfile,
+                            onRefreshPaymentSettings = authViewModel::refreshSubscriptionSettings,
                             onClearMessages = authViewModel::clearMessages,
                             onLogout = authViewModel::logout
                         )
@@ -341,6 +343,8 @@ private fun AuthenticatedAppShell(
                             customersWithQuotations = customersWithQuotations,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             pendingOfflineSyncCount = authUiState.pendingOfflineSyncCount,
+                            paymentConfig = authUiState.paymentConfig,
+                            onRefreshPaymentSettings = authViewModel::refreshSubscriptionSettings,
                             showWorkspaceDirectory = showWorkspaceDirectory,
                             onShowWorkspaceDirectoryChange = { showWorkspaceDirectory = it },
                             onSyncPendingQuotes = authViewModel::refreshProfile,
@@ -352,7 +356,13 @@ private fun AuthenticatedAppShell(
                                         project = project
                                     )
                                 } else {
-                                    quoteViewModel.startNewQuote(trade, null, mode, workCategory)
+                                    quoteViewModel.startNewQuote(
+                                        tradeType = trade,
+                                        project = null,
+                                        mode = mode,
+                                        workCategory = workCategory,
+                                        allowedTrades = session.enabledTrades()
+                                    )
                                 }
                                 navController.navigate(Routes.QUOTE_BUILDER)
                             },
@@ -371,7 +381,7 @@ private fun AuthenticatedAppShell(
                             },
                             onDeleteQuote = quoteViewModel::deleteQuote,
                             onReviseQuote = { details ->
-                                if (quoteViewModel.openSavedQuoteForEdit(details)) {
+                                if (quoteViewModel.openSavedQuoteForEdit(details, session, nowEpoch, isClockTampered)) {
                                     navController.navigate(Routes.QUOTE_BUILDER)
                                 }
                             },
@@ -449,9 +459,14 @@ private fun AuthenticatedAppShell(
                                         businessName = payload.businessName,
                                         businessPhone = payload.businessPhone,
                                         businessAddress = payload.businessAddress,
-                                        quotesUsedOverride = payload.quotesUsedOverride
+                                        quotesUsedOverride = payload.quotesUsedOverride,
+                                        customPlanPriceNgn = payload.customPlanPriceNgn,
+                                        clearCustomPlanPrice = payload.clearCustomPlanPrice,
+                                        adminNotes = payload.adminNotes
                                     )
                                 },
+                                onUpdatePaymentSettings = authViewModel::updateSubscriptionSettings,
+                                onRefreshPaymentSettings = authViewModel::refreshSubscriptionSettings,
                                 onResetUserPassword = authViewModel::resetManagedUserPassword,
                                 onRevokeUserDevices = authViewModel::revokeManagedUserDevices
                             )
@@ -465,10 +480,20 @@ private fun AuthenticatedAppShell(
                             themeMode = themeMode,
                             quoteCount = quotations.size,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
-                            isSyncing = authUiState.isLoading,
+                            isSyncing = authUiState.isLoading || authUiState.isUpdatingPaymentSettings,
                             pendingOfflineSyncCount = authUiState.pendingOfflineSyncCount,
+                            paymentConfig = authUiState.paymentConfig,
                             onChangeThemeMode = onChangeThemeMode,
                             onSyncProfile = authViewModel::refreshProfile,
+                            onRefreshPaymentSettings = authViewModel::refreshSubscriptionSettings,
+                            onOpenAdminOwnerSettings = if (session.isAdmin) {
+                                {
+                                    navController.navigate(Routes.ADMIN_USERS) {
+                                        popUpTo(startDestination) { saveState = true }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            } else null,
                             onUpdateBranding = authViewModel::updateMyBranding,
                             onChangePassword = authViewModel::changeMyPassword,
                             onLogout = authViewModel::logout
@@ -484,6 +509,7 @@ private fun AuthenticatedAppShell(
                             availableServices = artisanServices,
                             onBack = { navController.popBackStack() },
                             onSelectTrade = { trade ->
+                                if (!session.supportsTrade(trade)) return@QuoteBuilderScreen
                                 quoteViewModel.updateBuilder {
                                     it.copy(
                                         selectedTrade = trade,
@@ -493,7 +519,9 @@ private fun AuthenticatedAppShell(
                                 }
                             },
                             onSelectCustomer = quoteViewModel::selectSavedCustomer,
-                            onSelectProject = quoteViewModel::selectSavedProject,
+                            onSelectProject = { proj ->
+                                quoteViewModel.selectSavedProject(proj, session.enabledTrades())
+                            },
                             onToggleService = quoteViewModel::toggleArtisanService,
                             onUpdateServiceQty = quoteViewModel::updateServiceQuantity,
                             onUpdateState = quoteViewModel::updateBuilder,
@@ -531,7 +559,8 @@ private fun AuthenticatedAppShell(
                                     tradeCategory = trade,
                                     description = desc,
                                     customerId = customerId,
-                                    startDateEpoch = startEpoch
+                                    startDateEpoch = startEpoch,
+                                    allowedTrades = session.enabledTrades()
                                 )
                             },
                             onQuickAddService = { name, trade, desc, unit, price, days, batchQty ->
@@ -574,7 +603,8 @@ private fun AuthenticatedAppShell(
                                     description = desc,
                                     customerId = customerId,
                                     startDateEpoch = startEpoch,
-                                    status = status
+                                    status = status,
+                                    allowedTrades = session.enabledTrades()
                                 )
                             },
                             onQuickAddServiceWithCategory = { name, tradeCatKey, desc, unit, price, days, batchQty ->
@@ -620,7 +650,7 @@ private fun AuthenticatedAppShell(
                             onGeneratePdf = { quoteViewModel.generatePdfForSelected(context, session) },
                             onPrintPdf = { quoteViewModel.printSelectedQuote(context, session) },
                             onEditInBuilder = { details ->
-                                if (quoteViewModel.openSavedQuoteForEdit(details)) {
+                                if (quoteViewModel.openSavedQuoteForEdit(details, session, nowEpoch, isClockTampered)) {
                                     navController.navigate(Routes.QUOTE_BUILDER)
                                 }
                             },

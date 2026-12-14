@@ -6,10 +6,12 @@ import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminResetPasswordRpcRequest
 import com.example.data.remote.AdminRevokeDevicesRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
+import com.example.data.remote.AdminUpdateSubscriptionSettingsRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
 import com.example.data.remote.ChangeMyPasswordRpcRequest
 import com.example.data.remote.IncrementQuoteUsageRpcRequest
 import com.example.data.remote.LoginRpcRequest
+import com.example.data.remote.PlatformSubscriptionSettingsDto
 import com.example.data.remote.RefreshProfileRpcRequest
 import com.example.data.remote.SupabaseUserDto
 import com.example.data.remote.UpdateBrandingRpcRequest
@@ -335,5 +337,87 @@ class SupabaseRpcSerializationTest {
         assertEquals("Wuse II, Abuja", map["p_business_address"])
         assertEquals(3.0, map["p_max_devices"])
         assertEquals(4.0, map["p_quotes_used_override"])
+    }
+
+    @Test
+    fun ownerPaymentSettingsAndSubscriberNotesSerializeAndDeserializeAccurately() {
+        val req = AdminUpdateSubscriptionSettingsRpcRequest(
+            adminId = "admin-1",
+            sessionToken = "tok-1",
+            ownerContactPhone = "+2348012345678",
+            ownerWhatsAppNumber = "+2348098765432",
+            ownerBankName = "GTBank",
+            ownerAccountNumber = "0123456789",
+            ownerAccountName = "Quote Ridge Nig Ltd",
+            ownerPaymentInstructions = "1. Calculate fee\n2. Pay & send receipt",
+            ratePerDayNgn = 250.0,
+            ratePerVerticalNgn = 1500.0,
+            ratePerQuoteNgn = 2000.0,
+            quotesPerRateUnit = 10
+        )
+        val reqJson = moshi.adapter(AdminUpdateSubscriptionSettingsRpcRequest::class.java).toJson(req)
+        val reqMap = mapAdapter.fromJson(reqJson)!!
+        assertEquals("+2348012345678", reqMap["p_owner_contact_phone"])
+        assertEquals("+2348098765432", reqMap["p_owner_whatsapp_number"])
+        assertEquals("GTBank", reqMap["p_owner_bank_name"])
+        assertEquals("0123456789", reqMap["p_owner_account_number"])
+        assertEquals("Quote Ridge Nig Ltd", reqMap["p_owner_account_name"])
+        assertEquals(250.0, reqMap["p_rate_per_day_ngn"])
+        assertEquals(1500.0, reqMap["p_rate_per_vertical_ngn"])
+        assertEquals(2000.0, reqMap["p_rate_per_quote_ngn"])
+        assertEquals(10.0, reqMap["p_quotes_per_rate_unit"])
+
+        val dtoRaw = """
+            {
+              "owner_contact_phone": "+2348012345678",
+              "owner_whatsapp_number": "+2348098765432",
+              "owner_bank_name": "GTBank",
+              "owner_account_number": "0123456789",
+              "owner_account_name": "Quote Ridge Nig Ltd",
+              "owner_payment_instructions": "1. Transfer\n2. WhatsApp receipt",
+              "rate_per_day_ngn": 250.0,
+              "rate_per_vertical_ngn": 1500.0,
+              "rate_per_quote_ngn": 2000.0,
+              "quotes_per_rate_unit": 10,
+              "updated_at": "2026-12-14T10:00:00Z"
+            }
+        """.trimIndent()
+        val settingsDto = moshi.adapter(PlatformSubscriptionSettingsDto::class.java).fromJson(dtoRaw)!!
+        assertEquals("0123456789", settingsDto.ownerAccountNumber)
+        assertEquals(250.0, settingsDto.ratePerDayNgn, 0.01)
+        assertEquals(10, settingsDto.quotesPerRateUnit)
+
+        val userRaw = """
+            {
+              "id": "u-55",
+              "email": "chidi@quoteridge.app",
+              "full_name": "Chidi",
+              "business_name": "Chidi Works",
+              "role": "ARTISAN",
+              "custom_plan_price_ngn": 15500.0,
+              "admin_notes": "Paid 3 months bank transfer"
+            }
+        """.trimIndent()
+        val userDto = moshi.adapter(SupabaseUserDto::class.java).fromJson(userRaw)!!
+        assertEquals(15500.0, userDto.customPlanPriceNgn!!, 0.01)
+        assertEquals("Paid 3 months bank transfer", userDto.adminNotes)
+
+        val updateSubReq = AdminUpdateSubscriptionRpcRequest(
+            adminId = "admin-1",
+            sessionToken = "tok-1",
+            targetUserId = "u-55",
+            subscriptionEndIso = "2027-03-01T00:00:00Z",
+            maxQuotes = 50,
+            isActive = true,
+            customPlanPriceNgn = 15500.0,
+            clearCustomPlanPrice = false,
+            adminNotes = "Paid via GTBank"
+        )
+        val updateMap = mapAdapter.fromJson(
+            moshi.adapter(AdminUpdateSubscriptionRpcRequest::class.java).toJson(updateSubReq)
+        )!!
+        assertEquals(15500.0, updateMap["p_custom_plan_price_ngn"])
+        assertEquals(false, updateMap["p_clear_custom_plan_price"])
+        assertEquals("Paid via GTBank", updateMap["p_admin_notes"])
     }
 }

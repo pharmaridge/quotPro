@@ -69,7 +69,9 @@ data class AdminCreateUserRpcRequest(
     @Json(name = "p_subscription_end_iso") val subscriptionEndIso: String,
     @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
     @Json(name = "p_allowed_verticals") val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
-    @Json(name = "p_max_devices") val maxDevices: Int = 1
+    @Json(name = "p_max_devices") val maxDevices: Int = 1,
+    @Json(name = "p_custom_plan_price_ngn") val customPlanPriceNgn: Double? = null,
+    @Json(name = "p_admin_notes") val adminNotes: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -88,7 +90,10 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_business_name") val businessName: String? = null,
     @Json(name = "p_business_phone") val businessPhone: String? = null,
     @Json(name = "p_business_address") val businessAddress: String? = null,
-    @Json(name = "p_quotes_used_override") val quotesUsedOverride: Int? = null
+    @Json(name = "p_quotes_used_override") val quotesUsedOverride: Int? = null,
+    @Json(name = "p_custom_plan_price_ngn") val customPlanPriceNgn: Double? = null,
+    @Json(name = "p_clear_custom_plan_price") val clearCustomPlanPrice: Boolean = false,
+    @Json(name = "p_admin_notes") val adminNotes: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -116,6 +121,37 @@ data class IncrementQuoteUsageRpcRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class AdminUpdateSubscriptionSettingsRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_owner_contact_phone") val ownerContactPhone: String = "",
+    @Json(name = "p_owner_whatsapp_number") val ownerWhatsAppNumber: String = "",
+    @Json(name = "p_owner_bank_name") val ownerBankName: String = "",
+    @Json(name = "p_owner_account_number") val ownerAccountNumber: String = "",
+    @Json(name = "p_owner_account_name") val ownerAccountName: String = "",
+    @Json(name = "p_owner_payment_instructions") val ownerPaymentInstructions: String = "",
+    @Json(name = "p_rate_per_day_ngn") val ratePerDayNgn: Double = 0.0,
+    @Json(name = "p_rate_per_vertical_ngn") val ratePerVerticalNgn: Double = 0.0,
+    @Json(name = "p_rate_per_quote_ngn") val ratePerQuoteNgn: Double = 0.0,
+    @Json(name = "p_quotes_per_rate_unit") val quotesPerRateUnit: Int = 1
+)
+
+@JsonClass(generateAdapter = true)
+data class PlatformSubscriptionSettingsDto(
+    @Json(name = "owner_contact_phone") val ownerContactPhone: String? = "",
+    @Json(name = "owner_whatsapp_number") val ownerWhatsAppNumber: String? = "",
+    @Json(name = "owner_bank_name") val ownerBankName: String? = "",
+    @Json(name = "owner_account_number") val ownerAccountNumber: String? = "",
+    @Json(name = "owner_account_name") val ownerAccountName: String? = "",
+    @Json(name = "owner_payment_instructions") val ownerPaymentInstructions: String? = "",
+    @Json(name = "rate_per_day_ngn") val ratePerDayNgn: Double = 0.0,
+    @Json(name = "rate_per_vertical_ngn") val ratePerVerticalNgn: Double = 0.0,
+    @Json(name = "rate_per_quote_ngn") val ratePerQuoteNgn: Double = 0.0,
+    @Json(name = "quotes_per_rate_unit") val quotesPerRateUnit: Int = 1,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class SupabaseUserDto(
     @Json(name = "id") val id: String,
     @Json(name = "email") val email: String,
@@ -133,5 +169,7 @@ data class SupabaseUserDto(
     @Json(name = "allowed_verticals") val allowedVerticals: String? = DEFAULT_VERTICALS_CSV,
     @Json(name = "is_active") val isActive: Boolean = true,
     @Json(name = "session_token") val sessionToken: String? = null,
-    @Json(name = "server_now") val serverNowIso: String? = null
+    @Json(name = "server_now") val serverNowIso: String? = null,
+    @Json(name = "custom_plan_price_ngn") val customPlanPriceNgn: Double? = null,
+    @Json(name = "admin_notes") val adminNotes: String? = ""
 )

@@ -37,6 +37,9 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/admin_create_user")
     suspend fun adminCreateUser(@Body request: AdminCreateUserRpcRequest): Response<List<SupabaseUserDto>>
 
+    @POST("rest/v1/rpc/admin_create_user")
+    suspend fun adminCreateUserWithParams(@Body params: Map<String, @JvmSuppressWildcards Any?>): Response<List<SupabaseUserDto>>
+
     @POST("rest/v1/rpc/admin_update_subscription")
     suspend fun adminUpdateSubscription(@Body request: AdminUpdateSubscriptionRpcRequest): Response<List<SupabaseUserDto>>
 
@@ -51,4 +54,14 @@ interface SupabaseApi {
 
     @POST("rest/v1/rpc/increment_my_quote_usage")
     suspend fun incrementMyQuoteUsage(@Body request: IncrementQuoteUsageRpcRequest): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/get_subscription_payment_settings")
+    suspend fun getSubscriptionPaymentSettings(
+        @Body emptyBody: Map<String, String> = emptyMap()
+    ): Response<List<PlatformSubscriptionSettingsDto>>
+
+    @POST("rest/v1/rpc/admin_update_subscription_settings")
+    suspend fun adminUpdateSubscriptionSettings(
+        @Body request: AdminUpdateSubscriptionSettingsRpcRequest
+    ): Response<List<PlatformSubscriptionSettingsDto>>
 }

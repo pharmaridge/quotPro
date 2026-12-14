@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.RememberedAccountHint
+import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.ManagedUserAccount
@@ -35,7 +36,9 @@ data class AuthUiState(
     val managedUsers: List<ManagedUserAccount> = emptyList(),
     val isAdminBusy: Boolean = false,
     val pendingOfflineSyncCount: Int = 0,
-    val rememberedAccounts: List<RememberedAccountHint> = emptyList()
+    val rememberedAccounts: List<RememberedAccountHint> = emptyList(),
+    val paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
+    val isUpdatingPaymentSettings: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,6 +65,11 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         viewModelScope.launch {
             authRepository.rememberedAccountsFlow.collect { hints ->
                 _uiState.update { it.copy(rememberedAccounts = hints) }
+            }
+        }
+        viewModelScope.launch {
+            authRepository.subscriptionPaymentConfigFlow.collect { config ->
+                _uiState.update { it.copy(paymentConfig = config) }
             }
         }
         viewModelScope.launch {
@@ -209,10 +217,11 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val res = authRepository.refreshCurrentSession()
+            authRepository.refreshSubscriptionPaymentConfig()
             evaluateClockTick()
             res.fold(
                 onSuccess = {
-                    _uiState.update { it.copy(isLoading = false, successMessage = "Account & subscription limits synced.") }
+                    _uiState.update { it.copy(isLoading = false, successMessage = "Account, rates & subscription limits synced.") }
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
@@ -226,7 +235,41 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         if (sessionState.value == null) return
         viewModelScope.launch {
             authRepository.refreshCurrentSession()
+            authRepository.refreshSubscriptionPaymentConfig()
             evaluateClockTick()
+        }
+    }
+
+    fun refreshSubscriptionSettings() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingPaymentSettings = true) }
+            authRepository.refreshSubscriptionPaymentConfig()
+            _uiState.update { it.copy(isUpdatingPaymentSettings = false) }
+        }
+    }
+
+    fun updateSubscriptionSettings(config: SubscriptionPaymentConfig) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingPaymentSettings = true, errorMessage = null, successMessage = null) }
+            authRepository.updateSubscriptionPaymentSettings(current, config).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingPaymentSettings = false,
+                            successMessage = "Owner payment contact, instructions & rates saved."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingPaymentSettings = false,
+                            errorMessage = err.message ?: "Could not save Owner & Rate settings"
+                        )
+                    }
+                }
+            )
         }
     }
 
@@ -303,6 +346,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         val current = sessionState.value ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isAdminBusy = true, errorMessage = null) }
+            authRepository.refreshSubscriptionPaymentConfig()
             authRepository.listManagedUsers(current).fold(
                 onSuccess = { list ->
                     _uiState.update { it.copy(isAdminBusy = false, managedUsers = list) }
@@ -325,7 +369,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         subscriptionEndEpoch: Long,
         maxQuotes: Int,
         maxDevices: Int = 1,
-        allowedVerticals: List<TradeType>
+        allowedVerticals: List<TradeType>,
+        customPlanPriceNgn: Double? = null,
+        adminNotes: String = ""
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -342,7 +388,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 subscriptionEndEpoch = subscriptionEndEpoch,
                 maxQuotes = maxQuotes,
                 maxDevices = maxDevices,
-                allowedVerticals = allowedVerticals
+                allowedVerticals = allowedVerticals,
+                customPlanPriceNgn = customPlanPriceNgn,
+                adminNotes = adminNotes
             ).fold(
                 onSuccess = { created ->
                     _uiState.update {
@@ -375,7 +423,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         businessName: String? = null,
         businessPhone: String? = null,
         businessAddress: String? = null,
-        quotesUsedOverride: Int? = null
+        quotesUsedOverride: Int? = null,
+        customPlanPriceNgn: Double? = null,
+        clearCustomPlanPrice: Boolean = false,
+        adminNotes: String? = null
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -394,7 +445,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 businessName = businessName,
                 businessPhone = businessPhone,
                 businessAddress = businessAddress,
-                quotesUsedOverride = quotesUsedOverride
+                quotesUsedOverride = quotesUsedOverride,
+                customPlanPriceNgn = customPlanPriceNgn,
+                clearCustomPlanPrice = clearCustomPlanPrice,
+                adminNotes = adminNotes
             ).fold(
                 onSuccess = {
                     val limitLabel = when {

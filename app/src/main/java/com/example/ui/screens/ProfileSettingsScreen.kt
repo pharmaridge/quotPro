@@ -36,8 +36,10 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.AppThemeMode
+import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
+import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
@@ -52,9 +54,12 @@ fun ProfileSettingsScreen(
     quoteCount: Int,
     isSupabaseConfigured: Boolean,
     pendingOfflineSyncCount: Int = 0,
+    paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
     isSyncing: Boolean,
     onChangeThemeMode: (AppThemeMode) -> Unit,
     onSyncProfile: () -> Unit,
+    onRefreshPaymentSettings: () -> Unit = onSyncProfile,
+    onOpenAdminOwnerSettings: (() -> Unit)? = null,
     onUpdateBranding: (fullName: String, businessName: String, businessPhone: String, businessAddress: String) -> Unit,
     onChangePassword: (currentPassword: String, newPassword: String) -> Unit = { _, _ -> },
     onLogout: () -> Unit,
@@ -331,6 +336,15 @@ fun ProfileSettingsScreen(
                         }
                     }
                 }
+
+                OwnerPaymentAndRatesCard(
+                    config = paymentConfig,
+                    session = session,
+                    nowEpoch = nowEpoch,
+                    defaultExpandedCalculator = false,
+                    onRefreshSettings = onRefreshPaymentSettings,
+                    onEditOwnerSettings = if (session.isAdmin) onOpenAdminOwnerSettings else null
+                )
             }
 
             OfflineStorageBanner(

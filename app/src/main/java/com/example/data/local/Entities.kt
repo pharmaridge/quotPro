@@ -215,7 +215,25 @@ data class LocalAccountEntity(
     val activeDevicesCount: Int = 1,
     val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     val isActive: Boolean = true,
+    val customPlanPriceNgn: Double? = null,
+    val adminNotes: String = "",
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "platform_settings")
+data class PlatformSettingsEntity(
+    @PrimaryKey val id: Int = 1,
+    val ownerContactPhone: String = "",
+    val ownerWhatsAppNumber: String = "",
+    val ownerBankName: String = "",
+    val ownerAccountNumber: String = "",
+    val ownerAccountName: String = "",
+    val ownerPaymentInstructions: String = "",
+    val ratePerDayNgn: Double = 0.0,
+    val ratePerVerticalNgn: Double = 0.0,
+    val ratePerQuoteNgn: Double = 0.0,
+    val quotesPerRateUnit: Int = 1,
+    val updatedAtEpoch: Long = System.currentTimeMillis()
 )
 
 data class QuotationWithDetails(

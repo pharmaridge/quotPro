@@ -324,16 +324,22 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         project: ProjectEntity? = null,
         mode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
         workCategory: QuoteWorkCategory = QuoteWorkCategory.CONSTRUCTION,
-        draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO
+        draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO,
+        allowedTrades: List<TradeType> = TradeType.entries
     ) {
+        val safeTrade = if (allowedTrades.isEmpty() || tradeType in allowedTrades) {
+            tradeType
+        } else {
+            allowedTrades.first()
+        }
         val normalizedCategory = if (mode == QuoteExecutionMode.MAINTENANCE) QuoteWorkCategory.MAINTENANCE else workCategory
         val normalizedMode = if (mode == QuoteExecutionMode.MAINTENANCE) QuoteExecutionMode.FULL_SUPPLY_AND_WORK else mode
-        val defaultLogistics = defaultLogisticsFor(tradeType, normalizedMode, normalizedCategory)
+        val defaultLogistics = defaultLogisticsFor(safeTrade, normalizedMode, normalizedCategory)
         _builderState.value = QuoteBuilderState(
             showGuidedEntry = false,
             guidedStep = 0,
             draftingMode = draftingMode,
-            selectedTrade = tradeType,
+            selectedTrade = safeTrade,
             executionMode = normalizedMode,
             workCategory = normalizedCategory,
             selectedProjectId = project?.id,
@@ -341,11 +347,11 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             title = project?.title.orEmpty(),
             clientAddress = project?.siteAddress.orEmpty(),
             projectStartDateEpoch = project?.startDateEpoch ?: System.currentTimeMillis(),
-            workerCount = if (normalizedCategory == QuoteWorkCategory.MAINTENANCE) 2 else tradeType.defaultWorkers,
+            workerCount = if (normalizedCategory == QuoteWorkCategory.MAINTENANCE) 2 else safeTrade.defaultWorkers,
             logisticsFee = defaultLogistics,
-            manualRows = defaultManualRowsFor(tradeType, normalizedMode, normalizedCategory),
+            manualRows = defaultManualRowsFor(safeTrade, normalizedMode, normalizedCategory),
             maintenanceConfig = MaintenanceConfig(
-                selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(tradeType)
+                selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(safeTrade)
             )
         )
         recalculateDraft()
@@ -609,14 +615,26 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun selectSavedProject(project: ProjectWithQuotations?) {
+    fun selectSavedProject(
+        project: ProjectWithQuotations?,
+        allowedTrades: List<TradeType> = TradeType.entries
+    ) {
         if (project == null) {
             updateBuilder { it.copy(selectedProjectId = null) }
             return
         }
         val p = project.project
         val customer = project.customerProfile
-        val trade = TradeType.entries.find { it.name == p.tradeCategory } ?: _builderState.value.selectedTrade
+        val requestedTrade = TradeType.entries.find { it.name == p.tradeCategory }
+        val currentTrade = _builderState.value.selectedTrade
+        val trade = if (requestedTrade != null && (allowedTrades.isEmpty() || requestedTrade in allowedTrades)) {
+            requestedTrade
+        } else {
+            if (requestedTrade != null && requestedTrade != currentTrade) {
+                _toastMessage.value = "Project linked. Keeping ${currentTrade.shortTitle} (${requestedTrade.shortTitle} is not enabled on your plan)."
+            }
+            currentTrade
+        }
         updateBuilder {
             it.copy(
                 selectedProjectId = p.id,
@@ -946,7 +964,35 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun openSavedQuoteForEdit(details: QuotationWithDetails): Boolean {
+    fun openSavedQuoteForEdit(
+        details: QuotationWithDetails,
+        session: UserSession? = null,
+        authoritativeNowEpoch: Long = System.currentTimeMillis(),
+        clockTampered: Boolean = false
+    ): Boolean {
+        val trade = TradeType.entries.find { it.name == details.quotation.tradeType } ?: TradeType.ALUMINUM
+        if (session != null) {
+            val blockReason = session.blockReason(authoritativeNowEpoch, clockTampered)
+            val blocked = blockReason == com.example.data.local.SubscriptionBlockReason.SUSPENDED ||
+                blockReason == com.example.data.local.SubscriptionBlockReason.CLOCK_TAMPERED ||
+                blockReason == com.example.data.local.SubscriptionBlockReason.DAYS_EXPIRED
+            if (blocked) {
+                _toastMessage.value = when (blockReason) {
+                    com.example.data.local.SubscriptionBlockReason.SUSPENDED ->
+                        "Account suspended. Contact Admin to restore access before editing."
+                    com.example.data.local.SubscriptionBlockReason.CLOCK_TAMPERED ->
+                        "Device clock mismatch detected. Restore Automatic Date & Time in Settings."
+                    com.example.data.local.SubscriptionBlockReason.DAYS_EXPIRED ->
+                        "Subscription days expired. Ask Admin to re-subscribe before editing."
+                    else -> "Subscription verification failed."
+                }
+                return false
+            }
+            if (!session.supportsTrade(trade)) {
+                _toastMessage.value = "${trade.shortTitle} is not enabled on your current subscription plan."
+                return false
+            }
+        }
         val loaded = buildStateFromSavedQuote(details, asDuplicate = false)
         _builderState.value = loaded
         recalculateDraft()
@@ -960,8 +1006,24 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         authoritativeNowEpoch: Long = System.currentTimeMillis(),
         clockTampered: Boolean = false
     ): Boolean {
-        if (!session.isSubscriptionValid(authoritativeNowEpoch, clockTampered)) {
-            _toastMessage.value = "Subscription limit or expiry reached. Sync or re-subscribe before duplicating."
+        val trade = TradeType.entries.find { it.name == details.quotation.tradeType } ?: TradeType.ALUMINUM
+        val blockReason = session.blockReason(authoritativeNowEpoch, clockTampered)
+        if (blockReason != com.example.data.local.SubscriptionBlockReason.NONE) {
+            _toastMessage.value = when (blockReason) {
+                com.example.data.local.SubscriptionBlockReason.SUSPENDED ->
+                    "Account suspended. Contact Admin to restore access."
+                com.example.data.local.SubscriptionBlockReason.CLOCK_TAMPERED ->
+                    "Device clock mismatch detected. Restore Automatic Date & Time in Settings."
+                com.example.data.local.SubscriptionBlockReason.DAYS_EXPIRED ->
+                    "Subscription days expired. Ask Admin to re-subscribe before duplicating."
+                com.example.data.local.SubscriptionBlockReason.QUOTA_REACHED ->
+                    "Quotation limit (${session.maxQuotes}) reached. Ask Admin to re-subscribe before duplicating."
+                com.example.data.local.SubscriptionBlockReason.NONE -> "Subscription verification failed."
+            }
+            return false
+        }
+        if (!session.supportsTrade(trade)) {
+            _toastMessage.value = "${trade.shortTitle} is not enabled on your current subscription plan."
             return false
         }
         val loaded = buildStateFromSavedQuote(details, asDuplicate = true)
@@ -1459,6 +1521,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         saveAsNewCopy: Boolean = false
     ) {
         val state = _builderState.value
+        if (state.isSaving) return
         val targetExistingId = if (saveAsNewCopy) 0L else (state.editingQuoteId ?: 0L)
         val isRevision = targetExistingId > 0L
 
@@ -1482,6 +1545,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     "Quotation limit (${session.maxQuotes}) reached. Ask Admin to re-subscribe your account."
                 com.example.data.local.SubscriptionBlockReason.NONE -> "Subscription check failed."
             }
+            return
+        }
+        if (!session.supportsTrade(state.selectedTrade)) {
+            _toastMessage.value = "${state.selectedTrade.shortTitle} is not enabled on your subscription plan."
             return
         }
         val draft = state.editableDraft ?: return
@@ -1633,20 +1700,23 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         description: String,
         customerId: Long?,
         startDateEpoch: Long,
-        status: String = "PLANNING"
+        status: String = "PLANNING",
+        allowedTrades: List<TradeType> = TradeType.entries
     ) {
         if (title.isBlank()) {
             _toastMessage.value = "Project title is required."
             return
         }
         viewModelScope.launch {
+            val currentTrade = _builderState.value.selectedTrade
+            val resolvedTrade = if (allowedTrades.isEmpty() || tradeCategory in allowedTrades) tradeCategory else currentTrade
             val id = repository.upsertProject(
                 ProjectEntity(
                     ownerUserId = ownerUserId,
                     customerId = customerId,
                     title = title.trim(),
                     siteAddress = siteAddress.trim(),
-                    tradeCategory = tradeCategory.name,
+                    tradeCategory = resolvedTrade.name,
                     description = description.trim(),
                     status = status.ifBlank { "PLANNING" },
                     startDateEpoch = startDateEpoch
@@ -1655,7 +1725,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             updateBuilder {
                 it.copy(
                     selectedProjectId = id,
-                    selectedTrade = tradeCategory,
+                    selectedTrade = resolvedTrade,
                     title = title.trim(),
                     clientAddress = siteAddress.trim().ifBlank { it.clientAddress },
                     selectedCustomerId = customerId ?: it.selectedCustomerId,

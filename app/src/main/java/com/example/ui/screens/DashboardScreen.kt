@@ -10,7 +10,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -34,11 +36,13 @@ import com.example.data.local.CustomerWithQuotations
 import com.example.data.local.ProjectEntity
 import com.example.data.local.ProjectWithQuotations
 import com.example.data.local.QuotationWithDetails
+import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
 import com.example.ui.components.OfflineStorageBanner
+import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PaginationBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.ThemeModeToggleButton
@@ -170,6 +174,8 @@ fun DashboardScreen(
     },
     pendingOfflineSyncCount: Int = 0,
     onSyncPendingQuotes: () -> Unit = {},
+    paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
+    onRefreshPaymentSettings: () -> Unit = onSyncPendingQuotes,
     showWorkspaceDirectory: Boolean? = null,
     onShowWorkspaceDirectoryChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -204,6 +210,7 @@ fun DashboardScreen(
     var showCreateClientDialog by remember { mutableStateOf(false) }
     var editingClient by remember { mutableStateOf<CustomerProfileEntity?>(null) }
     var clientToDelete by remember { mutableStateOf<CustomerProfileEntity?>(null) }
+    var showPlanRatesDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -337,7 +344,11 @@ fun DashboardScreen(
                                 StatusPill(
                                     text = subBadge,
                                     containerColor = BrassSoft,
-                                    contentColor = Color(0xFF3E2A00)
+                                    contentColor = Color(0xFF3E2A00),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { showPlanRatesDialog = true }
+                                        .testTag("dashboard_plan_rates_btn")
                                 )
                                 ThemeModeToggleButton(
                                     currentMode = themeMode,
@@ -393,6 +404,8 @@ fun DashboardScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showPlanRatesDialog = true }
                                 .testTag("subscription_low_banner")
                         ) {
                             Row(
@@ -411,7 +424,7 @@ fun DashboardScreen(
                                     "$quotesLeft of ${session.maxQuotes} quote(s) left"
                                 }
                                 Text(
-                                    text = "Subscription Notice: $daysLeft day(s) remaining • $quotaPart before renewal is required.",
+                                    text = "Subscription Notice: $daysLeft day(s) remaining • $quotaPart. Tap to view Owner payment & rates.",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -1201,6 +1214,36 @@ fun DashboardScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { clientToDelete = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showPlanRatesDialog) {
+        AlertDialog(
+            onDismissRequest = { showPlanRatesDialog = false },
+            title = { Text("Plan, Rates & Owner Payment") },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    OwnerPaymentAndRatesCard(
+                        config = paymentConfig,
+                        session = session,
+                        nowEpoch = nowEpoch,
+                        defaultExpandedCalculator = true,
+                        onRefreshSettings = onRefreshPaymentSettings
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showPlanRatesDialog = false },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Close")
+                }
+            }
         )
     }
 }

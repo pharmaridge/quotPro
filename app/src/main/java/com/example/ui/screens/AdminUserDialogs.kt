@@ -20,18 +20,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.repository.ManagedUserAccount
+import com.example.data.repository.calculateSubscriptionRateEstimate
+import com.example.data.repository.computeDurationDays
 import com.example.domain.model.TradeType
 import com.example.ui.components.DatePickerField
+import com.example.ui.components.FlexibleDurationBuilderPanel
 import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.StatusPill
+import com.example.util.Formatters
 import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreateUserDialog(
+    paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
+    nowEpoch: Long = System.currentTimeMillis(),
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String, String, String, String, Long, Int, Int, List<TradeType>) -> Unit
+    onCreate: (String, String, String, String, String, String, String, Long, Int, Int, List<TradeType>, Double?, String) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var businessName by remember { mutableStateOf("") }
@@ -41,11 +48,25 @@ fun CreateUserDialog(
     var password by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("ARTISAN") }
     var selectedVerticals by remember { mutableStateOf(TradeType.entries.toList()) }
-    var subEndEpoch by remember { mutableStateOf(System.currentTimeMillis() + TimeUnit.DAYS.toMillis(30)) }
+    var subEndEpoch by remember { mutableStateOf(nowEpoch + TimeUnit.DAYS.toMillis(30)) }
     var maxQuotes by remember { mutableStateOf(25) }
     var maxDevices by remember { mutableStateOf(1) }
     var customLimitText by remember { mutableStateOf("25") }
+    var customFeeText by remember { mutableStateOf("") }
+    var adminNotes by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val durationDays = remember(nowEpoch, subEndEpoch) {
+        computeDurationDays(nowEpoch, subEndEpoch)
+    }
+    val rateEstimate = remember(paymentConfig, durationDays, selectedVerticals.size, maxQuotes) {
+        calculateSubscriptionRateEstimate(
+            config = paymentConfig,
+            durationDays = durationDays,
+            verticalCount = selectedVerticals.size,
+            maxQuotes = maxQuotes
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -250,19 +271,74 @@ fun CreateUserDialog(
                     }
                 }
                 item {
-                    Text("Subscription Expiry Date", style = MaterialTheme.typography.labelMedium)
+                    Text("Subscription Expiry Date & Duration", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(30 to "+1M", 90 to "+3M", 180 to "+6M", 365 to "+1Y").forEach { (days, label) ->
+                        listOf(7 to "+1W", 30 to "+1M", 90 to "+3M", 180 to "+6M", 365 to "+1Y").forEach { (days, label) ->
                             AssistChip(
-                                onClick = { subEndEpoch = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(days.toLong()) },
+                                onClick = { subEndEpoch = nowEpoch + TimeUnit.DAYS.toMillis(days.toLong()) },
                                 label = { Text(label) }
                             )
                         }
                     }
+                    FlexibleDurationBuilderPanel(
+                        selectedEndEpoch = subEndEpoch,
+                        currentSavedEndEpoch = nowEpoch + TimeUnit.DAYS.toMillis(30),
+                        nowEpoch = nowEpoch,
+                        showApplyFromToggle = false,
+                        onEndEpochChange = { subEndEpoch = it },
+                        testTagPrefix = "create_dur"
+                    )
                     DatePickerField(
                         label = "Expires",
                         dateEpoch = subEndEpoch,
                         onDateSelected = { subEndEpoch = it }
+                    )
+                }
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Calculated Plan Fee Preview: ${Formatters.formatNaira(rateEstimate.totalEstimatedNgn)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${rateEstimate.durationDays}d (${Formatters.formatNaira(rateEstimate.daysCostNgn)}) + ${rateEstimate.verticalCount} vertical(s) (${Formatters.formatNaira(rateEstimate.verticalsCostNgn)}) + ${if (rateEstimate.hasUnlimitedQuotes) "Unlimited" else "${rateEstimate.maxQuotes} quotes"} (${Formatters.formatNaira(rateEstimate.quotesCostNgn)})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = customFeeText,
+                        onValueChange = { raw ->
+                            customFeeText = raw.filter { it.isDigit() || it == '.' }
+                        },
+                        label = { Text("Agreed Package Fee Override (₦, optional)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("new_user_custom_fee")
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = adminNotes,
+                        onValueChange = { adminNotes = it },
+                        label = { Text("Owner Note / Payment Ref (visible to user)") },
+                        maxLines = 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("new_user_admin_notes")
                     )
                 }
             }
@@ -281,9 +357,11 @@ fun CreateUserDialog(
                             validationError = "Password must be at least 6 characters."
                         }
                         else -> {
+                            val parsedFee = customFeeText.trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
                             onCreate(
                                 email, password, fullName, businessName, phone, address,
-                                role, subEndEpoch, maxQuotes, maxDevices, selectedVerticals
+                                role, subEndEpoch, maxQuotes, maxDevices, selectedVerticals,
+                                parsedFee, adminNotes.trim()
                             )
                         }
                     }
@@ -319,13 +397,18 @@ data class AdminSubscriptionUpdatePayload(
     val businessName: String,
     val businessPhone: String,
     val businessAddress: String,
-    val quotesUsedOverride: Int? = null
+    val quotesUsedOverride: Int? = null,
+    val customPlanPriceNgn: Double? = null,
+    val clearCustomPlanPrice: Boolean = false,
+    val adminNotes: String? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ManageSubscriptionDialog(
     user: ManagedUserAccount,
+    paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
+    nowEpoch: Long = System.currentTimeMillis(),
     onDismiss: () -> Unit,
     onOpenResetPassword: () -> Unit = {},
     onRevokeDevices: () -> Unit = {},
@@ -340,8 +423,16 @@ fun ManageSubscriptionDialog(
     var customLimitText by remember(user.id) {
         mutableStateOf(if (user.maxQuotes >= 0) user.maxQuotes.toString() else "")
     }
+    var customFeeText by remember(user.id) {
+        mutableStateOf(
+            user.customPlanPriceNgn?.let { fee ->
+                if (fee % 1.0 == 0.0) fee.toLong().toString() else fee.toString()
+            }.orEmpty()
+        )
+    }
+    var adminNotes by remember(user.id) { mutableStateOf(user.adminNotes) }
     var isActive by remember(user.id) { mutableStateOf(user.isActive) }
-    var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired() || user.isQuotaExhausted()) }
+    var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired(nowEpoch) || user.isQuotaExhausted()) }
     var selectedVerticals by remember(user.id) { mutableStateOf(initialVerticals) }
     var role by remember(user.id) {
         mutableStateOf(if (user.isSiteEngineer) "SITE_ENGINEER" else "ARTISAN")
@@ -352,7 +443,17 @@ fun ManageSubscriptionDialog(
     var businessAddress by remember(user.id) { mutableStateOf(user.businessAddress) }
     var validationError by remember(user.id) { mutableStateOf<String?>(null) }
 
-    val nowEpoch = remember { System.currentTimeMillis() }
+    val durationDays = remember(nowEpoch, selectedEnd) {
+        computeDurationDays(nowEpoch, selectedEnd)
+    }
+    val rateEstimate = remember(paymentConfig, durationDays, selectedVerticals.size, maxQuotes) {
+        calculateSubscriptionRateEstimate(
+            config = paymentConfig,
+            durationDays = durationDays,
+            verticalCount = selectedVerticals.size,
+            maxQuotes = maxQuotes
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -653,10 +754,80 @@ fun ManageSubscriptionDialog(
                                         modifier = Modifier.testTag("dialog_expiry_expire_now")
                                     )
                                 }
+                                FlexibleDurationBuilderPanel(
+                                    selectedEndEpoch = selectedEnd,
+                                    currentSavedEndEpoch = user.subscriptionEndEpoch,
+                                    nowEpoch = nowEpoch,
+                                    showApplyFromToggle = true,
+                                    onEndEpochChange = { selectedEnd = it },
+                                    testTagPrefix = "manage_dur"
+                                )
                                 DatePickerField(
                                     label = "Subscription End Date",
                                     dateEpoch = selectedEnd,
                                     onDateSelected = { selectedEnd = it }
+                                )
+
+                                HorizontalDivider()
+
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Rate Schedule Estimate: ${Formatters.formatNaira(rateEstimate.totalEstimatedNgn)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "${rateEstimate.durationDays}d (${Formatters.formatNaira(rateEstimate.daysCostNgn)}) + ${rateEstimate.verticalCount} vertical(s) (${Formatters.formatNaira(rateEstimate.verticalsCostNgn)}) + ${if (rateEstimate.hasUnlimitedQuotes) "Unlimited" else "${rateEstimate.maxQuotes} quotes"} (${Formatters.formatNaira(rateEstimate.quotesCostNgn)})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = customFeeText,
+                                        onValueChange = { raw ->
+                                            customFeeText = raw.filter { it.isDigit() || it == '.' }
+                                        },
+                                        label = { Text("Agreed Package Fee (₦, blank = auto rate)") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("dialog_custom_fee_input")
+                                    )
+                                    if (customFeeText.isNotEmpty()) {
+                                        TextButton(
+                                            onClick = { customFeeText = "" },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Text("Clear")
+                                        }
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = adminNotes,
+                                    onValueChange = { adminNotes = it },
+                                    label = { Text("Owner Note / Payment Receipt Ref") },
+                                    maxLines = 3,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("dialog_admin_notes_input")
                                 )
                             }
                         }
@@ -842,6 +1013,8 @@ fun ManageSubscriptionDialog(
                         val usageOverride = if (!resetQuotesUsed && editedQuotesUsed != user.quotesUsed) {
                             editedQuotesUsed
                         } else null
+                        val parsedCustomFee = customFeeText.trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
+                        val shouldClearFee = user.customPlanPriceNgn != null && customFeeText.trim().isEmpty()
                         onSave(
                             AdminSubscriptionUpdatePayload(
                                 targetUserId = user.id,
@@ -856,7 +1029,10 @@ fun ManageSubscriptionDialog(
                                 businessName = businessName.trim(),
                                 businessPhone = businessPhone.trim(),
                                 businessAddress = businessAddress.trim(),
-                                quotesUsedOverride = usageOverride
+                                quotesUsedOverride = usageOverride,
+                                customPlanPriceNgn = parsedCustomFee,
+                                clearCustomPlanPrice = shouldClearFee,
+                                adminNotes = adminNotes.trim()
                             )
                         )
                     }

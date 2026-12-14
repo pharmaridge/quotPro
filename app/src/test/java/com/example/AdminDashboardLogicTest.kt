@@ -4,6 +4,7 @@ package com.example
 import com.example.data.local.DEFAULT_VERTICALS_CSV
 import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
+import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.data.local.computeAuthoritativeNowEpoch
 import com.example.data.local.decodeRememberedAccountHints
@@ -14,11 +15,15 @@ import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.AdminVerticalPreset
 import com.example.data.repository.ManagedUserAccount
+import com.example.data.repository.SubscriptionDurationInput
+import com.example.data.repository.addDurationToEpoch
 import com.example.data.repository.adjustAdminCycleUsage
 import com.example.data.repository.adjustAdminDeviceLimit
 import com.example.data.repository.adjustAdminExpiryEpoch
 import com.example.data.repository.adjustAdminQuoteLimit
+import com.example.data.repository.calculateSubscriptionRateEstimate
 import com.example.data.repository.computeAdminDashboardStats
+import com.example.data.repository.computeDurationDays
 import com.example.data.repository.filterManagedAccounts
 import com.example.data.repository.summarizeVerticalDelta
 import com.example.domain.model.TradeType
@@ -31,6 +36,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 class AdminDashboardLogicTest {
@@ -444,5 +451,74 @@ class AdminDashboardLogicTest {
         assertTrue(grouped[TradeCategoryGroup.MEP_SOLAR].orEmpty().isNotEmpty())
         assertTrue(grouped[TradeCategoryGroup.OUTDOOR_HIRE].orEmpty().isNotEmpty())
         assertEquals(22, grouped.values.sumOf { it.size })
+    }
+
+    @Test
+    fun combinedYearsMonthsWeeksDaysDurationArithmeticHandlesCalendarAndCombinedPlans() {
+        val baseCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2026, Calendar.JANUARY, 31, 0, 0, 0)
+        }
+        val jan31 = baseCal.timeInMillis
+
+        // 1 month from Jan 31 clamps cleanly to Feb 28 in non-leap year 2026 (28 days)
+        val plusOneMonth = addDurationToEpoch(jan31, months = 1)
+        assertEquals(28, computeDurationDays(jan31, plusOneMonth))
+
+        // Combined 1 year + 2 months + 3 weeks + 5 days from 2026-01-31 -> 2027-03-31 + 26 days
+        val combinedEnd = addDurationToEpoch(jan31, years = 1, months = 2, weeks = 3, days = 5)
+        val combinedDays = computeDurationDays(jan31, combinedEnd)
+        assertEquals(450, combinedDays)
+
+        val label = SubscriptionDurationInput(years = 1, months = 2, weeks = 3, days = 5).formattedLabel()
+        assertEquals("1 yr, 2 mos, 3 wks, 5 days", label)
+        assertFalse(SubscriptionDurationInput(years = 0, months = 1).isZero())
+        assertTrue(SubscriptionDurationInput().isZero())
+    }
+
+    @Test
+    fun subscriptionRateEstimateCalculatesDayVerticalAndQuotePackCostsAccurately() {
+        val config = SubscriptionPaymentConfig(
+            ownerContactPhone = "+2348012345678",
+            ownerWhatsAppNumber = "+2348012345678",
+            ownerBankName = "GTBank",
+            ownerAccountNumber = "0123456789",
+            ownerAccountName = "Quote Ridge Ltd",
+            ownerPaymentInstructions = "1. Transfer\n2. Send receipt",
+            ratePerDayNgn = 200.0,
+            ratePerVerticalNgn = 1500.0,
+            ratePerQuoteNgn = 2500.0,
+            quotesPerRateUnit = 10
+        )
+        assertTrue(config.hasAnyPublicInfo())
+        assertTrue(config.hasContactInfo())
+        assertTrue(config.hasBankInfo())
+        assertTrue(config.hasRatesConfigured())
+
+        // 30 days (6,000) + 3 verticals (4,500) + 25 quotes @ pack of 10 -> ceil(25/10)=3 packs (7,500) => 18,000
+        val packEstimate = calculateSubscriptionRateEstimate(
+            config = config,
+            durationDays = 30,
+            verticalCount = 3,
+            maxQuotes = 25
+        )
+        assertEquals(3, packEstimate.quotePackCount)
+        assertFalse(packEstimate.hasUnlimitedQuotes)
+        assertEquals(6000.0, packEstimate.daysCostNgn, 0.01)
+        assertEquals(4500.0, packEstimate.verticalsCostNgn, 0.01)
+        assertEquals(7500.0, packEstimate.quotesCostNgn, 0.01)
+        assertEquals(18000.0, packEstimate.totalEstimatedNgn, 0.01)
+
+        // Unlimited quotes (-1) charges 0 quote packs
+        val unlimitedEstimate = calculateSubscriptionRateEstimate(
+            config = config,
+            durationDays = 30,
+            verticalCount = 2,
+            maxQuotes = -1
+        )
+        assertTrue(unlimitedEstimate.hasUnlimitedQuotes)
+        assertEquals(0, unlimitedEstimate.quotePackCount)
+        assertEquals(0.0, unlimitedEstimate.quotesCostNgn, 0.01)
+        assertEquals(9000.0, unlimitedEstimate.totalEstimatedNgn, 0.01)
     }
 }

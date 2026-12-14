@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,11 +21,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.ManagedUserAccount
+import com.example.data.repository.calculateSubscriptionRateEstimate
 import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.filterManagedAccounts
 import com.example.domain.model.TradeType
@@ -34,6 +39,7 @@ import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassSoft
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.viewmodel.AuthUiState
+import com.example.util.Formatters
 import com.example.util.paginateItems
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
@@ -55,9 +61,13 @@ fun AdminUsersScreen(
         subscriptionEndEpoch: Long,
         maxQuotes: Int,
         maxDevices: Int,
-        allowedVerticals: List<TradeType>
+        allowedVerticals: List<TradeType>,
+        customPlanPriceNgn: Double?,
+        adminNotes: String
     ) -> Unit,
     onUpdateSubscription: (AdminSubscriptionUpdatePayload) -> Unit,
+    onUpdatePaymentSettings: (SubscriptionPaymentConfig) -> Unit = {},
+    onRefreshPaymentSettings: () -> Unit = {},
     onResetUserPassword: (
         targetUserId: String,
         targetName: String,
@@ -73,6 +83,7 @@ fun AdminUsersScreen(
         onRefreshUsers()
     }
 
+    val nowEpoch = authUiState.authoritativeNowEpoch
     var adminTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(AdminAccountFilter.ALL) }
@@ -87,11 +98,11 @@ fun AdminUsersScreen(
         currentPage = 1
     }
 
-    val stats = remember(authUiState.managedUsers) {
-        computeAdminDashboardStats(authUiState.managedUsers)
+    val stats = remember(authUiState.managedUsers, nowEpoch) {
+        computeAdminDashboardStats(authUiState.managedUsers, nowEpoch)
     }
-    val filteredUsers = remember(authUiState.managedUsers, searchQuery, selectedFilter) {
-        filterManagedAccounts(authUiState.managedUsers, searchQuery, selectedFilter)
+    val filteredUsers = remember(authUiState.managedUsers, searchQuery, selectedFilter, nowEpoch) {
+        filterManagedAccounts(authUiState.managedUsers, searchQuery, selectedFilter, nowEpoch)
     }
     val pageSlice = remember(filteredUsers, currentPage) {
         paginateItems(filteredUsers, requestedPage = currentPage, pageSize = 8)
@@ -143,6 +154,8 @@ fun AdminUsersScreen(
                             text = {
                                 Text(
                                     text = "Accounts (${filteredUsers.size})",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (adminTab == 0) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
@@ -155,13 +168,30 @@ fun AdminUsersScreen(
                             onClick = { adminTab = 1 },
                             text = {
                                 Text(
-                                    text = "Overview & KPIs",
+                                    text = "Overview",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (adminTab == 1) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("admin_tab_overview")
+                        )
+                        Tab(
+                            selected = adminTab == 2,
+                            onClick = { adminTab = 2 },
+                            text = {
+                                Text(
+                                    text = "Owner & Rates",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (adminTab == 2) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("admin_tab_settings")
                         )
                     }
                 }
@@ -193,6 +223,7 @@ fun AdminUsersScreen(
                     items(pageSlice.items, key = { it.id }) { user ->
                         RegisteredAccountCard(
                             user = user,
+                            nowEpoch = nowEpoch,
                             isBusy = authUiState.isAdminBusy,
                             onToggleActive = { active ->
                                 onUpdateSubscription(
@@ -208,12 +239,15 @@ fun AdminUsersScreen(
                                         fullName = user.fullName,
                                         businessName = user.businessName,
                                         businessPhone = user.businessPhone,
-                                        businessAddress = user.businessAddress
+                                        businessAddress = user.businessAddress,
+                                        customPlanPriceNgn = user.customPlanPriceNgn,
+                                        clearCustomPlanPrice = false,
+                                        adminNotes = user.adminNotes
                                     )
                                 )
                             },
                             onQuickExtend30Days = {
-                                val base = maxOf(System.currentTimeMillis(), user.subscriptionEndEpoch)
+                                val base = maxOf(nowEpoch, user.subscriptionEndEpoch)
                                 val newEnd = base + TimeUnit.DAYS.toMillis(30)
                                 onUpdateSubscription(
                                     AdminSubscriptionUpdatePayload(
@@ -228,7 +262,10 @@ fun AdminUsersScreen(
                                         fullName = user.fullName,
                                         businessName = user.businessName,
                                         businessPhone = user.businessPhone,
-                                        businessAddress = user.businessAddress
+                                        businessAddress = user.businessAddress,
+                                        customPlanPriceNgn = user.customPlanPriceNgn,
+                                        clearCustomPlanPrice = false,
+                                        adminNotes = user.adminNotes
                                     )
                                 )
                             },
@@ -249,7 +286,7 @@ fun AdminUsersScreen(
                         )
                     }
                 }
-            } else {
+            } else if (adminTab == 1) {
                 item {
                     AdminKpiGrid(
                         stats = stats,
@@ -301,6 +338,15 @@ fun AdminUsersScreen(
                         }
                     }
                 }
+            } else {
+                item {
+                    OwnerPaymentAndRatesEditorCard(
+                        config = authUiState.paymentConfig,
+                        isBusy = authUiState.isUpdatingPaymentSettings,
+                        onRefresh = onRefreshPaymentSettings,
+                        onSave = onUpdatePaymentSettings
+                    )
+                }
             }
 
             item {
@@ -333,9 +379,14 @@ fun AdminUsersScreen(
 
     if (showCreateDialog) {
         CreateUserDialog(
+            paymentConfig = authUiState.paymentConfig,
+            nowEpoch = nowEpoch,
             onDismiss = { showCreateDialog = false },
-            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals ->
-                onCreateUser(email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals)
+            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes ->
+                onCreateUser(
+                    email, password, fullName, bizName, phone, addr, role,
+                    endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes
+                )
                 showCreateDialog = false
             }
         )
@@ -344,6 +395,8 @@ fun AdminUsersScreen(
     editingSubUser?.let { target ->
         ManageSubscriptionDialog(
             user = target,
+            paymentConfig = authUiState.paymentConfig,
+            nowEpoch = nowEpoch,
             onDismiss = { editingSubUser = null },
             onOpenResetPassword = {
                 editingSubUser = null
@@ -522,6 +575,271 @@ private fun AdminEmptyAccountsState(
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Text(if (hasAnyAccounts) "Clear Filters" else "Create First Account")
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerPaymentAndRatesEditorCard(
+    config: SubscriptionPaymentConfig,
+    isBusy: Boolean,
+    onRefresh: () -> Unit,
+    onSave: (SubscriptionPaymentConfig) -> Unit
+) {
+    var contactPhone by remember(config) { mutableStateOf(config.ownerContactPhone) }
+    var whatsAppNumber by remember(config) { mutableStateOf(config.ownerWhatsAppNumber) }
+    var bankName by remember(config) { mutableStateOf(config.ownerBankName) }
+    var accountNumber by remember(config) { mutableStateOf(config.ownerAccountNumber) }
+    var accountName by remember(config) { mutableStateOf(config.ownerAccountName) }
+    var instructions by remember(config) { mutableStateOf(config.ownerPaymentInstructions) }
+    var rateDayText by remember(config) {
+        mutableStateOf(if (config.ratePerDayNgn > 0.0) Formatters.formatQty(config.ratePerDayNgn) else "")
+    }
+    var rateVerticalText by remember(config) {
+        mutableStateOf(if (config.ratePerVerticalNgn > 0.0) Formatters.formatQty(config.ratePerVerticalNgn) else "")
+    }
+    var rateQuoteText by remember(config) {
+        mutableStateOf(if (config.ratePerQuoteNgn > 0.0) Formatters.formatQty(config.ratePerQuoteNgn) else "")
+    }
+    var quotesPerUnitText by remember(config) {
+        mutableStateOf(config.quotesPerRateUnit.coerceAtLeast(1).toString())
+    }
+
+    val previewConfig = remember(
+        contactPhone, whatsAppNumber, bankName, accountNumber, accountName,
+        instructions, rateDayText, rateVerticalText, rateQuoteText, quotesPerUnitText
+    ) {
+        SubscriptionPaymentConfig(
+            ownerContactPhone = contactPhone.trim(),
+            ownerWhatsAppNumber = whatsAppNumber.trim(),
+            ownerBankName = bankName.trim(),
+            ownerAccountNumber = accountNumber.trim(),
+            ownerAccountName = accountName.trim(),
+            ownerPaymentInstructions = instructions.trim(),
+            ratePerDayNgn = rateDayText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+            ratePerVerticalNgn = rateVerticalText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+            ratePerQuoteNgn = rateQuoteText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+            quotesPerRateUnit = quotesPerUnitText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        )
+    }
+
+    val sample30DaysEstimate = remember(previewConfig) {
+        calculateSubscriptionRateEstimate(
+            config = previewConfig,
+            durationDays = 30,
+            verticalCount = 3,
+            maxQuotes = 25
+        )
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_owner_settings_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Owner Payment, Support & Rates",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Published directly to subscribers on their Plan screen and Renewal lock screen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("admin_refresh_settings_btn")
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh owner settings")
+                }
+            }
+
+            if (isBusy) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            Text("Owner Contact Numbers", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = contactPhone,
+                onValueChange = { contactPhone = it },
+                label = { Text("Owner Call Phone Number") },
+                placeholder = { Text("e.g. +2348012345678") },
+                leadingIcon = { Icon(Icons.Default.Call, contentDescription = null) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_owner_phone_input")
+            )
+            OutlinedTextField(
+                value = whatsAppNumber,
+                onValueChange = { whatsAppNumber = it },
+                label = { Text("Owner WhatsApp Number") },
+                placeholder = { Text("e.g. +2348012345678") },
+                leadingIcon = { Icon(Icons.Default.Forum, contentDescription = null) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_owner_whatsapp_input")
+            )
+
+            HorizontalDivider()
+
+            Text("Subscription Bank Account Details", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = bankName,
+                onValueChange = { bankName = it },
+                label = { Text("Bank Name") },
+                placeholder = { Text("e.g. GTBank / Access / OPay / Moniepoint") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_owner_bank_input")
+            )
+            OutlinedTextField(
+                value = accountNumber,
+                onValueChange = { raw -> accountNumber = raw.filter { it.isDigit() || it == ' ' || it == '-' } },
+                label = { Text("Account Number") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_owner_account_input")
+            )
+            OutlinedTextField(
+                value = accountName,
+                onValueChange = { accountName = it },
+                label = { Text("Account Name") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_owner_account_name_input")
+            )
+
+            HorizontalDivider()
+
+            Text("Owner Payment & Activation Note (Step-by-Step)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = instructions,
+                onValueChange = { instructions = it },
+                label = { Text("Step-by-step instructions shown to users") },
+                placeholder = { Text("1. Calculate your plan total below...\n2. Transfer to the bank account above...\n3. Send receipt + email to WhatsApp...") },
+                minLines = 3,
+                maxLines = 8,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_owner_instructions_input")
+            )
+
+            HorizontalDivider()
+
+            Text("Subscription Rate Schedule (₦)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = rateDayText,
+                    onValueChange = { raw -> rateDayText = raw.filter { it.isDigit() || it == '.' } },
+                    label = { Text("Rate / Day (₦)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_rate_per_day_input")
+                )
+                OutlinedTextField(
+                    value = rateVerticalText,
+                    onValueChange = { raw -> rateVerticalText = raw.filter { it.isDigit() || it == '.' } },
+                    label = { Text("Rate / Vertical (₦)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_rate_per_vertical_input")
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = quotesPerUnitText,
+                    onValueChange = { raw -> quotesPerUnitText = raw.filter { it.isDigit() } },
+                    label = { Text("Quotes Pack Size") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_quotes_per_unit_input")
+                )
+                OutlinedTextField(
+                    value = rateQuoteText,
+                    onValueChange = { raw -> rateQuoteText = raw.filter { it.isDigit() || it == '.' } },
+                    label = { Text("Rate / Quote Pack (₦)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_rate_per_quote_input")
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Sample Preview (30d + 3 Verticals + 25 Quotes)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Days ${Formatters.formatNaira(sample30DaysEstimate.daysCostNgn)} + Verticals ${Formatters.formatNaira(sample30DaysEstimate.verticalsCostNgn)} + Quotes ${Formatters.formatNaira(sample30DaysEstimate.quotesCostNgn)} = ${Formatters.formatNaira(sample30DaysEstimate.totalEstimatedNgn)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Button(
+                onClick = { onSave(previewConfig) },
+                enabled = !isBusy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("admin_save_settings_btn")
+            ) {
+                Icon(Icons.Default.Save, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Save Owner & Rate Settings", fontWeight = FontWeight.Bold)
             }
         }
     }

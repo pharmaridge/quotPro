@@ -230,49 +230,51 @@ class QuotationRepository(
         val generatedQuoteUid = UUID.randomUUID().toString()
         val cachedAccount = dao.getLocalAccountById(session.userId)
 
-        if (existingQuoteId == 0L) {
-            val evaluatedClock = authRepository?.evaluateDeviceClock()
-            val effectiveNow = evaluatedClock?.authoritativeNowEpoch ?: authoritativeNowEpoch
-            val effectiveTampered = clockTampered || (evaluatedClock?.clockTampered == true)
+        val evaluatedClock = authRepository?.evaluateDeviceClock()
+        val effectiveNow = evaluatedClock?.authoritativeNowEpoch ?: authoritativeNowEpoch
+        val effectiveTampered = clockTampered || (evaluatedClock?.clockTampered == true)
 
-            val effectiveSession = session.copy(
-                isActive = cachedAccount?.isActive ?: session.isActive,
-                subscriptionEndEpoch = cachedAccount?.subscriptionEndEpoch ?: session.subscriptionEndEpoch,
-                maxQuotes = cachedAccount?.maxQuotes ?: session.maxQuotes,
-                quotesUsed = maxOf(session.quotesUsed, cachedAccount?.quotesUsed ?: 0),
-                maxDevices = cachedAccount?.maxDevices ?: session.maxDevices,
-                activeDevicesCount = cachedAccount?.activeDevicesCount ?: session.activeDevicesCount,
-                allowedVerticals = cachedAccount?.allowedVerticals?.let { parseAllowedVerticalsCsv(it) } ?: session.allowedVerticals
-            )
-            when (effectiveSession.blockReason(effectiveNow, effectiveTampered)) {
-                SubscriptionBlockReason.SUSPENDED -> {
-                    return Result.failure(
-                        IllegalStateException("Your account is suspended. Contact Quote Ridge Admin to restore access.")
-                    )
-                }
-                SubscriptionBlockReason.CLOCK_TAMPERED -> {
-                    return Result.failure(
-                        IllegalStateException("Device clock rollback detected. Turn on Automatic Date & Time and refresh your account.")
-                    )
-                }
-                SubscriptionBlockReason.DAYS_EXPIRED -> {
-                    return Result.failure(
-                        IllegalStateException("Your subscription days have expired. Ask the Admin to re-subscribe your account.")
-                    )
-                }
-                SubscriptionBlockReason.QUOTA_REACHED -> {
-                    return Result.failure(
-                        IllegalStateException("Subscription limit of ${effectiveSession.maxQuotes} quotation(s) reached. Ask the Admin to re-subscribe your account.")
-                    )
-                }
-                SubscriptionBlockReason.NONE -> Unit
-            }
-            if (!effectiveSession.supportsTrade(draft.tradeType)) {
-                return Result.failure(
-                    IllegalStateException("${draft.tradeType.shortTitle} is not enabled on your subscription plan.")
+        val effectiveSession = session.copy(
+            isActive = cachedAccount?.isActive ?: session.isActive,
+            subscriptionEndEpoch = cachedAccount?.subscriptionEndEpoch ?: session.subscriptionEndEpoch,
+            maxQuotes = cachedAccount?.maxQuotes ?: session.maxQuotes,
+            quotesUsed = maxOf(session.quotesUsed, cachedAccount?.quotesUsed ?: 0),
+            maxDevices = cachedAccount?.maxDevices ?: session.maxDevices,
+            activeDevicesCount = cachedAccount?.activeDevicesCount ?: session.activeDevicesCount,
+            allowedVerticals = cachedAccount?.allowedVerticals?.let { parseAllowedVerticalsCsv(it) } ?: session.allowedVerticals
+        )
+        val blockReason = effectiveSession.blockReason(effectiveNow, effectiveTampered)
+        val blocked = if (existingQuoteId == 0L) {
+            blockReason != SubscriptionBlockReason.NONE
+        } else {
+            blockReason == SubscriptionBlockReason.SUSPENDED ||
+                blockReason == SubscriptionBlockReason.CLOCK_TAMPERED ||
+                blockReason == SubscriptionBlockReason.DAYS_EXPIRED
+        }
+        if (blocked) {
+            return Result.failure(
+                IllegalStateException(
+                    when (blockReason) {
+                        SubscriptionBlockReason.SUSPENDED ->
+                            "Your account is suspended. Contact Quote Ridge Admin to restore access."
+                        SubscriptionBlockReason.CLOCK_TAMPERED ->
+                            "Device clock rollback detected. Turn on Automatic Date & Time and refresh your account."
+                        SubscriptionBlockReason.DAYS_EXPIRED ->
+                            "Your subscription days have expired. Ask the Admin to re-subscribe your account."
+                        SubscriptionBlockReason.QUOTA_REACHED ->
+                            "Subscription limit of ${effectiveSession.maxQuotes} quotation(s) reached. Ask the Admin to re-subscribe your account."
+                        SubscriptionBlockReason.NONE -> "Subscription verification failed."
+                    }
                 )
-            }
+            )
+        }
+        if (!effectiveSession.supportsTrade(draft.tradeType)) {
+            return Result.failure(
+                IllegalStateException("${draft.tradeType.shortTitle} is not enabled on your subscription plan.")
+            )
+        }
 
+        if (existingQuoteId == 0L) {
             if (!effectiveSession.isAdmin && effectiveSession.authSource == "SUPABASE" && authRepository != null) {
                 when (val outcome = authRepository.reserveServerQuoteForSave(generatedQuoteUid)) {
                     is QuoteReservationOutcome.ReservedOnline -> {

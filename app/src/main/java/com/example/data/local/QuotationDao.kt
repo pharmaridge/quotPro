@@ -160,7 +160,13 @@ interface QuotationDao {
             businessPhone = CASE WHEN :businessPhone IS NOT NULL THEN :businessPhone ELSE businessPhone END,
             businessAddress = CASE WHEN :businessAddress IS NOT NULL THEN :businessAddress ELSE businessAddress END,
             isActive = :isActive,
-            allowedVerticals = :allowedVerticals
+            allowedVerticals = :allowedVerticals,
+            customPlanPriceNgn = CASE
+                WHEN :clearCustomPlanPrice THEN NULL
+                WHEN :customPlanPriceNgn IS NOT NULL THEN :customPlanPriceNgn
+                ELSE customPlanPriceNgn
+            END,
+            adminNotes = CASE WHEN :adminNotes IS NOT NULL THEN :adminNotes ELSE adminNotes END
         WHERE id = :userId
           AND role <> 'ADMIN'
         """
@@ -179,8 +185,20 @@ interface QuotationDao {
         businessName: String? = null,
         businessPhone: String? = null,
         businessAddress: String? = null,
-        quotesUsedOverride: Int? = null
+        quotesUsedOverride: Int? = null,
+        customPlanPriceNgn: Double? = null,
+        clearCustomPlanPrice: Boolean = false,
+        adminNotes: String? = null
     )
+
+    @Query("SELECT * FROM platform_settings WHERE id = 1 LIMIT 1")
+    suspend fun getPlatformSettingsOnce(): PlatformSettingsEntity?
+
+    @Query("SELECT * FROM platform_settings WHERE id = 1 LIMIT 1")
+    fun observePlatformSettings(): Flow<PlatformSettingsEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlatformSettings(settings: PlatformSettingsEntity)
 
     @Query(
         """

@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -157,6 +158,32 @@ fun upsertRememberedAccountHint(
     return (listOf(normalized) + remaining).take(maxItems.coerceAtLeast(1))
 }
 
+data class SubscriptionPaymentConfig(
+    val ownerContactPhone: String = "",
+    val ownerWhatsAppNumber: String = "",
+    val ownerBankName: String = "",
+    val ownerAccountNumber: String = "",
+    val ownerAccountName: String = "",
+    val ownerPaymentInstructions: String = "",
+    val ratePerDayNgn: Double = 0.0,
+    val ratePerVerticalNgn: Double = 0.0,
+    val ratePerQuoteNgn: Double = 0.0,
+    val quotesPerRateUnit: Int = 1,
+    val updatedAtEpoch: Long = 0L
+) {
+    fun hasContactInfo(): Boolean =
+        ownerContactPhone.isNotBlank() || ownerWhatsAppNumber.isNotBlank()
+
+    fun hasBankInfo(): Boolean =
+        ownerBankName.isNotBlank() || ownerAccountNumber.isNotBlank() || ownerAccountName.isNotBlank()
+
+    fun hasRatesConfigured(): Boolean =
+        ratePerDayNgn > 0.0 || ratePerVerticalNgn > 0.0 || ratePerQuoteNgn > 0.0
+
+    fun hasAnyPublicInfo(): Boolean =
+        hasContactInfo() || hasBankInfo() || ownerPaymentInstructions.isNotBlank() || hasRatesConfigured()
+}
+
 data class UserSession(
     val userId: String,
     val email: String,
@@ -175,7 +202,9 @@ data class UserSession(
     val isActive: Boolean,
     val sessionToken: String,
     val authSource: String, // "SUPABASE" or "LOCAL_OFFLINE"
-    val lastSyncedEpoch: Long
+    val lastSyncedEpoch: Long,
+    val customPlanPriceNgn: Double? = null,
+    val adminNotes: String = ""
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
@@ -265,6 +294,20 @@ class SessionPreferences(private val context: Context) {
         val CLOCK_TAMPERED = booleanPreferencesKey("clock_tampered")
         val FORCED_LOGOUT_REASON = stringPreferencesKey("forced_logout_reason")
         val REMEMBERED_ACCOUNTS_JSON = stringPreferencesKey("remembered_accounts_json")
+        val CUSTOM_PLAN_PRICE_NGN = doublePreferencesKey("custom_plan_price_ngn")
+        val HAS_CUSTOM_PLAN_PRICE = booleanPreferencesKey("has_custom_plan_price")
+        val ADMIN_NOTES = stringPreferencesKey("admin_notes")
+        val OWNER_CONTACT_PHONE = stringPreferencesKey("owner_contact_phone")
+        val OWNER_WHATSAPP_NUMBER = stringPreferencesKey("owner_whatsapp_number")
+        val OWNER_BANK_NAME = stringPreferencesKey("owner_bank_name")
+        val OWNER_ACCOUNT_NUMBER = stringPreferencesKey("owner_account_number")
+        val OWNER_ACCOUNT_NAME = stringPreferencesKey("owner_account_name")
+        val OWNER_PAYMENT_INSTRUCTIONS = stringPreferencesKey("owner_payment_instructions")
+        val RATE_PER_DAY_NGN = doublePreferencesKey("rate_per_day_ngn")
+        val RATE_PER_VERTICAL_NGN = doublePreferencesKey("rate_per_vertical_ngn")
+        val RATE_PER_QUOTE_NGN = doublePreferencesKey("rate_per_quote_ngn")
+        val QUOTES_PER_RATE_UNIT = intPreferencesKey("quotes_per_rate_unit")
+        val SETTINGS_UPDATED_AT = longPreferencesKey("settings_updated_at")
     }
 
     private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
@@ -387,8 +430,42 @@ class SessionPreferences(private val context: Context) {
             isActive = prefs[Keys.IS_ACTIVE] ?: true,
             sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
             authSource = prefs[Keys.AUTH_SOURCE] ?: "LOCAL_OFFLINE",
-            lastSyncedEpoch = prefs[Keys.LAST_SYNCED] ?: 0L
+            lastSyncedEpoch = prefs[Keys.LAST_SYNCED] ?: 0L,
+            customPlanPriceNgn = if (prefs[Keys.HAS_CUSTOM_PLAN_PRICE] == true) prefs[Keys.CUSTOM_PLAN_PRICE_NGN] else null,
+            adminNotes = prefs[Keys.ADMIN_NOTES].orEmpty()
         )
+    }
+
+    val subscriptionPaymentConfigFlow: Flow<SubscriptionPaymentConfig> = context.sessionDataStore.data.map { prefs ->
+        SubscriptionPaymentConfig(
+            ownerContactPhone = prefs[Keys.OWNER_CONTACT_PHONE].orEmpty(),
+            ownerWhatsAppNumber = prefs[Keys.OWNER_WHATSAPP_NUMBER].orEmpty(),
+            ownerBankName = prefs[Keys.OWNER_BANK_NAME].orEmpty(),
+            ownerAccountNumber = prefs[Keys.OWNER_ACCOUNT_NUMBER].orEmpty(),
+            ownerAccountName = prefs[Keys.OWNER_ACCOUNT_NAME].orEmpty(),
+            ownerPaymentInstructions = prefs[Keys.OWNER_PAYMENT_INSTRUCTIONS].orEmpty(),
+            ratePerDayNgn = prefs[Keys.RATE_PER_DAY_NGN] ?: 0.0,
+            ratePerVerticalNgn = prefs[Keys.RATE_PER_VERTICAL_NGN] ?: 0.0,
+            ratePerQuoteNgn = prefs[Keys.RATE_PER_QUOTE_NGN] ?: 0.0,
+            quotesPerRateUnit = (prefs[Keys.QUOTES_PER_RATE_UNIT] ?: 1).coerceAtLeast(1),
+            updatedAtEpoch = prefs[Keys.SETTINGS_UPDATED_AT] ?: 0L
+        )
+    }
+
+    suspend fun saveSubscriptionPaymentConfig(config: SubscriptionPaymentConfig) {
+        context.sessionDataStore.edit { prefs ->
+            prefs[Keys.OWNER_CONTACT_PHONE] = config.ownerContactPhone.trim()
+            prefs[Keys.OWNER_WHATSAPP_NUMBER] = config.ownerWhatsAppNumber.trim()
+            prefs[Keys.OWNER_BANK_NAME] = config.ownerBankName.trim()
+            prefs[Keys.OWNER_ACCOUNT_NUMBER] = config.ownerAccountNumber.trim()
+            prefs[Keys.OWNER_ACCOUNT_NAME] = config.ownerAccountName.trim()
+            prefs[Keys.OWNER_PAYMENT_INSTRUCTIONS] = config.ownerPaymentInstructions.trim()
+            prefs[Keys.RATE_PER_DAY_NGN] = config.ratePerDayNgn.coerceAtLeast(0.0)
+            prefs[Keys.RATE_PER_VERTICAL_NGN] = config.ratePerVerticalNgn.coerceAtLeast(0.0)
+            prefs[Keys.RATE_PER_QUOTE_NGN] = config.ratePerQuoteNgn.coerceAtLeast(0.0)
+            prefs[Keys.QUOTES_PER_RATE_UNIT] = config.quotesPerRateUnit.coerceAtLeast(1)
+            prefs[Keys.SETTINGS_UPDATED_AT] = config.updatedAtEpoch
+        }
     }
 
     val adminSetupCompletedFlow: Flow<Boolean> = context.sessionDataStore.data.map { prefs ->
@@ -427,6 +504,14 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.SESSION_TOKEN] = session.sessionToken
             prefs[Keys.AUTH_SOURCE] = session.authSource
             prefs[Keys.LAST_SYNCED] = session.lastSyncedEpoch
+            if (session.customPlanPriceNgn != null && session.customPlanPriceNgn >= 0.0) {
+                prefs[Keys.HAS_CUSTOM_PLAN_PRICE] = true
+                prefs[Keys.CUSTOM_PLAN_PRICE_NGN] = session.customPlanPriceNgn
+            } else {
+                prefs[Keys.HAS_CUSTOM_PLAN_PRICE] = false
+                prefs.remove(Keys.CUSTOM_PLAN_PRICE_NGN)
+            }
+            prefs[Keys.ADMIN_NOTES] = session.adminNotes
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
             prefs.remove(Keys.FORCED_LOGOUT_REASON)
         }
@@ -497,6 +582,9 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.SESSION_TOKEN)
             prefs.remove(Keys.AUTH_SOURCE)
             prefs.remove(Keys.LAST_SYNCED)
+            prefs.remove(Keys.CUSTOM_PLAN_PRICE_NGN)
+            prefs.remove(Keys.HAS_CUSTOM_PLAN_PRICE)
+            prefs.remove(Keys.ADMIN_NOTES)
         }
     }
 }

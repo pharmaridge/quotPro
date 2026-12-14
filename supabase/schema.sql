@@ -31,6 +31,8 @@ create table if not exists public.artisan_accounts (
     allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL',
     is_active boolean not null default true,
     session_token text,
+    custom_plan_price_ngn double precision default null,
+    admin_notes text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
@@ -40,6 +42,8 @@ alter table public.artisan_accounts add column if not exists max_quotes integer 
 alter table public.artisan_accounts add column if not exists quotes_used integer not null default 0;
 alter table public.artisan_accounts add column if not exists max_devices integer not null default 1;
 alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL';
+alter table public.artisan_accounts add column if not exists custom_plan_price_ngn double precision default null;
+alter table public.artisan_accounts add column if not exists admin_notes text not null default '';
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
 
@@ -76,6 +80,37 @@ create table if not exists public.quote_usage_ledger (
     created_at timestamptz not null default now()
 );
 
+-- Singleton App Owner payment details, instructions, and subscription rate card
+create table if not exists public.platform_subscription_settings (
+    id integer primary key default 1 check (id = 1),
+    owner_contact_phone text not null default '',
+    owner_whatsapp_number text not null default '',
+    owner_bank_name text not null default '',
+    owner_account_number text not null default '',
+    owner_account_name text not null default '',
+    owner_payment_instructions text not null default '',
+    rate_per_day_ngn double precision not null default 0,
+    rate_per_vertical_ngn double precision not null default 0,
+    rate_per_quote_ngn double precision not null default 0,
+    quotes_per_rate_unit integer not null default 1 check (quotes_per_rate_unit >= 1),
+    updated_at timestamptz not null default now()
+);
+
+alter table public.platform_subscription_settings add column if not exists owner_contact_phone text not null default '';
+alter table public.platform_subscription_settings add column if not exists owner_whatsapp_number text not null default '';
+alter table public.platform_subscription_settings add column if not exists owner_bank_name text not null default '';
+alter table public.platform_subscription_settings add column if not exists owner_account_number text not null default '';
+alter table public.platform_subscription_settings add column if not exists owner_account_name text not null default '';
+alter table public.platform_subscription_settings add column if not exists owner_payment_instructions text not null default '';
+alter table public.platform_subscription_settings add column if not exists rate_per_day_ngn double precision not null default 0;
+alter table public.platform_subscription_settings add column if not exists rate_per_vertical_ngn double precision not null default 0;
+alter table public.platform_subscription_settings add column if not exists rate_per_quote_ngn double precision not null default 0;
+alter table public.platform_subscription_settings add column if not exists quotes_per_rate_unit integer not null default 1;
+
+insert into public.platform_subscription_settings (id)
+values (1)
+on conflict (id) do nothing;
+
 -- Production query indexes for fast admin listing, device checks, & quota lookups
 create index if not exists idx_artisan_accounts_role_active on public.artisan_accounts (role, is_active);
 create index if not exists idx_artisan_accounts_created_at on public.artisan_accounts (created_at desc);
@@ -87,11 +122,13 @@ create index if not exists idx_quote_usage_ledger_user on public.quote_usage_led
 alter table public.artisan_accounts enable row level security;
 alter table public.subscriber_devices enable row level security;
 alter table public.quote_usage_ledger enable row level security;
+alter table public.platform_subscription_settings enable row level security;
 
 grant usage on schema public to anon, authenticated;
 revoke all on public.artisan_accounts from anon, authenticated;
 revoke all on public.subscriber_devices from anon, authenticated;
 revoke all on public.quote_usage_ledger from anon, authenticated;
+revoke all on public.platform_subscription_settings from anon, authenticated;
 
 -- Drop any existing overloads (v1/v2/v3) so PostgREST resolves unambiguous RPC signatures
 do $$
@@ -115,7 +152,9 @@ begin
               'admin_update_subscription',
               'admin_reset_user_password',
               'admin_revoke_user_devices',
-              'increment_my_quote_usage'
+              'increment_my_quote_usage',
+              'get_subscription_payment_settings',
+              'admin_update_subscription_settings'
           )
     loop
         execute 'drop function if exists ' || fn.sig || ' cascade';
@@ -161,7 +200,9 @@ returns table (
     allowed_verticals text,
     is_active boolean,
     session_token text,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -236,7 +277,8 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
-           a.allowed_verticals, a.is_active, v_token, now()
+           a.allowed_verticals, a.is_active, v_token, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     where a.id = v_id;
 end;
@@ -266,7 +308,9 @@ returns table (
     allowed_verticals text,
     is_active boolean,
     session_token text,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -336,7 +380,8 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
-           a.allowed_verticals, a.is_active, v_token, now()
+           a.allowed_verticals, a.is_active, v_token, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
@@ -364,7 +409,9 @@ returns table (
     allowed_verticals text,
     is_active boolean,
     session_token text,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -409,7 +456,8 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices,
            greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
-           a.allowed_verticals, a.is_active, p_session_token, now()
+           a.allowed_verticals, a.is_active, p_session_token, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -441,7 +489,9 @@ returns table (
     allowed_verticals text,
     is_active boolean,
     session_token text,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -491,7 +541,8 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices,
            greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
-           a.allowed_verticals, a.is_active, p_session_token, now()
+           a.allowed_verticals, a.is_active, p_session_token, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -586,7 +637,9 @@ returns table (
     active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -617,7 +670,8 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
-           a.allowed_verticals, a.is_active, now()
+           a.allowed_verticals, a.is_active, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     order by a.created_at desc;
 end;
@@ -637,7 +691,9 @@ create or replace function public.admin_create_user(
     p_subscription_end_iso timestamptz,
     p_max_quotes integer default -1,
     p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL',
-    p_max_devices integer default 1
+    p_max_devices integer default 1,
+    p_custom_plan_price_ngn double precision default null,
+    p_admin_notes text default ''
 )
 returns table (
     id uuid,
@@ -655,7 +711,9 @@ returns table (
     active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -717,7 +775,8 @@ begin
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
-        subscription_start, subscription_end, max_quotes, quotes_used, max_devices, allowed_verticals, is_active
+        subscription_start, subscription_end, max_quotes, quotes_used, max_devices, allowed_verticals, is_active,
+        custom_plan_price_ngn, admin_notes
     )
     values (
         v_clean_email,
@@ -733,14 +792,17 @@ begin
         0,
         v_safe_max_devices,
         v_clean_verticals,
-        true
+        true,
+        case when p_custom_plan_price_ngn is not null and p_custom_plan_price_ngn >= 0 then p_custom_plan_price_ngn else null end,
+        coalesce(trim(p_admin_notes), '')
     )
     returning a.id into v_new_id;
 
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.max_devices, 0::integer, a.allowed_verticals, a.is_active, now()
+           a.max_quotes, a.quotes_used, a.max_devices, 0::integer, a.allowed_verticals, a.is_active, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     where a.id = v_new_id;
 end;
@@ -762,7 +824,10 @@ create or replace function public.admin_update_subscription(
     p_business_name text default null,
     p_business_phone text default null,
     p_business_address text default null,
-    p_quotes_used_override integer default null
+    p_quotes_used_override integer default null,
+    p_custom_plan_price_ngn double precision default null,
+    p_clear_custom_plan_price boolean default false,
+    p_admin_notes text default null
 )
 returns table (
     id uuid,
@@ -780,7 +845,9 @@ returns table (
     active_devices_count integer,
     allowed_verticals text,
     is_active boolean,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -845,6 +912,12 @@ begin
         business_address = coalesce(p_business_address, a.business_address),
         is_active = p_is_active,
         allowed_verticals = v_clean_verticals,
+        custom_plan_price_ngn = case
+            when coalesce(p_clear_custom_plan_price, false) then null
+            when p_custom_plan_price_ngn is not null and p_custom_plan_price_ngn >= 0 then p_custom_plan_price_ngn
+            else a.custom_plan_price_ngn
+        end,
+        admin_notes = coalesce(p_admin_notes, a.admin_notes),
         updated_at = now()
     where a.id = p_target_user_id
       and a.role <> 'ADMIN';
@@ -876,7 +949,8 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
-           a.allowed_verticals, a.is_active, now()
+           a.allowed_verticals, a.is_active, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     where a.id = p_target_user_id;
 end;
@@ -1010,7 +1084,9 @@ returns table (
     allowed_verticals text,
     is_active boolean,
     session_token text,
-    server_now timestamptz
+    server_now timestamptz,
+    custom_plan_price_ngn double precision,
+    admin_notes text
 )
 language plpgsql
 security definer
@@ -1079,7 +1155,8 @@ begin
                        a.business_address, a.role, a.subscription_start, a.subscription_end,
                        a.max_quotes, a.quotes_used, a.max_devices,
                        greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
-                       a.allowed_verticals, a.is_active, p_session_token, now()
+                       a.allowed_verticals, a.is_active, p_session_token, now(),
+                       a.custom_plan_price_ngn, a.admin_notes
                 from public.artisan_accounts a
                 where a.id = p_user_id;
                 return;
@@ -1121,9 +1198,161 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices,
            greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
-           a.allowed_verticals, a.is_active, p_session_token, now()
+           a.allowed_verticals, a.is_active, p_session_token, now(),
+           a.custom_plan_price_ngn, a.admin_notes
     from public.artisan_accounts a
     where a.id = p_user_id;
+end;
+$$;
+
+-- 13. Public/Subscriber Read: Fetch Owner contact, WhatsApp, bank payment details, instructions, & rate schedule
+create or replace function public.get_subscription_payment_settings()
+returns table (
+    owner_contact_phone text,
+    owner_whatsapp_number text,
+    owner_bank_name text,
+    owner_account_number text,
+    owner_account_name text,
+    owner_payment_instructions text,
+    rate_per_day_ngn double precision,
+    rate_per_vertical_ngn double precision,
+    rate_per_quote_ngn double precision,
+    quotes_per_rate_unit integer,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    insert into public.platform_subscription_settings (id)
+    values (1)
+    on conflict (id) do nothing;
+
+    return query
+    select s.owner_contact_phone,
+           s.owner_whatsapp_number,
+           s.owner_bank_name,
+           s.owner_account_number,
+           s.owner_account_name,
+           s.owner_payment_instructions,
+           s.rate_per_day_ngn,
+           s.rate_per_vertical_ngn,
+           s.rate_per_quote_ngn,
+           s.quotes_per_rate_unit,
+           s.updated_at
+    from public.platform_subscription_settings s
+    where s.id = 1;
+end;
+$$;
+
+-- 14. Admin Only: Update Owner contact, WhatsApp, bank details, step instructions, & subscription rate schedule
+create or replace function public.admin_update_subscription_settings(
+    p_admin_id uuid,
+    p_session_token text,
+    p_owner_contact_phone text default '',
+    p_owner_whatsapp_number text default '',
+    p_owner_bank_name text default '',
+    p_owner_account_number text default '',
+    p_owner_account_name text default '',
+    p_owner_payment_instructions text default '',
+    p_rate_per_day_ngn double precision default 0,
+    p_rate_per_vertical_ngn double precision default 0,
+    p_rate_per_quote_ngn double precision default 0,
+    p_quotes_per_rate_unit integer default 1
+)
+returns table (
+    owner_contact_phone text,
+    owner_whatsapp_number text,
+    owner_bank_name text,
+    owner_account_number text,
+    owner_account_name text,
+    owner_payment_instructions text,
+    rate_per_day_ngn double precision,
+    rate_per_vertical_ngn double precision,
+    rate_per_quote_ngn double precision,
+    quotes_per_rate_unit integer,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+#variable_conflict use_column
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.role = 'ADMIN'
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id
+                    and sd.session_token = p_session_token
+                    and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized: App Owner (Admin) access required.';
+    end if;
+
+    insert into public.platform_subscription_settings as s (
+        id,
+        owner_contact_phone,
+        owner_whatsapp_number,
+        owner_bank_name,
+        owner_account_number,
+        owner_account_name,
+        owner_payment_instructions,
+        rate_per_day_ngn,
+        rate_per_vertical_ngn,
+        rate_per_quote_ngn,
+        quotes_per_rate_unit,
+        updated_at
+    )
+    values (
+        1,
+        coalesce(trim(p_owner_contact_phone), ''),
+        coalesce(trim(p_owner_whatsapp_number), ''),
+        coalesce(trim(p_owner_bank_name), ''),
+        coalesce(trim(p_owner_account_number), ''),
+        coalesce(trim(p_owner_account_name), ''),
+        coalesce(trim(p_owner_payment_instructions), ''),
+        greatest(0, coalesce(p_rate_per_day_ngn, 0)),
+        greatest(0, coalesce(p_rate_per_vertical_ngn, 0)),
+        greatest(0, coalesce(p_rate_per_quote_ngn, 0)),
+        greatest(1, coalesce(p_quotes_per_rate_unit, 1)),
+        now()
+    )
+    on conflict (id) do update
+    set owner_contact_phone = excluded.owner_contact_phone,
+        owner_whatsapp_number = excluded.owner_whatsapp_number,
+        owner_bank_name = excluded.owner_bank_name,
+        owner_account_number = excluded.owner_account_number,
+        owner_account_name = excluded.owner_account_name,
+        owner_payment_instructions = excluded.owner_payment_instructions,
+        rate_per_day_ngn = excluded.rate_per_day_ngn,
+        rate_per_vertical_ngn = excluded.rate_per_vertical_ngn,
+        rate_per_quote_ngn = excluded.rate_per_quote_ngn,
+        quotes_per_rate_unit = excluded.quotes_per_rate_unit,
+        updated_at = now();
+
+    return query
+    select s.owner_contact_phone,
+           s.owner_whatsapp_number,
+           s.owner_bank_name,
+           s.owner_account_number,
+           s.owner_account_name,
+           s.owner_payment_instructions,
+           s.rate_per_day_ngn,
+           s.rate_per_vertical_ngn,
+           s.rate_per_quote_ngn,
+           s.quotes_per_rate_unit,
+           s.updated_at
+    from public.platform_subscription_settings s
+    where s.id = 1;
 end;
 $$;
 
@@ -1134,11 +1363,13 @@ grant execute on function public.refresh_my_profile(uuid, text) to anon, authent
 grant execute on function public.update_my_branding(uuid, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.change_my_password(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
-grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer) to anon, authenticated;
+grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text) to anon, authenticated;
 grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
 grant execute on function public.admin_revoke_user_devices(uuid, text, uuid) to anon, authenticated;
 grant execute on function public.increment_my_quote_usage(uuid, text, integer, text, text) to anon, authenticated;
+grant execute on function public.get_subscription_payment_settings() to anon, authenticated;
+grant execute on function public.admin_update_subscription_settings(uuid, text, text, text, text, text, text, text, double precision, double precision, double precision, integer) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

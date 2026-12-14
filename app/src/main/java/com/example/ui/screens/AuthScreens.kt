@@ -31,8 +31,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
+import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.ui.components.OfflineStorageBanner
+import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
@@ -510,10 +512,12 @@ fun SubscriptionExpiredScreen(
     nowEpoch: Long = System.currentTimeMillis(),
     clockTampered: Boolean = false,
     pendingOfflineSyncCount: Int = 0,
+    paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
     isLoading: Boolean,
     errorMessage: String? = null,
     successMessage: String? = null,
     onRefresh: () -> Unit,
+    onRefreshPaymentSettings: () -> Unit = onRefresh,
     onClearMessages: () -> Unit = {},
     onLogout: () -> Unit
 ) {
@@ -554,12 +558,20 @@ fun SubscriptionExpiredScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 540.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Card(
                 shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.widthIn(max = 460.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
@@ -677,6 +689,15 @@ fun SubscriptionExpiredScreen(
                         Text("Sign Out")
                     }
                 }
+            }
+
+            OwnerPaymentAndRatesCard(
+                config = paymentConfig,
+                session = session,
+                nowEpoch = nowEpoch,
+                defaultExpandedCalculator = true,
+                onRefreshSettings = onRefreshPaymentSettings
+            )
             }
         }
     }
