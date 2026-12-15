@@ -131,21 +131,21 @@ fun ExcavationConcreteConfigSection(
     val hasSlab = if (isCustom) ExcavationPhase.OVERSITE_SLAB_DECKING in config.customPhases else config.scope != ExcavationScope.TRENCH_AND_FOOTING_ONLY
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.EXCAVATION_CONCRETE,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = ExcavationPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "excavation_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.EXCAVATION_CONCRETE,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = ExcavationPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "excavation_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Concrete Casting Labor Rate",
                 singularUnit = "m³",
@@ -254,33 +254,35 @@ fun ExcavationConcreteConfigSection(
                 testTag = "excavation_plant_switch"
             )
 
-            Column(modifier = Modifier.padding(top = 4.dp)) {
-                Text(
-                    text = "Concrete Batching & Compaction Allowance: ${config.wastagePercent.roundToInt()}%",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Slider(
-                    value = config.wastagePercent.toFloat().coerceIn(3f, 20f),
-                    onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
-                    valueRange = 3f..20f,
-                    modifier = Modifier.testTag("excavation_waste_slider")
-                )
+            if (!isLaborOnly) {
+                Column(modifier = Modifier.padding(top = 4.dp)) {
+                    Text(
+                        text = "Concrete Batching & Compaction Allowance: ${config.wastagePercent.roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Slider(
+                        value = config.wastagePercent.toFloat().coerceIn(3f, 20f),
+                        onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                        valueRange = 3f..20f,
+                        modifier = Modifier.testTag("excavation_waste_slider")
+                    )
+                }
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Concrete & Earthworks Take-Off",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Excavation", "${Formatters.formatQty(qty.excavationVolumeCuM)} m³"),
-                QuantityMetricItem("Concrete", "${Formatters.formatQty(qty.footingConcreteCuM + qty.slabConcreteCuM)} m³"),
-                QuantityMetricItem("Cement", "${qty.cementBags50Kg.toInt()} bags"),
-                QuantityMetricItem("Granite", "${qty.graniteTonnes.toInt()} t")
-            ),
-            engineeringTip = "Batch structural concrete strictly with calibrated gauge box, verify 150µm DPM continuity, vibrate with poker & water-cure >=7 days.",
-            artisanTip = "Site buying guide: ${qty.cementBags50Kg.toInt()} cement bags, ${qty.sharpSandTonnes.toInt()}t sand, ${qty.graniteTonnes.toInt()}t granite."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Concrete & Earthworks Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Excavation", "${Formatters.formatQty(qty.excavationVolumeCuM)} m³"),
+                    QuantityMetricItem("Concrete", "${Formatters.formatQty(qty.footingConcreteCuM + qty.slabConcreteCuM)} m³"),
+                    QuantityMetricItem("Cement", "${qty.cementBags50Kg.toInt()} bags"),
+                    QuantityMetricItem("Granite", "${qty.graniteTonnes.toInt()} t")
+                ),
+                engineeringTip = "Batch structural concrete strictly with calibrated gauge box, verify 150µm DPM continuity, vibrate with poker & water-cure >=7 days.",
+                artisanTip = "Site buying guide: ${qty.cementBags50Kg.toInt()} cement bags, ${qty.sharpSandTonnes.toInt()}t sand, ${qty.graniteTonnes.toInt()}t granite."
+            )
+        }
     }
 }
 
@@ -297,21 +299,21 @@ fun PlasteringConfigSection(
     val showScopeTab = subTabFilter != 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.PLASTERING,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = PlasteringPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "plastering_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.PLASTERING,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = PlasteringPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "plastering_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Mason Plastering Labor Rate",
                 singularUnit = "m²",
@@ -388,6 +390,23 @@ fun PlasteringConfigSection(
                 )
             }
 
+            if (!isLaborOnly) {
+                Column(modifier = Modifier.padding(top = 2.dp)) {
+                    Text(
+                        text = "Plastering Wastage & Rebound Buffer: ${config.wastagePercent.roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Slider(
+                        value = config.wastagePercent.toFloat().coerceIn(0f, 20f),
+                        onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                        valueRange = 0f..20f,
+                        steps = 19,
+                        modifier = Modifier.testTag("plastering_waste_slider")
+                    )
+                }
+            }
+
             DimensionEntriesHeader(
                 title = "Wall Elevations & Room Surfaces",
                 onAdd = {
@@ -421,20 +440,20 @@ fun PlasteringConfigSection(
                     tagPrefix = "plaster_entry_$index"
                 )
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Rendering & Mortar Take-Off",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Net Area", "${qty.netPlasterAreaSqM.toInt()} m²"),
-                QuantityMetricItem("Cement", "${qty.cementBags50Kg.toInt()} bags"),
-                QuantityMetricItem("Plaster Sand", "${qty.smoothPlasterSandTonnes.toInt()} t"),
-                QuantityMetricItem("Beads", "${qty.cornerBeads3mCount.toInt()} len")
-            ),
-            engineeringTip = "Pre-wet masonry, reinforce conduit chases with expanded metal lath & check 2m straightedge <=3mm flatness.",
-            artisanTip = "Buying list: ${qty.cementBags50Kg.toInt()} cement bags + ${qty.smoothPlasterSandTonnes.toInt()}t plaster sand + ${qty.sharpSandTonnes.toInt()}t sharp sand."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Rendering & Mortar Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Net Area", "${qty.netPlasterAreaSqM.toInt()} m²"),
+                    QuantityMetricItem("Cement", "${qty.cementBags50Kg.toInt()} bags"),
+                    QuantityMetricItem("Plaster Sand", "${qty.smoothPlasterSandTonnes.toInt()} t"),
+                    QuantityMetricItem("Beads", "${qty.cornerBeads3mCount.toInt()} len")
+                ),
+                engineeringTip = "Pre-wet masonry, reinforce conduit chases with expanded metal lath & check 2m straightedge <=3mm flatness.",
+                artisanTip = "Buying list: ${qty.cementBags50Kg.toInt()} cement bags + ${qty.smoothPlasterSandTonnes.toInt()}t plaster sand + ${qty.sharpSandTonnes.toInt()}t sharp sand."
+            )
+        }
     }
 }
 
@@ -453,21 +472,21 @@ fun CabinetryJoineryConfigSection(
         config.boardGrade == CabinetBoardGrade.SOLID_HARDWOOD_DOORS
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.CABINETRY_JOINERY,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = CabinetryPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "cabinetry_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.CABINETRY_JOINERY,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = CabinetryPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "cabinetry_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Joiner / Cabinetmaker Labor Rate",
                 singularUnit = "board/door",
@@ -552,33 +571,35 @@ fun CabinetryJoineryConfigSection(
                 )
             }
 
-            Column(modifier = Modifier.padding(top = 4.dp)) {
-                Text(
-                    text = "Board Cutting & Offcut Buffer: ${config.wastagePercent.roundToInt()}%",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Slider(
-                    value = config.wastagePercent.toFloat().coerceIn(5f, 20f),
-                    onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
-                    valueRange = 5f..20f,
-                    modifier = Modifier.testTag("cabinetry_waste_slider")
-                )
+            if (!isLaborOnly) {
+                Column(modifier = Modifier.padding(top = 4.dp)) {
+                    Text(
+                        text = "Board Cutting & Offcut Buffer: ${config.wastagePercent.roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Slider(
+                        value = config.wastagePercent.toFloat().coerceIn(5f, 20f),
+                        onValueChange = { onChange(config.copy(wastagePercent = it.roundToInt().toDouble())) },
+                        valueRange = 5f..20f,
+                        modifier = Modifier.testTag("cabinetry_waste_slider")
+                    )
+                }
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Boards & Joinery Take-Off",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("4x8 Boards", "${qty.boardSheets4x8.toInt()}"),
-                QuantityMetricItem("Door Slabs", "${qty.doorSlabsCount}"),
-                QuantityMetricItem("Edge Tape", "${qty.edgeTapeRolls.toInt()} roll"),
-                QuantityMetricItem("Hardware", "${qty.softCloseHardwareSets.toInt()} set")
-            ),
-            engineeringTip = "Use 18mm WBP HDF/Marine carcass for wet sink cabinets, seal all cut edges with 2mm ABS banding & laser-level wall cleats.",
-            artisanTip = "Shop list: ${qty.boardSheets4x8.toInt()} sheets + ${qty.edgeTapeRolls.toInt()} edge tape roll(s) + ${qty.softCloseHardwareSets.toInt()} hardware sets."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Boards & Joinery Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("4x8 Boards", "${qty.boardSheets4x8.toInt()}"),
+                    QuantityMetricItem("Door Slabs", "${qty.doorSlabsCount}"),
+                    QuantityMetricItem("Edge Tape", "${qty.edgeTapeRolls.toInt()} roll"),
+                    QuantityMetricItem("Hardware", "${qty.softCloseHardwareSets.toInt()} set")
+                ),
+                engineeringTip = "Use 18mm WBP HDF/Marine carcass for wet sink cabinets, seal all cut edges with 2mm ABS banding & laser-level wall cleats.",
+                artisanTip = "Shop list: ${qty.boardSheets4x8.toInt()} sheets + ${qty.edgeTapeRolls.toInt()} edge tape roll(s) + ${qty.softCloseHardwareSets.toInt()} hardware sets."
+            )
+        }
     }
 }
 
@@ -595,21 +616,21 @@ fun GlassCubiclesConfigSection(
     val showScopeTab = subTabFilter != 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.GLASS_CUBICLES,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = GlassCubiclesPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "glass_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.GLASS_CUBICLES,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = GlassCubiclesPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "glass_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Glazier Tempered Install Labor",
                 singularUnit = "m²",
@@ -723,20 +744,20 @@ fun GlassCubiclesConfigSection(
                     )
                 }
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Tempered Glass & Fittings Take-Off",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Glass Order", "${Formatters.formatQty(qty.orderGlassAreaSqM)} m²"),
-                QuantityMetricItem("Spigots/Patch", "${qty.spigotOrPatchUnits.toInt()}"),
-                QuantityMetricItem("U-Channel", "${qty.uChannelLengths3m.toInt()} len"),
-                QuantityMetricItem("Seals", "${qty.siliconeAndSealSets.toInt()} set")
-            ),
-            engineeringTip = "Template strictly AFTER final tiling/plaster; specify BS EN 12150 tempered stamp & AISI 304/316 hardware with EPDM gaskets.",
-            artisanTip = "Factory glass order: ${Formatters.formatQty(qty.orderGlassAreaSqM)} m² (${config.glassSpec.label})."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Tempered Glass & Fittings Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Glass Order", "${Formatters.formatQty(qty.orderGlassAreaSqM)} m²"),
+                    QuantityMetricItem("Spigots/Patch", "${qty.spigotOrPatchUnits.toInt()}"),
+                    QuantityMetricItem("U-Channel", "${qty.uChannelLengths3m.toInt()} len"),
+                    QuantityMetricItem("Seals", "${qty.siliconeAndSealSets.toInt()} set")
+                ),
+                engineeringTip = "Template strictly AFTER final tiling/plaster; specify BS EN 12150 tempered stamp & AISI 304/316 hardware with EPDM gaskets.",
+                artisanTip = "Factory glass order: ${Formatters.formatQty(qty.orderGlassAreaSqM)} m² (${config.glassSpec.label})."
+            )
+        }
     }
 }
 
@@ -759,21 +780,21 @@ fun SmartAccessConfigSection(
         config.scope == SmartAccessScope.FULL_SMART_SECURITY_SUITE
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.SMART_ACCESS,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = SmartAccessPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "smart_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.SMART_ACCESS,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = SmartAccessPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "smart_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Smart & ELV Access Labor Rate",
                 singularUnit = "point",
@@ -873,20 +894,20 @@ fun SmartAccessConfigSection(
                 onCheckedChange = { onChange(config.copy(includeSurgeAndEarthProtection = it)) },
                 testTag = "smart_surge_switch"
             )
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Smart Security & Automation Take-Off",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Fence Poles", "${qty.fencePolesCount.toInt()}"),
-                QuantityMetricItem("Gate Motors", "${qty.gateMotorUnits}"),
-                QuantityMetricItem("Smart Locks", "${qty.smartLockUnits}"),
-                QuantityMetricItem("Switches", "${qty.smartSwitchUnits}")
-            ),
-            engineeringTip = "Bond electric fence to an independent <=5 Ohm copper earth pit, keep HT leads >=50mm from LV Cat6 & verify neutral wire at switch boxes.",
-            artisanTip = "Site checklist: ${qty.fencePolesCount.toInt()} fence poles, ${qty.gateMotorUnits} gate motor(s), ${qty.smartLockUnits} lock(s), ${qty.smartSwitchUnits} switch(es)."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Smart Security & Automation Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Fence Poles", "${qty.fencePolesCount.toInt()}"),
+                    QuantityMetricItem("Gate Motors", "${qty.gateMotorUnits}"),
+                    QuantityMetricItem("Smart Locks", "${qty.smartLockUnits}"),
+                    QuantityMetricItem("Switches", "${qty.smartSwitchUnits}")
+                ),
+                engineeringTip = "Bond electric fence to an independent <=5 Ohm copper earth pit, keep HT leads >=50mm from LV Cat6 & verify neutral wire at switch boxes.",
+                artisanTip = "Site checklist: ${qty.fencePolesCount.toInt()} fence poles, ${qty.gateMotorUnits} gate motor(s), ${qty.smartLockUnits} lock(s), ${qty.smartSwitchUnits} switch(es)."
+            )
+        }
     }
 }
 
@@ -903,21 +924,21 @@ fun BoreholeWaterConfigSection(
     val showScopeTab = subTabFilter != 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.BOREHOLE_WATER,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = BoreholePhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "borehole_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.BOREHOLE_WATER,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = BoreholePhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "borehole_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Driller Rig & Rigging Crew Fee",
                 singularUnit = "meter",
@@ -996,20 +1017,20 @@ fun BoreholeWaterConfigSection(
                 onCheckedChange = { onChange(config.copy(includeWaterTreatmentPlant = it)) },
                 testTag = "borehole_treatment_switch"
             )
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Borehole Casing & Plant Take-Off",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Depth", "${qty.drillingDepthMeters.toInt()} m"),
-                QuantityMetricItem("PVC Casing", "${qty.pvcCasingLengths3m.toInt()} len"),
-                QuantityMetricItem("Pump", "${qty.submersiblePumpUnits.toInt()} set"),
-                QuantityMetricItem("Treatment", "${qty.treatmentPlantKits.toInt()} kit")
-            ),
-            engineeringTip = "Grouting top 6m sanitary bentonite seal blocks septic contamination; match submersible TDH head to total lift + tank height.",
-            artisanTip = "Site checklist: ${qty.drillingDepthMeters.toInt()}m drilling, ${qty.pvcCasingLengths3m.toInt()} blue casing lengths + gravel pack."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Borehole Casing & Plant Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Depth", "${qty.drillingDepthMeters.toInt()} m"),
+                    QuantityMetricItem("PVC Casing", "${qty.pvcCasingLengths3m.toInt()} len"),
+                    QuantityMetricItem("Pump", "${qty.submersiblePumpUnits.toInt()} set"),
+                    QuantityMetricItem("Treatment", "${qty.treatmentPlantKits.toInt()} kit")
+                ),
+                engineeringTip = "Grouting top 6m sanitary bentonite seal blocks septic contamination; match submersible TDH head to total lift + tank height.",
+                artisanTip = "Site checklist: ${qty.drillingDepthMeters.toInt()}m drilling, ${qty.pvcCasingLengths3m.toInt()} blue casing lengths + gravel pack."
+            )
+        }
     }
 }
 
@@ -1028,21 +1049,21 @@ fun ScaffoldRentalConfigSection(
     val hasPlant = config.scope != ScaffoldRentalScope.HFRAME_SCAFFOLD_ONLY
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.SCAFFOLD_RENTAL,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = ScaffoldPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "scaffold_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.SCAFFOLD_RENTAL,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = ScaffoldPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "scaffold_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Rigging & Plant Operator Crew Rate",
                 singularUnit = "set/crew",
@@ -1131,20 +1152,20 @@ fun ScaffoldRentalConfigSection(
                 onCheckedChange = { onChange(config.copy(includeDeliveryAndRiggingCrew = it)) },
                 testTag = "scaffold_crew_switch"
             )
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Rental & Equipment Manifest",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Hire Days", "${qty.rentalDays} d"),
-                QuantityMetricItem("Set-Days", "${qty.scaffoldSetDays.toInt()}"),
-                QuantityMetricItem("Prop-Days", "${qty.acrowPropDays.toInt()}"),
-                QuantityMetricItem("Mixer", "${qty.mixerHireDays.toInt()} d")
-            ),
-            engineeringTip = "Inspect lock pins, set timber sole plates under jacks, tie towers >=2 tiers back to frame & verify BS EN 12811 guardrails.",
-            artisanTip = "Waybill count: ${qty.scaffoldSetDays.toInt()} H-frame set-days across ${qty.rentalDays} days."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Rental & Equipment Manifest",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Hire Days", "${qty.rentalDays} d"),
+                    QuantityMetricItem("Set-Days", "${qty.scaffoldSetDays.toInt()}"),
+                    QuantityMetricItem("Prop-Days", "${qty.acrowPropDays.toInt()}"),
+                    QuantityMetricItem("Mixer", "${qty.mixerHireDays.toInt()} d")
+                ),
+                engineeringTip = "Inspect lock pins, set timber sole plates under jacks, tie towers >=2 tiers back to frame & verify BS EN 12811 guardrails.",
+                artisanTip = "Waybill count: ${qty.scaffoldSetDays.toInt()} H-frame set-days across ${qty.rentalDays} days."
+            )
+        }
     }
 }
 
@@ -1163,21 +1184,21 @@ fun LandscapingConfigSection(
     val includeLights = config.scope != LandscapingScope.CARPET_GRASS_AND_HEDGE
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.LANDSCAPING,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = LandscapingPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "landscaping_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.LANDSCAPING,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = LandscapingPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "landscaping_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Landscaper & Garden Crew Rate",
                 singularUnit = "m²",
@@ -1297,20 +1318,20 @@ fun LandscapingConfigSection(
                     tagPrefix = "land_entry_$index"
                 )
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Garden Turf & Irrigation Take-Off",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Turf Order", "${qty.turfOrderSqM.toInt()} m²"),
-                QuantityMetricItem("Palms", "${qty.palmsAndShrubsCount}"),
-                QuantityMetricItem("Bollards", "${qty.bollardLightsCount}"),
-                QuantityMetricItem("Edging", "${qty.gardenEdgingMeters.toInt()} m")
-            ),
-            engineeringTip = "Excavate builder's cement rubble 150mm deep, grade 1:80 away from foundation walls & wire IP65 bollards via 30mA RCCB.",
-            artisanTip = "Site pack: ${qty.turfOrderSqM.toInt()} m² grass, ${qty.palmsAndShrubsCount} palms/shrubs, ${qty.gardenEdgingMeters.toInt()}m border kerbs."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Garden Turf & Irrigation Take-Off",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Turf Order", "${qty.turfOrderSqM.toInt()} m²"),
+                    QuantityMetricItem("Palms", "${qty.palmsAndShrubsCount}"),
+                    QuantityMetricItem("Bollards", "${qty.bollardLightsCount}"),
+                    QuantityMetricItem("Edging", "${qty.gardenEdgingMeters.toInt()} m")
+                ),
+                engineeringTip = "Excavate builder's cement rubble 150mm deep, grade 1:80 away from foundation walls & wire IP65 bollards via 30mA RCCB.",
+                artisanTip = "Site pack: ${qty.turfOrderSqM.toInt()} m² grass, ${qty.palmsAndShrubsCount} palms/shrubs, ${qty.gardenEdgingMeters.toInt()}m border kerbs."
+            )
+        }
     }
 }
 
@@ -1330,21 +1351,21 @@ fun ArchitectureConfigSection(
     val includeVisitsAndStamp = config.scope != ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.ARCHITECTURE,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = ArchitecturePhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "arch_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.ARCHITECTURE,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = ArchitecturePhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "arch_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Architect Design & CAD Fee Rule",
                 singularUnit = "m²",
@@ -1440,20 +1461,20 @@ fun ArchitectureConfigSection(
                     )
                 }
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Architectural Deliverables",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Floor Area", "${qty.grossFloorAreaSqM.toInt()} m²"),
-                QuantityMetricItem("Sheets", "${qty.drawingSheetsCount}"),
-                QuantityMetricItem("3D Views", "${qty.threeDRenderViews}"),
-                QuantityMetricItem("Site Visits", "${qty.supervisionVisitsCount}")
-            ),
-            engineeringTip = "Verify actual perimeter survey setbacks & coordinate Structural + MEP riser chases on working drawings before approval submission.",
-            artisanTip = "Deliverable pack: ${qty.drawingSheetsCount} CAD sheets, ${qty.threeDRenderViews} 3D view(s), ${qty.supervisionVisitsCount} design visit(s)."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Architectural Deliverables",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Floor Area", "${qty.grossFloorAreaSqM.toInt()} m²"),
+                    QuantityMetricItem("Sheets", "${qty.drawingSheetsCount}"),
+                    QuantityMetricItem("3D Views", "${qty.threeDRenderViews}"),
+                    QuantityMetricItem("Site Visits", "${qty.supervisionVisitsCount}")
+                ),
+                engineeringTip = "Verify actual perimeter survey setbacks & coordinate Structural + MEP riser chases on working drawings before approval submission.",
+                artisanTip = "Deliverable pack: ${qty.drawingSheetsCount} CAD sheets, ${qty.threeDRenderViews} 3D view(s), ${qty.supervisionVisitsCount} design visit(s)."
+            )
+        }
     }
 }
 
@@ -1471,21 +1492,21 @@ fun SiteEngineeringConfigSection(
     val includeCubes = config.scope != SiteEngineeringScope.SETTING_OUT_AND_VALUATION_AUDITS
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.SITE_ENGINEERING,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = SiteEngineeringPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "eng_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.SITE_ENGINEERING,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = SiteEngineeringPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "eng_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Site Engineer Supervision Rate",
                 singularUnit = "visit",
@@ -1578,20 +1599,20 @@ fun SiteEngineeringConfigSection(
                     testTag = "eng_coren_switch"
                 )
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Site Supervision & QA Plan",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Duration", "${qty.supervisionWeeks} wks"),
-                QuantityMetricItem("QA Visits", "${qty.inspectionVisitsCount}"),
-                QuantityMetricItem("Cube Sets", "${qty.concreteCubeBatches}"),
-                QuantityMetricItem("Valuations", "${qty.valuationReportsCount}")
-            ),
-            engineeringTip = "Mandate pre-pour rebar cover/lap sign-off & take 150mm cube moulds for footing, columns & suspended slab pours.",
-            artisanTip = "Site schedule: ${qty.supervisionWeeks} weeks, ${qty.inspectionVisitsCount} site checks & ${qty.concreteCubeBatches} concrete cube batch(es)."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Site Supervision & QA Plan",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Duration", "${qty.supervisionWeeks} wks"),
+                    QuantityMetricItem("QA Visits", "${qty.inspectionVisitsCount}"),
+                    QuantityMetricItem("Cube Sets", "${qty.concreteCubeBatches}"),
+                    QuantityMetricItem("Valuations", "${qty.valuationReportsCount}")
+                ),
+                engineeringTip = "Mandate pre-pour rebar cover/lap sign-off & take 150mm cube moulds for footing, columns & suspended slab pours.",
+                artisanTip = "Site schedule: ${qty.supervisionWeeks} weeks, ${qty.inspectionVisitsCount} site checks & ${qty.concreteCubeBatches} concrete cube batch(es)."
+            )
+        }
     }
 }
 
@@ -1610,21 +1631,21 @@ fun SurveyGeotechConfigSection(
     val hasSoil = config.scope != SurveyGeotechScope.BOUNDARY_AND_TOPO_SURVEY_ONLY
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.SURVEY_GEOTECH,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = SurveyGeotechPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "surv_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.SURVEY_GEOTECH,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = SurveyGeotechPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "surv_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Survey & Geotech Field Crew Rate",
                 singularUnit = "plot",
@@ -1698,19 +1719,19 @@ fun SurveyGeotechConfigSection(
                     testTag = "surv_redcopy_switch"
                 )
             }
-        }
 
-        LiveQuantitySummaryCard(
-            title = "Live Survey & Geotech Deliverables",
-            practitionerTier = practitionerTier,
-            metrics = listOf(
-                QuantityMetricItem("Plots", "${qty.plotUnitsCount}"),
-                QuantityMetricItem("Beacons", "${qty.concreteBeaconsCount}"),
-                QuantityMetricItem("CPT Pts", "${qty.cptSoilTestPoints}"),
-                QuantityMetricItem("Reports", "${qty.redCopyPlanSets + qty.geotechReportsCount}")
-            ),
-            engineeringTip = "Tie RTK traverse to verified state control beacon, verify zero acquisition overlap & log groundwater level on CPT soundings.",
-            artisanTip = "Field pack: ${qty.concreteBeaconsCount} corner beacons, ${qty.cptSoilTestPoints} soil test point(s) across ${qty.plotUnitsCount} plot unit(s)."
-        )
+            LiveQuantitySummaryCard(
+                title = "Live Survey & Geotech Deliverables",
+                practitionerTier = practitionerTier,
+                metrics = listOf(
+                    QuantityMetricItem("Plots", "${qty.plotUnitsCount}"),
+                    QuantityMetricItem("Beacons", "${qty.concreteBeaconsCount}"),
+                    QuantityMetricItem("CPT Pts", "${qty.cptSoilTestPoints}"),
+                    QuantityMetricItem("Reports", "${qty.redCopyPlanSets + qty.geotechReportsCount}")
+                ),
+                engineeringTip = "Tie RTK traverse to verified state control beacon, verify zero acquisition overlap & log groundwater level on CPT soundings.",
+                artisanTip = "Field pack: ${qty.concreteBeaconsCount} corner beacons, ${qty.cptSoilTestPoints} soil test point(s) across ${qty.plotUnitsCount} plot unit(s)."
+            )
+        }
     }
 }

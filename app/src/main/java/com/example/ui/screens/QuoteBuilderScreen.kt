@@ -505,7 +505,10 @@ fun QuoteBuilderScreen(
                         AutoGuideStep.REVIEW_AND_SAVE -> BuilderStepThreeReviewAndSave(
                             session = session,
                             state = state,
-                            onJumpToClientStep = { onUpdateState { it.copy(builderStepIndex = 2) } },
+                            onJumpToClientStep = {
+                                val clientIdx = steps.indexOf(AutoGuideStep.CLIENT_SITE).coerceAtLeast(0)
+                                onUpdateState { it.copy(builderStepIndex = clientIdx) }
+                            },
                             onEditLineItem = { editingItem = it },
                             onAddCustomLineItemClick = { showAddCustomItemDialog = true },
                             onRestoreExcludedItems = onRestoreExcludedItems,
@@ -533,7 +536,10 @@ fun QuoteBuilderScreen(
                             onPickServiceForManual = onPickServiceForManual,
                             onEditStageDays = onEditStageDays,
                             onEditStageDetails = { editingDraftStage = it },
-                            onJumpToClientStep = { onUpdateState { it.copy(builderStepIndex = 2) } }
+                            onJumpToClientStep = {
+                                val clientIdx = steps.indexOf(AutoGuideStep.CLIENT_SITE).coerceAtLeast(0)
+                                onUpdateState { it.copy(builderStepIndex = clientIdx) }
+                            }
                         )
                     }
                 }
@@ -794,6 +800,7 @@ private fun BuilderStepOneClientCard(
         if (q.isEmpty()) savedCustomers else savedCustomers.filter { c ->
             c.fullName.contains(q, ignoreCase = true) ||
                 c.phone.contains(q, ignoreCase = true) ||
+                c.companyOrLabel.contains(q, ignoreCase = true) ||
                 c.siteAddress.contains(q, ignoreCase = true)
         }
     }

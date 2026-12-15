@@ -60,21 +60,21 @@ fun PaintingConfigSection(
     val showScopeTab = subTabFilter != 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.PAINTING,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = PaintingPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "painting_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.PAINTING,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = PaintingPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "painting_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Painter Workmanship Rate",
                 singularUnit = "m²",
@@ -243,21 +243,21 @@ fun InterlockConfigSection(
     val showScopeTab = subTabFilter != 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.INTERLOCK,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = InterlockPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "interlock_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.INTERLOCK,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = InterlockPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "interlock_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Interlock Paving Labor Rule",
                 singularUnit = "m²",
@@ -412,21 +412,21 @@ fun HvacAcConfigSection(
     val showScopeTab = subTabFilter != 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.HVAC_AC,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = HvacPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "hvac_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.HVAC_AC,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = HvacPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "hvac_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "AC Installation Workmanship Rule",
                 singularUnit = "AC unit",
@@ -546,21 +546,21 @@ fun SecurityCctvConfigSection(
         config.scope == SecuritySystemScope.CCTV_AND_ELECTRIC_FENCE
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NigerianTierFieldGuideCard(
-            tradeType = TradeType.SECURITY_CCTV,
-            practitionerTier = practitionerTier
-        )
-
-        ModularPhaseSelectorCard(
-            allPhases = SecurityPhase.entries,
-            selectedPhases = config.customPhases,
-            phaseLabel = { it.label },
-            phaseHint = { it.shortHint },
-            onSelectionChange = { onChange(config.copy(customPhases = it)) },
-            testTagPrefix = "security_phase"
-        )
-
         if (showSpecsTab) {
+            NigerianTierFieldGuideCard(
+                tradeType = TradeType.SECURITY_CCTV,
+                practitionerTier = practitionerTier
+            )
+
+            ModularPhaseSelectorCard(
+                allPhases = SecurityPhase.entries,
+                selectedPhases = config.customPhases,
+                phaseLabel = { it.label },
+                phaseHint = { it.shortHint },
+                onSelectionChange = { onChange(config.copy(customPhases = it)) },
+                testTagPrefix = "security_phase"
+            )
+
             WorkmanshipPricingCard(
                 title = "Security & CCTV Labor Rule",
                 singularUnit = "camera/zone",
@@ -677,8 +677,6 @@ fun SecurityCctvConfigSection(
             testTag = "security_phone_switch"
         )
 
-        }
-
         LiveQuantitySummaryCard(
             title = "Live Security Hardware & Cable Take-Off",
             practitionerTier = practitionerTier,
@@ -691,5 +689,6 @@ fun SecurityCctvConfigSection(
             engineeringTip = "Run segregated ELV PVC conduits, copper-earth fence lightning arrestors <5 Ohm & confirm 30-day HDD recording bitrate.",
             artisanTip = "Site checklist: ${qty.cameraCount} camera(s), ${qty.cableRollsOrMeters.toInt()}m cable, ${qty.fencePolesCount.toInt()} fence poles."
         )
+        }
     }
 }
