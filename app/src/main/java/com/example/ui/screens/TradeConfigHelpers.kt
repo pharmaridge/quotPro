@@ -799,6 +799,96 @@ private fun tierGuideFor(
             )
         )
     }
+
+    TradeType.ARCHITECTURE -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Building Plan & Working Drawing Rule",
+            buyingFocus = "Verify actual beacon-to-beacon plot setbacks before drafting rooms! Confirm clear stair headroom & toilet soil-pipe drops early.",
+            checkpoints = listOf(
+                "Stage 1 (Concept Brief): Confirm bedroom count, compound parking clearance & front/side building line setbacks cleanly.",
+                "Stage 2 (Working Set): Dimension every room grid, door/window schedule & lintel/roof height clearly for site artisans.",
+                "Stage 3 (3D & Prints): Deliver clean photorealistic 3D views + bound A3/A1 working prints ready for site execution."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Lead Architectural Designer QA",
+            buyingFocus = "Cross-check structural column locations against kitchen/wardrobe spans & verify cross-ventilation + rainwater roof fall on working sheets.",
+            checkpoints = listOf(
+                "Stage 1 (Spatial Zoning): Optimize plot setback compliance, natural daylight & wet-wall plumbing stack alignment.",
+                "Stage 2 (Construction Detailing): Coordinate staircase risers (150–175mm), toilet falls, elevations & structural/MEP sheets.",
+                "Stage 3 (Approval & Site Visits): Stamp approval blueprint set & inspect setting-out, first-floor slab & roof fascia proportions."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "ARCON Architect & Approval Compliance Spec",
+            buyingFocus = "ARCON-sealed architectural working drawings, National Building Code setbacks/fire egress & coordinated Structural + MEP clash checks.",
+            checkpoints = listOf(
+                "Stage 1 (Pre-Design & Code): Zoning envelope, floor area ratio (FAR), setbacks & geotechnical foundation interface review.",
+                "Stage 2 (BIM / CAD Coordination): Dimensioned floor/roof plans, 2+ cross-sections, 4 elevations, door/window & finish schedules.",
+                "Stage 3 (Approval & Supervision): Town planning approval prints (5 copies), ARCON seal & milestone architectural QA sign-off."
+            )
+        )
+    }
+
+    TradeType.SITE_ENGINEERING -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Site Supervision & Development Control Rule",
+            buyingFocus = "Never allow pouring concrete into wet/muddy trenches or without rebar spacer biscuits! Always check diagonal 3-4-5 squareness.",
+            checkpoints = listOf(
+                "Stage 1 (Setting Out & Trench): Check profile boards, trench width/depth & blinding mix before foundation block laying begins.",
+                "Stage 2 (Rebar & Casting): Verify steel bar sizes (Y16/Y12/Y8), acrow prop bracing & poker vibration on every column and slab pour.",
+                "Stage 3 (Finishing & Audit): Check wall plumb, plumbing pressure hold & certify contractor stage work before client pays."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Resident Site Engineer Supervision QA",
+            buyingFocus = "Keep a dated site instruction logbook, take concrete cubes for every structural pour & verify BS 4449 rebar overlaps prior to closing formwork.",
+            checkpoints = listOf(
+                "Stage 1 (Substructure QA): Audit foundation footing thickness, starter column cages, hardcore compaction & DPM overlap.",
+                "Stage 2 (Superstructure & Cubes): Inspect column/beam/slab steel gauges, formwork plumbness, slump cone & 7/28-day cube tests.",
+                "Stage 3 (Valuations & Snagging): Issue verified milestone payment certificates, witness MEP tests & compile final snag list."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "COREN Site Engineer & Structural QA/QC Spec",
+            buyingFocus = "COREN daily QA inspection sheets, BS 8110 / Eurocode rebar cover & lap audit, 7/28-day cube crushing certificates & interim payment valuations.",
+            checkpoints = listOf(
+                "Stage 1 (Substructure Sign-Off): Bearing strata confirmation against geotech report, 50mm blinding, footing cage cover & datum benchmark.",
+                "Stage 2 (Structural Pre-Pour Permits): Signed pre-pour checklist (Y-bar mill grade, stirrup spacing, prop load spacing) + slump & lab cube batching.",
+                "Stage 3 (MEP & Practical Completion): Pressure/Megger witness sign-off, interim contractor valuations & COREN as-built QA dossier."
+            )
+        )
+    }
+
+    TradeType.SURVEY_GEOTECH -> when (tier) {
+        PractitionerTier.EXPRESS_ARTISAN -> NigerianTierFieldGuide(
+            badge = "Plot Survey & Soil Check Site Rule",
+            buyingFocus = "Walk every corner beacon physically with the client and neighbor fence lines before casting! In soft/waterlogged plots, test soil depth first.",
+            checkpoints = listOf(
+                "Stage 1 (Beacons & Picking): Clear boundary sightlines, shoot corners accurately & plant stamped concrete boundary beacons firmly.",
+                "Stage 2 (Soil Sounding): Run CPT/soil test holes across building footprint to find firm bearing strata & groundwater level.",
+                "Stage 3 (Plan & Advice): Chart coordinates against ministry acquisition & deliver red-copy survey plan + clear foundation advice."
+            )
+        )
+        PractitionerTier.MASTER_FOREMAN -> NigerianTierFieldGuide(
+            badge = "Surveyor & Geotech Investigation QA",
+            buyingFocus = "Tie RTK GPS / Total Station traverse to a verified state control point and confirm CPT penetration refusal depth across multiple building corners.",
+            checkpoints = listOf(
+                "Stage 1 (Boundary & Topo): Pick perimeter corners, spot heights & adjacent road invert levels for flood-safe DPC elevation.",
+                "Stage 2 (Subsoil CPT / Boring): Log cone resistance qc / sleeve friction at 0.25m intervals & record seasonal groundwater depth.",
+                "Stage 3 (Charting & Report): Supply Ministry red-copy confirmation + stamped safe bearing capacity & footing/raft depth report."
+            )
+        )
+        PractitionerTier.ENGINEER_QS_PRO -> NigerianTierFieldGuide(
+            badge = "SURCON Survey & COREN Geotechnical Spec",
+            buyingFocus = "SURCON registered red-copy survey plan (WGS84/Minna datum closure) & BS 1377 / BS 5930 CPT soil bearing capacity report for structural design.",
+            checkpoints = listOf(
+                "Stage 1 (Cadastral & Topo): Closed-traverse RTK/Total Station survey linked to official control beacon + contoured CAD grid.",
+                "Stage 2 (Geotechnical Sounding): 2.5-ton Dutch CPT / percussion boreholes to refusal, water-table log & subsoil lab classification.",
+                "Stage 3 (Sealed Deliverables): Stamped SURCON red-copy charting dossier & COREN Geotechnical report (allowable kN/m² & foundation type)."
+            )
+        )
+    }
 }
 
 @Composable

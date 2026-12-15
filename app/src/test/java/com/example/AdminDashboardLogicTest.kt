@@ -338,9 +338,9 @@ class AdminDashboardLogicTest {
     }
 
     @Test
-    fun defaultVerticalsCsvAndParserIncludeAllTwentyTwoVerticals() {
+    fun defaultVerticalsCsvAndParserIncludeAllTwentyFiveVerticals() {
         val parsed = parseAllowedVerticalsCsv(DEFAULT_VERTICALS_CSV)
-        assertEquals(22, TradeType.entries.size)
+        assertEquals(25, TradeType.entries.size)
         assertEquals(TradeType.entries.size, parsed.size)
         assertTrue(parsed.contains("IRON_BENDING"))
         assertTrue(parsed.contains("EXCAVATION_CONCRETE"))
@@ -355,9 +355,12 @@ class AdminDashboardLogicTest {
         assertTrue(parsed.contains("SECURITY_CCTV"))
         assertTrue(parsed.contains("SMART_ACCESS"))
         assertTrue(parsed.contains("SCAFFOLD_RENTAL"))
+        assertTrue(parsed.contains("ARCHITECTURE"))
+        assertTrue(parsed.contains("SITE_ENGINEERING"))
+        assertTrue(parsed.contains("SURVEY_GEOTECH"))
 
-        val subset = parseAllowedVerticalsCsv("excavation_concrete, borehole_water, smart_access, unknown_trade")
-        assertEquals(listOf("EXCAVATION_CONCRETE", "BOREHOLE_WATER", "SMART_ACCESS"), subset)
+        val subset = parseAllowedVerticalsCsv("excavation_concrete, architecture, site_engineering, survey_geotech, unknown_trade")
+        assertEquals(listOf("EXCAVATION_CONCRETE", "ARCHITECTURE", "SITE_ENGINEERING", "SURVEY_GEOTECH"), subset)
     }
 
     @Test
@@ -444,13 +447,14 @@ class AdminDashboardLogicTest {
         assertEquals("PLANNING", nextProjectStatus("UNKNOWN"))
 
         val grouped = TradeType.entries.groupBy { tradeGroupFor(it) }
-        assertEquals(22, TradeType.entries.size)
+        assertEquals(25, TradeType.entries.size)
         assertFalse(grouped.containsKey(TradeCategoryGroup.ALL))
+        assertTrue(grouped[TradeCategoryGroup.DESIGN_ENGINEERING].orEmpty().isNotEmpty())
         assertTrue(grouped[TradeCategoryGroup.BUILDING].orEmpty().isNotEmpty())
         assertTrue(grouped[TradeCategoryGroup.FINISHES].orEmpty().isNotEmpty())
         assertTrue(grouped[TradeCategoryGroup.MEP_SOLAR].orEmpty().isNotEmpty())
         assertTrue(grouped[TradeCategoryGroup.OUTDOOR_HIRE].orEmpty().isNotEmpty())
-        assertEquals(22, grouped.values.sumOf { it.size })
+        assertEquals(25, grouped.values.sumOf { it.size })
     }
 
     @Test

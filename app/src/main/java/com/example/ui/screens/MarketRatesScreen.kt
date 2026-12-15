@@ -867,7 +867,10 @@ private val MATERIAL_CATALOG_CATEGORIES = listOf(
     "HVAC & AC",
     "CCTV & Security",
     "Smart & Access",
-    "Scaffolding & Hire"
+    "Scaffolding & Hire",
+    "Architecture",
+    "Site Engineering",
+    "Survey & Geotech"
 )
 
 private val SERVICE_CATALOG_CATEGORIES = MATERIAL_CATALOG_CATEGORIES + "General Engineering"

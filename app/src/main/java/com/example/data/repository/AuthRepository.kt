@@ -169,7 +169,7 @@ fun computeAdminDashboardStats(
 }
 
 enum class AdminVerticalPreset(val label: String, val trades: List<TradeType>) {
-    ALL_VERTICALS("All 22 Trades", TradeType.entries),
+    ALL_VERTICALS("All 25 Trades", TradeType.entries),
     STRUCTURAL_CIVIL(
         "Structural & Civil",
         listOf(

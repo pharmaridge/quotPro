@@ -83,11 +83,8 @@ fun QuoteDetailScreen(
     onUpdateHeaderFull: ((Long, String, String, String, String, Double, Int, Long, String, String, Long?, Long?) -> Unit)? = null,
     onUpdateSavedLineItemReassigned: ((Long, Long, String, String, Double, String, Double, LineItemCategory?, Int?, String?) -> Unit)? = null,
     onUpdateStageDetails: ((Long, Long, String, Int, Int) -> Unit)? = null,
-    generatedPng: File? = null,
     onSavePdf: () -> Unit = {},
-    onSavePng: () -> Unit = {},
-    onSharePdf: () -> Unit = {},
-    onSharePng: () -> Unit = {}
+    onSharePdf: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showPdfPreview by remember { mutableStateOf(false) }
@@ -908,7 +905,6 @@ fun QuoteDetailScreen(
             pdfFile = generatedPdf,
             onDismiss = { showPdfPreview = false },
             onSavePdf = onSavePdf,
-            onSavePng = onSavePng,
             onSharePdf = {
                 val shareIntent = QuotePdfGenerator.createShareIntent(
                     context,
@@ -917,7 +913,6 @@ fun QuoteDetailScreen(
                 )
                 context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Branded PDF"))
             },
-            onSharePng = onSharePng,
             onOpenExternal = {
                 val viewIntent = QuotePdfGenerator.createViewIntent(context, generatedPdf)
                 try {
@@ -947,7 +942,7 @@ fun QuoteDetailScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Export as multi-page A4 PDF or high-resolution PNG image (${generatedPng?.name ?: details.quotation.quoteNumber}).",
+                    text = "Export as multi-page A4 PDF (${details.quotation.quoteNumber}).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -964,20 +959,6 @@ fun QuoteDetailScreen(
                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Save PDF to Downloads")
-                }
-                FilledTonalButton(
-                    onClick = {
-                        showExportSheet = false
-                        onSavePng()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("export_save_png_btn")
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Save PNG Image to Pictures")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1005,30 +986,16 @@ fun QuoteDetailScreen(
                     OutlinedButton(
                         onClick = {
                             showExportSheet = false
-                            onSharePng()
+                            onPrintPdf()
                         },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("export_share_png_btn")
                     ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Share PNG")
+                        Text("Print (A4)")
                     }
-                }
-                OutlinedButton(
-                    onClick = {
-                        showExportSheet = false
-                        onPrintPdf()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Print Quotation (A4)")
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -1561,9 +1528,7 @@ private fun PdfPreviewDialog(
     pdfFile: File,
     onDismiss: () -> Unit,
     onSavePdf: () -> Unit,
-    onSavePng: () -> Unit,
     onSharePdf: () -> Unit,
-    onSharePng: () -> Unit,
     onOpenExternal: () -> Unit
 ) {
     var pages by remember(pdfFile) { mutableStateOf<List<Bitmap>>(emptyList()) }
@@ -1652,71 +1617,41 @@ private fun PdfPreviewDialog(
                     }
                 }
                 HorizontalDivider()
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    OutlinedButton(
+                        onClick = onSavePdf,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
                     ) {
-                        OutlinedButton(
-                            onClick = onSavePdf,
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Save PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
-                            onClick = onSavePng,
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                        ) {
-                            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Save PNG", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Save PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    OutlinedButton(
+                        onClick = onOpenExternal,
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .minimumInteractiveComponentSize()
                     ) {
-                        OutlinedButton(
-                            onClick = onOpenExternal,
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .minimumInteractiveComponentSize()
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Open", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        FilledTonalButton(
-                            onClick = onSharePng,
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                        ) {
-                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Share PNG", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Button(
-                            onClick = onSharePdf,
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Share PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Open", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(
+                        onClick = onSharePdf,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Share PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

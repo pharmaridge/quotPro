@@ -269,7 +269,30 @@ object QuotationCalculator {
         "land_bollard_light_unit" to ("IP65 Weatherproof Outdoor Garden Bollard Light" to 26000.0),
         "land_sprinkler_zone_kit" to ("Pop-Up Sprinkler Heads, Valve & HDPE Zone Pipe" to 68000.0),
         "land_edging_kerb_m" to ("Decorative Garden Border Edging Kerb (per meter)" to 4500.0),
-        "land_labor_per_sqm" to ("Ground Prep, Turf Laying & Garden Setup Labor (per m²)" to 2200.0)
+        "land_labor_per_sqm" to ("Ground Prep, Turf Laying & Garden Setup Labor (per m²)" to 2200.0),
+
+        // Architecture & Building Design rates (NGN)
+        "arch_concept_sqm" to ("Architectural Concept & 2D Floor Plan Design (per m²)" to 1800.0),
+        "arch_working_sheet_set" to ("A1/A3 Construction Working Drawing Sheet Set (Set)" to 45000.0),
+        "arch_3d_render_view" to ("Photorealistic 3D Exterior / Interior Render (per view)" to 38000.0),
+        "arch_approval_print_lot" to ("Building Approval Blueprint Copies & ARCON Seal (Lot)" to 65000.0),
+        "arch_supervision_visit" to ("Architect Design Supervision Site Visit (per visit)" to 40000.0),
+        "arch_labor_per_sqm" to ("Architectural CAD Drafting & Detailing Fee (per m²)" to 2200.0),
+
+        // Site Engineer & Development Supervision rates (NGN)
+        "eng_weekly_supervision" to ("Resident / Visiting Site Engineer Weekly Log & QA (per week)" to 65000.0),
+        "eng_inspection_visit" to ("Structural Rebar & Formwork Pre-Pour Inspection (per visit)" to 35000.0),
+        "eng_cube_test_batch" to ("Concrete Slump & 7/28-Day Lab Cube Test Batch (per batch)" to 45000.0),
+        "eng_valuation_report" to ("Contractor Interim Work Valuation Certificate (per report)" to 40000.0),
+        "eng_coren_signoff_lot" to ("COREN Site Engineer QA Dossier & Snag Sign-Off (Lot)" to 55000.0),
+        "eng_labor_per_visit" to ("Site Engineering Supervision & QA Labor (per visit)" to 40000.0),
+
+        // Land Surveying & Geotechnical Soil Testing rates (NGN)
+        "surv_beacon_unit" to ("Stamped Precast Concrete Boundary Survey Beacon (Each)" to 22000.0),
+        "surv_redcopy_chart_lot" to ("Registered Red-Copy Survey Plan & Charting Set (Lot)" to 110000.0),
+        "surv_cpt_point" to ("2.5-Ton Dutch CPT / Geotechnical Soil Boring Point (per pt)" to 95000.0),
+        "surv_geotech_report_lot" to ("Signed Geotechnical Soil Bearing & Foundation Report (Lot)" to 85000.0),
+        "surv_labor_per_plot" to ("Survey Field Crew & Geotechnical Investigation Fee (per plot)" to 95000.0)
     )
 
     fun rate(rates: Map<String, Double>, key: String): Double {
@@ -5741,8 +5764,47 @@ object QuotationCalculator {
         config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
     )
 
+    fun calculateArchitecture(
+        config: ArchitectureConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.ARCHITECTURE.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 20000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateArchitecture(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateSiteEngineering(
+        config: SiteEngineeringConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.SITE_ENGINEERING.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 25000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateSiteEngineering(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
+    fun calculateSurveyGeotech(
+        config: SurveyGeotechConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int = TradeType.SURVEY_GEOTECH.defaultWorkers,
+        customLaborFee: Double? = null,
+        logisticsFee: Double = 30000.0,
+        practitionerTier: PractitionerTier = PractitionerTier.MASTER_FOREMAN,
+        rateBatchSpecs: Map<String, Pair<Double, Double>> = emptyMap()
+    ): CalculatedQuoteDraft = ExtendedTradeCalculators.calculateSurveyGeotech(
+        config, rates, startDateEpoch, workerCount, customLaborFee, logisticsFee, practitionerTier, rateBatchSpecs
+    )
+
     // -------------------------------------------------------------------------
-    // 10. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 22 VERTICALS
+    // 10. LABOR-ONLY CALCULATION (CLIENT SUPPLIES MATERIALS) — ALL 25 VERTICALS
     // -------------------------------------------------------------------------
 
     fun calculateLaborOnly(
@@ -5776,7 +5838,10 @@ object QuotationCalculator {
         smartAccessConfig: SmartAccessConfig = SmartAccessConfig(),
         boreholeWaterConfig: BoreholeWaterConfig = BoreholeWaterConfig(),
         scaffoldRentalConfig: ScaffoldRentalConfig = ScaffoldRentalConfig(),
-        landscapingConfig: LandscapingConfig = LandscapingConfig()
+        landscapingConfig: LandscapingConfig = LandscapingConfig(),
+        architectureConfig: ArchitectureConfig = ArchitectureConfig(),
+        siteEngineeringConfig: SiteEngineeringConfig = SiteEngineeringConfig(),
+        surveyGeotechConfig: SurveyGeotechConfig = SurveyGeotechConfig()
     ): CalculatedQuoteDraft {
         val fullDraft = when (tradeType) {
             TradeType.ALUMINUM -> calculateAluminum(aluminumConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
@@ -5801,6 +5866,9 @@ object QuotationCalculator {
             TradeType.SECURITY_CCTV -> calculateSecurityCctv(securityCctvConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.SMART_ACCESS -> calculateSmartAccess(smartAccessConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
             TradeType.SCAFFOLD_RENTAL -> calculateScaffoldRental(scaffoldRentalConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.ARCHITECTURE -> calculateArchitecture(architectureConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.SITE_ENGINEERING -> calculateSiteEngineering(siteEngineeringConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
+            TradeType.SURVEY_GEOTECH -> calculateSurveyGeotech(surveyGeotechConfig, rates, startDateEpoch, workerCount, null, logisticsFee, practitionerTier, rateBatchSpecs)
         }
 
         val checklist = fullDraft.lineItems
@@ -5866,6 +5934,9 @@ object QuotationCalculator {
             TradeType.SECURITY_CCTV -> Triple("Minor Site Consumables (BNC/DC Plugs, Rawl Plugs, Cable Clips & Heat-Shrink)", "Termination & fixing sundries", 10000.0)
             TradeType.SMART_ACCESS -> Triple("Minor Site Consumables (Rawl Bolts, Cable Ferrule & Heat-Shrink)", "Gate & smart lock wiring sundries", 10500.0)
             TradeType.SCAFFOLD_RENTAL -> Triple("Minor Site Consumables (Base Jack Wedges, Tie Wire & Safety Tags)", "Scaffold locking pin & brace consumables", 8000.0)
+            TradeType.ARCHITECTURE -> Triple("Minor Office Consumables (A3 Check Plots, Binding Spirals & Folder Sleeves)", "Draft review check-prints alongside client plotting budget", 8500.0)
+            TradeType.SITE_ENGINEERING -> Triple("Minor Site Consumables (Vernier/Tape Checks, Cube Mould Oil & Log Forms)", "QA inspection checklists & concrete cube tag sundries", 9500.0)
+            TradeType.SURVEY_GEOTECH -> Triple("Minor Field Consumables (Red Flagging Tape, Timber Pegs & Spray Paint)", "Boundary station marking & CPT grid pegging sundries", 9000.0)
         }
         return LineItemDraft(
             category = LineItemCategory.MATERIAL,

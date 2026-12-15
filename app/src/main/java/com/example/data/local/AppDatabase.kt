@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
         LocalAccountEntity::class,
         PlatformSettingsEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -274,6 +274,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE `local_accounts`
+                    SET `allowedVerticals` = '$DEFAULT_VERTICALS_CSV'
+                    WHERE `role` = 'ADMIN'
+                       OR TRIM(`allowedVerticals`) = ''
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,ELECTRICAL,PLUMBING,SOLAR,TILING,POP'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,PAINTING,ELECTRICAL,PLUMBING,SOLAR,TILING,POP,INTERLOCK,HVAC_AC,SECURITY_CCTV'
+                       OR `allowedVerticals` = 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL'
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -294,7 +312,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_10_11,
                         MIGRATION_11_12,
                         MIGRATION_12_13,
-                        MIGRATION_13_14
+                        MIGRATION_13_14,
+                        MIGRATION_14_15
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {
@@ -345,6 +364,9 @@ abstract class AppDatabase : RoomDatabase() {
                         key.startsWith("sec_") -> "CCTV & Security"
                         key.startsWith("smart_") -> "Smart & Access"
                         key.startsWith("scaff_") -> "Scaffolding & Hire"
+                        key.startsWith("arch_") -> "Architecture"
+                        key.startsWith("eng_") -> "Site Engineering"
+                        key.startsWith("surv_") -> "Survey & Geotech"
                         else -> "Blockwork & Masonry"
                     }
                     val unit = when {
@@ -353,6 +375,13 @@ abstract class AppDatabase : RoomDatabase() {
                         key.endsWith("_plank_day") -> "plank-day"
                         key.endsWith("_prop_day") -> "prop-day"
                         key.endsWith("_day") -> "day"
+                        key.endsWith("_week") || key == "eng_weekly_supervision" -> "week"
+                        key.endsWith("_visit") -> "visit"
+                        key.endsWith("_view") -> "view"
+                        key.endsWith("_report") -> "report"
+                        key.endsWith("_batch") -> "batch"
+                        key.endsWith("_plot") -> "plot"
+                        key.endsWith("_beacon_unit") -> "beacon"
                         key.endsWith("_cum") -> "m³"
                         key.endsWith("_sqm") -> "m²"
                         key.endsWith("_ctn") -> "carton"
@@ -375,7 +404,7 @@ abstract class AppDatabase : RoomDatabase() {
                         key.endsWith("_4x8") || key.endsWith("_18mm") -> "sheet"
                         key.endsWith("_lot") -> "lot"
                         key.endsWith("_m") -> "meter"
-                        key.endsWith("_avg") || key.endsWith("_per_point") -> "point"
+                        key.endsWith("_avg") || key.endsWith("_per_point") || key.endsWith("_point") -> "point"
                         key.endsWith("_bar_labor") -> "bar"
                         key.endsWith("_450w") || key.endsWith("_550w") -> "panel"
                         key.startsWith("block_") -> "block"
@@ -708,6 +737,36 @@ abstract class AppDatabase : RoomDatabase() {
                     unitLabel = "day",
                     unitPriceNgn = 24000.0,
                     estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_arch_3d_walkthrough",
+                    name = "3D Architectural Facade Modeling & Interior Render Package",
+                    tradeCategory = "Architecture",
+                    description = "Photorealistic day/night exterior & interior render stills + material palette",
+                    unitLabel = "view",
+                    unitPriceNgn = 38000.0,
+                    estimatedDays = 2
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_eng_rebar_inspection",
+                    name = "Resident Site Engineer Pre-Pour Rebar, Cube & Valuation Audit",
+                    tradeCategory = "Site Engineering",
+                    description = "Independent structural steel inspection, slump/cube logging & contractor valuation",
+                    unitLabel = "visit",
+                    unitPriceNgn = 40000.0,
+                    estimatedDays = 1
+                ),
+                ArtisanServiceEntity(
+                    ownerUserId = "SYSTEM",
+                    serviceCode = "svc_surv_charting",
+                    name = "Ministry Red-Copy Survey Charting & Foundation Soil Check",
+                    tradeCategory = "Survey & Geotech",
+                    description = "SURCON perimeter beacon survey, land-use charting & CPT soil bearing verification",
+                    unitLabel = "plot",
+                    unitPriceNgn = 95000.0,
+                    estimatedDays = 2
                 ),
                 ArtisanServiceEntity(
                     ownerUserId = "SYSTEM",

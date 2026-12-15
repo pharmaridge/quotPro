@@ -19,11 +19,13 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.Architecture
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Domain
 import androidx.compose.material.icons.outlined.Engineering
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Fence
 import androidx.compose.material.icons.outlined.FormatPaint
 import androidx.compose.material.icons.outlined.Foundation
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.outlined.HouseSiding
 import androidx.compose.material.icons.outlined.Kitchen
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material.icons.outlined.Plumbing
 import androidx.compose.material.icons.outlined.Shower
@@ -181,6 +184,9 @@ fun TradeAccentColor(tradeType: TradeType): Color {
         TradeType.SECURITY_CCTV -> if (isDark) TradeSecurityDark else TradeSecurityColor
         TradeType.SMART_ACCESS -> if (isDark) TradeSmartAccessDark else TradeSmartAccessColor
         TradeType.SCAFFOLD_RENTAL -> if (isDark) TradeScaffoldDark else TradeScaffoldColor
+        TradeType.ARCHITECTURE -> if (isDark) TradeArchitectureDark else TradeArchitectureColor
+        TradeType.SITE_ENGINEERING -> if (isDark) TradeSiteEngineeringDark else TradeSiteEngineeringColor
+        TradeType.SURVEY_GEOTECH -> if (isDark) TradeSurveyGeotechDark else TradeSurveyGeotechColor
     }
 }
 
@@ -207,6 +213,9 @@ fun tradeIconFor(tradeType: TradeType): ImageVector = when (tradeType) {
     TradeType.SECURITY_CCTV -> Icons.Outlined.Videocam
     TradeType.SMART_ACCESS -> Icons.Outlined.Lock
     TradeType.SCAFFOLD_RENTAL -> Icons.Outlined.Handyman
+    TradeType.ARCHITECTURE -> Icons.Outlined.Architecture
+    TradeType.SITE_ENGINEERING -> Icons.Outlined.FactCheck
+    TradeType.SURVEY_GEOTECH -> Icons.Outlined.Map
 }
 
 @Composable

@@ -357,3 +357,130 @@ data class LandscapingConfig(
     val customPhases: Set<LandscapingPhase> = emptySet(),
     val laborRateRule: LaborRateRule = LaborRateRule()
 )
+
+// --- 9. Architecture & Building Design Config ---
+enum class ArchitectureScope(val label: String, val summary: String) {
+    FULL_ARCHITECTURAL_AND_WORKING_DRAWINGS(
+        "Full Architectural Design + 3D + Approval Set",
+        "Concept floor plans, elevations, sections, full CAD construction working drawings, 3D renders & stamped approval blueprints."
+    ),
+    FLOOR_PLAN_AND_WORKING_DRAWINGS(
+        "2D Floor Plans & Working Construction Drawings",
+        "Detailed dimensioned floor plans, roof plan, window/door schedule, sections & structural/MEP coordination sheets."
+    ),
+    THREED_VISUALIZATION_AND_RENDERS(
+        "3D Exterior / Interior Visualization & Renders",
+        "High-resolution photorealistic exterior, gatehouse, aerial & interior room 3D renders from client brief or CAD."
+    ),
+    BUILDING_APPROVAL_ASBUILT_SET(
+        "Building Approval / As-Built Drawing Package",
+        "Council-ready A1/A3 sealed blueprint sets, site layout plan & ARCON Architect seal documentation."
+    )
+}
+
+enum class ArchitectureBuildingType(val label: String, val multiplier: Double) {
+    BUNGALOW_RESIDENTIAL("Bungalow / Single-Storey Residential", 1.0),
+    DUPLEX_SINGLE_FAMILY("Duplex / 2–3 Storey Residential", 1.18),
+    TERRACE_APARTMENT_BLOCK("Terrace / Multi-Unit Block of Flats", 1.35),
+    COMMERCIAL_MIXED_USE("Commercial / Plaza / Warehouse", 1.48)
+}
+
+enum class ArchitecturePhase(val label: String, val shortHint: String) {
+    CONCEPT_FLOOR_PLAN("Concept & Floor Plans", "Site brief, zoning bubble & 2D spatial floor plans"),
+    WORKING_CONSTRUCTION_DRAWINGS("Working Drawings", "A1/A3 sections, elevations, door/window & MEP sheets"),
+    THREED_APPROVAL_SUPERVISION("3D Renders & Approval", "Photorealistic 3D views, ARCON seal & site visits")
+}
+
+data class ArchitectureConfig(
+    val scope: ArchitectureScope = ArchitectureScope.FULL_ARCHITECTURAL_AND_WORKING_DRAWINGS,
+    val buildingType: ArchitectureBuildingType = ArchitectureBuildingType.DUPLEX_SINGLE_FAMILY,
+    val floorAreaSqM: Double = 240.0,
+    val storeysCount: Int = 2,
+    val threeDRendersCount: Int = 4,
+    val includeApprovalStampAndMepCoord: Boolean = true,
+    val includeSiteSupervisionVisits: Boolean = true,
+    val supervisionVisitsCount: Int = 4,
+    val customPhases: Set<ArchitecturePhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+
+// --- 10. Site Engineer & Development Supervision Config ---
+enum class SiteEngineeringScope(val label: String, val summary: String) {
+    FULL_SITE_DEVELOPMENT_SUPERVISION(
+        "Full Site Development Supervision (Substructure to Finish)",
+        "End-to-end resident/visiting site engineer supervision: setting out, rebar/formwork sign-off, concrete cube tests & stage valuations."
+    ),
+    STRUCTURAL_QA_AND_CONCRETE_TESTING(
+        "Structural QA/QC, Rebar Audit & Concrete Cube Testing",
+        "Pre-pour rebar Y10/Y12/Y16 checks, slump testing, 7/28-day crushing strength lab cubes & formwork plumb verification."
+    ),
+    SETTING_OUT_AND_VALUATION_AUDITS(
+        "Setting-Out, BOQ Valuation & Completion Sign-Off",
+        "Building profile alignment, interim contractor payment certificates, snag list audit & project handover sign-off."
+    )
+}
+
+enum class SiteDevelopmentScale(val label: String, val complexityMultiplier: Double) {
+    RESIDENTIAL_DUPLEX("Residential Bungalow / Duplex Plot", 1.0),
+    MULTI_UNIT_ESTATE("Multi-Unit Terrace / Block of Flats", 1.35),
+    COMMERCIAL_INDUSTRIAL("Commercial Plaza / Multi-Storey Frame", 1.65)
+}
+
+enum class SiteEngineeringPhase(val label: String, val shortHint: String) {
+    SETOUT_AND_SUBSTRUCTURE_QA("Setting-Out & Substructure QA", "Profile boards, trench depth, blinding & starter rebar check"),
+    SUPERSTRUCTURE_AND_CUBE_TESTS("Superstructure & Cube Tests", "Column/slab rebar audit, concrete slump & 7/28-day cube tests"),
+    MEP_SNAG_AND_VALUATION("MEP Audit, Snag & Sign-Off", "Pressure/Megger witness, contractor valuations & final QA")
+}
+
+data class SiteEngineeringConfig(
+    val scope: SiteEngineeringScope = SiteEngineeringScope.FULL_SITE_DEVELOPMENT_SUPERVISION,
+    val developmentScale: SiteDevelopmentScale = SiteDevelopmentScale.RESIDENTIAL_DUPLEX,
+    val floorAreaSqM: Double = 260.0,
+    val supervisionWeeks: Int = 12,
+    val scheduledInspectionsCount: Int = 16,
+    val concreteCubeTestBatches: Int = 3,
+    val includeMilestoneValuationReports: Boolean = true,
+    val includeCorenAsBuiltLog: Boolean = true,
+    val customPhases: Set<SiteEngineeringPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+
+// --- 11. Land Surveying & Geotechnical Soil Testing Config ---
+enum class SurveyGeotechScope(val label: String, val summary: String) {
+    COMBINED_PERIMETER_SURVEY_AND_SOIL_TEST(
+        "Beacon Survey Plan + Geotechnical Soil Bearing Test",
+        "Boundary beacon demarcation, topographic spot levels, red-copy survey plan & CPT/borings soil bearing report for foundation design."
+    ),
+    BOUNDARY_AND_TOPO_SURVEY_ONLY(
+        "Boundary Beacon & Topographic Survey Only",
+        "GPS/Total Station perimeter picking, concrete corner beacons, drainage contours & registered survey charting."
+    ),
+    GEOTECHNICAL_CPT_SOIL_TEST_ONLY(
+        "Geotechnical Soil Bearing / CPT Investigation Only",
+        "2.5-ton Dutch Cone Penetrometer (CPT) or percussion boring points, groundwater table check & safe bearing capacity report."
+    )
+}
+
+enum class SurveyTerrainComplexity(val label: String, val multiplier: Double) {
+    DRY_BUILT_UP_PLOT("Dry / Accessible Urban Plot", 1.0),
+    THICK_BUSH_OR_SLOPE("Overgrown / Sloping Terrain", 1.28),
+    SWAMPY_WATERLOGGED("Waterlogged / Coastal Reclamation Zone", 1.45)
+}
+
+enum class SurveyGeotechPhase(val label: String, val shortHint: String) {
+    FIELD_SURVEY_AND_BEACONS("Field Survey & Beacons", "Total Station/RTK picking, clearing & corner concrete beacons"),
+    SOIL_CPT_OR_BORING("CPT / Borehole Soil Test", "Penetration soundings, soil lab sampling & water-table log"),
+    CHARTING_AND_GEOTECH_REPORT("Charting & Soil Report", "Red-copy survey plan, contour CAD & foundation recommendation")
+}
+
+data class SurveyGeotechConfig(
+    val scope: SurveyGeotechScope = SurveyGeotechScope.COMBINED_PERIMETER_SURVEY_AND_SOIL_TEST,
+    val terrain: SurveyTerrainComplexity = SurveyTerrainComplexity.DRY_BUILT_UP_PLOT,
+    val plotCountOrHalfPlots: Int = 2,
+    val cptOrBoringPointsCount: Int = 3,
+    val includeConcreteBeacons: Boolean = true,
+    val includeRedCopyCharting: Boolean = true,
+    val customPhases: Set<SurveyGeotechPhase> = emptySet(),
+    val laborRateRule: LaborRateRule = LaborRateRule()
+)
+

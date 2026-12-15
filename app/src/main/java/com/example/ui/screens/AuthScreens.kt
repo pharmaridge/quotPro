@@ -140,7 +140,7 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "22 Building Trades: Excavation & Concrete • Blockwork • Iron Bending • Roofing & Formwork • Plastering • Painting • Cabinetry • Glass & Cubicles • Tiling • P.O.P. • Aluminum • Welding • Electrical • Plumbing • Borehole • Solar • AC/HVAC • Interlock • Landscaping • CCTV • Smart Access • Scaffolding",
+                                text = "25 Building & Pre-Construction Verticals: Architecture • Site Engineering • Land Survey & Soil Test • Excavation & Concrete • Blockwork • Iron Bending • Roofing & Formwork • Plastering • Painting • Cabinetry • Glass & Cubicles • Tiling • P.O.P. • Aluminum • Welding • Electrical • Plumbing • Borehole • Solar • AC/HVAC • Interlock • Landscaping • CCTV • Smart Access • Scaffolding",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f)
                             )

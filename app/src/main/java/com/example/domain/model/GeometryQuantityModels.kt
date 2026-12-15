@@ -414,4 +414,40 @@ data class LandscapingQuantityResult(
     val gardenEdgingMeters: Double
 )
 
+/**
+ * Physical deliverable & visit output for Architecture & Building Design estimation.
+ */
+data class ArchitectureQuantityResult(
+    val grossFloorAreaSqM: Double,
+    val drawingSheetsCount: Int,
+    val workingDrawingSets: Int,
+    val threeDRenderViews: Int,
+    val approvalSetsCount: Int,
+    val supervisionVisitsCount: Int
+)
+
+/**
+ * Physical deliverable & QA output for Site Engineer & Development Supervision estimation.
+ */
+data class SiteEngineeringQuantityResult(
+    val floorAreaSqM: Double,
+    val supervisionWeeks: Int,
+    val inspectionVisitsCount: Int,
+    val concreteCubeBatches: Int,
+    val valuationReportsCount: Int,
+    val qaSignOffPackages: Int
+)
+
+/**
+ * Physical deliverable output for Land Surveying & Geotechnical Soil Testing estimation.
+ */
+data class SurveyGeotechQuantityResult(
+    val plotUnitsCount: Int,
+    val concreteBeaconsCount: Int,
+    val cptSoilTestPoints: Int,
+    val redCopyPlanSets: Int,
+    val geotechReportsCount: Int
+)
+
+
 

@@ -17,8 +17,6 @@ import com.example.ui.screens.AutoGuideStep
 import com.example.ui.screens.QuoteSortOrder
 import com.example.ui.screens.autoGuideStepsFor
 import com.example.ui.screens.autoNextButtonLabel
-import com.example.ui.screens.autoStepChipLabel
-import com.example.ui.screens.autoStepTag
 import com.example.ui.screens.filterAndSortQuotations
 import com.example.ui.screens.filterProjectsList
 import org.junit.Assert.*
@@ -461,7 +459,10 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateHvacAc(HvacAcConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch),
             QuotationCalculator.calculateSmartAccess(SmartAccessConfig(), defaultRates, startEpoch),
-            QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(), defaultRates, startEpoch)
+            QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateArchitecture(ArchitectureConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateSiteEngineering(SiteEngineeringConfig(), defaultRates, startEpoch),
+            QuotationCalculator.calculateSurveyGeotech(SurveyGeotechConfig(), defaultRates, startEpoch)
         )
         assertEquals(TradeType.entries.size, fullDrafts.size)
 
@@ -781,7 +782,7 @@ class QuotationCalculatorTest {
     }
 
     @Test
-    fun allTwentyTwoVerticalsDifferentiateLowMidHighNigerianReasoning() {
+    fun allTwentyFiveVerticalsDifferentiateLowMidHighNigerianReasoning() {
         val fullCalculators: List<Pair<TradeType, (PractitionerTier) -> CalculatedQuoteDraft>> = listOf(
             TradeType.ALUMINUM to { tier -> QuotationCalculator.calculateAluminum(AluminumConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.WELDING to { tier -> QuotationCalculator.calculateWelding(WeldingConfig(), defaultRates, startEpoch, practitionerTier = tier) },
@@ -804,9 +805,12 @@ class QuotationCalculatorTest {
             TradeType.HVAC_AC to { tier -> QuotationCalculator.calculateHvacAc(HvacAcConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.SECURITY_CCTV to { tier -> QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(), defaultRates, startEpoch, practitionerTier = tier) },
             TradeType.SMART_ACCESS to { tier -> QuotationCalculator.calculateSmartAccess(SmartAccessConfig(), defaultRates, startEpoch, practitionerTier = tier) },
-            TradeType.SCAFFOLD_RENTAL to { tier -> QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(), defaultRates, startEpoch, practitionerTier = tier) }
+            TradeType.SCAFFOLD_RENTAL to { tier -> QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.ARCHITECTURE to { tier -> QuotationCalculator.calculateArchitecture(ArchitectureConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.SITE_ENGINEERING to { tier -> QuotationCalculator.calculateSiteEngineering(SiteEngineeringConfig(), defaultRates, startEpoch, practitionerTier = tier) },
+            TradeType.SURVEY_GEOTECH to { tier -> QuotationCalculator.calculateSurveyGeotech(SurveyGeotechConfig(), defaultRates, startEpoch, practitionerTier = tier) }
         )
-        assertEquals(22, TradeType.entries.size)
+        assertEquals(25, TradeType.entries.size)
         assertEquals(TradeType.entries.size, fullCalculators.size)
 
         fullCalculators.forEach { (trade, runCalc) ->
@@ -1117,7 +1121,10 @@ class QuotationCalculatorTest {
             QuotationCalculator.calculateHvacAc(HvacAcConfig(laborRateRule = perUnit), defaultRates, startEpoch),
             QuotationCalculator.calculateSecurityCctv(SecurityCctvConfig(laborRateRule = perUnit), defaultRates, startEpoch),
             QuotationCalculator.calculateSmartAccess(SmartAccessConfig(laborRateRule = perUnit), defaultRates, startEpoch),
-            QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(laborRateRule = perTen), defaultRates, startEpoch)
+            QuotationCalculator.calculateScaffoldRental(ScaffoldRentalConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateArchitecture(ArchitectureConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateSiteEngineering(SiteEngineeringConfig(laborRateRule = perTen), defaultRates, startEpoch),
+            QuotationCalculator.calculateSurveyGeotech(SurveyGeotechConfig(laborRateRule = perUnit), defaultRates, startEpoch)
         )
         assertEquals(TradeType.entries.size, drafts.size)
 
@@ -2082,8 +2089,28 @@ class QuotationCalculatorTest {
             TradeType.BOREHOLE_WATER,
             TradeType.LANDSCAPING,
             TradeType.SMART_ACCESS,
-            TradeType.SCAFFOLD_RENTAL
+            TradeType.SCAFFOLD_RENTAL,
+            TradeType.ARCHITECTURE,
+            TradeType.SITE_ENGINEERING,
+            TradeType.SURVEY_GEOTECH
         )
+
+        val arch = QuotationCalculator.calculateArchitecture(ArchitectureConfig(), defaultRates, startEpoch)
+        assertTrue(arch.lineItems.any { it.name.contains("Architectural", ignoreCase = true) || it.name.contains("Working Drawing", ignoreCase = true) })
+        assertEquals(100, arch.stages.sumOf { it.milestonePercent })
+        assertTrue(arch.grandTotal > 0.0)
+
+        val eng = QuotationCalculator.calculateSiteEngineering(SiteEngineeringConfig(), defaultRates, startEpoch)
+        assertTrue(eng.lineItems.any { it.name.contains("Cube", ignoreCase = true) || it.name.contains("Supervision", ignoreCase = true) })
+        assertEquals(100, eng.stages.sumOf { it.milestonePercent })
+        assertTrue(eng.grandTotal > 0.0)
+
+        val surv = QuotationCalculator.calculateSurveyGeotech(SurveyGeotechConfig(), defaultRates, startEpoch)
+        assertTrue(surv.lineItems.any { it.name.contains("Beacon", ignoreCase = true) || it.name.contains("Survey", ignoreCase = true) })
+        assertTrue(surv.lineItems.any { it.name.contains("CPT", ignoreCase = true) || it.name.contains("Geotechnical", ignoreCase = true) })
+        assertEquals(100, surv.stages.sumOf { it.milestonePercent })
+        assertTrue(surv.grandTotal > 0.0)
+
         newTrades.forEach { trade ->
             val laborOnly = QuotationCalculator.calculateLaborOnly(
                 tradeType = trade,
@@ -2119,10 +2146,13 @@ class QuotationCalculatorTest {
     fun autoGuideProgressionCoversEveryStageWithoutHiddenTabsAndManualBlueprintsKeepSequentialTransportHeading() {
         val constructionSteps = autoGuideStepsFor(
             workCategory = QuoteWorkCategory.CONSTRUCTION,
-            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            draftingMode = QuoteDraftingMode.AUTO
         )
         assertEquals(
             listOf(
+                AutoGuideStep.EXECUTION_MODE,
+                AutoGuideStep.WORK_CATEGORY,
                 AutoGuideStep.CLIENT_SITE,
                 AutoGuideStep.SPECS_AND_GRADE,
                 AutoGuideStep.MEASUREMENTS_AND_PHASES,
@@ -2131,28 +2161,30 @@ class QuotationCalculatorTest {
             ),
             constructionSteps
         )
-        assertEquals("Next: Grade", autoNextButtonLabel(constructionSteps, 0))
-        assertEquals("Next: Sizes", autoNextButtonLabel(constructionSteps, 1))
-        assertEquals("Next: Crew & Terms", autoNextButtonLabel(constructionSteps, 2))
-        assertEquals("Check Price", autoNextButtonLabel(constructionSteps, 3))
-        assertEquals("Save Quotation", autoNextButtonLabel(constructionSteps, 4))
-        assertEquals("builder_step_0", autoStepTag(constructionSteps[0], 0, constructionSteps.lastIndex))
-        assertEquals("builder_step_1", autoStepTag(constructionSteps[1], 1, constructionSteps.lastIndex))
-        assertEquals("builder_step_2", autoStepTag(constructionSteps[4], 4, constructionSteps.lastIndex))
-        assertEquals("3. Sizes", autoStepChipLabel(constructionSteps[2], 2))
+        assertEquals("Next: Work Type", autoNextButtonLabel(constructionSteps, 0))
+        assertEquals("Next: Client Details", autoNextButtonLabel(constructionSteps, 1))
+        assertEquals("Next: Grade", autoNextButtonLabel(constructionSteps, 2))
+        assertEquals("Next: Sizes", autoNextButtonLabel(constructionSteps, 3))
+        assertEquals("Next: Workmanship", autoNextButtonLabel(constructionSteps, 4))
+        assertEquals("Check Price", autoNextButtonLabel(constructionSteps, 5))
+        assertEquals("Save Quotation", autoNextButtonLabel(constructionSteps, 6))
 
         val laborConstructionSteps = autoGuideStepsFor(
             workCategory = QuoteWorkCategory.CONSTRUCTION,
-            executionMode = QuoteExecutionMode.LABOR_ONLY
+            executionMode = QuoteExecutionMode.LABOR_ONLY,
+            draftingMode = QuoteDraftingMode.AUTO
         )
         assertEquals(constructionSteps, laborConstructionSteps)
 
         val maintenanceSteps = autoGuideStepsFor(
             workCategory = QuoteWorkCategory.MAINTENANCE,
-            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            draftingMode = QuoteDraftingMode.AUTO
         )
         assertEquals(
             listOf(
+                AutoGuideStep.EXECUTION_MODE,
+                AutoGuideStep.WORK_CATEGORY,
                 AutoGuideStep.CLIENT_SITE,
                 AutoGuideStep.FAULTS_AND_SCOPE,
                 AutoGuideStep.CREW_SERVICES_TERMS,
@@ -2160,8 +2192,37 @@ class QuotationCalculatorTest {
             ),
             maintenanceSteps
         )
-        assertEquals("Next: Faults", autoNextButtonLabel(maintenanceSteps, 0))
-        assertEquals("Next: Crew & Terms", autoNextButtonLabel(maintenanceSteps, 1))
+        assertEquals("Next: Work Type", autoNextButtonLabel(maintenanceSteps, 0))
+        assertEquals("Next: Client Details", autoNextButtonLabel(maintenanceSteps, 1))
+        assertEquals("Next: Faults", autoNextButtonLabel(maintenanceSteps, 2))
+        assertEquals("Next: Workmanship", autoNextButtonLabel(maintenanceSteps, 3))
+
+        val manualSteps = autoGuideStepsFor(
+            workCategory = QuoteWorkCategory.CONSTRUCTION,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            draftingMode = QuoteDraftingMode.MANUAL
+        )
+        assertEquals(
+            listOf(
+                AutoGuideStep.EXECUTION_MODE,
+                AutoGuideStep.WORK_CATEGORY,
+                AutoGuideStep.CLIENT_SITE,
+                AutoGuideStep.MANUAL_WORKMANSHIP,
+                AutoGuideStep.MANUAL_MATERIALS,
+                AutoGuideStep.MANUAL_SERVICES,
+                AutoGuideStep.MANUAL_ADJUSTMENTS,
+                AutoGuideStep.MANUAL_TRANSPORT_TERMS,
+                AutoGuideStep.MANUAL_REVIEW_SAVE
+            ),
+            manualSteps
+        )
+        assertEquals("Next: Workmanship", autoNextButtonLabel(manualSteps, 2))
+        assertEquals("Next: Materials", autoNextButtonLabel(manualSteps, 3))
+        assertEquals("Next: Services", autoNextButtonLabel(manualSteps, 4))
+        assertEquals("Next: Adjustments", autoNextButtonLabel(manualSteps, 5))
+        assertEquals("Next: Terms", autoNextButtonLabel(manualSteps, 6))
+        assertEquals("Review Quote", autoNextButtonLabel(manualSteps, 7))
+        assertEquals("Save Quotation", autoNextButtonLabel(manualSteps, 8))
 
         val fullBlueprints = manualCardBlueprintsFor(
             tradeType = TradeType.BLOCKWORK,

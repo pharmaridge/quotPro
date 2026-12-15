@@ -10,8 +10,8 @@
 
 ## 2. Invariants & Domain Rules
 1. **Default Seeded Nigerian Market Rates**:
-   - Covers all 22 verticals: Aluminum, Welding, Blockwork, Iron Bending, Roofing/Carcass & Formwork (Carpenter incl. Light-Gauge Steel Truss rates), Excavation & Concrete, Plastering & Rendering, Painting, Furniture & Cabinetry Joinery, Glass & Shower Cubicles, Electrical, Plumbing, Borehole & Water Treatment, Solar, Tiling, P.O.P., Interlock, Landscaping & Horticulture, HVAC/AC, CCTV & Video Surveillance, Smart Home & Access Control, and Scaffolding & Equipment Rental (`AppDatabase` `version = 13`).
-   - `ensureSeededCatalog()` uses deterministic `itemKey` / `rateKey` and `serviceCode` identifiers and merges newly introduced defaults on Room schema upgrades (`version = 13`) without clobbering artisan edits.
+   - Covers all 25 verticals: Architecture & Building Design, Site Engineer & Development Supervision, Land Surveying & Soil Testing, Aluminum, Welding, Blockwork, Iron Bending, Roofing/Carcass & Formwork (Carpenter incl. Light-Gauge Steel Truss rates), Excavation & Concrete, Plastering & Rendering, Painting, Furniture & Cabinetry Joinery, Glass & Shower Cubicles, Electrical, Plumbing, Borehole & Water Treatment, Solar, Tiling, P.O.P., Interlock, Landscaping & Horticulture, HVAC/AC, CCTV & Video Surveillance, Smart Home & Access Control, and Scaffolding & Equipment Rental (`AppDatabase` `version = 15`).
+   - `ensureSeededCatalog()` uses deterministic `itemKey` / `rateKey` and `serviceCode` identifiers and merges newly introduced defaults on Room schema upgrades (`version = 15`) without clobbering artisan edits.
 2. **Artisan / Site Services**:
    - Users can add, toggle, and re-price extra engineering/site services (`ArtisanServiceEntity`) scoped per `TradeType` and included dynamically in **M1** quotations.
 3. **Inline & Batch Price Updates (`unitQuantity`)**:
@@ -29,6 +29,7 @@
 | 2026-12-12 | Updated catalog service filter & copy from `"Site Engineering"` to `"General Engineering"` (`MIGRATION_10_11` Room v11) and exposed saved rates/services directly inside Manual Quote Builder pickers | `AppDatabase.kt`, `MarketRatesScreen.kt`, `ManualQuoteBuilderSection.kt`, `QuotationCalculatorTest.kt` | Match unified Artisan & Engineer terminology and connect catalog inventory seamlessly to Manual drafting | Worked |
 | 2026-12-12 | Seeded market rates & artisan services for `PAINTING`, `INTERLOCK`, `HVAC_AC`, and `SECURITY_CCTV` (`MIGRATION_11_12` Room v12) and added 4 matching catalog category chips | `AppDatabase.kt`, `MarketRatesScreen.kt` | Support full unit/batch rate overrides and extra services across all 14 building verticals | Worked |
 | 2026-12-13 | Seeded steel truss (`roof_steel_*`) plus market rates, category unit mappings, and 8 default artisan services (`svc_excav_settingout`..`svc_scaff_safety_audit`) across all 8 new verticals (`MIGRATION_12_13`, Room v13) and expanded `MATERIAL_CATALOG_CATEGORIES` to 22 tabs | `AppDatabase.kt`, `QuotationCalculator.kt`, `MarketRatesScreen.kt` | Enable live Market Rates overrides and catalog services for all 22 Nigerian building ecosystem verticals without clobbering custom user edits | Worked |
+| 2026-12-15 | Seeded default market rates & artisan services for `ARCHITECTURE`, `SITE_ENGINEERING`, and `SURVEY_GEOTECH` (`MIGRATION_14_15`, Room v15) and expanded `MATERIAL_CATALOG_CATEGORIES` to 25 trade tabs | `AppDatabase.kt`, `QuotationCalculator.kt`, `MarketRatesScreen.kt` | Enable live unit-rate overrides and engineering/survey catalog services across all 25 verticals | Worked |
 
 ## 4. Protected Fixes
 - **Non-Destructive Catalog Seeding**: `ensureSeededCatalog()` preserves user-modified unit prices when seeding missing catalog keys after schema upgrades.

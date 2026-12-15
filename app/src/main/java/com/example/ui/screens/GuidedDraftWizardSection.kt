@@ -9,25 +9,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Engineering
-import androidx.compose.material.icons.filled.Handyman
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -53,8 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.QuoteDraftingMode
-import com.example.domain.model.QuoteExecutionMode
-import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
@@ -62,6 +53,7 @@ import com.example.ui.components.tradeIconFor
 
 enum class TradeCategoryGroup(val label: String) {
     ALL("All"),
+    DESIGN_ENGINEERING("Design & Survey"),
     BUILDING("Building"),
     FINISHES("Finishes"),
     MEP_SOLAR("MEP & Solar"),
@@ -69,6 +61,10 @@ enum class TradeCategoryGroup(val label: String) {
 }
 
 internal fun tradeGroupFor(trade: TradeType): TradeCategoryGroup = when (trade) {
+    TradeType.ARCHITECTURE,
+    TradeType.SITE_ENGINEERING,
+    TradeType.SURVEY_GEOTECH -> TradeCategoryGroup.DESIGN_ENGINEERING
+
     TradeType.EXCAVATION_CONCRETE,
     TradeType.BLOCKWORK,
     TradeType.IRON_BENDING,
@@ -102,47 +98,10 @@ fun GuidedDraftWizardSection(
     enabledTrades: List<TradeType>,
     selectedTrade: TradeType,
     draftingMode: QuoteDraftingMode,
-    executionMode: QuoteExecutionMode,
-    workCategory: QuoteWorkCategory,
     onSelectTradeAndNext: (TradeType) -> Unit,
-    onSelectDraftingModeAndNext: (QuoteDraftingMode) -> Unit,
-    onSelectExecutionMode: (QuoteExecutionMode) -> Unit,
-    onSelectWorkCategory: (QuoteWorkCategory) -> Unit,
-    onCompleteGuidedEntry: () -> Unit
+    onSelectDraftingModeAndNext: (QuoteDraftingMode) -> Unit
 ) {
-    val showTradeStep = enabledTrades.size > 1
-    val totalSteps = if (showTradeStep) 3 else 2
-    val displayStepNumber = if (showTradeStep) guidedStep + 1 else guidedStep.coerceAtLeast(1)
-
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Simple high-contrast guided progress pill strip
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Quick Quote Guide",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                StatusPill(
-                    text = "Step $displayStepNumber of $totalSteps",
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            }
-        }
-
         when (guidedStep) {
             0 -> {
                 var tradeQuery by remember { mutableStateOf("") }
@@ -154,7 +113,7 @@ fun GuidedDraftWizardSection(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Tap the trade you want to quote",
+                    text = "Tap the vertical you want to quote",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -169,7 +128,7 @@ fun GuidedDraftWizardSection(
                     OutlinedTextField(
                         value = tradeQuery,
                         onValueChange = { tradeQuery = it },
-                        placeholder = { Text("Search trade (e.g. Painting, Roofing, Solar)...") },
+                        placeholder = { Text("Search trade (e.g. Architecture, Site Engineer, Painting)...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = if (tradeQuery.isNotEmpty()) {
                             {
@@ -227,7 +186,7 @@ fun GuidedDraftWizardSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "No matching trade found.",
+                                text = "No matching vertical found.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -268,21 +227,21 @@ fun GuidedDraftWizardSection(
                 }
             }
 
-            1 -> {
+            else -> {
                 Text(
                     text = "How do you want to draft it?",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${selectedTrade.shortTitle} • Tap one option to continue",
+                    text = "${selectedTrade.shortTitle} • Tap an option or press Next below",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 GuidedBigOptionCard(
                     title = "Auto Calculate",
-                    subtitle = "Enter room sizes, blocks, or points — app calculates all materials, stages & labor automatically",
+                    subtitle = "Enter room sizes, blocks, drawings, or supervision scope — app calculates materials, stages & labor automatically",
                     badge = "Easy • Recommended",
                     icon = Icons.Default.AutoAwesome,
                     selected = draftingMode == QuoteDraftingMode.AUTO,
@@ -299,115 +258,6 @@ fun GuidedDraftWizardSection(
                     onClick = { onSelectDraftingModeAndNext(QuoteDraftingMode.MANUAL) },
                     testTag = "guided_mode_manual"
                 )
-            }
-
-            else -> {
-                Text(
-                    text = "Who supplies & what job?",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${selectedTrade.shortTitle} • ${draftingMode.title}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                // Card 1: Materials + Labor vs Labor
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "1. Materials & Labor",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        GuidedClassificationChoiceRow(
-                            title = "Materials + Labor",
-                            subtitle = "Supply materials AND do the work",
-                            icon = Icons.Default.Inventory2,
-                            selected = executionMode == QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
-                            onClick = { onSelectExecutionMode(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) },
-                            testTag = "guided_exec_full"
-                        )
-                        GuidedClassificationChoiceRow(
-                            title = "Labor",
-                            subtitle = "Client buys materials — charge workmanship only",
-                            icon = Icons.Default.Engineering,
-                            selected = executionMode == QuoteExecutionMode.LABOR_ONLY,
-                            onClick = { onSelectExecutionMode(QuoteExecutionMode.LABOR_ONLY) },
-                            testTag = "guided_exec_labor"
-                        )
-                    }
-                }
-
-                // Card 2 Directly Under: Fresh Work vs Maintenance
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "2. Fresh Work or Maintenance?",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        GuidedClassificationChoiceRow(
-                            title = "Fresh Work",
-                            subtitle = "New building work or brand-new installation",
-                            icon = Icons.Default.Build,
-                            selected = workCategory == QuoteWorkCategory.CONSTRUCTION,
-                            onClick = { onSelectWorkCategory(QuoteWorkCategory.CONSTRUCTION) },
-                            testTag = "guided_cat_fresh"
-                        )
-                        GuidedClassificationChoiceRow(
-                            title = "Maintenance",
-                            subtitle = "Repair, fault fixing, or servicing old work",
-                            icon = Icons.Default.Handyman,
-                            selected = workCategory == QuoteWorkCategory.MAINTENANCE,
-                            onClick = { onSelectWorkCategory(QuoteWorkCategory.MAINTENANCE) },
-                            testTag = "guided_cat_maintenance"
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(4.dp))
-
-                Button(
-                    onClick = onCompleteGuidedEntry,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .testTag("guided_start_inputs_btn")
-                ) {
-                    Text(
-                        text = if (draftingMode == QuoteDraftingMode.MANUAL) {
-                            "Start Manual Input"
-                        } else {
-                            "Start Auto Calculator"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null
-                    )
-                }
             }
         }
     }
@@ -576,7 +426,7 @@ private fun GuidedBigOptionCard(
 }
 
 @Composable
-private fun GuidedClassificationChoiceRow(
+internal fun GuidedClassificationChoiceRow(
     title: String,
     subtitle: String,
     icon: ImageVector,

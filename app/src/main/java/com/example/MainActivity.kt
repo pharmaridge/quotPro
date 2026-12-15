@@ -204,7 +204,6 @@ private fun AuthenticatedAppShell(
     val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
     val selectedQuote by quoteViewModel.selectedQuote.collectAsStateWithLifecycle()
     val generatedPdf by quoteViewModel.generatedPdf.collectAsStateWithLifecycle()
-    val generatedPng by quoteViewModel.generatedPng.collectAsStateWithLifecycle()
     val quoteToast by quoteViewModel.toastMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(quoteToast) {
@@ -703,9 +702,7 @@ private fun AuthenticatedAppShell(
                                 )
                             },
                             onUpdateStageDetails = quoteViewModel::updateSavedStageDetails,
-                            generatedPng = generatedPng,
                             onSavePdf = { quoteViewModel.savePdfToDevice(context, session) },
-                            onSavePng = { quoteViewModel.savePngToDevice(context, session) },
                             onSharePdf = {
                                 quoteViewModel.generatePdfForSelected(context, session) { pdf ->
                                     val shareIntent = QuotePdfGenerator.createShareIntent(
@@ -715,18 +712,6 @@ private fun AuthenticatedAppShell(
                                     )
                                     context.startActivity(
                                         android.content.Intent.createChooser(shareIntent, "Share Quotation PDF")
-                                    )
-                                }
-                            },
-                            onSharePng = {
-                                quoteViewModel.generatePngForSelected(context, session) { png ->
-                                    val shareIntent = QuotePdfGenerator.createSharePngIntent(
-                                        context,
-                                        png,
-                                        selectedQuote?.quotation?.title ?: "Quotation"
-                                    )
-                                    context.startActivity(
-                                        android.content.Intent.createChooser(shareIntent, "Share Quotation PNG")
                                     )
                                 }
                             }

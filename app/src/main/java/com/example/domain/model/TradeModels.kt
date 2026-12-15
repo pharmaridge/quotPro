@@ -230,6 +230,24 @@ enum class TradeType(
         shortTitle = "Scaffolding & Hire",
         subtitle = "Daily/weekly hire of H-frame scaffolds, catwalk planks, concrete mixers & vibrators",
         defaultWorkers = 2
+    ),
+    ARCHITECTURE(
+        title = "Architecture & Building Design",
+        shortTitle = "Architecture",
+        subtitle = "2D floor plans, working/approval drawings, 3D renders & design supervision",
+        defaultWorkers = 2
+    ),
+    SITE_ENGINEERING(
+        title = "Site Engineer & Development Supervision",
+        shortTitle = "Site Engineer",
+        subtitle = "Site supervision, setting out, rebar/formwork QA, cube tests & valuations",
+        defaultWorkers = 2
+    ),
+    SURVEY_GEOTECH(
+        title = "Land Surveying & Soil Testing",
+        shortTitle = "Survey & Soil",
+        subtitle = "Perimeter beacons, topographic survey charting & CPT geotechnical soil tests",
+        defaultWorkers = 3
     )
 }
 
@@ -1220,7 +1238,25 @@ object MaintenanceCatalog {
         MaintenanceTaskSpec("m_land_lawn", TradeType.LANDSCAPING, "Patchy / Flooded Lawn Re-Leveling, Topdressing & Turf Patch", "Fill settled lawn hollows with rich topsoil/manure & lay fresh carpet grass rolls", 18500.0, 14000.0, "zone"),
         MaintenanceTaskSpec("m_land_prune", TradeType.LANDSCAPING, "Overgrown Palms, Hedges & Organic Fertilizer Feeding", "Prune tall palm fronds, shear hedges crisp & apply NPK/organic compost dressing", 12000.0, 16000.0, "compound"),
         MaintenanceTaskSpec("m_land_light", TradeType.LANDSCAPING, "Faulty Outdoor Garden Bollard Light & Underground Cable Repair", "Replace water-damaged LED bollard fitting & resin-seal IP67 underground joints", 24000.0, 14000.0, "point"),
-        MaintenanceTaskSpec("m_land_sprink", TradeType.LANDSCAPING, "Blocked Pop-Up Sprinkler Nozzle & Drip Line Overhaul", "Flush clogged irrigation zones, swap cracked pop-up heads & calibrate timer", 11500.0, 13500.0, "zone")
+        MaintenanceTaskSpec("m_land_sprink", TradeType.LANDSCAPING, "Blocked Pop-Up Sprinkler Nozzle & Drip Line Overhaul", "Flush clogged irrigation zones, swap cracked pop-up heads & calibrate timer", 11500.0, 13500.0, "zone"),
+
+        // ARCHITECTURE & DESIGN REVISIONS
+        MaintenanceTaskSpec("m_arch_asbuilt", TradeType.ARCHITECTURE, "As-Built Floor Plan Measurement & CAD Redraw", "Laser-measure completed/remodeled spaces & produce clean updated CAD drawings", 18000.0, 55000.0, "floor"),
+        MaintenanceTaskSpec("m_arch_remodel", TradeType.ARCHITECTURE, "Renovation Partition Redesign & Facade Elevation Update", "Draft interior wall remodeling options, updated 3D facade & window schedule", 22000.0, 65000.0, "zone"),
+        MaintenanceTaskSpec("m_arch_approval", TradeType.ARCHITECTURE, "Development Control / Town Planning Query Revision Set", "Update setback, parking or fire-exit annotations & reprint sealed approval sets", 25000.0, 45000.0, "set"),
+        MaintenanceTaskSpec("m_arch_visit", TradeType.ARCHITECTURE, "Architect Periodic Site Design Compliance Inspection", "Compare on-site openings, ceiling drops & finishes against approved drawings", 8000.0, 35000.0, "visit"),
+
+        // SITE ENGINEER & DEVELOPMENT REHABILITATION QA
+        MaintenanceTaskSpec("m_eng_audit", TradeType.SITE_ENGINEERING, "Structural Crack / Settlement Assessment & Method Statement", "Inspect beam/slab/column cracks, deflection check & issue repair specification", 15000.0, 60000.0, "building"),
+        MaintenanceTaskSpec("m_eng_ndt", TradeType.SITE_ENGINEERING, "Schmidt Hammer Rebound & Rebar Cover NDT Structural Check", "Non-destructive concrete strength test across columns/slabs & test report", 35000.0, 55000.0, "zone"),
+        MaintenanceTaskSpec("m_eng_snag", TradeType.SITE_ENGINEERING, "Renovation Contractor QA Supervision & Valuation Sign-Off", "Verify repair mix ratios, waterproofing & certify contractor stage payment", 10000.0, 40000.0, "visit"),
+        MaintenanceTaskSpec("m_eng_asbuilt", TradeType.SITE_ENGINEERING, "Post-Repair Structural Verification & Completion Certificate", "Final load-path inspection, drainage fall sign-off & COREN QA close-out log", 18000.0, 50000.0, "building"),
+
+        // LAND SURVEYING & GEOTECH VERIFICATION
+        MaintenanceTaskSpec("m_surv_repeg", TradeType.SURVEY_GEOTECH, "Missing Boundary Beacon Re-Establishment & Pegging", "Trace registered coordinates with RTK/Total Station & cast new corner beacons", 22000.0, 45000.0, "beacon"),
+        MaintenanceTaskSpec("m_surv_chart", TradeType.SURVEY_GEOTECH, "Survey Plan Charting Check & Land Registry Verification", "Verify coordinates against state surveyor-general chart for setback/acquisition status", 18000.0, 40000.0, "plot"),
+        MaintenanceTaskSpec("m_surv_drain", TradeType.SURVEY_GEOTECH, "Compound Flood Level / Spot-Height Re-Survey", "Measure finished ground levels & produce cut/fill stormwater drainage profile", 12000.0, 48000.0, "zone"),
+        MaintenanceTaskSpec("m_surv_soil", TradeType.SURVEY_GEOTECH, "Additional Foundation Bearing CPT / Hand Auger Check", "Spot soil check prior to adding a storey extension or heavy retaining wall", 45000.0, 55000.0, "point")
     )
 
     fun tasksForTrade(tradeType: TradeType): List<MaintenanceTaskSpec> {
@@ -1367,6 +1403,9 @@ fun manualCardBlueprintsFor(
         TradeType.SECURITY_CCTV -> "CCTV Camera & DVR Surveillance Workmanship"
         TradeType.SMART_ACCESS -> "Electric Fence, Gate Motor & Smart Access Workmanship"
         TradeType.SCAFFOLD_RENTAL -> "Scaffold Rigging, Strike & Machine Operator Pay"
+        TradeType.ARCHITECTURE -> "Architectural Design, CAD Drafting & 3D Supervision Fees"
+        TradeType.SITE_ENGINEERING -> "Site Engineering Supervision, QA & Valuation Fees"
+        TradeType.SURVEY_GEOTECH -> "Land Surveying, Beacon Setting & Geotech Field Crew Fees"
     }
     val laborSpecHint = when (tradeType) {
         TradeType.BLOCKWORK -> "e.g. Laying 9\" blocks per 150 lot, trench digging, or plastering m²"
@@ -1387,17 +1426,22 @@ fun manualCardBlueprintsFor(
         TradeType.SECURITY_CCTV -> "e.g. Camera cabling, DVR phone sync & UPS backup setup"
         TradeType.SMART_ACCESS -> "e.g. Fence pole drilling, gate rack welding & biometric lock programming"
         TradeType.SCAFFOLD_RENTAL -> "e.g. Erecting/striking H-frame scaffold sets & running concrete mixer"
+        TradeType.ARCHITECTURE -> "e.g. 2D floor plans per m², CAD working drawings, 3D views & ARCON seal"
+        TradeType.SITE_ENGINEERING -> "e.g. Weekly site supervision, rebar QA checks & valuation certificates"
+        TradeType.SURVEY_GEOTECH -> "e.g. Perimeter RTK survey per plot, red-copy charting & CPT soil points"
         else -> if (isMaint) "e.g. Fault tracing, dismantling & repair labor" else "e.g. Workshop fabrication & site fixing crew"
     }
     val laborUnit = when (tradeType) {
         TradeType.BLOCKWORK -> "lot"
         TradeType.IRON_BENDING -> "length"
-        TradeType.ROOFING_WOOD, TradeType.PLASTERING, TradeType.PAINTING, TradeType.TILING, TradeType.POP, TradeType.INTERLOCK, TradeType.GLASS_CUBICLES, TradeType.LANDSCAPING -> "m²"
+        TradeType.ROOFING_WOOD, TradeType.PLASTERING, TradeType.PAINTING, TradeType.TILING, TradeType.POP, TradeType.INTERLOCK, TradeType.GLASS_CUBICLES, TradeType.LANDSCAPING, TradeType.ARCHITECTURE -> "m²"
         TradeType.EXCAVATION_CONCRETE -> "m³"
         TradeType.ELECTRICAL, TradeType.PLUMBING, TradeType.SECURITY_CCTV, TradeType.SMART_ACCESS -> "point"
         TradeType.SOLAR, TradeType.BOREHOLE_WATER -> "system"
         TradeType.ALUMINUM, TradeType.WELDING, TradeType.HVAC_AC, TradeType.CABINETRY_JOINERY -> "unit"
         TradeType.SCAFFOLD_RENTAL -> "set"
+        TradeType.SITE_ENGINEERING -> "visit"
+        TradeType.SURVEY_GEOTECH -> "plot"
     }
     val laborNameHint = when (tradeType) {
         TradeType.BLOCKWORK -> "e.g. Bricklayer Block Laying (Per 150 Blocks)"
@@ -1422,6 +1466,9 @@ fun manualCardBlueprintsFor(
         TradeType.SECURITY_CCTV -> "e.g. 8-CH HD CCTV & Remote Phone Setup"
         TradeType.SMART_ACCESS -> "e.g. Electric Fence + Gate Motor + Biometric Lock"
         TradeType.SCAFFOLD_RENTAL -> "e.g. 14-Day H-Frame Scaffold & Mixer Hire"
+        TradeType.ARCHITECTURE -> "e.g. Complete Duplex Architectural Design & Working Drawings"
+        TradeType.SITE_ENGINEERING -> "e.g. Weekly Resident/Visiting Site Engineer QA Supervision"
+        TradeType.SURVEY_GEOTECH -> "e.g. Beacon Boundary Survey & CPT Soil Bearing Investigation"
     }
 
     val materialsTitle = when {
@@ -1448,6 +1495,9 @@ fun manualCardBlueprintsFor(
         tradeType == TradeType.SECURITY_CCTV -> "Cameras, DVR/NVR, Surveillance HDD, Cable & UPS"
         tradeType == TradeType.SMART_ACCESS -> "Fence Energizer, Poles, Gate Motor, Smart Locks & Switches"
         tradeType == TradeType.SCAFFOLD_RENTAL -> "H-Frame Sets, Catwalk Planks, Acrow Props & Mixers"
+        tradeType == TradeType.ARCHITECTURE -> "Blueprint Printing, A1/A3 Sets, 3D Renders & ARCON Stamp"
+        tradeType == TradeType.SITE_ENGINEERING -> "Lab Concrete Cube Tests, Slump/NDT Kits & Site Logs"
+        tradeType == TradeType.SURVEY_GEOTECH -> "Concrete Beacons, Charting Fees, CPT Rigs & Soil Lab Tests"
         else -> "Materials & Supplies"
     }
     val materialsUnit = when (tradeType) {
@@ -1462,6 +1512,8 @@ fun manualCardBlueprintsFor(
         TradeType.HVAC_AC, TradeType.BOREHOLE_WATER -> "meters"
         TradeType.SECURITY_CCTV, TradeType.SMART_ACCESS -> "units"
         TradeType.SCAFFOLD_RENTAL -> "days"
+        TradeType.ARCHITECTURE, TradeType.SITE_ENGINEERING -> "sets"
+        TradeType.SURVEY_GEOTECH -> "points"
         else -> "pcs"
     }
     val materialsNameHint = when (tradeType) {
@@ -1487,6 +1539,9 @@ fun manualCardBlueprintsFor(
         TradeType.SECURITY_CCTV -> "e.g. 8-CH HD CCTV Kit + 2TB Surveillance HDD"
         TradeType.SMART_ACCESS -> "e.g. Sliding Gate Motor + Electric Fence Energizer"
         TradeType.SCAFFOLD_RENTAL -> "e.g. H-Frame Scaffold Set (Daily Rental Rate)"
+        TradeType.ARCHITECTURE -> "e.g. A1 Approval Blueprint Sets + 4K 3D Renders"
+        TradeType.SITE_ENGINEERING -> "e.g. Concrete Cube Crushing Lab Batch & Test Log"
+        TradeType.SURVEY_GEOTECH -> "e.g. Cast Concrete Beacons & 2.5T CPT Soil Report"
     }
 
     val stageNames = manualStageNamesFor(tradeType, workCategory)
@@ -1573,6 +1628,9 @@ fun manualStageNamesFor(tradeType: TradeType, workCategory: QuoteWorkCategory): 
         TradeType.SECURITY_CCTV -> Triple("CCTV Cabling & Conduit Runs", "Cameras, DVR & HDD Setup", "Mobile App Live-View & UPS Test")
         TradeType.SMART_ACCESS -> Triple("Fence Poles & Conduits Prep", "Energizer, Gate Motor & Locks", "App Control Pairing & Safety Test")
         TradeType.SCAFFOLD_RENTAL -> Triple("Equipment Delivery & Rigging", "Active Site Hire Period", "Safe Dismantle & Return Haulage")
+        TradeType.ARCHITECTURE -> Triple("Site Brief & 2D Concept Floor Plans", "Working CAD & Structural/MEP Coordination", "3D Renders, ARCON Approval & Site Visits")
+        TradeType.SITE_ENGINEERING -> Triple("Setting-Out, Trench & Foundation QA", "Superstructure Rebar & Concrete Cube Tests", "MEP Snag Audits, Valuations & Sign-Off")
+        TradeType.SURVEY_GEOTECH -> Triple("Site Clearing, RTK/Total Station & Beacons", "Geotechnical CPT / Soil Bearing Sounding", "Red-Copy Charting & Foundation Report")
     }
 }
 

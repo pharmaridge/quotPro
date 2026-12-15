@@ -49,6 +49,476 @@ import com.example.ui.viewmodel.QuoteBuilderState
 import com.example.util.Formatters
 
 @Composable
+fun ManualQuoteBuilderStepContent(
+    activeStep: AutoGuideStep,
+    state: QuoteBuilderState,
+    marketRates: List<MaterialRateEntity>,
+    availableServices: List<ArtisanServiceEntity>,
+    onQuickAddService: () -> Unit,
+    onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit,
+    onAddManualRow: (LineItemCategory) -> Unit,
+    onUpdateManualRow: (String, (ManualDraftRow) -> ManualDraftRow) -> Unit,
+    onRemoveManualRow: (String) -> Unit,
+    onPickRateForManual: (MaterialRateEntity, Int) -> Unit,
+    onPickServiceForManual: (ArtisanServiceEntity) -> Unit,
+    onEditStageDays: (String, Int) -> Unit,
+    onEditStageDetails: (StageEstimateDraft) -> Unit = {},
+    onJumpToClientStep: () -> Unit = {}
+) {
+    var showRatePicker by remember { mutableStateOf(false) }
+    var showServicePicker by remember { mutableStateOf(false) }
+
+    val stageNames = remember(state.selectedTrade, state.workCategory) {
+        manualStageNamesFor(state.selectedTrade, state.workCategory)
+    }
+    val blueprints = remember(state.selectedTrade, state.executionMode, state.workCategory) {
+        manualCardBlueprintsFor(
+            tradeType = state.selectedTrade,
+            executionMode = state.executionMode,
+            workCategory = state.workCategory
+        )
+    }
+    val draft = state.editableDraft
+
+    when (activeStep) {
+        AutoGuideStep.MANUAL_WORKMANSHIP -> {
+            val laborBlueprint = blueprints.find { it.category == LineItemCategory.LABOR }
+            if (laborBlueprint != null) {
+                ManualBlueprintCard(
+                    blueprint = laborBlueprint,
+                    state = state,
+                    stageNames = stageNames,
+                    showWorkersField = true,
+                    onUpdateState = onUpdateState,
+                    onShowRatePicker = { showRatePicker = true },
+                    onShowServicePicker = { showServicePicker = true },
+                    onAddManualRow = onAddManualRow,
+                    onUpdateManualRow = onUpdateManualRow,
+                    onRemoveManualRow = onRemoveManualRow
+                )
+            }
+        }
+
+        AutoGuideStep.MANUAL_MATERIALS -> {
+            val matBlueprint = blueprints.find { it.category == LineItemCategory.MATERIAL }
+            if (matBlueprint != null) {
+                ManualBlueprintCard(
+                    blueprint = matBlueprint,
+                    state = state,
+                    stageNames = stageNames,
+                    showWorkersField = false,
+                    onUpdateState = onUpdateState,
+                    onShowRatePicker = { showRatePicker = true },
+                    onShowServicePicker = { showServicePicker = true },
+                    onAddManualRow = onAddManualRow,
+                    onUpdateManualRow = onUpdateManualRow,
+                    onRemoveManualRow = onRemoveManualRow
+                )
+            }
+        }
+
+        AutoGuideStep.MANUAL_SERVICES -> {
+            val svcBlueprint = blueprints.find { it.category == LineItemCategory.SERVICE }
+            if (svcBlueprint != null) {
+                ManualBlueprintCard(
+                    blueprint = svcBlueprint,
+                    state = state,
+                    stageNames = stageNames,
+                    showWorkersField = false,
+                    onUpdateState = onUpdateState,
+                    onShowRatePicker = { showRatePicker = true },
+                    onShowServicePicker = { showServicePicker = true },
+                    onAddManualRow = onAddManualRow,
+                    onUpdateManualRow = onUpdateManualRow,
+                    onRemoveManualRow = onRemoveManualRow
+                )
+            }
+        }
+
+        AutoGuideStep.MANUAL_ADJUSTMENTS -> {
+            val adjBlueprint = blueprints.find { it.category == LineItemCategory.DAMAGES_PLUS }
+            if (adjBlueprint != null) {
+                ManualBlueprintCard(
+                    blueprint = adjBlueprint,
+                    state = state,
+                    stageNames = stageNames,
+                    showWorkersField = false,
+                    onUpdateState = onUpdateState,
+                    onShowRatePicker = { showRatePicker = true },
+                    onShowServicePicker = { showServicePicker = true },
+                    onAddManualRow = onAddManualRow,
+                    onUpdateManualRow = onUpdateManualRow,
+                    onRemoveManualRow = onRemoveManualRow
+                )
+            }
+        }
+
+        AutoGuideStep.MANUAL_TRANSPORT_TERMS -> {
+            ManualTransportAndTermsCard(
+                state = state,
+                stages = draft?.stages.orEmpty(),
+                onUpdateState = onUpdateState,
+                onEditStageDays = onEditStageDays,
+                onEditStageDetails = onEditStageDetails
+            )
+        }
+
+        AutoGuideStep.MANUAL_REVIEW_SAVE -> {
+            ManualReviewSummaryCard(
+                state = state,
+                draft = draft,
+                onJumpToClientStep = onJumpToClientStep
+            )
+        }
+
+        else -> Unit
+    }
+
+    if (showRatePicker) {
+        ManualRatePickerDialog(
+            rates = marketRates,
+            currentTrade = state.selectedTrade,
+            onDismiss = { showRatePicker = false },
+            onPick = { rate ->
+                onPickRateForManual(rate, 1)
+                showRatePicker = false
+            }
+        )
+    }
+
+    if (showServicePicker) {
+        ManualServicePickerDialog(
+            services = availableServices,
+            currentTrade = state.selectedTrade,
+            onDismiss = { showServicePicker = false },
+            onPick = { service ->
+                onPickServiceForManual(service)
+                showServicePicker = false
+            },
+            onCreateCustomService = {
+                showServicePicker = false
+                onQuickAddService()
+            }
+        )
+    }
+}
+
+@Composable
+private fun ManualBlueprintCard(
+    blueprint: com.example.domain.model.ManualCardBlueprint,
+    state: QuoteBuilderState,
+    stageNames: Triple<String, String, String>,
+    showWorkersField: Boolean,
+    onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit,
+    onShowRatePicker: () -> Unit,
+    onShowServicePicker: () -> Unit,
+    onAddManualRow: (LineItemCategory) -> Unit,
+    onUpdateManualRow: (String, (ManualDraftRow) -> ManualDraftRow) -> Unit,
+    onRemoveManualRow: (String) -> Unit
+) {
+    val cardRows = remember(state.manualRows, blueprint.category) {
+        if (blueprint.category == LineItemCategory.DAMAGES_PLUS) {
+            state.manualRows.filter {
+                it.category == LineItemCategory.DAMAGES_PLUS || it.category == LineItemCategory.DAMAGES_MINUS
+            }
+        } else {
+            state.manualRows.filter { it.category == blueprint.category }
+        }
+    }
+    val cardSubtotal = remember(cardRows) {
+        cardRows.sumOf { row ->
+            if (row.category == LineItemCategory.DAMAGES_MINUS) -row.totalPrice else row.totalPrice
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = blueprint.cardTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = blueprint.cardSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusPill(
+                    text = if (cardSubtotal < 0.0) {
+                        "-${Formatters.formatNaira(kotlin.math.abs(cardSubtotal))}"
+                    } else {
+                        Formatters.formatNaira(cardSubtotal)
+                    },
+                    containerColor = if (cardSubtotal < 0.0) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    contentColor = if (cardSubtotal < 0.0) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
+                )
+            }
+
+            if (showWorkersField) {
+                ManualFocusNumberField(
+                    value = state.workerCount.toDouble(),
+                    onValueChange = { parsed ->
+                        onUpdateState { it.copy(workerCount = parsed.toInt().coerceIn(1, 200)) }
+                    },
+                    label = "Workers / Crew Size on Site",
+                    isInteger = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("manual_workers_input")
+                )
+            }
+
+            if (blueprint.category == LineItemCategory.MATERIAL) {
+                OutlinedButton(
+                    onClick = onShowRatePicker,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("manual_pick_rate_btn")
+                ) {
+                    Icon(Icons.Default.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Pick Saved Market Rate")
+                }
+            } else if (blueprint.category == LineItemCategory.SERVICE) {
+                OutlinedButton(
+                    onClick = onShowServicePicker,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("manual_pick_service_btn")
+                ) {
+                    Icon(Icons.Default.MiscellaneousServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Pick Saved Service")
+                }
+            }
+
+            if (cardRows.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "No rows added yet. Tap the button below to add one.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else {
+                cardRows.forEachIndexed { rowIdx, row ->
+                    key(row.id) {
+                        ManualDraftRowCard(
+                            index = rowIdx,
+                            row = row,
+                            stageNames = stageNames,
+                            namePlaceholder = blueprint.namePlaceholder,
+                            specPlaceholder = blueprint.specPlaceholder,
+                            isAdjustmentGroup = blueprint.category == LineItemCategory.DAMAGES_PLUS,
+                            onChange = { transform -> onUpdateManualRow(row.id, transform) },
+                            onDelete = { onRemoveManualRow(row.id) }
+                        )
+                    }
+                }
+            }
+
+            FilledTonalButton(
+                onClick = { onAddManualRow(blueprint.category) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("manual_add_${blueprint.category.name.lowercase()}")
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(blueprint.addButtonLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManualTransportAndTermsCard(
+    state: QuoteBuilderState,
+    stages: List<StageEstimateDraft>,
+    onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit,
+    onEditStageDays: (String, Int) -> Unit,
+    onEditStageDetails: (StageEstimateDraft) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Transport, Schedule & Payment Terms",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            ManualFocusNumberField(
+                value = state.logisticsFee,
+                onValueChange = { fee ->
+                    onUpdateState { it.copy(logisticsFee = fee.coerceAtLeast(0.0)) }
+                },
+                label = "Transport & Delivery Fee (₦)",
+                isInteger = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("manual_logistics_input")
+            )
+
+            if (stages.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    text = "Stage Schedule (Tap stage to rename/edit milestone %)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                stages.forEach { stage ->
+                    ManualStageDurationRow(
+                        stage = stage,
+                        onEditDays = { days -> onEditStageDays(stage.id, days) },
+                        onEditStageDetails = { onEditStageDetails(stage) }
+                    )
+                }
+            }
+
+            HorizontalDivider()
+            OutlinedTextField(
+                value = state.notes,
+                onValueChange = { v -> onUpdateState { it.copy(notes = v) } },
+                label = { Text("Payment Terms & Client Notes") },
+                placeholder = { Text("e.g. 70% mobilization before start, 30% on handover") },
+                maxLines = 3,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("manual_notes_input")
+            )
+            PaymentTermsPresetStrip(
+                currentNotes = state.notes,
+                onSelectPreset = { preset -> onUpdateState { it.copy(notes = preset) } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManualReviewSummaryCard(
+    state: QuoteBuilderState,
+    draft: com.example.domain.model.CalculatedQuoteDraft?,
+    onJumpToClientStep: () -> Unit
+) {
+    if (state.clientName.isBlank()) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("manual_client_missing_banner")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Client name is missing. Enter client details before saving.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onJumpToClientStep,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Enter Client")
+                }
+            }
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Manual Quotation Summary",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (state.clientName.isNotBlank()) {
+                Text(
+                    text = "Client: ${state.clientName}${if (state.title.isNotBlank()) " • ${state.title}" else ""}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            ManualSummaryRow("Workmanship (${state.workerCount} workers)", Formatters.formatNaira(draft?.effectiveLaborFee ?: 0.0))
+            ManualSummaryRow("Materials & Supplies", Formatters.formatNaira(draft?.materialsSubtotal ?: 0.0))
+            if ((draft?.servicesSubtotal ?: 0.0) > 0.0) {
+                ManualSummaryRow("Extra Site Services", Formatters.formatNaira(draft?.servicesSubtotal ?: 0.0))
+            }
+            val netAdj = draft?.damagesNetAdjustment ?: 0.0
+            if (netAdj != 0.0) {
+                val prefix = if (netAdj >= 0) "+" else "-"
+                ManualSummaryRow("Adjustments (+/-)", prefix + Formatters.formatNaira(kotlin.math.abs(netAdj)))
+            }
+            ManualSummaryRow("Transport & Logistics", Formatters.formatNaira(state.logisticsFee))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "FINAL GRAND TOTAL",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = Formatters.formatNaira(draft?.grandTotal ?: 0.0),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun ManualQuoteBuilderContent(
     state: QuoteBuilderState,
     savedCustomers: List<CustomerProfileEntity>,
@@ -86,7 +556,6 @@ fun ManualQuoteBuilderContent(
     }
     val draft = state.editableDraft
 
-    // 1. Client, Trade & Work Info Card
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -96,7 +565,7 @@ fun ManualQuoteBuilderContent(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "1. Client & Work Details",
+                text = "Client & Work Details",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -302,263 +771,34 @@ fun ManualQuoteBuilderContent(
         }
     }
 
-    // 2. Vertical-Specific Input Row Cards (Workmanship, Materials/Consumables, Services, Adjustments)
-    blueprints.forEachIndexed { cardIndex, blueprint ->
-        val cardRows = remember(state.manualRows, blueprint.category) {
-            if (blueprint.category == LineItemCategory.DAMAGES_PLUS) {
-                state.manualRows.filter {
-                    it.category == LineItemCategory.DAMAGES_PLUS || it.category == LineItemCategory.DAMAGES_MINUS
-                }
-            } else {
-                state.manualRows.filter { it.category == blueprint.category }
-            }
-        }
-        val cardSubtotal = remember(cardRows) {
-            cardRows.sumOf { row ->
-                if (row.category == LineItemCategory.DAMAGES_MINUS) -row.totalPrice else row.totalPrice
-            }
-        }
-
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(
-                            text = "${cardIndex + 2}. ${blueprint.cardTitle}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = blueprint.cardSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    StatusPill(
-                        text = if (cardSubtotal < 0.0) {
-                            "-${Formatters.formatNaira(kotlin.math.abs(cardSubtotal))}"
-                        } else {
-                            Formatters.formatNaira(cardSubtotal)
-                        },
-                        containerColor = if (cardSubtotal < 0.0) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        },
-                        contentColor = if (cardSubtotal < 0.0) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        }
-                    )
-                }
-
-                if (blueprint.category == LineItemCategory.MATERIAL) {
-                    OutlinedButton(
-                        onClick = { showRatePicker = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("manual_pick_rate_btn")
-                    ) {
-                        Icon(Icons.Default.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pick Saved Market Rate")
-                    }
-                } else if (blueprint.category == LineItemCategory.SERVICE) {
-                    OutlinedButton(
-                        onClick = { showServicePicker = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("manual_pick_service_btn")
-                    ) {
-                        Icon(Icons.Default.MiscellaneousServices, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pick Saved Service")
-                    }
-                }
-
-                if (cardRows.isEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "No rows added yet. Tap the button below to add one.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                } else {
-                    cardRows.forEachIndexed { rowIdx, row ->
-                        key(row.id) {
-                            ManualDraftRowCard(
-                                index = rowIdx,
-                                row = row,
-                                stageNames = stageNames,
-                                namePlaceholder = blueprint.namePlaceholder,
-                                specPlaceholder = blueprint.specPlaceholder,
-                                isAdjustmentGroup = blueprint.category == LineItemCategory.DAMAGES_PLUS,
-                                onChange = { transform -> onUpdateManualRow(row.id, transform) },
-                                onDelete = { onRemoveManualRow(row.id) }
-                            )
-                        }
-                    }
-                }
-
-                FilledTonalButton(
-                    onClick = { onAddManualRow(blueprint.category) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("manual_add_${blueprint.category.name.lowercase()}")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(blueprint.addButtonLabel)
-                }
-            }
-        }
+    blueprints.forEach { blueprint ->
+        ManualBlueprintCard(
+            blueprint = blueprint,
+            state = state,
+            stageNames = stageNames,
+            showWorkersField = false,
+            onUpdateState = onUpdateState,
+            onShowRatePicker = { showRatePicker = true },
+            onShowServicePicker = { showServicePicker = true },
+            onAddManualRow = onAddManualRow,
+            onUpdateManualRow = onUpdateManualRow,
+            onRemoveManualRow = onRemoveManualRow
+        )
     }
 
-    // 3. Transport, Stage Timeline & Notes Card
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "${blueprints.size + 2}. Transport, Schedule & Payment Terms",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            ManualFocusNumberField(
-                value = state.logisticsFee,
-                onValueChange = { fee ->
-                    onUpdateState { it.copy(logisticsFee = fee.coerceAtLeast(0.0)) }
-                },
-                label = "Transport & Delivery Fee (₦)",
-                isInteger = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("manual_logistics_input")
-            )
+    ManualTransportAndTermsCard(
+        state = state,
+        stages = draft?.stages.orEmpty(),
+        onUpdateState = onUpdateState,
+        onEditStageDays = onEditStageDays,
+        onEditStageDetails = onEditStageDetails
+    )
 
-            val stages = draft?.stages.orEmpty()
-            if (stages.isNotEmpty()) {
-                HorizontalDivider()
-                Text(
-                    text = "Stage Schedule (Tap stage to rename/edit milestone %)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                stages.forEach { stage ->
-                    ManualStageDurationRow(
-                        stage = stage,
-                        onEditDays = { days -> onEditStageDays(stage.id, days) },
-                        onEditStageDetails = { onEditStageDetails(stage) }
-                    )
-                }
-            }
-
-            HorizontalDivider()
-            OutlinedTextField(
-                value = state.notes,
-                onValueChange = { v -> onUpdateState { it.copy(notes = v) } },
-                label = { Text("Payment Terms & Client Notes") },
-                placeholder = { Text("e.g. 70% mobilization before start, 30% on handover") },
-                maxLines = 3,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("manual_notes_input")
-            )
-            PaymentTermsPresetStrip(
-                currentNotes = state.notes,
-                onSelectPreset = { preset -> onUpdateState { it.copy(notes = preset) } }
-            )
-        }
-    }
-
-    // 4. Missing client reminder + Live Cost Summary Card
-    if (state.clientName.isBlank()) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.errorContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("manual_client_missing_banner")
-        ) {
-            Text(
-                text = "Enter or pick a Client Name in Section 1 before saving this quote.",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-            )
-        }
-    }
-
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "Live Manual Quotation Summary",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            ManualSummaryRow("Workmanship (${state.workerCount} workers)", Formatters.formatNaira(draft?.effectiveLaborFee ?: 0.0))
-            ManualSummaryRow("Materials & Supplies", Formatters.formatNaira(draft?.materialsSubtotal ?: 0.0))
-            if ((draft?.servicesSubtotal ?: 0.0) > 0.0) {
-                ManualSummaryRow("Extra Site Services", Formatters.formatNaira(draft?.servicesSubtotal ?: 0.0))
-            }
-            val netAdj = draft?.damagesNetAdjustment ?: 0.0
-            if (netAdj != 0.0) {
-                val prefix = if (netAdj >= 0) "+" else "-"
-                ManualSummaryRow("Adjustments (+/-)", prefix + Formatters.formatNaira(kotlin.math.abs(netAdj)))
-            }
-            ManualSummaryRow("Transport & Logistics", Formatters.formatNaira(state.logisticsFee))
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "FINAL GRAND TOTAL",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = Formatters.formatNaira(draft?.grandTotal ?: 0.0),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
+    ManualReviewSummaryCard(
+        state = state,
+        draft = draft,
+        onJumpToClientStep = {}
+    )
 
     if (showRatePicker) {
         ManualRatePickerDialog(

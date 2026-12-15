@@ -288,6 +288,9 @@ class SupabaseRpcSerializationTest {
         assertTrue(createReq.allowedVerticals.contains("SMART_ACCESS"))
         assertTrue(createReq.allowedVerticals.contains("SCAFFOLD_RENTAL"))
         assertTrue(createReq.allowedVerticals.contains("SECURITY_CCTV"))
+        assertTrue(createReq.allowedVerticals.contains("ARCHITECTURE"))
+        assertTrue(createReq.allowedVerticals.contains("SITE_ENGINEERING"))
+        assertTrue(createReq.allowedVerticals.contains("SURVEY_GEOTECH"))
 
         val updateReq = AdminUpdateSubscriptionRpcRequest(
             adminId = "a1",
@@ -306,6 +309,9 @@ class SupabaseRpcSerializationTest {
         assertTrue(updateReq.allowedVerticals.contains("SMART_ACCESS"))
         assertTrue(updateReq.allowedVerticals.contains("SCAFFOLD_RENTAL"))
         assertTrue(updateReq.allowedVerticals.contains("SECURITY_CCTV"))
+        assertTrue(updateReq.allowedVerticals.contains("ARCHITECTURE"))
+        assertTrue(updateReq.allowedVerticals.contains("SITE_ENGINEERING"))
+        assertTrue(updateReq.allowedVerticals.contains("SURVEY_GEOTECH"))
     }
 
     @Test

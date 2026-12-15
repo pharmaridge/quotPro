@@ -296,4 +296,99 @@ internal object ExtendedQuantityEstimators {
             gardenEdgingMeters = edgingM
         )
     }
+
+    fun estimateArchitecture(config: ArchitectureConfig): ArchitectureQuantityResult {
+        val phases = config.customPhases
+        val isCustom = phases.isNotEmpty()
+        val hasConcept = if (isCustom) ArchitecturePhase.CONCEPT_FLOOR_PLAN in phases else true
+        val hasWorking = if (isCustom) ArchitecturePhase.WORKING_CONSTRUCTION_DRAWINGS in phases else config.scope != ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS
+        val has3dApproval = if (isCustom) ArchitecturePhase.THREED_APPROVAL_SUPERVISION in phases else true
+
+        val area = config.floorAreaSqM.coerceAtLeast(45.0)
+        val storeys = config.storeysCount.coerceIn(1, 10)
+        val sheets = if (hasWorking) {
+            (8 + storeys * 4 + (if (config.includeApprovalStampAndMepCoord) 4 else 0)).coerceAtLeast(6)
+        } else if (hasConcept) {
+            4
+        } else 0
+        val workingSets = if (hasWorking && config.scope != ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS) {
+            storeys.coerceAtLeast(1)
+        } else 0
+        val renders = if (has3dApproval &&
+            (config.scope == ArchitectureScope.FULL_ARCHITECTURAL_AND_WORKING_DRAWINGS ||
+                config.scope == ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS)
+        ) {
+            config.threeDRendersCount.coerceIn(1, 20)
+        } else 0
+        val approvalSets = if (has3dApproval &&
+            config.includeApprovalStampAndMepCoord &&
+            config.scope != ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS
+        ) 1 else 0
+        val visits = if (has3dApproval &&
+            config.includeSiteSupervisionVisits &&
+            config.scope != ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS
+        ) {
+            config.supervisionVisitsCount.coerceIn(1, 30)
+        } else 0
+
+        return ArchitectureQuantityResult(
+            grossFloorAreaSqM = area,
+            drawingSheetsCount = sheets,
+            workingDrawingSets = workingSets,
+            threeDRenderViews = renders,
+            approvalSetsCount = approvalSets,
+            supervisionVisitsCount = visits
+        )
+    }
+
+    fun estimateSiteEngineering(config: SiteEngineeringConfig): SiteEngineeringQuantityResult {
+        val phases = config.customPhases
+        val isCustom = phases.isNotEmpty()
+        val hasSuper = if (isCustom) SiteEngineeringPhase.SUPERSTRUCTURE_AND_CUBE_TESTS in phases else config.scope != SiteEngineeringScope.SETTING_OUT_AND_VALUATION_AUDITS
+        val hasMepVal = if (isCustom) SiteEngineeringPhase.MEP_SNAG_AND_VALUATION in phases else config.scope != SiteEngineeringScope.STRUCTURAL_QA_AND_CONCRETE_TESTING
+
+        val area = config.floorAreaSqM.coerceAtLeast(60.0)
+        val weeks = config.supervisionWeeks.coerceIn(1, 104)
+        val visits = config.scheduledInspectionsCount.coerceIn(2, 150)
+        val cubeBatches = if (hasSuper && config.scope != SiteEngineeringScope.SETTING_OUT_AND_VALUATION_AUDITS) {
+            config.concreteCubeTestBatches.coerceIn(0, 30)
+        } else 0
+        val valuations = if (hasMepVal && config.includeMilestoneValuationReports) {
+            kotlin.math.max(2, ceil(weeks / 4.0).toInt())
+        } else 0
+        val qaPackages = if (hasMepVal && config.includeCorenAsBuiltLog) 1 else 0
+
+        return SiteEngineeringQuantityResult(
+            floorAreaSqM = area,
+            supervisionWeeks = weeks,
+            inspectionVisitsCount = visits,
+            concreteCubeBatches = cubeBatches,
+            valuationReportsCount = valuations,
+            qaSignOffPackages = qaPackages
+        )
+    }
+
+    fun estimateSurveyGeotech(config: SurveyGeotechConfig): SurveyGeotechQuantityResult {
+        val phases = config.customPhases
+        val isCustom = phases.isNotEmpty()
+        val hasField = if (isCustom) SurveyGeotechPhase.FIELD_SURVEY_AND_BEACONS in phases else config.scope != SurveyGeotechScope.GEOTECHNICAL_CPT_SOIL_TEST_ONLY
+        val hasSoil = if (isCustom) SurveyGeotechPhase.SOIL_CPT_OR_BORING in phases else config.scope != SurveyGeotechScope.BOUNDARY_AND_TOPO_SURVEY_ONLY
+        val hasReport = if (isCustom) SurveyGeotechPhase.CHARTING_AND_GEOTECH_REPORT in phases else true
+
+        val plots = config.plotCountOrHalfPlots.coerceIn(1, 50)
+        val beacons = if (hasField && config.includeConcreteBeacons) {
+            (4 + ((plots - 1) * 2)).coerceAtLeast(4)
+        } else 0
+        val cptPts = if (hasSoil) config.cptOrBoringPointsCount.coerceIn(1, 20) else 0
+        val redCopies = if (hasReport && config.includeRedCopyCharting && config.scope != SurveyGeotechScope.GEOTECHNICAL_CPT_SOIL_TEST_ONLY) 1 else 0
+        val geoReports = if (hasReport && config.scope != SurveyGeotechScope.BOUNDARY_AND_TOPO_SURVEY_ONLY) 1 else 0
+
+        return SurveyGeotechQuantityResult(
+            plotUnitsCount = plots,
+            concreteBeaconsCount = beacons,
+            cptSoilTestPoints = cptPts,
+            redCopyPlanSets = redCopies,
+            geotechReportsCount = geoReports
+        )
+    }
 }

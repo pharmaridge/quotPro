@@ -1,35 +1,19 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -38,25 +22,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.QuoteDraftingMode
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.StageEstimateDraft
-import com.example.ui.components.StatusPill
 
 enum class AutoGuideStep(
     val headline: String,
     val helperText: String
 ) {
+    EXECUTION_MODE(
+        headline = "Materials & Labor",
+        helperText = "Choose whether you are quoting Materials + Labor or Labor only."
+    ),
+    WORK_CATEGORY(
+        headline = "Fresh Work or Maintenance?",
+        helperText = "Choose whether this is brand-new work or maintenance/repair."
+    ),
     CLIENT_SITE(
-        headline = "Who is this quote for?",
+        headline = "Client & Job Details",
         helperText = "Pick a saved client or type the client name and site address below."
     ),
     SPECS_AND_GRADE(
@@ -65,30 +53,70 @@ enum class AutoGuideStep(
     ),
     MEASUREMENTS_AND_PHASES(
         headline = "Enter sizes & work stages",
-        helperText = "Select the building phases and enter site measurements."
+        helperText = "Select the work phases and enter site measurements."
     ),
     FAULTS_AND_SCOPE(
         headline = "Pick repair jobs & parts",
         helperText = "Select the fault checks and repair tasks needed on site."
     ),
     CREW_SERVICES_TERMS(
-        headline = "Crew, transport & payment terms",
+        headline = "Workers, workmanship & terms",
         helperText = "Set workers, workmanship pay, transport fee, and payment note."
     ),
     REVIEW_AND_SAVE(
         headline = "Check price & save quotation",
         helperText = "Review totals, edit any item or stage, then save your quote."
+    ),
+    MANUAL_WORKMANSHIP(
+        headline = "Workers & Workmanship",
+        helperText = "Set workers on site and enter workmanship rows."
+    ),
+    MANUAL_MATERIALS(
+        headline = "Materials & Supplies",
+        helperText = "Add materials or pick saved market rates row by row."
+    ),
+    MANUAL_SERVICES(
+        headline = "Site Services & Extras",
+        helperText = "Add equipment hire, testing, supervision, or site visits."
+    ),
+    MANUAL_ADJUSTMENTS(
+        headline = "Wastage & Deductions",
+        helperText = "Add buffer allowances (+) or client discounts (-)."
+    ),
+    MANUAL_TRANSPORT_TERMS(
+        headline = "Transport, Schedule & Terms",
+        helperText = "Set delivery fee, stage days, and payment terms."
+    ),
+    MANUAL_REVIEW_SAVE(
+        headline = "Review & Save Quotation",
+        helperText = "Verify all subtotals before saving this quotation."
     )
 }
 
 fun autoGuideStepsFor(
     workCategory: QuoteWorkCategory,
-    executionMode: QuoteExecutionMode
+    executionMode: QuoteExecutionMode,
+    draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO
 ): List<AutoGuideStep> {
+    if (draftingMode == QuoteDraftingMode.MANUAL) {
+        return listOf(
+            AutoGuideStep.EXECUTION_MODE,
+            AutoGuideStep.WORK_CATEGORY,
+            AutoGuideStep.CLIENT_SITE,
+            AutoGuideStep.MANUAL_WORKMANSHIP,
+            AutoGuideStep.MANUAL_MATERIALS,
+            AutoGuideStep.MANUAL_SERVICES,
+            AutoGuideStep.MANUAL_ADJUSTMENTS,
+            AutoGuideStep.MANUAL_TRANSPORT_TERMS,
+            AutoGuideStep.MANUAL_REVIEW_SAVE
+        )
+    }
     val isMaintenance = workCategory == QuoteWorkCategory.MAINTENANCE ||
         executionMode == QuoteExecutionMode.MAINTENANCE
     return if (isMaintenance) {
         listOf(
+            AutoGuideStep.EXECUTION_MODE,
+            AutoGuideStep.WORK_CATEGORY,
             AutoGuideStep.CLIENT_SITE,
             AutoGuideStep.FAULTS_AND_SCOPE,
             AutoGuideStep.CREW_SERVICES_TERMS,
@@ -96,6 +124,8 @@ fun autoGuideStepsFor(
         )
     } else {
         listOf(
+            AutoGuideStep.EXECUTION_MODE,
+            AutoGuideStep.WORK_CATEGORY,
             AutoGuideStep.CLIENT_SITE,
             AutoGuideStep.SPECS_AND_GRADE,
             AutoGuideStep.MEASUREMENTS_AND_PHASES,
@@ -105,149 +135,23 @@ fun autoGuideStepsFor(
     }
 }
 
-fun autoStepChipLabel(step: AutoGuideStep, index: Int): String = when (step) {
-    AutoGuideStep.CLIENT_SITE -> "${index + 1}. Client"
-    AutoGuideStep.SPECS_AND_GRADE -> "${index + 1}. Grade"
-    AutoGuideStep.MEASUREMENTS_AND_PHASES -> "${index + 1}. Sizes"
-    AutoGuideStep.FAULTS_AND_SCOPE -> "${index + 1}. Faults"
-    AutoGuideStep.CREW_SERVICES_TERMS -> "${index + 1}. Crew & Terms"
-    AutoGuideStep.REVIEW_AND_SAVE -> "${index + 1}. Save"
-}
-
 fun autoNextButtonLabel(steps: List<AutoGuideStep>, currentIndex: Int): String {
     val nextStep = steps.getOrNull(currentIndex + 1) ?: return "Save Quotation"
     return when (nextStep) {
+        AutoGuideStep.EXECUTION_MODE -> "Next"
+        AutoGuideStep.WORK_CATEGORY -> "Next: Work Type"
+        AutoGuideStep.CLIENT_SITE -> "Next: Client Details"
         AutoGuideStep.SPECS_AND_GRADE -> "Next: Grade"
         AutoGuideStep.MEASUREMENTS_AND_PHASES -> "Next: Sizes"
         AutoGuideStep.FAULTS_AND_SCOPE -> "Next: Faults"
-        AutoGuideStep.CREW_SERVICES_TERMS -> "Next: Crew & Terms"
+        AutoGuideStep.CREW_SERVICES_TERMS -> "Next: Workmanship"
         AutoGuideStep.REVIEW_AND_SAVE -> "Check Price"
-        AutoGuideStep.CLIENT_SITE -> "Next"
-    }
-}
-
-fun autoStepTag(step: AutoGuideStep, index: Int, lastIndex: Int): String = when {
-    index == 0 -> "builder_step_0"
-    index == lastIndex -> "builder_step_2"
-    step == AutoGuideStep.SPECS_AND_GRADE || step == AutoGuideStep.FAULTS_AND_SCOPE -> "builder_step_1"
-    else -> "builder_step_${step.name.lowercase()}"
-}
-
-@Composable
-fun AutoGuideProgressCard(
-    steps: List<AutoGuideStep>,
-    currentIndex: Int,
-    clientMissing: Boolean,
-    onSelectIndex: (Int) -> Unit
-) {
-    val safeIndex = currentIndex.coerceIn(0, (steps.size - 1).coerceAtLeast(0))
-    val activeStep = steps[safeIndex]
-    val progressFraction = if (steps.isNotEmpty()) (safeIndex + 1).toFloat() / steps.size.toFloat() else 1f
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Auto Quote Guide",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                StatusPill(
-                    text = "Step ${safeIndex + 1} of ${steps.size}",
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            }
-
-            LinearProgressIndicator(
-                progress = { progressFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(4.dp))
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = activeStep.headline,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = activeStep.helperText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(steps) { idx, step ->
-                    val selected = idx == safeIndex
-                    val completed = idx < safeIndex && !(step == AutoGuideStep.CLIENT_SITE && clientMissing)
-                    val chipText = if (step == AutoGuideStep.CLIENT_SITE && clientMissing) {
-                        "${idx + 1}. Client *"
-                    } else {
-                        autoStepChipLabel(step, idx)
-                    }
-                    val containerColor = when {
-                        selected -> MaterialTheme.colorScheme.primary
-                        completed -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.surface
-                    }
-                    val textColor = when {
-                        selected -> MaterialTheme.colorScheme.onPrimary
-                        completed -> MaterialTheme.colorScheme.onPrimaryContainer
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = containerColor,
-                        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectIndex(idx) }
-                            .testTag(autoStepTag(step, idx, steps.lastIndex))
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            if (completed) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = textColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                            Text(
-                                text = chipText,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                color = textColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        AutoGuideStep.MANUAL_WORKMANSHIP -> "Next: Workmanship"
+        AutoGuideStep.MANUAL_MATERIALS -> "Next: Materials"
+        AutoGuideStep.MANUAL_SERVICES -> "Next: Services"
+        AutoGuideStep.MANUAL_ADJUSTMENTS -> "Next: Adjustments"
+        AutoGuideStep.MANUAL_TRANSPORT_TERMS -> "Next: Terms"
+        AutoGuideStep.MANUAL_REVIEW_SAVE -> "Review Quote"
     }
 }
 

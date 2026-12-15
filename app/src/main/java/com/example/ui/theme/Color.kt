@@ -101,3 +101,13 @@ val TradeSmartAccessDark = Color(0xFFA5B4FC)
 
 val TradeScaffoldColor = Color(0xFFB45309)
 val TradeScaffoldDark = Color(0xFFFBBF24)
+
+val TradeArchitectureColor = Color(0xFF0F4C81)
+val TradeArchitectureDark = Color(0xFF7CC0FF)
+
+val TradeSiteEngineeringColor = Color(0xFF0F766E)
+val TradeSiteEngineeringDark = Color(0xFF5EEAD4)
+
+val TradeSurveyGeotechColor = Color(0xFF6D4C41)
+val TradeSurveyGeotechDark = Color(0xFFD7CCC8)
+

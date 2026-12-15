@@ -1684,4 +1684,569 @@ internal object ExtendedTradeCalculators {
             logisticsFee = logisticsFee
         )
     }
+
+    // -------------------------------------------------------------------------
+    // 9. ARCHITECTURE & BUILDING DESIGN
+    // -------------------------------------------------------------------------
+    fun calculateArchitecture(
+        config: ArchitectureConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int,
+        customLaborFee: Double?,
+        logisticsFee: Double,
+        practitionerTier: PractitionerTier,
+        rateBatchSpecs: Map<String, Pair<Double, Double>>
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateArchitectureQuantities(config)
+        val area = qty.grossFloorAreaSqM.coerceAtLeast(45.0)
+        val mult = config.buildingType.multiplier
+        val baseSqmLabor = round(rate(rates, "arch_labor_per_sqm") * mult)
+
+        val rawStages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Site Brief, Spatial Zoning & 2D Concept Floor Plans", max(2, ceil(area / 90.0).toInt()), 30),
+                Triple("Full Working Drawings, Elevations & Structural/MEP Sheet Set", max(3, qty.drawingSheetsCount / 4), 45),
+                Triple("3D Renders, ARCON Approval Blueprints & Design Site Visits", max(2, qty.threeDRenderViews + qty.supervisionVisitsCount), 25)
+            )
+        )
+        val s1 = rawStages[0]
+        val s2 = rawStages[1]
+        val s3 = rawStages[2]
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Architectural Design Brief, CAD Plotting & Concept Package",
+                specification = "${config.buildingType.label} • ${fmt(area)}m² (${config.storeysCount} floor level(s))",
+                quantity = area,
+                unit = "m²",
+                unitPrice = round(rate(rates, "arch_concept_sqm") * mult),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Architect Concept Modeling & 2D Floor Planning",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Drafts clean room layout, setbacks & natural ventilation flow",
+                    "Produces dimensioned floor zoning, furniture layout & parking circulation",
+                    "NIA/ARCON spatial code compliance, solar orientation & structural grid alignment"
+                ),
+                rawUnits = area,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseSqmLabor * 0.30),
+                rule = config.laborRateRule,
+                rateKey = "arch_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName,
+                stageShare = 0.30
+            )
+        )
+
+        if (qty.workingDrawingSets > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "A1/A3 Bound Construction Working Drawing Sets (${qty.drawingSheetsCount} Sheets)",
+                    specification = "Floor plans, roof plan, 4 elevations, 2 cross-sections & door/window schedule",
+                    quantity = qty.workingDrawingSets.toDouble(),
+                    unit = "sets",
+                    unitPrice = round(rate(rates, "arch_working_sheet_set") * mult),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Detailed CAD Working Drawings & Section Detailing",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Dimensioned contractor working drawings ready for site mason/iron-bender",
+                    "Full cross-sections, staircase/wet-wall schedules & lintel/roof coordination",
+                    "ARCON-grade working drawings, thermal/drainage schedules & Structural/MEP clash check"
+                ),
+                rawUnits = area,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseSqmLabor * 0.45),
+                rule = config.laborRateRule,
+                rateKey = "arch_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName,
+                stageShare = 0.45
+            )
+        )
+
+        if (qty.threeDRenderViews > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Photorealistic 3D Exterior / Interior Render Views",
+                    specification = "High-res architectural visualization renders (${qty.threeDRenderViews} views)",
+                    quantity = qty.threeDRenderViews.toDouble(),
+                    unit = "views",
+                    unitPrice = rate(rates, "arch_3d_render_view"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        if (qty.approvalSetsCount > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Council Building Approval Blueprint Copies & ARCON Seal Set",
+                    specification = "5× stamped A1/A3 approval prints + title block & site analysis plan",
+                    quantity = qty.approvalSetsCount.toDouble(),
+                    unit = "lot",
+                    unitPrice = rate(rates, "arch_approval_print_lot"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        if (qty.supervisionVisitsCount > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Scheduled Architect Design Compliance Site Visits",
+                    specification = "${qty.supervisionVisitsCount} milestone inspection visit(s) during construction",
+                    quantity = qty.supervisionVisitsCount.toDouble(),
+                    unit = "visits",
+                    unitPrice = rate(rates, "arch_supervision_visit"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: 3D Modeling, Approval Packaging & Design Review",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Exports crisp 3D views & compiles clean PDF + printed sheets",
+                    "Coordinates facade materiality, approval print binding & site alignment check",
+                    "ARCON sealed submission package, luminaire/material rendering & milestone design QA"
+                ),
+                rawUnits = area,
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                defaultUnitRate = round(baseSqmLabor * 0.25),
+                rule = config.laborRateRule,
+                rateKey = "arch_labor_per_sqm",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName,
+                stageShare = 0.25
+            )
+        )
+
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = rawStages,
+            stagePhases = listOf(
+                ArchitecturePhase.CONCEPT_FLOOR_PLAN,
+                ArchitecturePhase.WORKING_CONSTRUCTION_DRAWINGS,
+                ArchitecturePhase.THREED_APPROVAL_SUPERVISION
+            ),
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.ARCHITECTURE,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.scope.label} • ${config.buildingType.label}$phaseNote",
+            dimensionSummary = "${fmt(area)}m² GFA • ${config.storeysCount} storey(s) • ${qty.drawingSheetsCount} sheets • ${qty.threeDRenderViews} 3D view(s)",
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. SITE ENGINEER & DEVELOPMENT SUPERVISION
+    // -------------------------------------------------------------------------
+    fun calculateSiteEngineering(
+        config: SiteEngineeringConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int,
+        customLaborFee: Double?,
+        logisticsFee: Double,
+        practitionerTier: PractitionerTier,
+        rateBatchSpecs: Map<String, Pair<Double, Double>>
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateSiteEngineeringQuantities(config)
+        val scaleMult = config.developmentScale.complexityMultiplier
+        val visits = qty.inspectionVisitsCount.coerceAtLeast(2)
+        val visitLaborRate = round(rate(rates, "eng_labor_per_visit") * scaleMult)
+
+        val rawStages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Setting-Out Verification & Substructure QA Supervision", max(2, qty.supervisionWeeks * 2), 30),
+                Triple("Superstructure Rebar Audit, Decking Check & Concrete Cube Tests", max(3, qty.supervisionWeeks * 3), 45),
+                Triple("MEP Witness Tests, Contractor Valuations & Final Handover QA", max(2, qty.supervisionWeeks * 2), 25)
+            )
+        )
+        val s1 = rawStages[0]
+        val s2 = rawStages[1]
+        val s3 = rawStages[2]
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Site Supervision Instrumentation, Datum Gauges & QA Daily Logbook",
+                specification = "${config.developmentScale.label} • ${qty.supervisionWeeks} wk(s), ${fmt(qty.floorAreaSqM)}m²",
+                quantity = qty.supervisionWeeks.toDouble(),
+                unit = "weeks",
+                unitPrice = round(rate(rates, "eng_weekly_supervision") * scaleMult),
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName
+            )
+        )
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Setting-Out Audit & Foundation/Footing QA Inspection",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Checks plot boundaries, trench depths & clean blinding before block laying",
+                    "Verifies 3-4-5 squareness, foundation starter bars & concrete 1:2:4 batching",
+                    "COREN benchmark level check, soil bearing check & footing rebar cover verification"
+                ),
+                rawUnits = visits.toDouble(),
+                singularUnit = "visit",
+                pluralUnit = "visits",
+                defaultUnitRate = round(visitLaborRate * 0.30),
+                rule = config.laborRateRule,
+                rateKey = "eng_labor_per_visit",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName,
+                stageShare = 0.30
+            )
+        )
+
+        rawItems.add(
+            LineItemDraft(
+                category = LineItemCategory.MATERIAL,
+                name = "Scheduled Structural Supervision & Rebar/Formwork Pre-Pour Inspections",
+                specification = "Formal site inspections before column, beam & decking slab pours",
+                quantity = visits.toDouble(),
+                unit = "visits",
+                unitPrice = round(rate(rates, "eng_inspection_visit") * scaleMult),
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName
+            )
+        )
+        if (qty.concreteCubeBatches > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Concrete Slump & 7/28-Day Crushing Strength Lab Cube Test Batches",
+                    specification = "150mm cast steel cube moulds, curing & certified lab compression report",
+                    quantity = qty.concreteCubeBatches.toDouble(),
+                    unit = "batches",
+                    unitPrice = rate(rates, "eng_cube_test_batch"),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Superstructure Rebar Count, Formwork Plumb & Pour Supervision",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Supervises iron-bender spacing, mixer ratios & poker vibration during casting",
+                    "Counts Y16/Y12/Y10 bar sizes, checks acrow prop bracing & signs pour clearance",
+                    "BS 8110/Eurocode rebar lap/stirrup audit, slump verification & cube test witnessing"
+                ),
+                rawUnits = visits.toDouble(),
+                singularUnit = "visit",
+                pluralUnit = "visits",
+                defaultUnitRate = round(visitLaborRate * 0.45),
+                rule = config.laborRateRule,
+                rateKey = "eng_labor_per_visit",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName,
+                stageShare = 0.45
+            )
+        )
+
+        if (qty.valuationReportsCount > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Interim Contractor Work Valuation & Material Audit Certificates",
+                    specification = "Milestone progress verification before client stage payments",
+                    quantity = qty.valuationReportsCount.toDouble(),
+                    unit = "reports",
+                    unitPrice = rate(rates, "eng_valuation_report"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        if (qty.qaSignOffPackages > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "COREN Site Engineer QA Dossier, Snag List & Handover Pack",
+                    specification = "Compiled test certificates, MEP pressure/Megger witness logs & sign-off",
+                    quantity = qty.qaSignOffPackages.toDouble(),
+                    unit = "lot",
+                    unitPrice = rate(rates, "eng_coren_signoff_lot"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: MEP Pressure/Earthing Witness, Snagging & Final Sign-Off",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Checks roof trusses, plumbing leak test & wall levels before painting",
+                    "Witnesses plumbing pressure test, earthing ohms & room-by-room snag list",
+                    "Formal COREN practical completion audit, snag closure sign-off & as-built dossier"
+                ),
+                rawUnits = visits.toDouble(),
+                singularUnit = "visit",
+                pluralUnit = "visits",
+                defaultUnitRate = round(visitLaborRate * 0.25),
+                rule = config.laborRateRule,
+                rateKey = "eng_labor_per_visit",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName,
+                stageShare = 0.25
+            )
+        )
+
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = rawStages,
+            stagePhases = listOf(
+                SiteEngineeringPhase.SETOUT_AND_SUBSTRUCTURE_QA,
+                SiteEngineeringPhase.SUPERSTRUCTURE_AND_CUBE_TESTS,
+                SiteEngineeringPhase.MEP_SNAG_AND_VALUATION
+            ),
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.SITE_ENGINEERING,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.scope.label} • ${config.developmentScale.label}$phaseNote",
+            dimensionSummary = "${qty.supervisionWeeks} wks • $visits inspection visits • ${qty.concreteCubeBatches} cube batch(es) • ${fmt(qty.floorAreaSqM)}m²",
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. LAND SURVEYING & GEOTECHNICAL SOIL TESTING
+    // -------------------------------------------------------------------------
+    fun calculateSurveyGeotech(
+        config: SurveyGeotechConfig,
+        rates: Map<String, Double>,
+        startDateEpoch: Long,
+        workerCount: Int,
+        customLaborFee: Double?,
+        logisticsFee: Double,
+        practitionerTier: PractitionerTier,
+        rateBatchSpecs: Map<String, Pair<Double, Double>>
+    ): CalculatedQuoteDraft {
+        val qty = MaterialQuantityEstimator.estimateSurveyGeotechQuantities(config)
+        val mult = config.terrain.multiplier
+        val plots = qty.plotUnitsCount.coerceAtLeast(1)
+        val plotLaborRate = round(rate(rates, "surv_labor_per_plot") * mult)
+
+        val rawStages = buildStages(
+            startDateEpoch = startDateEpoch,
+            specs = listOf(
+                Triple("Field Perimeter Picking, Spot Levels & Concrete Corner Beacons", max(1, plots), 35),
+                Triple("Geotechnical CPT Sounding / Subsoil Boring & Sample Logging", max(1, qty.cptSoilTestPoints), 35),
+                Triple("NIS/SURCON Red-Copy Charting & Foundation Bearing Report", 2, 30)
+            )
+        )
+        val s1 = rawStages[0]
+        val s2 = rawStages[1]
+        val s3 = rawStages[2]
+        val rawItems = mutableListOf<LineItemDraft>()
+
+        if (qty.concreteBeaconsCount > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Stamped Concrete Boundary Survey Beacons & Iron Pins",
+                    specification = "Precast numbered corner boundary beacons cast in-situ (${qty.concreteBeaconsCount} pcs)",
+                    quantity = qty.concreteBeaconsCount.toDouble(),
+                    unit = "beacons",
+                    unitPrice = rate(rates, "surv_beacon_unit"),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: RTK GPS / Total Station Field Survey & Beacon Setting",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Picks plot corners, checks boundary lines & plants concrete beacons",
+                    "Runs closed traverse RTK GPS + topographic grid spot levels cleanly",
+                    "SURCON control tie-in, WGS84/Minna datum closure & contoured CAD grid"
+                ),
+                rawUnits = plots.toDouble(),
+                singularUnit = "plot unit",
+                pluralUnit = "plot units",
+                defaultUnitRate = round(plotLaborRate * 0.40),
+                rule = config.laborRateRule,
+                rateKey = "surv_labor_per_plot",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s1.stageOrder,
+                stageName = s1.stageName,
+                stageShare = 0.40
+            )
+        )
+
+        if (qty.cptSoilTestPoints > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "2.5-Ton Dutch Cone Penetrometer (CPT) / Shell & Auger Soil Soundings",
+                    specification = "${config.terrain.label} • Cone resistance & soil strata logging per test point",
+                    quantity = qty.cptSoilTestPoints.toDouble(),
+                    unit = "points",
+                    unitPrice = round(rate(rates, "surv_cpt_point") * mult),
+                    stageOrder = s2.stageOrder,
+                    stageName = s2.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: Subsoil Testing Rig Crew, Groundwater & Bearing Log",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Drives CPT probes to refusal depth & notes water table",
+                    "Records continuous 0.25m cone pressure readings & disturbed soil samples",
+                    "BS 1377 soil stratigraphy logging, groundwater depth & shear/SPT correlation"
+                ),
+                rawUnits = plots.toDouble(),
+                singularUnit = "plot unit",
+                pluralUnit = "plot units",
+                defaultUnitRate = round(plotLaborRate * 0.35),
+                rule = config.laborRateRule,
+                rateKey = "surv_labor_per_plot",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s2.stageOrder,
+                stageName = s2.stageName,
+                stageShare = 0.35
+            )
+        )
+
+        if (qty.redCopyPlanSets > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Registered Red-Copy Survey Plan Prints & Surveyor-General Charting",
+                    specification = "Sealed & stamped red-copy + cloth/CAD coordinate plans (${plots} unit(s))",
+                    quantity = qty.redCopyPlanSets.toDouble(),
+                    unit = "lot",
+                    unitPrice = rate(rates, "surv_redcopy_chart_lot"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        if (qty.geotechReportsCount > 0) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.MATERIAL,
+                    name = "Signed Geotechnical Soil Investigation & Foundation Design Report",
+                    specification = "Safe bearing capacity (kN/m²), recommended footing/raft/pile depth",
+                    quantity = qty.geotechReportsCount.toDouble(),
+                    unit = "lot",
+                    unitPrice = rate(rates, "surv_geotech_report_lot"),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
+                )
+            )
+        }
+        rawItems.add(
+            flexibleLaborLine(
+                name = "Workmanship: CAD Coordinate Plotting, Charting Check & Report Seal",
+                specification = tierSpec(
+                    practitionerTier,
+                    "Delivers printed survey copies & clear foundation soil advice",
+                    "Cross-checks ministry acquisition overlaps & compiles clean soil graphs",
+                    "Registered Surveyor (SURCON) seal + COREN Geotechnical foundation recommendations"
+                ),
+                rawUnits = plots.toDouble(),
+                singularUnit = "plot unit",
+                pluralUnit = "plot units",
+                defaultUnitRate = round(plotLaborRate * 0.25),
+                rule = config.laborRateRule,
+                rateKey = "surv_labor_per_plot",
+                rateBatchSpecs = rateBatchSpecs,
+                stageOrder = s3.stageOrder,
+                stageName = s3.stageName,
+                stageShare = 0.25
+            )
+        )
+
+        val (filteredStages, finalItems) = applyPhaseFilter(
+            startDateEpoch = startDateEpoch,
+            rawStages = rawStages,
+            stagePhases = listOf(
+                SurveyGeotechPhase.FIELD_SURVEY_AND_BEACONS,
+                SurveyGeotechPhase.SOIL_CPT_OR_BORING,
+                SurveyGeotechPhase.CHARTING_AND_GEOTECH_REPORT
+            ),
+            rawItems = rawItems,
+            selectedPhases = config.customPhases,
+            customLaborFee = customLaborFee
+        )
+        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val phaseNote = phaseSuffix(config.customPhases) { it.label }
+
+        return CalculatedQuoteDraft(
+            tradeType = TradeType.SURVEY_GEOTECH,
+            executionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            scopeSummary = "${config.scope.label} • ${config.terrain.label}$phaseNote",
+            dimensionSummary = "$plots plot unit(s) • ${qty.concreteBeaconsCount} beacons • ${qty.cptSoilTestPoints} CPT point(s)",
+            lineItems = finalItems,
+            stages = filteredStages,
+            workerCount = workerCount,
+            laborFee = totalLabor,
+            logisticsFee = logisticsFee
+        )
+    }
 }

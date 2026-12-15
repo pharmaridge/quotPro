@@ -546,7 +546,8 @@ fun SubscriptionRateCheckerPanel(
     var months by remember { mutableIntStateOf(1) }
     var weeks by remember { mutableIntStateOf(0) }
     var days by remember { mutableIntStateOf(0) }
-    var verticalCount by remember(initialVerticals) { mutableIntStateOf(initialVerticals.coerceIn(1, 22)) }
+    val maxTradeCount = com.example.domain.model.TradeType.entries.size
+    var verticalCount by remember(initialVerticals) { mutableIntStateOf(initialVerticals.coerceIn(1, maxTradeCount)) }
     var unlimitedQuotes by remember(initialMaxQuotes) { mutableStateOf(initialMaxQuotes < 0) }
     var quotesCount by remember(initialMaxQuotes) {
         mutableIntStateOf(if (initialMaxQuotes > 0) initialMaxQuotes else 25)
@@ -612,9 +613,9 @@ fun SubscriptionRateCheckerPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SmallDigitInputField(
-                    label = "Verticals (1–22)",
+                    label = "Verticals (1–$maxTradeCount)",
                     value = verticalCount,
-                    onValueChange = { verticalCount = it.coerceIn(1, 22) },
+                    onValueChange = { verticalCount = it.coerceIn(1, maxTradeCount) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("checker_verticals_input")

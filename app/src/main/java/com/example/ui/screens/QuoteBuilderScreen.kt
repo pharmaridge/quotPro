@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -110,12 +112,11 @@ fun QuoteBuilderScreen(
     onQuickCreateProjectWithStatus: ((String, String, TradeType, String, String, Long?, Long) -> Unit)? = null,
     onQuickAddServiceWithCategory: ((String, String, String, String, Double, Int, Double) -> Unit)? = null
 ) {
-    val autoSteps = remember(state.workCategory, state.executionMode) {
-        autoGuideStepsFor(state.workCategory, state.executionMode)
+    val steps = remember(state.workCategory, state.executionMode, state.draftingMode) {
+        autoGuideStepsFor(state.workCategory, state.executionMode, state.draftingMode)
     }
-    var autoStepIndex by remember { mutableIntStateOf(0) }
-    val safeAutoStepIndex = autoStepIndex.coerceIn(0, autoSteps.lastIndex)
-    val activeAutoStep = autoSteps[safeAutoStepIndex]
+    val safeStepIndex = state.builderStepIndex.coerceIn(0, steps.lastIndex)
+    val activeStep = steps[safeStepIndex]
 
     var editingItem by remember { mutableStateOf<LineItemDraft?>(null) }
     var editingDraftStage by remember { mutableStateOf<StageEstimateDraft?>(null) }
@@ -130,33 +131,56 @@ fun QuoteBuilderScreen(
     val isRevising = state.editingQuoteId != null
     val isManualMode = state.draftingMode == QuoteDraftingMode.MANUAL
 
-    LaunchedEffect(autoSteps.size) {
-        if (autoStepIndex > autoSteps.lastIndex) {
-            autoStepIndex = autoSteps.lastIndex
+    LaunchedEffect(steps.size, state.builderStepIndex) {
+        if (state.builderStepIndex > steps.lastIndex) {
+            onUpdateState { it.copy(builderStepIndex = steps.lastIndex) }
         }
     }
 
     val handleGuidedOrBuilderBack: () -> Unit = {
         when {
             state.showGuidedEntry -> {
-                when {
-                    state.guidedStep == 2 -> onGuidedStepChange(1)
-                    state.guidedStep == 1 && enabledTrades.size > 1 -> onGuidedStepChange(0)
-                    else -> onBack()
+                if (state.guidedStep >= 1 && enabledTrades.size > 1) {
+                    onGuidedStepChange(0)
+                } else {
+                    onBack()
                 }
             }
-            !isManualMode && safeAutoStepIndex > 0 -> {
-                autoStepIndex = (safeAutoStepIndex - 1).coerceAtLeast(0)
+            safeStepIndex > 0 -> {
+                onUpdateState { it.copy(builderStepIndex = (safeStepIndex - 1).coerceAtLeast(0)) }
+            }
+            !isRevising -> {
+                onUpdateState {
+                    it.copy(
+                        showGuidedEntry = true,
+                        guidedStep = 1
+                    )
+                }
             }
             else -> onBack()
         }
     }
 
-    BackHandler(enabled = state.showGuidedEntry || (!isManualMode && safeAutoStepIndex > 0)) {
+    val handleGuidedOrBuilderNext: () -> Unit = {
+        when {
+            state.showGuidedEntry -> {
+                if (state.guidedStep == 0) {
+                    onGuidedStepChange(1)
+                } else {
+                    onCompleteGuidedEntry()
+                }
+            }
+            safeStepIndex < steps.lastIndex -> {
+                onUpdateState { it.copy(builderStepIndex = (safeStepIndex + 1).coerceAtMost(steps.lastIndex)) }
+            }
+        }
+    }
+
+    BackHandler(enabled = state.showGuidedEntry || !isRevising || safeStepIndex > 0) {
         handleGuidedOrBuilderBack()
     }
 
-    LaunchedEffect(safeAutoStepIndex, state.draftingMode, state.showGuidedEntry, state.guidedStep) {
+    LaunchedEffect(safeStepIndex, state.draftingMode, state.showGuidedEntry, state.guidedStep) {
         scrollState.scrollTo(0)
     }
 
@@ -170,36 +194,23 @@ fun QuoteBuilderScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    if (state.showGuidedEntry) {
-                        val totalGuidedSteps = if (enabledTrades.size > 1) 3 else 2
-                        val displayGuidedStep = if (enabledTrades.size > 1) state.guidedStep + 1 else state.guidedStep.coerceAtLeast(1)
-                        Column {
-                            Text(
-                                text = "Draft Quotation",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Quick Quote Guide • Step $displayGuidedStep of $totalGuidedSteps",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    } else {
-                        Column {
-                            Text(
-                                text = if (isRevising) "Revise ${state.editingQuoteNumber ?: "Quote"}" else "Draft Quotation",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = state.selectedTrade.shortTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    Column {
+                        Text(
+                            text = if (isRevising) "Revise ${state.editingQuoteNumber ?: "Quote"}" else "Draft Quotation",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (state.showGuidedEntry) {
+                                if (state.guidedStep == 0) "Select Work Vertical" else "${state.selectedTrade.shortTitle} • Input Method"
+                            } else {
+                                state.selectedTrade.shortTitle
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 },
                 navigationIcon = {
@@ -223,20 +234,18 @@ fun QuoteBuilderScreen(
                             },
                             modifier = Modifier.testTag("reopen_quick_guide_btn")
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = "Change setup")
+                            Icon(Icons.Default.Tune, contentDescription = "Change vertical or mode")
                         }
                     }
                 }
             )
         },
         bottomBar = {
-            if (!state.showGuidedEntry) {
-                val grandTotal = state.editableDraft?.grandTotal ?: 0.0
-                Surface(
-                    tonalElevation = 6.dp,
-                    shadowElevation = 8.dp,
-                    color = MaterialTheme.colorScheme.surface
-                ) {
+            Surface(
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                color = MaterialTheme.colorScheme.surface
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -244,79 +253,120 @@ fun QuoteBuilderScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "TOTAL QUOTE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = Formatters.formatNaira(grandTotal),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!isManualMode && safeAutoStepIndex > 0) {
+                    if (state.showGuidedEntry) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = if (state.guidedStep == 0) "VERTICAL" else state.selectedTrade.shortTitle.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (state.guidedStep == 0) "Pick Trade" else state.draftingMode.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = { autoStepIndex = (safeAutoStepIndex - 1).coerceAtLeast(0) },
+                                    onClick = handleGuidedOrBuilderBack,
                                     modifier = Modifier
                                         .height(48.dp)
                                         .testTag("builder_prev_btn")
                                 ) {
                                     Text("Back")
                                 }
-                            }
-                            if (!isManualMode && safeAutoStepIndex < autoSteps.lastIndex) {
                                 Button(
-                                    onClick = { autoStepIndex = (safeAutoStepIndex + 1).coerceAtMost(autoSteps.lastIndex) },
+                                    onClick = handleGuidedOrBuilderNext,
                                     modifier = Modifier
                                         .height(48.dp)
                                         .testTag("builder_next_btn")
                                 ) {
-                                    Text(autoNextButtonLabel(autoSteps, safeAutoStepIndex), maxLines = 1)
+                                    Text("Next", maxLines = 1)
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
-                            } else {
-                                if (isRevising && onSaveAsCopy != null && !session.isAdmin && session.hasRemainingQuoteCapacity()) {
-                                    OutlinedButton(
-                                        onClick = onSaveAsCopy,
+                            }
+                        }
+                    } else {
+                        val grandTotal = state.editableDraft?.grandTotal ?: 0.0
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+                                Text(
+                                    text = "TOTAL QUOTE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = Formatters.formatNaira(grandTotal),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = handleGuidedOrBuilderBack,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("builder_prev_btn")
+                                ) {
+                                    Text("Back")
+                                }
+                                if (safeStepIndex < steps.lastIndex) {
+                                    Button(
+                                        onClick = handleGuidedOrBuilderNext,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("builder_next_btn")
+                                    ) {
+                                        Text(autoNextButtonLabel(steps, safeStepIndex), maxLines = 1)
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                } else {
+                                    if (isRevising && onSaveAsCopy != null && !session.isAdmin && session.hasRemainingQuoteCapacity()) {
+                                        OutlinedButton(
+                                            onClick = onSaveAsCopy,
+                                            enabled = !state.isSaving,
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("save_quote_copy_button")
+                                        ) {
+                                            Text("Save Copy")
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onSave() },
                                         enabled = !state.isSaving,
                                         modifier = Modifier
                                             .height(48.dp)
-                                            .testTag("save_quote_copy_button")
+                                            .testTag("save_quote_button")
                                     ) {
-                                        Text("Save Copy")
+                                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (isRevising) "Update Quote" else "Save Quotation")
                                     }
-                                }
-                                Button(
-                                    onClick = {
-                                        onSave()
-                                        if (!isManualMode && state.clientName.isBlank()) {
-                                            autoStepIndex = 0
-                                        }
-                                    },
-                                    enabled = !state.isSaving,
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("save_quote_button")
-                                ) {
-                                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (isRevising) "Update Quote" else "Save Quotation")
                                 }
                             }
                         }
                     }
                 }
-            }
             }
         },
         contentWindowInsets = WindowInsets.safeDrawing
@@ -341,105 +391,74 @@ fun QuoteBuilderScreen(
                         enabledTrades = enabledTrades,
                         selectedTrade = state.selectedTrade,
                         draftingMode = state.draftingMode,
-                        executionMode = state.executionMode,
-                        workCategory = state.workCategory,
                         onSelectTradeAndNext = { trade ->
                             onSelectTrade(trade)
                             onGuidedStepChange(1)
                         },
                         onSelectDraftingModeAndNext = { mode ->
                             onSwitchDraftingMode(mode, false)
-                            onGuidedStepChange(2)
-                        },
-                        onSelectExecutionMode = { mode ->
-                            onUpdateState { it.copy(executionMode = mode) }
-                        },
-                        onSelectWorkCategory = { cat ->
-                            onUpdateState { it.copy(workCategory = cat) }
-                        },
-                        onCompleteGuidedEntry = {
-                            autoStepIndex = 0
                             onCompleteGuidedEntry()
                         }
                     )
                 } else {
-                if (isRevising) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    if (isRevising) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    text = "Revising ${state.editingQuoteNumber ?: "saved quote"} in place",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = when {
-                                        isManualMode -> "Entered rows preserved (does not use another quote slot)."
-                                        state.duplicatedDraftBase != null -> "Saved line items preserved (does not use another quote slot)."
-                                        else -> "Recalculating live from measurements."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                            if (!isManualMode && state.duplicatedDraftBase != null) {
-                                TextButton(
-                                    onClick = onRecalculateFromMeasurements,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("builder_recalc_fresh_btn")
-                                ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Fresh Calc")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = "Revising ${state.editingQuoteNumber ?: "saved quote"} in place",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = when {
+                                            isManualMode -> "Entered rows preserved (does not use another quote slot)."
+                                            state.duplicatedDraftBase != null -> "Saved line items preserved (does not use another quote slot)."
+                                            else -> "Recalculating live from measurements."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                                if (!isManualMode && state.duplicatedDraftBase != null) {
+                                    TextButton(
+                                        onClick = onRecalculateFromMeasurements,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("builder_recalc_fresh_btn")
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Fresh Calc")
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                if (isManualMode) {
-                    ManualQuoteBuilderContent(
-                        state = state,
-                        savedCustomers = savedCustomers,
-                        savedProjects = savedProjects,
-                        marketRates = marketRates,
-                        availableServices = availableServices,
-                        onSelectCustomer = onSelectCustomer,
-                        onSelectProject = onSelectProject,
-                        onQuickAddClient = { showQuickClientDialog = true },
-                        onQuickAddProject = { showQuickProjectDialog = true },
-                        onQuickAddService = { showQuickServiceDialog = true },
-                        onUpdateState = onUpdateState,
-                        onAddManualRow = onAddManualRow,
-                        onUpdateManualRow = onUpdateManualRow,
-                        onRemoveManualRow = onRemoveManualRow,
-                        onPickRateForManual = onPickRateForManual,
-                        onPickServiceForManual = onPickServiceForManual,
-                        onEditStageDays = onEditStageDays,
-                        onEditStageDetails = { editingDraftStage = it }
-                    )
-                } else {
-                    AutoGuideProgressCard(
-                        steps = autoSteps,
-                        currentIndex = safeAutoStepIndex,
-                        clientMissing = state.clientName.isBlank(),
-                        onSelectIndex = { autoStepIndex = it }
-                    )
+                    when (activeStep) {
+                        AutoGuideStep.EXECUTION_MODE -> BuilderExecutionModeCard(
+                            executionMode = state.executionMode,
+                            onSelect = { mode -> onUpdateState { it.copy(executionMode = mode) } }
+                        )
 
-                    when (activeAutoStep) {
+                        AutoGuideStep.WORK_CATEGORY -> BuilderWorkCategoryCard(
+                            workCategory = state.workCategory,
+                            onSelect = { cat -> onUpdateState { it.copy(workCategory = cat) } }
+                        )
+
                         AutoGuideStep.CLIENT_SITE -> BuilderStepOneClientCard(
                             state = state,
                             savedCustomers = savedCustomers,
@@ -486,7 +505,7 @@ fun QuoteBuilderScreen(
                         AutoGuideStep.REVIEW_AND_SAVE -> BuilderStepThreeReviewAndSave(
                             session = session,
                             state = state,
-                            onJumpToClientStep = { autoStepIndex = 0 },
+                            onJumpToClientStep = { onUpdateState { it.copy(builderStepIndex = 2) } },
                             onEditLineItem = { editingItem = it },
                             onAddCustomLineItemClick = { showAddCustomItemDialog = true },
                             onRestoreExcludedItems = onRestoreExcludedItems,
@@ -494,8 +513,29 @@ fun QuoteBuilderScreen(
                             onEditStageDays = onEditStageDays,
                             onEditStageFull = { editingDraftStage = it }
                         )
+
+                        AutoGuideStep.MANUAL_WORKMANSHIP,
+                        AutoGuideStep.MANUAL_MATERIALS,
+                        AutoGuideStep.MANUAL_SERVICES,
+                        AutoGuideStep.MANUAL_ADJUSTMENTS,
+                        AutoGuideStep.MANUAL_TRANSPORT_TERMS,
+                        AutoGuideStep.MANUAL_REVIEW_SAVE -> ManualQuoteBuilderStepContent(
+                            activeStep = activeStep,
+                            state = state,
+                            marketRates = marketRates,
+                            availableServices = availableServices,
+                            onQuickAddService = { showQuickServiceDialog = true },
+                            onUpdateState = onUpdateState,
+                            onAddManualRow = onAddManualRow,
+                            onUpdateManualRow = onUpdateManualRow,
+                            onRemoveManualRow = onRemoveManualRow,
+                            onPickRateForManual = onPickRateForManual,
+                            onPickServiceForManual = onPickServiceForManual,
+                            onEditStageDays = onEditStageDays,
+                            onEditStageDetails = { editingDraftStage = it },
+                            onJumpToClientStep = { onUpdateState { it.copy(builderStepIndex = 2) } }
+                        )
                     }
-                }
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -651,6 +691,82 @@ private val BUILDER_ITEM_CATEGORY_OPTIONS = listOf(
     LineItemCategory.DAMAGES_PLUS to "+Buffer",
     LineItemCategory.DAMAGES_MINUS to "-Deduction"
 )
+
+@Composable
+private fun BuilderExecutionModeCard(
+    executionMode: QuoteExecutionMode,
+    onSelect: (QuoteExecutionMode) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Materials & Labor",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            GuidedClassificationChoiceRow(
+                title = "Materials + Labor",
+                subtitle = "Supply materials AND do the work",
+                icon = Icons.Default.Inventory2,
+                selected = executionMode == QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+                onClick = { onSelect(QuoteExecutionMode.FULL_SUPPLY_AND_WORK) },
+                testTag = "guided_exec_full"
+            )
+            GuidedClassificationChoiceRow(
+                title = "Labor",
+                subtitle = "Client supplies materials — charge workmanship only",
+                icon = Icons.Default.Engineering,
+                selected = executionMode == QuoteExecutionMode.LABOR_ONLY,
+                onClick = { onSelect(QuoteExecutionMode.LABOR_ONLY) },
+                testTag = "guided_exec_labor"
+            )
+        }
+    }
+}
+
+@Composable
+private fun BuilderWorkCategoryCard(
+    workCategory: QuoteWorkCategory,
+    onSelect: (QuoteWorkCategory) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Fresh Work or Maintenance?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            GuidedClassificationChoiceRow(
+                title = "Fresh Work",
+                subtitle = "New building design, supervision, or fresh installation",
+                icon = Icons.Default.Build,
+                selected = workCategory == QuoteWorkCategory.CONSTRUCTION,
+                onClick = { onSelect(QuoteWorkCategory.CONSTRUCTION) },
+                testTag = "guided_cat_fresh"
+            )
+            GuidedClassificationChoiceRow(
+                title = "Maintenance",
+                subtitle = "Repair, fault fixing, audit, or servicing existing work",
+                icon = Icons.Default.Handyman,
+                selected = workCategory == QuoteWorkCategory.MAINTENANCE,
+                onClick = { onSelect(QuoteWorkCategory.MAINTENANCE) },
+                testTag = "guided_cat_maintenance"
+            )
+        }
+    }
+}
 
 @Composable
 private fun BuilderStepOneClientCard(
@@ -1072,6 +1188,27 @@ private fun BuilderAutoTradeStepCard(
                         practitionerTier = state.practitionerTier,
                         subTabFilter = subTabFilter,
                         onChange = { cfg -> onUpdateState { it.copy(scaffoldRentalConfig = cfg) } }
+                    )
+                    TradeType.ARCHITECTURE -> ArchitectureConfigSection(
+                        config = state.architectureConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(architectureConfig = cfg) } }
+                    )
+                    TradeType.SITE_ENGINEERING -> SiteEngineeringConfigSection(
+                        config = state.siteEngineeringConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(siteEngineeringConfig = cfg) } }
+                    )
+                    TradeType.SURVEY_GEOTECH -> SurveyGeotechConfigSection(
+                        config = state.surveyGeotechConfig,
+                        isLaborOnly = isLaborOnly,
+                        practitionerTier = state.practitionerTier,
+                        subTabFilter = subTabFilter,
+                        onChange = { cfg -> onUpdateState { it.copy(surveyGeotechConfig = cfg) } }
                     )
                 }
             }

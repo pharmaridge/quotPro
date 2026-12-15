@@ -61,6 +61,18 @@ import com.example.domain.model.SmartAccessScope
 import com.example.domain.model.SmartSystemGrade
 import com.example.domain.model.TemperedGlassSpec
 import com.example.domain.model.TradeType
+import com.example.domain.model.ArchitectureBuildingType
+import com.example.domain.model.ArchitectureConfig
+import com.example.domain.model.ArchitecturePhase
+import com.example.domain.model.ArchitectureScope
+import com.example.domain.model.SiteDevelopmentScale
+import com.example.domain.model.SiteEngineeringConfig
+import com.example.domain.model.SiteEngineeringPhase
+import com.example.domain.model.SiteEngineeringScope
+import com.example.domain.model.SurveyGeotechConfig
+import com.example.domain.model.SurveyGeotechPhase
+import com.example.domain.model.SurveyGeotechScope
+import com.example.domain.model.SurveyTerrainComplexity
 import com.example.util.Formatters
 import kotlin.math.roundToInt
 
@@ -1298,6 +1310,407 @@ fun LandscapingConfigSection(
             ),
             engineeringTip = "Excavate builder's cement rubble 150mm deep, grade 1:80 away from foundation walls & wire IP65 bollards via 30mA RCCB.",
             artisanTip = "Site pack: ${qty.turfOrderSqM.toInt()} m² grass, ${qty.palmsAndShrubsCount} palms/shrubs, ${qty.gardenEdgingMeters.toInt()}m border kerbs."
+        )
+    }
+}
+
+@Composable
+fun ArchitectureConfigSection(
+    config: ArchitectureConfig,
+    isLaborOnly: Boolean = false,
+    practitionerTier: PractitionerTier = PractitionerTier.EXPRESS_ARTISAN,
+    subTabFilter: Int = -1,
+    onChange: (ArchitectureConfig) -> Unit
+) {
+    val qty = remember(config) { MaterialQuantityEstimator.estimateArchitectureQuantities(config) }
+    val showSpecsTab = subTabFilter != 1
+    val showScopeTab = subTabFilter != 0
+    val include3d = config.scope == ArchitectureScope.FULL_ARCHITECTURAL_AND_WORKING_DRAWINGS ||
+        config.scope == ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS
+    val includeVisitsAndStamp = config.scope != ArchitectureScope.THREED_VISUALIZATION_AND_RENDERS
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        NigerianTierFieldGuideCard(
+            tradeType = TradeType.ARCHITECTURE,
+            practitionerTier = practitionerTier
+        )
+
+        ModularPhaseSelectorCard(
+            allPhases = ArchitecturePhase.entries,
+            selectedPhases = config.customPhases,
+            phaseLabel = { it.label },
+            phaseHint = { it.shortHint },
+            onSelectionChange = { onChange(config.copy(customPhases = it)) },
+            testTagPrefix = "arch_phase"
+        )
+
+        if (showSpecsTab) {
+            WorkmanshipPricingCard(
+                title = "Architect Design & CAD Fee Rule",
+                singularUnit = "m²",
+                pluralUnit = "m²",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦1,800 / m²", 1.0, 1800.0),
+                    LaborRatePreset("₦2,200 / m² (Full)", 1.0, 2200.0),
+                    LaborRatePreset("₦220k / 100 m²", 100.0, 220000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "arch_labor"
+            )
+
+            EnumDropdownField(
+                label = "Architectural Design Scope",
+                selectedLabel = config.scope.label,
+                options = ArchitectureScope.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(scope = it)) },
+                testTag = "arch_scope_dropdown"
+            )
+            ApproachHintBanner(config.scope.summary)
+
+            EnumDropdownField(
+                label = "Building Typology / Complexity",
+                selectedLabel = config.buildingType.label,
+                options = ArchitectureBuildingType.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(buildingType = it)) },
+                testTag = "arch_type_dropdown"
+            )
+        }
+
+        if (showScopeTab) {
+            FocusAwareDecimalField(
+                label = "Total Gross Floor Area (m²)",
+                value = config.floorAreaSqM,
+                minValue = 45.0,
+                maxValue = 25000.0,
+                onValidChange = { onChange(config.copy(floorAreaSqM = it)) },
+                testTag = "arch_area_input"
+            )
+
+            CountStepperRow(
+                title = "Number of Floor Levels (Storeys)",
+                subtitle = "Ground = 1, Duplex = 2, G+2 = 3 etc.",
+                value = config.storeysCount,
+                minValue = 1,
+                maxValue = 10,
+                onValueChange = { onChange(config.copy(storeysCount = it)) },
+                testTag = "arch_storeys_count"
+            )
+
+            if (include3d) {
+                CountStepperRow(
+                    title = "3D Exterior / Interior Render Views",
+                    subtitle = "High-resolution visualization perspectives",
+                    value = config.threeDRendersCount,
+                    minValue = 1,
+                    maxValue = 20,
+                    onValueChange = { onChange(config.copy(threeDRendersCount = it)) },
+                    testTag = "arch_renders_count"
+                )
+            }
+
+            if (includeVisitsAndStamp) {
+                if (!isLaborOnly) {
+                    ToggleSettingRow(
+                        title = "Include Approval Blueprint Set & ARCON Seal",
+                        subtitle = "5× A1/A3 stamped council submission sheets + MEP/structural coordination",
+                        checked = config.includeApprovalStampAndMepCoord,
+                        onCheckedChange = { onChange(config.copy(includeApprovalStampAndMepCoord = it)) },
+                        testTag = "arch_approval_switch"
+                    )
+                }
+                ToggleSettingRow(
+                    title = "Include Architect Site Design Visits",
+                    subtitle = "Periodic compliance checks during setting out, lintel & roofing",
+                    checked = config.includeSiteSupervisionVisits,
+                    onCheckedChange = { onChange(config.copy(includeSiteSupervisionVisits = it)) },
+                    testTag = "arch_visits_switch"
+                )
+                if (config.includeSiteSupervisionVisits) {
+                    CountStepperRow(
+                        title = "Scheduled Design Inspection Visits",
+                        subtitle = "Key structural & facade alignment checks",
+                        value = config.supervisionVisitsCount,
+                        minValue = 1,
+                        maxValue = 30,
+                        onValueChange = { onChange(config.copy(supervisionVisitsCount = it)) },
+                        testTag = "arch_visits_count"
+                    )
+                }
+            }
+        }
+
+        LiveQuantitySummaryCard(
+            title = "Live Architectural Deliverables",
+            practitionerTier = practitionerTier,
+            metrics = listOf(
+                QuantityMetricItem("Floor Area", "${qty.grossFloorAreaSqM.toInt()} m²"),
+                QuantityMetricItem("Sheets", "${qty.drawingSheetsCount}"),
+                QuantityMetricItem("3D Views", "${qty.threeDRenderViews}"),
+                QuantityMetricItem("Site Visits", "${qty.supervisionVisitsCount}")
+            ),
+            engineeringTip = "Verify actual perimeter survey setbacks & coordinate Structural + MEP riser chases on working drawings before approval submission.",
+            artisanTip = "Deliverable pack: ${qty.drawingSheetsCount} CAD sheets, ${qty.threeDRenderViews} 3D view(s), ${qty.supervisionVisitsCount} design visit(s)."
+        )
+    }
+}
+
+@Composable
+fun SiteEngineeringConfigSection(
+    config: SiteEngineeringConfig,
+    isLaborOnly: Boolean = false,
+    practitionerTier: PractitionerTier = PractitionerTier.EXPRESS_ARTISAN,
+    subTabFilter: Int = -1,
+    onChange: (SiteEngineeringConfig) -> Unit
+) {
+    val qty = remember(config) { MaterialQuantityEstimator.estimateSiteEngineeringQuantities(config) }
+    val showSpecsTab = subTabFilter != 1
+    val showScopeTab = subTabFilter != 0
+    val includeCubes = config.scope != SiteEngineeringScope.SETTING_OUT_AND_VALUATION_AUDITS
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        NigerianTierFieldGuideCard(
+            tradeType = TradeType.SITE_ENGINEERING,
+            practitionerTier = practitionerTier
+        )
+
+        ModularPhaseSelectorCard(
+            allPhases = SiteEngineeringPhase.entries,
+            selectedPhases = config.customPhases,
+            phaseLabel = { it.label },
+            phaseHint = { it.shortHint },
+            onSelectionChange = { onChange(config.copy(customPhases = it)) },
+            testTagPrefix = "eng_phase"
+        )
+
+        if (showSpecsTab) {
+            WorkmanshipPricingCard(
+                title = "Site Engineer Supervision Rate",
+                singularUnit = "visit",
+                pluralUnit = "visits",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦35,000 / visit", 1.0, 35000.0),
+                    LaborRatePreset("₦40,000 / visit (QA)", 1.0, 40000.0),
+                    LaborRatePreset("₦160k / 4 visits", 4.0, 160000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "eng_labor"
+            )
+
+            EnumDropdownField(
+                label = "Site Supervision Scope",
+                selectedLabel = config.scope.label,
+                options = SiteEngineeringScope.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(scope = it)) },
+                testTag = "eng_scope_dropdown"
+            )
+            ApproachHintBanner(config.scope.summary)
+
+            EnumDropdownField(
+                label = "Development Scale / Complexity",
+                selectedLabel = config.developmentScale.label,
+                options = SiteDevelopmentScale.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(developmentScale = it)) },
+                testTag = "eng_scale_dropdown"
+            )
+        }
+
+        if (showScopeTab) {
+            FocusAwareDecimalField(
+                label = "Supervised Building Footprint (m²)",
+                value = config.floorAreaSqM,
+                minValue = 60.0,
+                maxValue = 30000.0,
+                onValidChange = { onChange(config.copy(floorAreaSqM = it)) },
+                testTag = "eng_area_input"
+            )
+
+            CountStepperRow(
+                title = "Active Supervision Duration (Weeks)",
+                subtitle = "Duration from setting out through finishes & snagging",
+                value = config.supervisionWeeks,
+                minValue = 1,
+                maxValue = 104,
+                onValueChange = { onChange(config.copy(supervisionWeeks = it)) },
+                testTag = "eng_weeks_count"
+            )
+
+            CountStepperRow(
+                title = "Scheduled QA Site Inspection Visits",
+                subtitle = "Pre-pour steel checks, slump tests & stage audits",
+                value = config.scheduledInspectionsCount,
+                minValue = 2,
+                maxValue = 150,
+                onValueChange = { onChange(config.copy(scheduledInspectionsCount = it)) },
+                testTag = "eng_visits_count"
+            )
+
+            if (includeCubes) {
+                CountStepperRow(
+                    title = "Concrete 7/28-Day Lab Cube Test Batches",
+                    subtitle = "150mm cube moulds crushed at accredited lab per pour",
+                    value = config.concreteCubeTestBatches,
+                    minValue = 0,
+                    maxValue = 30,
+                    onValueChange = { onChange(config.copy(concreteCubeTestBatches = it)) },
+                    testTag = "eng_cubes_count"
+                )
+            }
+
+            if (!isLaborOnly) {
+                ToggleSettingRow(
+                    title = "Include Interim Contractor Valuation Reports",
+                    subtitle = "Audit completed work & certify milestone stage payments",
+                    checked = config.includeMilestoneValuationReports,
+                    onCheckedChange = { onChange(config.copy(includeMilestoneValuationReports = it)) },
+                    testTag = "eng_valuation_switch"
+                )
+                ToggleSettingRow(
+                    title = "Include COREN Site QA Dossier & Snag Log",
+                    subtitle = "Compiled test sheets, rebar cover logs & completion sign-off",
+                    checked = config.includeCorenAsBuiltLog,
+                    onCheckedChange = { onChange(config.copy(includeCorenAsBuiltLog = it)) },
+                    testTag = "eng_coren_switch"
+                )
+            }
+        }
+
+        LiveQuantitySummaryCard(
+            title = "Live Site Supervision & QA Plan",
+            practitionerTier = practitionerTier,
+            metrics = listOf(
+                QuantityMetricItem("Duration", "${qty.supervisionWeeks} wks"),
+                QuantityMetricItem("QA Visits", "${qty.inspectionVisitsCount}"),
+                QuantityMetricItem("Cube Sets", "${qty.concreteCubeBatches}"),
+                QuantityMetricItem("Valuations", "${qty.valuationReportsCount}")
+            ),
+            engineeringTip = "Mandate pre-pour rebar cover/lap sign-off & take 150mm cube moulds for footing, columns & suspended slab pours.",
+            artisanTip = "Site schedule: ${qty.supervisionWeeks} weeks, ${qty.inspectionVisitsCount} site checks & ${qty.concreteCubeBatches} concrete cube batch(es)."
+        )
+    }
+}
+
+@Composable
+fun SurveyGeotechConfigSection(
+    config: SurveyGeotechConfig,
+    isLaborOnly: Boolean = false,
+    practitionerTier: PractitionerTier = PractitionerTier.EXPRESS_ARTISAN,
+    subTabFilter: Int = -1,
+    onChange: (SurveyGeotechConfig) -> Unit
+) {
+    val qty = remember(config) { MaterialQuantityEstimator.estimateSurveyGeotechQuantities(config) }
+    val showSpecsTab = subTabFilter != 1
+    val showScopeTab = subTabFilter != 0
+    val hasSurvey = config.scope != SurveyGeotechScope.GEOTECHNICAL_CPT_SOIL_TEST_ONLY
+    val hasSoil = config.scope != SurveyGeotechScope.BOUNDARY_AND_TOPO_SURVEY_ONLY
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        NigerianTierFieldGuideCard(
+            tradeType = TradeType.SURVEY_GEOTECH,
+            practitionerTier = practitionerTier
+        )
+
+        ModularPhaseSelectorCard(
+            allPhases = SurveyGeotechPhase.entries,
+            selectedPhases = config.customPhases,
+            phaseLabel = { it.label },
+            phaseHint = { it.shortHint },
+            onSelectionChange = { onChange(config.copy(customPhases = it)) },
+            testTagPrefix = "surv_phase"
+        )
+
+        if (showSpecsTab) {
+            WorkmanshipPricingCard(
+                title = "Survey & Geotech Field Crew Rate",
+                singularUnit = "plot",
+                pluralUnit = "plots",
+                rule = config.laborRateRule,
+                presets = listOf(
+                    LaborRatePreset("₦85,000 / plot", 1.0, 85000.0),
+                    LaborRatePreset("₦95,000 / plot (Std)", 1.0, 95000.0),
+                    LaborRatePreset("₦180k / 2 plots", 2.0, 180000.0)
+                ),
+                onRuleChange = { onChange(config.copy(laborRateRule = it)) },
+                testTagPrefix = "surv_labor"
+            )
+
+            EnumDropdownField(
+                label = "Survey & Soil Investigation Scope",
+                selectedLabel = config.scope.label,
+                options = SurveyGeotechScope.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(scope = it)) },
+                testTag = "surv_scope_dropdown"
+            )
+            ApproachHintBanner(config.scope.summary)
+
+            EnumDropdownField(
+                label = "Site Terrain & Accessibility",
+                selectedLabel = config.terrain.label,
+                options = SurveyTerrainComplexity.entries,
+                optionLabel = { it.label },
+                onSelect = { onChange(config.copy(terrain = it)) },
+                testTag = "surv_terrain_dropdown"
+            )
+        }
+
+        if (showScopeTab) {
+            CountStepperRow(
+                title = "Land Size (Standard Plot Units)",
+                subtitle = "1 = half/single plot (~450–650m²), 2 = full/double plot etc.",
+                value = config.plotCountOrHalfPlots,
+                minValue = 1,
+                maxValue = 50,
+                onValueChange = { onChange(config.copy(plotCountOrHalfPlots = it)) },
+                testTag = "surv_plots_count"
+            )
+
+            if (hasSoil) {
+                CountStepperRow(
+                    title = "Geotechnical CPT / Boring Test Points",
+                    subtitle = "Sounding holes across proposed building footprint",
+                    value = config.cptOrBoringPointsCount,
+                    minValue = 1,
+                    maxValue = 20,
+                    onValueChange = { onChange(config.copy(cptOrBoringPointsCount = it)) },
+                    testTag = "surv_cpt_count"
+                )
+            }
+
+            if (hasSurvey && !isLaborOnly) {
+                ToggleSettingRow(
+                    title = "Include Cast Concrete Corner Beacons",
+                    subtitle = "Numbered perimeter boundary beacons planted in-situ",
+                    checked = config.includeConcreteBeacons,
+                    onCheckedChange = { onChange(config.copy(includeConcreteBeacons = it)) },
+                    testTag = "surv_beacons_switch"
+                )
+                ToggleSettingRow(
+                    title = "Include Red-Copy Survey & Charting Set",
+                    subtitle = "Registered SURCON plan + Ministry charting verification",
+                    checked = config.includeRedCopyCharting,
+                    onCheckedChange = { onChange(config.copy(includeRedCopyCharting = it)) },
+                    testTag = "surv_redcopy_switch"
+                )
+            }
+        }
+
+        LiveQuantitySummaryCard(
+            title = "Live Survey & Geotech Deliverables",
+            practitionerTier = practitionerTier,
+            metrics = listOf(
+                QuantityMetricItem("Plots", "${qty.plotUnitsCount}"),
+                QuantityMetricItem("Beacons", "${qty.concreteBeaconsCount}"),
+                QuantityMetricItem("CPT Pts", "${qty.cptSoilTestPoints}"),
+                QuantityMetricItem("Reports", "${qty.redCopyPlanSets + qty.geotechReportsCount}")
+            ),
+            engineeringTip = "Tie RTK traverse to verified state control beacon, verify zero acquisition overlap & log groundwater level on CPT soundings.",
+            artisanTip = "Field pack: ${qty.concreteBeaconsCount} corner beacons, ${qty.cptSoilTestPoints} soil test point(s) across ${qty.plotUnitsCount} plot unit(s)."
         )
     }
 }

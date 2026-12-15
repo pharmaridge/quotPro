@@ -577,6 +577,60 @@ class MaterialQuantityEstimatorTest {
         assertTrue(landQty.turfOrderSqM > landQty.lawnAreaSqM)
         assertTrue(landQty.gardenEdgingMeters > 0.0)
     }
+
+    @Test
+    fun architectureSiteEngineeringAndSurveyGeotechEstimatorsProduceAccurateTakeOffs() {
+        val archQty = MaterialQuantityEstimator.estimateArchitectureQuantities(
+            ArchitectureConfig(
+                scope = ArchitectureScope.FULL_ARCHITECTURAL_AND_WORKING_DRAWINGS,
+                floorAreaSqM = 280.0,
+                storeysCount = 2,
+                threeDRendersCount = 5,
+                includeApprovalStampAndMepCoord = true,
+                includeSiteSupervisionVisits = true,
+                supervisionVisitsCount = 6
+            )
+        )
+        assertEquals(280.0, archQty.grossFloorAreaSqM, 0.01)
+        assertTrue(archQty.drawingSheetsCount >= 16)
+        assertEquals(2, archQty.workingDrawingSets)
+        assertEquals(5, archQty.threeDRenderViews)
+        assertEquals(1, archQty.approvalSetsCount)
+        assertEquals(6, archQty.supervisionVisitsCount)
+
+        val engQty = MaterialQuantityEstimator.estimateSiteEngineeringQuantities(
+            SiteEngineeringConfig(
+                scope = SiteEngineeringScope.FULL_SITE_DEVELOPMENT_SUPERVISION,
+                floorAreaSqM = 300.0,
+                supervisionWeeks = 10,
+                scheduledInspectionsCount = 14,
+                concreteCubeTestBatches = 4,
+                includeMilestoneValuationReports = true,
+                includeCorenAsBuiltLog = true
+            )
+        )
+        assertEquals(300.0, engQty.floorAreaSqM, 0.01)
+        assertEquals(10, engQty.supervisionWeeks)
+        assertEquals(14, engQty.inspectionVisitsCount)
+        assertEquals(4, engQty.concreteCubeBatches)
+        assertTrue(engQty.valuationReportsCount >= 2)
+        assertEquals(1, engQty.qaSignOffPackages)
+
+        val survQty = MaterialQuantityEstimator.estimateSurveyGeotechQuantities(
+            SurveyGeotechConfig(
+                scope = SurveyGeotechScope.COMBINED_PERIMETER_SURVEY_AND_SOIL_TEST,
+                plotCountOrHalfPlots = 3,
+                cptOrBoringPointsCount = 4,
+                includeConcreteBeacons = true,
+                includeRedCopyCharting = true
+            )
+        )
+        assertEquals(3, survQty.plotUnitsCount)
+        assertEquals(8, survQty.concreteBeaconsCount)
+        assertEquals(4, survQty.cptSoilTestPoints)
+        assertEquals(1, survQty.redCopyPlanSets)
+        assertEquals(1, survQty.geotechReportsCount)
+    }
 }
 
 

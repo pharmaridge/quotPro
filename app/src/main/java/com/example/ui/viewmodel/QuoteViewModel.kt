@@ -55,6 +55,7 @@ data class QuoteBuilderState(
     val lastSaveWasRevision: Boolean = false,
     val showGuidedEntry: Boolean = false,
     val guidedStep: Int = 0,
+    val builderStepIndex: Int = 0,
     val draftingMode: QuoteDraftingMode = QuoteDraftingMode.AUTO,
     val selectedTrade: TradeType = TradeType.ALUMINUM,
     val executionMode: QuoteExecutionMode = QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
@@ -94,6 +95,9 @@ data class QuoteBuilderState(
     val boreholeWaterConfig: BoreholeWaterConfig = BoreholeWaterConfig(),
     val scaffoldRentalConfig: ScaffoldRentalConfig = ScaffoldRentalConfig(),
     val landscapingConfig: LandscapingConfig = LandscapingConfig(),
+    val architectureConfig: ArchitectureConfig = ArchitectureConfig(),
+    val siteEngineeringConfig: SiteEngineeringConfig = SiteEngineeringConfig(),
+    val surveyGeotechConfig: SurveyGeotechConfig = SurveyGeotechConfig(),
     val maintenanceConfig: MaintenanceConfig = MaintenanceConfig(
         selectedTaskIds = MaintenanceCatalog.defaultSelectedIds(TradeType.ALUMINUM)
     ),
@@ -190,9 +194,6 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     private val _generatedPdf = MutableStateFlow<File?>(null)
     val generatedPdf: StateFlow<File?> = _generatedPdf.asStateFlow()
 
-    private val _generatedPng = MutableStateFlow<File?>(null)
-    val generatedPng: StateFlow<File?> = _generatedPng.asStateFlow()
-
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
@@ -259,6 +260,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             TradeType.LANDSCAPING -> 30000.0
             TradeType.SMART_ACCESS -> 22000.0
             TradeType.SCAFFOLD_RENTAL -> 40000.0
+            TradeType.ARCHITECTURE -> 20000.0
+            TradeType.SITE_ENGINEERING -> 25000.0
+            TradeType.SURVEY_GEOTECH -> 30000.0
         }
         return if (mode == QuoteExecutionMode.LABOR_ONLY) (base * 0.6).coerceAtLeast(15000.0) else base
     }
@@ -311,11 +315,15 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     }
 
     fun setGuidedStep(step: Int) {
-        _builderState.update { it.copy(guidedStep = step.coerceIn(0, 2)) }
+        _builderState.update { it.copy(guidedStep = step.coerceIn(0, 1)) }
+    }
+
+    fun setBuilderStepIndex(index: Int) {
+        _builderState.update { it.copy(builderStepIndex = index.coerceAtLeast(0)) }
     }
 
     fun completeGuidedEntry() {
-        _builderState.update { it.copy(showGuidedEntry = false) }
+        _builderState.update { it.copy(showGuidedEntry = false, builderStepIndex = 0) }
         recalculateDraft()
     }
 
@@ -338,6 +346,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         _builderState.value = QuoteBuilderState(
             showGuidedEntry = false,
             guidedStep = 0,
+            builderStepIndex = 0,
             draftingMode = draftingMode,
             selectedTrade = safeTrade,
             executionMode = normalizedMode,
@@ -595,6 +604,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             prev.boreholeWaterConfig != cleaned.boreholeWaterConfig ||
             prev.scaffoldRentalConfig != cleaned.scaffoldRentalConfig ||
             prev.landscapingConfig != cleaned.landscapingConfig ||
+            prev.architectureConfig != cleaned.architectureConfig ||
+            prev.siteEngineeringConfig != cleaned.siteEngineeringConfig ||
+            prev.surveyGeotechConfig != cleaned.surveyGeotechConfig ||
             prev.maintenanceConfig != cleaned.maintenanceConfig ||
             prev.selectedServices != cleaned.selectedServices ||
             prev.customAddedItems != cleaned.customAddedItems ||
@@ -1113,6 +1125,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         return QuoteBuilderState(
             editingQuoteId = if (asDuplicate) null else q.id,
             editingQuoteNumber = if (asDuplicate) null else q.quoteNumber,
+            builderStepIndex = 2,
             draftingMode = parsedDraftingMode,
             selectedTrade = trade,
             executionMode = parsedMode,
@@ -1223,7 +1236,10 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 smartAccessConfig = state.smartAccessConfig,
                 boreholeWaterConfig = state.boreholeWaterConfig,
                 scaffoldRentalConfig = state.scaffoldRentalConfig,
-                landscapingConfig = state.landscapingConfig
+                landscapingConfig = state.landscapingConfig,
+                architectureConfig = state.architectureConfig,
+                siteEngineeringConfig = state.siteEngineeringConfig,
+                surveyGeotechConfig = state.surveyGeotechConfig
             )
             QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
                 TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
@@ -1446,6 +1462,36 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     practitionerTier = state.practitionerTier,
                     rateBatchSpecs = rateBatchSpecs
                 )
+                TradeType.ARCHITECTURE -> QuotationCalculator.calculateArchitecture(
+                    config = state.architectureConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.SITE_ENGINEERING -> QuotationCalculator.calculateSiteEngineering(
+                    config = state.siteEngineeringConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
+                TradeType.SURVEY_GEOTECH -> QuotationCalculator.calculateSurveyGeotech(
+                    config = state.surveyGeotechConfig,
+                    rates = rates,
+                    startDateEpoch = state.projectStartDateEpoch,
+                    workerCount = state.workerCount,
+                    customLaborFee = state.customLaborFee,
+                    logisticsFee = state.logisticsFee,
+                    practitionerTier = state.practitionerTier,
+                    rateBatchSpecs = rateBatchSpecs
+                )
             }
         }
         val serviceItems = state.selectedServices.map { svc ->
@@ -1553,6 +1599,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         val draft = state.editableDraft ?: return
         if (state.clientName.isBlank()) {
+            _builderState.update { it.copy(builderStepIndex = 2) }
             _toastMessage.value = "Please enter the client's name."
             return
         }
@@ -1837,7 +1884,6 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
 
     fun observeDetail(quoteId: Long) {
         _generatedPdf.value = null
-        _generatedPng.value = null
         selectedQuoteId.value = quoteId
     }
 
@@ -2007,32 +2053,6 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun generatePngForSelected(
-        context: Context,
-        session: UserSession?,
-        onReady: ((File) -> Unit)? = null
-    ) {
-        val quote = _selectedQuote.value?.quotation ?: return
-        viewModelScope.launch {
-            val pngFile = withContext(Dispatchers.IO) {
-                val pdf = _generatedPdf.value?.takeIf { it.exists() }
-                    ?: QuotationPdfPrintService.generatePdfFromRoom(context, quote.id, session)
-                if (pdf == null) null
-                else {
-                    _generatedPdf.value = pdf
-                    QuotePdfGenerator.renderPdfToStitchedPngFile(context, pdf, quote.quoteNumber)
-                }
-            }
-            if (pngFile != null) {
-                _generatedPng.value = pngFile
-                _toastMessage.value = "PNG image ready: ${pngFile.name}"
-                onReady?.invoke(pngFile)
-            } else {
-                _toastMessage.value = "Could not render quotation PNG."
-            }
-        }
-    }
-
     fun savePdfToDevice(context: Context, session: UserSession?) {
         val quote = _selectedQuote.value?.quotation ?: return
         viewModelScope.launch {
@@ -2051,30 +2071,6 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             res.fold(
                 onSuccess = { msg -> _toastMessage.value = msg },
                 onFailure = { err -> _toastMessage.value = err.message ?: "Failed to save PDF." }
-            )
-        }
-    }
-
-    fun savePngToDevice(context: Context, session: UserSession?) {
-        val quote = _selectedQuote.value?.quotation ?: return
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                val pdf = QuotationPdfPrintService.generatePdfFromRoom(context, quote.id, session)
-                    ?: return@withContext Result.failure<String>(IllegalStateException("Quotation not found."))
-                _generatedPdf.value = pdf
-                val png = QuotePdfGenerator.renderPdfToStitchedPngFile(context, pdf, quote.quoteNumber)
-                _generatedPng.value = png
-                val safeRef = quote.quoteNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
-                QuotePdfGenerator.saveExportToDevicePublicFolder(
-                    context = context,
-                    sourceFile = png,
-                    displayFileName = "$safeRef.png",
-                    mimeType = "image/png"
-                )
-            }
-            res.fold(
-                onSuccess = { msg -> _toastMessage.value = msg },
-                onFailure = { err -> _toastMessage.value = err.message ?: "Failed to save PNG." }
             )
         }
     }

@@ -1084,5 +1084,14 @@ object MaterialQuantityEstimator {
 
     fun estimateLandscapingQuantities(config: LandscapingConfig): LandscapingQuantityResult =
         ExtendedQuantityEstimators.estimateLandscaping(config)
+
+    fun estimateArchitectureQuantities(config: ArchitectureConfig): ArchitectureQuantityResult =
+        ExtendedQuantityEstimators.estimateArchitecture(config)
+
+    fun estimateSiteEngineeringQuantities(config: SiteEngineeringConfig): SiteEngineeringQuantityResult =
+        ExtendedQuantityEstimators.estimateSiteEngineering(config)
+
+    fun estimateSurveyGeotechQuantities(config: SurveyGeotechConfig): SurveyGeotechQuantityResult =
+        ExtendedQuantityEstimators.estimateSurveyGeotech(config)
 }
 
