@@ -63,10 +63,91 @@ object QuotationPdfPrintService {
         return true
     }
 
+    fun printPdfFile(
+        context: Context,
+        pdfFile: File,
+        jobTitle: String
+    ): Boolean {
+        if (!pdfFile.exists()) return false
+        val activity = context.findActivity() ?: return false
+        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return false
+        val jobName = jobTitle.replace(Regex("[^A-Za-z0-9 _-]"), "_").ifBlank { "Quote_Ridge_Document" }
+        val adapter = FilePrintDocumentAdapter(pdfFile = pdfFile, safeJobTitle = "$jobName.pdf")
+        val attributes = PrintAttributes.Builder()
+            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+            .build()
+        printManager.print(jobName, adapter, attributes)
+        return true
+    }
+
     private tailrec fun Context.findActivity(): Activity? = when (this) {
         is Activity -> this
         is ContextWrapper -> baseContext.findActivity()
         else -> null
+    }
+
+    private class FilePrintDocumentAdapter(
+        private val pdfFile: File,
+        private val safeJobTitle: String
+    ) : PrintDocumentAdapter() {
+        private var pageCount: Int = 1
+
+        override fun onLayout(
+            oldAttributes: PrintAttributes?,
+            newAttributes: PrintAttributes,
+            cancellationSignal: CancellationSignal,
+            callback: LayoutResultCallback,
+            extras: Bundle?
+        ) {
+            if (cancellationSignal.isCanceled) {
+                callback.onLayoutCancelled()
+                return
+            }
+            pageCount = try {
+                ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    PdfRenderer(pfd).use { renderer -> renderer.pageCount.coerceAtLeast(1) }
+                }
+            } catch (_: Exception) {
+                1
+            }
+            val docInfo = PrintDocumentInfo.Builder(safeJobTitle)
+                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                .setPageCount(pageCount)
+                .build()
+            callback.onLayoutFinished(docInfo, true)
+        }
+
+        override fun onWrite(
+            pages: Array<out PageRange>,
+            destination: ParcelFileDescriptor,
+            cancellationSignal: CancellationSignal,
+            callback: WriteResultCallback
+        ) {
+            if (cancellationSignal.isCanceled) {
+                callback.onWriteCancelled()
+                return
+            }
+            try {
+                FileInputStream(pdfFile).use { input ->
+                    FileOutputStream(destination.fileDescriptor).use { output ->
+                        val buffer = ByteArray(8192)
+                        var bytesRead: Int
+                        while (input.read(buffer).also { bytesRead = it } >= 0) {
+                            if (cancellationSignal.isCanceled) {
+                                callback.onWriteCancelled()
+                                return
+                            }
+                            output.write(buffer, 0, bytesRead)
+                        }
+                        output.flush()
+                    }
+                }
+                callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+            } catch (e: Exception) {
+                callback.onWriteFailed(e.message ?: "Failed writing PDF stream.")
+            }
+        }
     }
 
     private class RoomQuotationPrintAdapter(

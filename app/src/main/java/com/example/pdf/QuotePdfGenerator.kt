@@ -30,6 +30,17 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
+data class MergedQuoteTotalsSummary(
+    val quoteCount: Int,
+    val totalMaterialsNgn: Double,
+    val totalServicesNgn: Double,
+    val totalDamagesNetNgn: Double,
+    val totalWorkmanshipNgn: Double,
+    val totalLogisticsNgn: Double,
+    val grandTotalNgn: Double,
+    val totalItemsCount: Int
+)
+
 object QuotePdfGenerator {
 
     private const val PAGE_WIDTH = 595 // A4 width in PostScript points (72 dpi)
@@ -38,16 +49,16 @@ object QuotePdfGenerator {
     private const val CONTENT_WIDTH = PAGE_WIDTH - (MARGIN_X * 2)
     private const val FOOTER_LIMIT_Y = 788f
 
-    // Mature, restrained monochrome-slate executive palette
-    private val COLOR_CHARCOAL = Color.parseColor("#1C2127")
-    private val COLOR_SLATE_DARK = Color.parseColor("#2B323B")
-    private val COLOR_INK = Color.parseColor("#111418")
-    private val COLOR_MUTED = Color.parseColor("#555D66")
-    private val COLOR_BORDER = Color.parseColor("#D4D9DF")
-    private val COLOR_BORDER_STRONG = Color.parseColor("#9AA3AE")
-    private val COLOR_SURFACE_SUBTLE = Color.parseColor("#F6F7F9")
-    private val COLOR_SUBTOTAL_FILL = Color.parseColor("#ECEFF3")
-    private val COLOR_DEDUCT = Color.parseColor("#7A2E2E")
+    // Mature, restrained monochrome-slate executive palette (lazy for pure-JVM test safety)
+    private val COLOR_CHARCOAL by lazy { Color.parseColor("#1C2127") }
+    private val COLOR_SLATE_DARK by lazy { Color.parseColor("#2B323B") }
+    private val COLOR_INK by lazy { Color.parseColor("#111418") }
+    private val COLOR_MUTED by lazy { Color.parseColor("#555D66") }
+    private val COLOR_BORDER by lazy { Color.parseColor("#D4D9DF") }
+    private val COLOR_BORDER_STRONG by lazy { Color.parseColor("#9AA3AE") }
+    private val COLOR_SURFACE_SUBTLE by lazy { Color.parseColor("#F6F7F9") }
+    private val COLOR_SUBTOTAL_FILL by lazy { Color.parseColor("#ECEFF3") }
+    private val COLOR_DEDUCT by lazy { Color.parseColor("#7A2E2E") }
 
     fun generatePdf(
         context: Context,
@@ -324,6 +335,433 @@ object QuotePdfGenerator {
         val quotesDir = File(context.filesDir, "quotes").apply { mkdirs() }
         val safeRef = quote.quoteNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val outFile = File(quotesDir, "$safeRef.pdf")
+        FileOutputStream(outFile).use { fos ->
+            document.writeTo(fos)
+        }
+        document.close()
+        return outFile
+    }
+
+    fun computeMergedQuoteTotals(orderedQuotes: List<QuotationWithDetails>): MergedQuoteTotalsSummary {
+        var mat = 0.0
+        var srv = 0.0
+        var dmgNet = 0.0
+        var labor = 0.0
+        var logistics = 0.0
+        var grand = 0.0
+        var items = 0
+        orderedQuotes.forEach { d ->
+            val q = d.quotation
+            mat += q.materialsSubtotal
+            srv += q.servicesSubtotal
+            dmgNet += (q.damagesPlusTotal - q.damagesMinusTotal)
+            labor += q.laborFee
+            logistics += q.logisticsFee
+            grand += q.grandTotal
+            items += d.items.size
+        }
+        return MergedQuoteTotalsSummary(
+            quoteCount = orderedQuotes.size,
+            totalMaterialsNgn = mat,
+            totalServicesNgn = srv,
+            totalDamagesNetNgn = dmgNet,
+            totalWorkmanshipNgn = labor,
+            totalLogisticsNgn = logistics,
+            grandTotalNgn = grand,
+            totalItemsCount = items
+        )
+    }
+
+    fun generateMergedPdf(
+        context: Context,
+        orderedQuotes: List<QuotationWithDetails>,
+        mergedTitle: String = "Consolidated Multi-Quotation & Final Bill",
+        mergedNotes: String = "",
+        activeSession: UserSession? = null
+    ): File {
+        require(orderedQuotes.isNotEmpty()) { "Select at least one quotation to merge." }
+
+        val firstQuote = orderedQuotes.first().quotation
+        val sessionBrand = activeSession?.takeIf { !it.isAdmin }
+        val brandBusiness = sessionBrand?.businessName?.takeIf { it.isNotBlank() } ?: firstQuote.businessName
+        val brandName = sessionBrand?.fullName?.takeIf { it.isNotBlank() } ?: firstQuote.preparedByName
+        val brandPhone = sessionBrand?.businessPhone?.takeIf { it.isNotBlank() } ?: firstQuote.businessPhone
+        val brandAddress = sessionBrand?.businessAddress?.takeIf { it.isNotBlank() } ?: firstQuote.businessAddress
+        val brandRole = sessionBrand?.roleDisplayLabel() ?: "Artisan / Engineer"
+        val brandEmail = sessionBrand?.email.orEmpty()
+
+        val now = System.currentTimeMillis()
+        val mergeRef = "QR-MRG-${(now / 1000L) % 1_000_000L}"
+        val summaryTotals = computeMergedQuoteTotals(orderedQuotes)
+
+        val document = PdfDocument()
+        var pageNumber = 1
+        var page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+        var canvas = page.canvas
+
+        var y = drawBrandHeader(
+            canvas = canvas,
+            quoteNumber = mergeRef,
+            createdAt = now,
+            businessName = brandBusiness,
+            artisanName = brandName,
+            roleLabel = brandRole,
+            businessPhone = brandPhone,
+            businessEmail = brandEmail,
+            businessAddress = brandAddress
+        )
+
+        fun ensureSpace(neededHeight: Float): Boolean {
+            if (y + neededHeight > FOOTER_LIMIT_Y) {
+                drawPageFooter(canvas, pageNumber, brandBusiness, brandName)
+                document.finishPage(page)
+                pageNumber++
+                page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+                canvas = page.canvas
+                y = drawContinuationHeader(canvas, mergeRef, brandBusiness)
+                return true
+            }
+            return false
+        }
+
+        // Top Consolidated Banner Box
+        val cleanDocTitle = stripBrackets(mergedTitle.ifBlank { "Consolidated Multi-Quotation & Final Bill" })
+        val headerBoxH = 44f
+        val topBoxRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + headerBoxH)
+        canvas.drawRoundRect(topBoxRect, 4f, 4f, Paint().apply { color = COLOR_CHARCOAL })
+        canvas.drawText(
+            "CONSOLIDATED BILL (${orderedQuotes.size} QUOTATIONS IN SEQUENCE)",
+            MARGIN_X + 12f,
+            y + 16f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#CBD2D9")
+                textSize = 7.8f
+                letterSpacing = 0.08f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+        )
+        val clippedMainTitle = if (cleanDocTitle.length > 52) cleanDocTitle.take(49) + "..." else cleanDocTitle
+        canvas.drawText(
+            clippedMainTitle,
+            MARGIN_X + 12f,
+            y + 33f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 11.4f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+        )
+        canvas.drawText(
+            Formatters.formatNairaPdf(summaryTotals.grandTotalNgn),
+            PAGE_WIDTH - MARGIN_X - 12f,
+            y + 32f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 12.2f
+                textAlign = Paint.Align.RIGHT
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            }
+        )
+        y += headerBoxH + 12f
+
+        // Index Table showing Selection Order #1..#N before individual sections
+        ensureSpace(72f)
+        y = drawSectionHeading(canvas, y, "ORDERED QUOTATION INDEX")
+        val idxHdrH = 20f
+        canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + idxHdrH, Paint().apply { color = COLOR_SLATE_DARK })
+        val idxHdrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 7.8f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val idxHdrRight = Paint(idxHdrPaint).apply { textAlign = Paint.Align.RIGHT }
+        canvas.drawText("ORDER & REF", MARGIN_X + 8f, y + 13f, idxHdrPaint)
+        canvas.drawText("CLIENT & TRADE VERTICAL", MARGIN_X + 148f, y + 13f, idxHdrPaint)
+        canvas.drawText("AMOUNT (₦)", PAGE_WIDTH - MARGIN_X - 8f, y + 13f, idxHdrRight)
+        y += idxHdrH
+
+        orderedQuotes.forEachIndexed { idx, d ->
+            val rowH = 22f
+            ensureSpace(rowH + 4f)
+            val q = d.quotation
+            val tradeName = TradeType.entries.find { it.name == q.tradeType }?.shortTitle ?: q.tradeType
+            canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, Paint().apply {
+                color = if (idx % 2 == 0) Color.WHITE else COLOR_SURFACE_SUBTLE
+            })
+            val refLabel = stripBrackets("#${idx + 1}  •  ${q.quoteNumber}")
+            val clientAndTrade = stripBrackets("${q.clientName.ifBlank { "Client" }}  •  $tradeName (${d.items.size} items)")
+            val clippedClient = if (clientAndTrade.length > 48) clientAndTrade.take(45) + "..." else clientAndTrade
+            canvas.drawText(refLabel, MARGIN_X + 8f, y + 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_CHARCOAL
+                textSize = 8.2f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            })
+            canvas.drawText(clippedClient, MARGIN_X + 148f, y + 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_INK
+                textSize = 8.1f
+            })
+            canvas.drawText(Formatters.formatNairaPdf(q.grandTotal), PAGE_WIDTH - MARGIN_X - 8f, y + 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_CHARCOAL
+                textSize = 8.4f
+                textAlign = Paint.Align.RIGHT
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            })
+            val bPaint = Paint().apply { color = COLOR_BORDER; strokeWidth = 0.6f }
+            canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowH, bPaint)
+            canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowH, bPaint)
+            canvas.drawLine(MARGIN_X, y + rowH, PAGE_WIDTH - MARGIN_X, y + rowH, bPaint)
+            y += rowH
+        }
+        y += 14f
+
+        // Render each Quotation sequentially in strict selection order #1..#N
+        orderedQuotes.forEachIndexed { idx, details ->
+            val orderNo = idx + 1
+            val quote = details.quotation
+            val (parsedMode, parsedCategory) = QuotationRepository.parseQuoteClassification(
+                blockSummaryJson = quote.blockSummaryJson,
+                materialsSubtotal = quote.materialsSubtotal
+            )
+            val tradeTitle = TradeType.entries.find { it.name == quote.tradeType }?.title ?: quote.tradeType
+            val customer = details.customerProfile
+            val projectTitle = details.project?.title?.takeIf { it.isNotBlank() } ?: quote.title
+
+            ensureSpace(170f)
+            val qBandH = 26f
+            canvas.drawRect(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + qBandH, Paint().apply { color = COLOR_CHARCOAL })
+            val leftBandTitle = stripBrackets("QUOTATION #$orderNo  —  ${quote.quoteNumber}  •  $projectTitle")
+            val clippedBandTitle = if (leftBandTitle.length > 62) leftBandTitle.take(59) + "..." else leftBandTitle
+            canvas.drawText(clippedBandTitle, MARGIN_X + 10f, y + 16.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 9.0f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            })
+            canvas.drawText(Formatters.formatNairaPdf(quote.grandTotal), PAGE_WIDTH - MARGIN_X - 10f, y + 16.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 9.2f
+                textAlign = Paint.Align.RIGHT
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            })
+            y += qBandH + 8f
+
+            y = drawClientAndScopeCard(
+                canvas = canvas,
+                startY = y,
+                tradeTitle = tradeTitle,
+                classificationLabel = "${parsedMode.shortLabel} • ${parsedCategory.shortLabel}",
+                title = projectTitle,
+                scopeSummary = quote.scopeSummary,
+                dimensionSummary = quote.dimensionSummary,
+                clientName = customer?.fullName?.takeIf { it.isNotBlank() } ?: quote.clientName,
+                clientCompany = customer?.companyOrLabel.orEmpty(),
+                clientEmail = customer?.email.orEmpty(),
+                clientPhone = customer?.phone?.takeIf { it.isNotBlank() } ?: quote.clientPhone,
+                clientAddress = customer?.siteAddress?.takeIf { it.isNotBlank() } ?: quote.clientAddress,
+                startDateEpoch = quote.projectStartDateEpoch,
+                workerCount = quote.workerCount
+            )
+
+            val blockSummary = parseBlockSummary(quote.blockSummaryJson)
+            if (blockSummary != null) {
+                ensureSpace(88f)
+                y = drawBlockDamagesCard(canvas, y, blockSummary)
+            }
+
+            val clientChecklist = parseClientChecklist(quote.blockSummaryJson)
+            if (clientChecklist.isNotEmpty()) {
+                val rowHeights = clientChecklist.map { item ->
+                    maxOf(14f, measureTextHeight(item, CONTENT_WIDTH - 40f, 8.2f) + 4f)
+                }
+                val cardHeight = 36f + rowHeights.sum()
+                if (cardHeight < 300f) {
+                    ensureSpace(cardHeight + 10f)
+                    y = drawClientChecklistCard(canvas, y, clientChecklist, rowHeights)
+                }
+            }
+
+            val stageLookup = details.stages.associateBy { it.stageOrder }
+            val groupedByStage = details.items.groupBy { it.stageOrder }
+            val orderedStageKeys = (details.stages.map { it.stageOrder } + groupedByStage.keys)
+                .distinct()
+                .sortedWith(compareBy { if (it <= 0) Int.MAX_VALUE else it })
+
+            orderedStageKeys.forEach { stageOrder ->
+                val stageItems = groupedByStage[stageOrder].orEmpty()
+                if (stageItems.isEmpty()) return@forEach
+
+                val stageMeta = stageLookup[stageOrder]
+                val stageTitle = when {
+                    stageMeta != null -> "Quote #$orderNo • Stage ${stageMeta.stageOrder}: ${stageMeta.stageName}"
+                    stageOrder == 0 -> "Quote #$orderNo • Extra Site & Engineering Services"
+                    else -> "Quote #$orderNo • ${stageItems.firstOrNull { it.stageName.isNotBlank() }?.stageName ?: "Stage $stageOrder"}"
+                }
+                val stageMetaSubtitle = if (stageMeta != null) {
+                    "Duration: ${stageMeta.durationDays} day(s)  •  Target: ${Formatters.formatDate(stageMeta.estimatedCompletionEpoch)}  •  Milestone: ${stageMeta.milestonePercent}%"
+                } else {
+                    "Additional site & engineering scope"
+                }
+                val stageSubtotal = stageItems.sumOf { entry ->
+                    if (entry.category == LineItemCategory.DAMAGES_MINUS.name) -entry.totalPrice else entry.totalPrice
+                }
+                val stageMatTotal = stageItems
+                    .filter { it.category == LineItemCategory.MATERIAL.name || it.category == LineItemCategory.DAMAGES_PLUS.name }
+                    .sumOf { it.totalPrice } - stageItems
+                    .filter { it.category == LineItemCategory.DAMAGES_MINUS.name }
+                    .sumOf { it.totalPrice }
+                val stageLaborTotal = stageItems
+                    .filter { it.category == LineItemCategory.LABOR.name }
+                    .sumOf { it.totalPrice }
+                val stageServiceTotal = stageItems
+                    .filter { it.category == LineItemCategory.SERVICE.name }
+                    .sumOf { it.totalPrice }
+
+                ensureSpace(84f)
+                y = drawStageHeadingAboveTable(
+                    canvas = canvas,
+                    y = y,
+                    stageTitle = stageTitle,
+                    stageSubtitle = stageMetaSubtitle,
+                    stageSubtotal = stageSubtotal
+                )
+                y = drawTableHeader(canvas, y)
+
+                stageItems.forEachIndexed { itemIdx, item ->
+                    val isService = item.category == LineItemCategory.SERVICE.name
+                    val isLabor = item.category == LineItemCategory.LABOR.name
+                    val isMinus = item.category == LineItemCategory.DAMAGES_MINUS.name
+                    val isPlus = item.category == LineItemCategory.DAMAGES_PLUS.name
+                    val categoryTag = when {
+                        isService -> "Site Service"
+                        isLabor -> "Workmanship"
+                        isPlus -> "Breakage Buffer (+)"
+                        isMinus -> "Breakage Deduction (-)"
+                        else -> "Material"
+                    }
+                    val cleanTitle = stripBrackets(item.name)
+                    val cleanSpec = stripBrackets(item.specification)
+                    val fullSpecLine = if (cleanSpec.isNotBlank()) "$categoryTag  •  $cleanSpec" else categoryTag
+
+                    val nameLines = measureTextHeight(cleanTitle, 214f, 8.6f)
+                    val specLines = measureTextHeight(fullSpecLine, 214f, 7.5f)
+                    val rowHeight = maxOf(28f, nameLines + specLines + 12f)
+
+                    if (ensureSpace(rowHeight + 8f)) {
+                        y = drawStageHeadingAboveTable(
+                            canvas = canvas,
+                            y = y,
+                            stageTitle = "$stageTitle (Continued)",
+                            stageSubtitle = "",
+                            stageSubtotal = null
+                        )
+                        y = drawTableHeader(canvas, y)
+                    }
+
+                    val rowRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight)
+                    canvas.drawRect(rowRect, Paint().apply {
+                        color = if (itemIdx % 2 == 0) Color.WHITE else COLOR_SURFACE_SUBTLE
+                    })
+                    val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = if (isMinus) COLOR_DEDUCT else COLOR_INK
+                        textSize = 8.6f
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    }
+                    val specPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = if (isMinus) COLOR_DEDUCT else COLOR_MUTED
+                        textSize = 7.5f
+                    }
+                    val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = if (isMinus) COLOR_DEDUCT else COLOR_INK
+                        textSize = 8.4f
+                        textAlign = Paint.Align.RIGHT
+                        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                    }
+                    drawWrappedText(canvas, cleanTitle, MARGIN_X + 7f, y + 5f, 214f, namePaint)
+                    drawWrappedText(canvas, fullSpecLine, MARGIN_X + 7f, y + 5f + nameLines + 1.5f, 214f, specPaint)
+
+                    val qtyText = "${Formatters.formatQty(item.quantity)} ${item.unit}"
+                    canvas.drawText(qtyText, MARGIN_X + 326f, y + 17f, numPaint)
+                    canvas.drawText(Formatters.formatNairaPdf(item.unitPrice), MARGIN_X + 422f, y + 17f, numPaint)
+                    val totalPrefix = if (isMinus) "-" else ""
+                    numPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                    canvas.drawText(totalPrefix + Formatters.formatNairaPdf(item.totalPrice), PAGE_WIDTH - MARGIN_X - 7f, y + 17f, numPaint)
+
+                    val borderPaint = Paint().apply { color = COLOR_BORDER; strokeWidth = 0.6f }
+                    canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowHeight, borderPaint)
+                    canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+                    canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+                    y += rowHeight
+                }
+
+                ensureSpace(26f)
+                y = drawStageSubtotalFooterRow(
+                    canvas = canvas,
+                    y = y,
+                    stageTitle = stageTitle,
+                    stageSubtotal = stageSubtotal,
+                    materialsTotal = stageMatTotal,
+                    laborTotal = stageLaborTotal,
+                    serviceTotal = stageServiceTotal
+                )
+                y += 10f
+            }
+
+            // Per-Quote Footer Total Box
+            ensureSpace(34f)
+            val qSubH = 26f
+            val qSubRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + qSubH)
+            canvas.drawRoundRect(qSubRect, 4f, 4f, Paint().apply { color = COLOR_SUBTOTAL_FILL })
+            canvas.drawRoundRect(qSubRect, 4f, 4f, Paint().apply {
+                color = COLOR_BORDER_STRONG
+                style = Paint.Style.STROKE
+                strokeWidth = 0.9f
+            })
+            val qBreakSummary = buildString {
+                append("QUOTATION #$orderNo SUBTOTAL (${quote.quoteNumber}): ")
+                append("Mat ${Formatters.formatNairaPdf(quote.materialsSubtotal)}")
+                if (quote.servicesSubtotal > 0) append(" + Srv ${Formatters.formatNairaPdf(quote.servicesSubtotal)}")
+                append(" + Labor ${Formatters.formatNairaPdf(quote.laborFee)}")
+                if (quote.logisticsFee > 0) append(" + Transport ${Formatters.formatNairaPdf(quote.logisticsFee)}")
+            }
+            val clippedQBreak = if (qBreakSummary.length > 74) qBreakSummary.take(71) + "..." else qBreakSummary
+            canvas.drawText(stripBrackets(clippedQBreak), MARGIN_X + 10f, y + 16.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_CHARCOAL
+                textSize = 8.1f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            })
+            canvas.drawText(Formatters.formatNairaPdf(quote.grandTotal), PAGE_WIDTH - MARGIN_X - 10f, y + 16.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_CHARCOAL
+                textSize = 9.4f
+                textAlign = Paint.Align.RIGHT
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            })
+            y += qSubH + 16f
+        }
+
+        // Consolidated Final Bill Section
+        y = drawConsolidatedFinalBill(
+            orderedQuotes = orderedQuotes,
+            summaryTotals = summaryTotals,
+            prepareSpace = { needed ->
+                ensureSpace(needed)
+                canvas to y
+            }
+        )
+
+        ensureSpace(108f)
+        drawTermsAndSignature(
+            canvas = canvas,
+            startY = y,
+            notes = stripBrackets(mergedNotes),
+            businessName = brandBusiness,
+            artisanName = brandName,
+            phone = brandPhone
+        )
+
+        drawPageFooter(canvas, pageNumber, brandBusiness, brandName)
+        document.finishPage(page)
+
+        val quotesDir = File(context.filesDir, "quotes").apply { mkdirs() }
+        val outFile = File(quotesDir, "${mergeRef}_Consolidated_Bill.pdf")
         FileOutputStream(outFile).use { fos ->
             document.writeTo(fos)
         }
@@ -991,6 +1429,129 @@ object QuotePdfGenerator {
         canvas.drawText("FINAL GRAND TOTAL (ALL STAGES)", MARGIN_X + 14f, drawY + boxH - 27f, totalLabel)
         canvas.drawText(totalSubText, MARGIN_X + 14f, drawY + boxH - 13f, totalSubLabel)
         canvas.drawText(Formatters.formatNairaPdf(q.grandTotal), PAGE_WIDTH - MARGIN_X - 14f, drawY + boxH - 18f, totalVal)
+
+        return drawY + boxH + 14f
+    }
+
+    private fun drawConsolidatedFinalBill(
+        orderedQuotes: List<QuotationWithDetails>,
+        summaryTotals: MergedQuoteTotalsSummary,
+        prepareSpace: (Float) -> Pair<Canvas, Float>
+    ): Float {
+        val quoteRows = orderedQuotes.mapIndexed { idx, d ->
+            val q = d.quotation
+            val tradeShort = TradeType.entries.find { it.name == q.tradeType }?.shortTitle ?: q.tradeType
+            "#${idx + 1}. ${stripBrackets(q.quoteNumber)}  •  ${stripBrackets(q.clientName.ifBlank { "Client" })} ($tradeShort)" to q.grandTotal
+        }
+        val categoryRows = mutableListOf(
+            "Consolidated Materials Subtotal" to Formatters.formatNairaPdf(summaryTotals.totalMaterialsNgn)
+        )
+        if (summaryTotals.totalServicesNgn > 0) {
+            categoryRows.add("Consolidated Services Subtotal" to Formatters.formatNairaPdf(summaryTotals.totalServicesNgn))
+        }
+        if (summaryTotals.totalDamagesNetNgn != 0.0) {
+            val prefix = if (summaryTotals.totalDamagesNetNgn >= 0) "+" else "-"
+            categoryRows.add("Net Breakage Adjustment (+/-)" to "$prefix${Formatters.formatNairaPdf(kotlin.math.abs(summaryTotals.totalDamagesNetNgn))}")
+        }
+        categoryRows.add("Consolidated Workmanship / Labor" to Formatters.formatNairaPdf(summaryTotals.totalWorkmanshipNgn))
+        categoryRows.add("Consolidated Transport & Logistics" to Formatters.formatNairaPdf(summaryTotals.totalLogisticsNgn))
+
+        val quotesHeight = quoteRows.size * 15f
+        val dividerGap = 10f
+        val catHeight = categoryRows.size * 16f
+        val totalBannerH = 54f
+        val boxH = 30f + quotesHeight + dividerGap + catHeight + totalBannerH + 10f
+
+        val (canvas, drawY) = prepareSpace(boxH + 14f)
+        val rect = RectF(MARGIN_X, drawY, PAGE_WIDTH - MARGIN_X, drawY + boxH)
+        canvas.drawRoundRect(rect, 4f, 4f, Paint().apply { color = COLOR_SURFACE_SUBTLE })
+        canvas.drawRoundRect(rect, 4f, 4f, Paint().apply {
+            color = COLOR_CHARCOAL
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+        })
+
+        val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_CHARCOAL
+            textSize = 9.8f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.4f
+        }
+        val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_MUTED
+            textSize = 8.6f
+        }
+        val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.8f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+
+        var rowY = drawY + 20f
+        canvas.drawText("CONSOLIDATED FINAL BILL (${orderedQuotes.size} QUOTATIONS COMBINED)", MARGIN_X + 12f, rowY, headingPaint)
+        rowY += 16f
+
+        quoteRows.forEach { (label, amount) ->
+            val clipped = if (label.length > 56) label.take(53) + "..." else label
+            canvas.drawText(clipped, MARGIN_X + 12f, rowY, linePaint)
+            canvas.drawText(Formatters.formatNairaPdf(amount), PAGE_WIDTH - MARGIN_X - 12f, rowY, valPaint)
+            rowY += 15f
+        }
+
+        canvas.drawLine(MARGIN_X + 12f, rowY - 5f, PAGE_WIDTH - MARGIN_X - 12f, rowY - 5f, Paint().apply {
+            color = COLOR_BORDER_STRONG
+            strokeWidth = 0.8f
+        })
+        rowY += 10f
+
+        categoryRows.forEach { (k, v) ->
+            canvas.drawText(k, MARGIN_X + 12f, rowY, mutedPaint)
+            canvas.drawText(v, PAGE_WIDTH - MARGIN_X - 12f, rowY, valPaint)
+            rowY += 16f
+        }
+
+        val totalRect = RectF(MARGIN_X, drawY + boxH - totalBannerH, PAGE_WIDTH - MARGIN_X, drawY + boxH)
+        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = Color.WHITE })
+        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f
+        })
+        canvas.drawText(
+            "CONSOLIDATED FINAL GRAND TOTAL",
+            MARGIN_X + 14f,
+            drawY + boxH - 30f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 11.4f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+        )
+        canvas.drawText(
+            "${summaryTotals.quoteCount} Quotation(s) • ${summaryTotals.totalItemsCount} Total BOQ Line Items • Net Payable",
+            MARGIN_X + 14f,
+            drawY + boxH - 14f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_CHARCOAL
+                textSize = 8.0f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+        )
+        canvas.drawText(
+            Formatters.formatNairaPdf(summaryTotals.grandTotalNgn),
+            PAGE_WIDTH - MARGIN_X - 14f,
+            drawY + boxH - 19f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 16.5f
+                textAlign = Paint.Align.RIGHT
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            }
+        )
 
         return drawY + boxH + 14f
     }

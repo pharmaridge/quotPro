@@ -351,14 +351,10 @@ fun RegisteredAccountCard(
                             color = if (user.isExpired(nowEpoch)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (user.maxQuotes < 0) {
-                                "Cycle Usage: ${user.quotesUsed} quote(s) (Unlimited)"
-                            } else {
-                                "Cycle Usage: ${user.quotesUsed} / ${user.maxQuotes} quotes"
-                            },
+                            text = "Quote Limit: ${user.quoteLimitSummary(nowEpoch)}",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (user.isQuotaExhausted()) FontWeight.Bold else FontWeight.Normal,
-                            color = if (user.isQuotaExhausted()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = if (user.isQuotaExhausted(nowEpoch)) FontWeight.Bold else FontWeight.Normal,
+                            color = if (user.isQuotaExhausted(nowEpoch)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         val devLimitLabel = if (user.maxDevices < 0) "Unlimited" else "${user.maxDevices}"
                         Text(

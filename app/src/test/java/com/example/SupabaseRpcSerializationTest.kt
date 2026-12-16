@@ -426,4 +426,102 @@ class SupabaseRpcSerializationTest {
         assertEquals(false, updateMap["p_clear_custom_plan_price"])
         assertEquals("Paid via GTBank", updateMap["p_admin_notes"])
     }
+
+    @Test
+    fun flexibleLimitPeriodAndRateTimeUnitFieldsSerializeAndDeserializeAcrossRpcs() {
+        val createJson = moshi.adapter(AdminCreateUserRpcRequest::class.java).toJson(
+            AdminCreateUserRpcRequest(
+                adminId = "admin-1",
+                sessionToken = "tok-1",
+                email = "eng@quoteridge.app",
+                password = "pw123456",
+                fullName = "Engr. Tunde",
+                businessName = "Tunde Civil Ltd",
+                businessPhone = "08012345678",
+                businessAddress = "Abuja",
+                role = "SITE_ENGINEER",
+                subscriptionEndIso = "2027-06-01T00:00:00Z",
+                maxQuotes = 15,
+                maxDevices = 3,
+                quoteLimitPeriod = "PER_MONTH",
+                quoteLimitCustomDays = 30
+            )
+        )
+        val createMap = mapAdapter.fromJson(createJson)!!
+        assertEquals("PER_MONTH", createMap["p_quote_limit_period"])
+        assertEquals(30.0, createMap["p_quote_limit_custom_days"])
+        assertEquals(3.0, createMap["p_max_devices"])
+
+        val updateJson = moshi.adapter(AdminUpdateSubscriptionRpcRequest::class.java).toJson(
+            AdminUpdateSubscriptionRpcRequest(
+                adminId = "admin-1",
+                sessionToken = "tok-1",
+                targetUserId = "u-77",
+                subscriptionEndIso = "2027-06-01T00:00:00Z",
+                maxQuotes = 20,
+                isActive = true,
+                quoteLimitPeriod = "CUSTOM_DAYS",
+                quoteLimitCustomDays = 14
+            )
+        )
+        val updateMap = mapAdapter.fromJson(updateJson)!!
+        assertEquals("CUSTOM_DAYS", updateMap["p_quote_limit_period"])
+        assertEquals(14.0, updateMap["p_quote_limit_custom_days"])
+
+        val settingsJson = moshi.adapter(AdminUpdateSubscriptionSettingsRpcRequest::class.java).toJson(
+            AdminUpdateSubscriptionSettingsRpcRequest(
+                adminId = "admin-1",
+                sessionToken = "tok-1",
+                ownerContactPhone = "07019923947",
+                ownerWhatsAppNumber = "07043979846",
+                rateTimeUnit = "PER_WEEK",
+                rateTimeCustomDays = 7,
+                rateTimeAmountNgn = 2100.0,
+                rateQuotePeriod = "PER_MONTH",
+                rateQuoteCustomDays = 30
+            )
+        )
+        val settingsMap = mapAdapter.fromJson(settingsJson)!!
+        assertEquals("PER_WEEK", settingsMap["p_rate_time_unit"])
+        assertEquals(7.0, settingsMap["p_rate_time_custom_days"])
+        assertEquals(2100.0, settingsMap["p_rate_time_amount_ngn"])
+        assertEquals("PER_MONTH", settingsMap["p_rate_quote_period"])
+        assertEquals(30.0, settingsMap["p_rate_quote_custom_days"])
+
+        val dtoRaw = """
+            {
+              "owner_contact_phone": "07019923947",
+              "owner_whatsapp_number": "07043979846",
+              "rate_time_unit": "PER_YEAR",
+              "rate_time_custom_days": 365,
+              "rate_time_amount_ngn": 50000.0,
+              "rate_quote_period": "CUSTOM_DAYS",
+              "rate_quote_custom_days": 21
+            }
+        """.trimIndent()
+        val settingsDto = moshi.adapter(PlatformSubscriptionSettingsDto::class.java).fromJson(dtoRaw)!!
+        assertEquals("PER_YEAR", settingsDto.rateTimeUnit)
+        assertEquals(365, settingsDto.rateTimeCustomDays)
+        assertEquals(50000.0, settingsDto.rateTimeAmountNgn, 0.01)
+        assertEquals("CUSTOM_DAYS", settingsDto.rateQuotePeriod)
+        assertEquals(21, settingsDto.rateQuoteCustomDays)
+
+        val userRaw = """
+            {
+              "id": "u-88",
+              "email": "user@quoteridge.app",
+              "full_name": "Tunde Civil",
+              "business_name": "Tunde Works",
+              "role": "SITE_ENGINEER",
+              "quote_limit_period": "PER_WEEK",
+              "quote_limit_custom_days": 7,
+              "quote_window_start": "2026-12-01T00:00:00Z"
+            }
+        """.trimIndent()
+        val userDto = moshi.adapter(SupabaseUserDto::class.java).fromJson(userRaw)!!
+        assertEquals("PER_WEEK", userDto.quoteLimitPeriod)
+        assertEquals(7, userDto.quoteLimitCustomDays)
+        assertEquals("2026-12-01T00:00:00Z", userDto.quoteWindowStartIso)
+    }
 }
+

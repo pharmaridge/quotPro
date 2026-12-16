@@ -166,7 +166,14 @@ interface QuotationDao {
                 WHEN :customPlanPriceNgn IS NOT NULL THEN :customPlanPriceNgn
                 ELSE customPlanPriceNgn
             END,
-            adminNotes = CASE WHEN :adminNotes IS NOT NULL THEN :adminNotes ELSE adminNotes END
+            adminNotes = CASE WHEN :adminNotes IS NOT NULL THEN :adminNotes ELSE adminNotes END,
+            quoteLimitPeriod = COALESCE(:quoteLimitPeriod, quoteLimitPeriod),
+            quoteLimitCustomDays = COALESCE(:quoteLimitCustomDays, quoteLimitCustomDays),
+            quoteWindowStartEpoch = CASE
+                WHEN :resetQuotesUsed THEN :newStartEpoch
+                WHEN :quoteWindowStartEpoch IS NOT NULL THEN :quoteWindowStartEpoch
+                ELSE quoteWindowStartEpoch
+            END
         WHERE id = :userId
           AND role <> 'ADMIN'
         """
@@ -188,7 +195,10 @@ interface QuotationDao {
         quotesUsedOverride: Int? = null,
         customPlanPriceNgn: Double? = null,
         clearCustomPlanPrice: Boolean = false,
-        adminNotes: String? = null
+        adminNotes: String? = null,
+        quoteLimitPeriod: String? = null,
+        quoteLimitCustomDays: Int? = null,
+        quoteWindowStartEpoch: Long? = null
     )
 
     @Query("SELECT * FROM platform_settings WHERE id = 1 LIMIT 1")
@@ -218,6 +228,24 @@ interface QuotationDao {
     @Query(
         """
         UPDATE local_accounts
+        SET quotesUsed = CASE WHEN :resetWindow != 0 THEN :delta ELSE quotesUsed + :delta END,
+            quoteWindowStartEpoch = :windowStartEpoch,
+            pendingQuotesDelta = pendingQuotesDelta + :delta,
+            pendingQuoteUidsCsv = :updatedPendingCsv
+        WHERE id = :userId
+        """
+    )
+    suspend fun recordOfflineQuoteUsageInWindow(
+        userId: String,
+        delta: Int = 1,
+        updatedPendingCsv: String,
+        windowStartEpoch: Long,
+        resetWindow: Int = 0
+    )
+
+    @Query(
+        """
+        UPDATE local_accounts
         SET quotesUsed = quotesUsed + :delta,
             pendingQuotesDelta = pendingQuotesDelta + :delta
         WHERE id = :userId
@@ -229,12 +257,17 @@ interface QuotationDao {
         """
         UPDATE local_accounts
         SET quotesUsed = :quotesUsed,
+            quoteWindowStartEpoch = CASE WHEN :windowStartEpoch > 0 THEN :windowStartEpoch ELSE quoteWindowStartEpoch END,
             pendingQuotesDelta = 0,
             pendingQuoteUidsCsv = ''
         WHERE id = :userId
         """
     )
-    suspend fun syncLocalQuotesUsedFromServer(userId: String, quotesUsed: Int)
+    suspend fun syncLocalQuotesUsedFromServer(
+        userId: String,
+        quotesUsed: Int,
+        windowStartEpoch: Long = 0L
+    )
 
     @Query(
         """

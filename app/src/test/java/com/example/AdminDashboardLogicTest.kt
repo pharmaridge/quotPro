@@ -2,14 +2,18 @@
 package com.example
 
 import com.example.data.local.DEFAULT_VERTICALS_CSV
+import com.example.data.local.LimitPeriodType
+import com.example.data.local.RateTimeUnit
 import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.data.local.computeAuthoritativeNowEpoch
+import com.example.data.local.computeLimitWindowBounds
 import com.example.data.local.decodeRememberedAccountHints
 import com.example.data.local.encodeRememberedAccountHints
 import com.example.data.local.parseAllowedVerticalsCsv
+import com.example.data.local.resolveEffectiveQuotesUsed
 import com.example.data.local.upsertRememberedAccountHint
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
@@ -525,4 +529,98 @@ class AdminDashboardLogicTest {
         assertEquals(0.0, unlimitedEstimate.quotesCostNgn, 0.01)
         assertEquals(9000.0, unlimitedEstimate.totalEstimatedNgn, 0.01)
     }
+
+    @Test
+    fun limitPeriodWindowsRollOverAutomaticallyAndNormalizeRates() {
+        val dayMs = TimeUnit.DAYS.toMillis(1)
+        val subStart = now - 10L * dayMs
+        val subEnd = subStart + 60L * dayMs
+
+        // Weekly window: anchor at subStart, day 10 is in week index 1 (days 7..14)
+        val weekBounds = computeLimitWindowBounds(
+            period = LimitPeriodType.PER_WEEK,
+            customDays = 7,
+            subscriptionStartEpoch = subStart,
+            subscriptionEndEpoch = subEnd,
+            nowEpoch = now
+        )
+        assertTrue(weekBounds.isRecurring)
+        assertEquals(7, weekBounds.periodDays)
+        assertEquals(subStart + 7L * dayMs, weekBounds.windowStartEpoch)
+
+        // Prior week window exhausted -> automatically resets effective used count to 0 in new week
+        val oldWindowUsed = resolveEffectiveQuotesUsed(
+            rawQuotesUsed = 5,
+            storedWindowStartEpoch = subStart,
+            period = LimitPeriodType.PER_WEEK,
+            customDays = 7,
+            subscriptionStartEpoch = subStart,
+            subscriptionEndEpoch = subEnd,
+            nowEpoch = now
+        )
+        assertEquals(0, oldWindowUsed)
+
+        // UserSession blocked within current window unblocks on rollover into next window
+        val weeklySession = UserSession(
+            userId = "u-week",
+            email = "week@quoteridge.test",
+            fullName = "Chidi",
+            businessName = "Chidi Works",
+            businessPhone = "0801",
+            businessAddress = "Lagos",
+            role = "ARTISAN",
+            subscriptionStartEpoch = subStart,
+            subscriptionEndEpoch = subEnd,
+            maxQuotes = 5,
+            quotesUsed = 5,
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "SUPABASE",
+            lastSyncedEpoch = now,
+            quoteLimitPeriod = LimitPeriodType.PER_WEEK,
+            quoteLimitCustomDays = 7,
+            quoteWindowStartEpoch = weekBounds.windowStartEpoch
+        )
+        assertFalse(weeklySession.isSubscriptionValid(now))
+        assertEquals(SubscriptionBlockReason.QUOTA_REACHED, weeklySession.blockReason(now))
+        val nextWeekNow = weekBounds.windowStartEpoch + 8L * dayMs
+        assertTrue(weeklySession.isSubscriptionValid(nextWeekNow))
+        assertEquals(5, weeklySession.remainingQuotes(nextWeekNow))
+
+        // RateTimeUnit normalization + recurring rate quote pack calculation
+        val customConfig = SubscriptionPaymentConfig(
+            rateTimeUnit = RateTimeUnit.PER_MONTH,
+            rateTimeCustomDays = 30,
+            rateTimeAmountNgn = 6000.0, // 200 NGN / day
+            ratePerVerticalNgn = 1000.0,
+            ratePerQuoteNgn = 1500.0,
+            quotesPerRateUnit = 5,
+            rateQuotePeriod = LimitPeriodType.PER_MONTH,
+            rateQuoteCustomDays = 30
+        )
+        assertEquals(200.0, customConfig.effectiveRatePerDayNgn(), 0.01)
+        // 60 days = 2 monthly cycles * 5 quotes/mo = 10 quotes = 2 packs -> 3,000 NGN quotes + 12,000 days + 2,000 verts = 17,000
+        val estimate = calculateSubscriptionRateEstimate(
+            config = customConfig,
+            durationDays = 60,
+            verticalCount = 2,
+            maxQuotes = 5,
+            quoteLimitPeriod = LimitPeriodType.PER_MONTH,
+            quoteLimitCustomDays = 30
+        )
+        assertEquals(2, estimate.quotePackCount)
+        assertEquals(12000.0, estimate.daysCostNgn, 0.01)
+        assertEquals(2000.0, estimate.verticalsCostNgn, 0.01)
+        assertEquals(3000.0, estimate.quotesCostNgn, 0.01)
+        assertEquals(17000.0, estimate.totalEstimatedNgn, 0.01)
+
+        // ManagedUserAccount custom period summary
+        val managed = sampleUser("m1", "Bola", "Bola Steel", daysOffset = 40, maxQuotes = 8, quotesUsed = 3).copy(
+            quoteLimitPeriod = LimitPeriodType.CUSTOM_DAYS,
+            quoteLimitCustomDays = 14,
+            quoteWindowStartEpoch = now - 2L * dayMs
+        )
+        assertTrue(managed.quoteLimitSummary(now).contains("3/8 per 14d"))
+    }
 }
+

@@ -38,6 +38,7 @@ import com.example.R
 import com.example.data.local.AppThemeMode
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
+import com.example.ui.components.AppFlyerActionCard
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
@@ -244,10 +245,12 @@ fun ProfileSettingsScreen(
                                 text = "Subscription Period: ${Formatters.formatDate(session.subscriptionStartEpoch)} – ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) left)",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            val usedInWindow = session.effectiveQuotesUsed(nowEpoch)
+                            val periodSuffix = session.quoteLimitPeriod.displaySuffix(session.quoteLimitCustomDays)
                             val quotaLine = if (session.maxQuotes < 0) {
-                                "Cycle Quote Usage: ${session.quotesUsed} created (Unlimited) • Saved on Device: $quoteCount"
+                                "Cycle Quote Usage: $usedInWindow created (Unlimited $periodSuffix) • Saved on Device: $quoteCount"
                             } else {
-                                "Cycle Quote Usage: ${session.quotesUsed} / ${session.maxQuotes} used • Saved on Device: $quoteCount"
+                                "Cycle Quote Usage: $usedInWindow / ${session.maxQuotes} $periodSuffix • Saved on Device: $quoteCount"
                             }
                             Text(
                                 text = quotaLine,
@@ -346,6 +349,11 @@ fun ProfileSettingsScreen(
                     onEditOwnerSettings = if (session.isAdmin) onOpenAdminOwnerSettings else null
                 )
             }
+
+            AppFlyerActionCard(
+                paymentConfig = paymentConfig,
+                testTagPrefix = "profile_flyer"
+            )
 
             OfflineStorageBanner(
                 isSupabaseConfigured = isSupabaseConfigured,

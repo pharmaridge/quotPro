@@ -71,7 +71,9 @@ data class AdminCreateUserRpcRequest(
     @Json(name = "p_allowed_verticals") val allowedVerticals: String = DEFAULT_VERTICALS_CSV,
     @Json(name = "p_max_devices") val maxDevices: Int = 1,
     @Json(name = "p_custom_plan_price_ngn") val customPlanPriceNgn: Double? = null,
-    @Json(name = "p_admin_notes") val adminNotes: String = ""
+    @Json(name = "p_admin_notes") val adminNotes: String = "",
+    @Json(name = "p_quote_limit_period") val quoteLimitPeriod: String = "ENTIRE_PLAN",
+    @Json(name = "p_quote_limit_custom_days") val quoteLimitCustomDays: Int = 30
 )
 
 @JsonClass(generateAdapter = true)
@@ -93,7 +95,9 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_quotes_used_override") val quotesUsedOverride: Int? = null,
     @Json(name = "p_custom_plan_price_ngn") val customPlanPriceNgn: Double? = null,
     @Json(name = "p_clear_custom_plan_price") val clearCustomPlanPrice: Boolean = false,
-    @Json(name = "p_admin_notes") val adminNotes: String? = null
+    @Json(name = "p_admin_notes") val adminNotes: String? = null,
+    @Json(name = "p_quote_limit_period") val quoteLimitPeriod: String? = null,
+    @Json(name = "p_quote_limit_custom_days") val quoteLimitCustomDays: Int? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -133,7 +137,12 @@ data class AdminUpdateSubscriptionSettingsRpcRequest(
     @Json(name = "p_rate_per_day_ngn") val ratePerDayNgn: Double = 0.0,
     @Json(name = "p_rate_per_vertical_ngn") val ratePerVerticalNgn: Double = 0.0,
     @Json(name = "p_rate_per_quote_ngn") val ratePerQuoteNgn: Double = 0.0,
-    @Json(name = "p_quotes_per_rate_unit") val quotesPerRateUnit: Int = 1
+    @Json(name = "p_quotes_per_rate_unit") val quotesPerRateUnit: Int = 1,
+    @Json(name = "p_rate_time_unit") val rateTimeUnit: String = "PER_DAY",
+    @Json(name = "p_rate_time_custom_days") val rateTimeCustomDays: Int = 1,
+    @Json(name = "p_rate_time_amount_ngn") val rateTimeAmountNgn: Double = 0.0,
+    @Json(name = "p_rate_quote_period") val rateQuotePeriod: String = "ENTIRE_PLAN",
+    @Json(name = "p_rate_quote_custom_days") val rateQuoteCustomDays: Int = 30
 )
 
 @JsonClass(generateAdapter = true)
@@ -148,7 +157,12 @@ data class PlatformSubscriptionSettingsDto(
     @Json(name = "rate_per_vertical_ngn") val ratePerVerticalNgn: Double = 0.0,
     @Json(name = "rate_per_quote_ngn") val ratePerQuoteNgn: Double = 0.0,
     @Json(name = "quotes_per_rate_unit") val quotesPerRateUnit: Int = 1,
-    @Json(name = "updated_at") val updatedAtIso: String? = null
+    @Json(name = "updated_at") val updatedAtIso: String? = null,
+    @Json(name = "rate_time_unit") val rateTimeUnit: String? = "PER_DAY",
+    @Json(name = "rate_time_custom_days") val rateTimeCustomDays: Int = 1,
+    @Json(name = "rate_time_amount_ngn") val rateTimeAmountNgn: Double = 0.0,
+    @Json(name = "rate_quote_period") val rateQuotePeriod: String? = "ENTIRE_PLAN",
+    @Json(name = "rate_quote_custom_days") val rateQuoteCustomDays: Int = 30
 )
 
 @JsonClass(generateAdapter = true)
@@ -171,5 +185,8 @@ data class SupabaseUserDto(
     @Json(name = "session_token") val sessionToken: String? = null,
     @Json(name = "server_now") val serverNowIso: String? = null,
     @Json(name = "custom_plan_price_ngn") val customPlanPriceNgn: Double? = null,
-    @Json(name = "admin_notes") val adminNotes: String? = ""
+    @Json(name = "admin_notes") val adminNotes: String? = "",
+    @Json(name = "quote_limit_period") val quoteLimitPeriod: String? = "ENTIRE_PLAN",
+    @Json(name = "quote_limit_custom_days") val quoteLimitCustomDays: Int = 30,
+    @Json(name = "quote_window_start") val quoteWindowStartIso: String? = null
 )

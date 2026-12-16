@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.LimitPeriodType
 import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
@@ -371,7 +372,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         maxDevices: Int = 1,
         allowedVerticals: List<TradeType>,
         customPlanPriceNgn: Double? = null,
-        adminNotes: String = ""
+        adminNotes: String = "",
+        quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
+        quoteLimitCustomDays: Int = 30
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -390,7 +393,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 maxDevices = maxDevices,
                 allowedVerticals = allowedVerticals,
                 customPlanPriceNgn = customPlanPriceNgn,
-                adminNotes = adminNotes
+                adminNotes = adminNotes,
+                quoteLimitPeriod = quoteLimitPeriod,
+                quoteLimitCustomDays = quoteLimitCustomDays
             ).fold(
                 onSuccess = { created ->
                     _uiState.update {
@@ -426,7 +431,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         quotesUsedOverride: Int? = null,
         customPlanPriceNgn: Double? = null,
         clearCustomPlanPrice: Boolean = false,
-        adminNotes: String? = null
+        adminNotes: String? = null,
+        quoteLimitPeriod: LimitPeriodType? = null,
+        quoteLimitCustomDays: Int? = null
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -448,13 +455,16 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 quotesUsedOverride = quotesUsedOverride,
                 customPlanPriceNgn = customPlanPriceNgn,
                 clearCustomPlanPrice = clearCustomPlanPrice,
-                adminNotes = adminNotes
+                adminNotes = adminNotes,
+                quoteLimitPeriod = quoteLimitPeriod,
+                quoteLimitCustomDays = quoteLimitCustomDays
             ).fold(
                 onSuccess = {
+                    val periodSuffix = quoteLimitPeriod?.let { " (${it.displaySuffix(quoteLimitCustomDays ?: 30)})" }.orEmpty()
                     val limitLabel = when {
                         maxQuotes < 0 -> "Unlimited"
                         maxQuotes == 0 -> "0 quotes (Blocked)"
-                        else -> "$maxQuotes quotes"
+                        else -> "$maxQuotes quotes$periodSuffix"
                     }
                     val devLabel = if (maxDevices < 0) "Unlimited devices" else "$maxDevices device(s)"
                     val resetSuffix = if (resetQuotesUsed) " (usage counter reset)" else ""

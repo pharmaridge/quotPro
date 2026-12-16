@@ -217,7 +217,10 @@ data class LocalAccountEntity(
     val isActive: Boolean = true,
     val customPlanPriceNgn: Double? = null,
     val adminNotes: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val quoteLimitPeriod: String = "ENTIRE_PLAN",
+    val quoteLimitCustomDays: Int = 30,
+    val quoteWindowStartEpoch: Long = subscriptionStartEpoch
 )
 
 @Entity(tableName = "platform_settings")
@@ -233,7 +236,12 @@ data class PlatformSettingsEntity(
     val ratePerVerticalNgn: Double = 0.0,
     val ratePerQuoteNgn: Double = 0.0,
     val quotesPerRateUnit: Int = 1,
-    val updatedAtEpoch: Long = System.currentTimeMillis()
+    val updatedAtEpoch: Long = System.currentTimeMillis(),
+    val rateTimeUnit: String = "PER_DAY",
+    val rateTimeCustomDays: Int = 1,
+    val rateTimeAmountNgn: Double = 0.0,
+    val rateQuotePeriod: String = "ENTIRE_PLAN",
+    val rateQuoteCustomDays: Int = 30
 )
 
 data class QuotationWithDetails(

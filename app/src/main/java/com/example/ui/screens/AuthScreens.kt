@@ -33,6 +33,7 @@ import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
+import com.example.ui.components.AppFlyerActionCard
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
@@ -501,6 +502,11 @@ fun AuthGateScreen(
                         }
                     }
                 }
+
+                AppFlyerActionCard(
+                    paymentConfig = uiState.paymentConfig,
+                    testTagPrefix = "auth_flyer"
+                )
             }
         }
     }
@@ -540,7 +546,7 @@ fun SubscriptionExpiredScreen(
         )
         SubscriptionBlockReason.QUOTA_REACHED -> Triple(
             "Quotation Limit Reached",
-            "You have used ${session.quotesUsed} of ${session.maxQuotes} quotation(s) allowed on this subscription cycle. Ask the Quote Ridge Administrator to re-subscribe your account, then tap Refresh Status.",
+            "You have used ${session.effectiveQuotesUsed(nowEpoch)} of ${session.maxQuotes} quotation(s) allowed ${session.quoteLimitPeriod.displaySuffix(session.quoteLimitCustomDays)}. Ask the Quote Ridge Administrator to re-subscribe your account, then tap Refresh Status.",
             Icons.Default.Block
         )
         SubscriptionBlockReason.NONE -> Triple(
@@ -615,9 +621,9 @@ fun SubscriptionExpiredScreen(
                             )
                             Text(
                                 text = if (session.maxQuotes < 0) {
-                                    "Cycle Quotes: ${session.quotesUsed} created (Unlimited)"
+                                    "Cycle Quotes: ${session.effectiveQuotesUsed(nowEpoch)} created (Unlimited ${session.quoteLimitPeriod.displaySuffix(session.quoteLimitCustomDays)})"
                                 } else {
-                                    "Cycle Quotes: ${session.quotesUsed} / ${session.maxQuotes} used"
+                                    "Cycle Quotes: ${session.effectiveQuotesUsed(nowEpoch)} / ${session.maxQuotes} ${session.quoteLimitPeriod.displaySuffix(session.quoteLimitCustomDays)}"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (reason == SubscriptionBlockReason.QUOTA_REACHED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
@@ -697,6 +703,11 @@ fun SubscriptionExpiredScreen(
                 nowEpoch = nowEpoch,
                 defaultExpandedCalculator = true,
                 onRefreshSettings = onRefreshPaymentSettings
+            )
+
+            AppFlyerActionCard(
+                paymentConfig = paymentConfig,
+                testTagPrefix = "expired_flyer"
             )
             }
         }

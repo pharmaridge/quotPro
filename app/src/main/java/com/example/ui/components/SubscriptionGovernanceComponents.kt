@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.data.repository.SubscriptionDurationInput
@@ -472,9 +473,11 @@ fun OwnerPaymentAndRatesCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val timeRateLabel = "Per ${config.rateTimeUnit.shortDisplay(config.rateTimeCustomDays)}"
+                    val timeRateAmount = config.effectiveTimeUnitAmountNgn()
                     RateMetricPill(
-                        label = "Per Day",
-                        value = if (config.ratePerDayNgn > 0.0) Formatters.formatNaira(config.ratePerDayNgn) else "Not set",
+                        label = timeRateLabel,
+                        value = if (timeRateAmount > 0.0) Formatters.formatNaira(timeRateAmount) else "Not set",
                         testTag = "rate_display_day"
                     )
                     RateMetricPill(
@@ -482,7 +485,8 @@ fun OwnerPaymentAndRatesCard(
                         value = if (config.ratePerVerticalNgn > 0.0) Formatters.formatNaira(config.ratePerVerticalNgn) else "Not set",
                         testTag = "rate_display_vertical"
                     )
-                    val packLabel = if (config.quotesPerRateUnit <= 1) "Per Quote" else "Per ${config.quotesPerRateUnit} Quotes"
+                    val packQty = if (config.quotesPerRateUnit <= 1) "Per Quote" else "Per ${config.quotesPerRateUnit} Quotes"
+                    val packLabel = "$packQty (${config.rateQuotePeriod.shortChipLabel(config.rateQuoteCustomDays)})"
                     RateMetricPill(
                         label = packLabel,
                         value = if (config.ratePerQuoteNgn > 0.0) Formatters.formatNaira(config.ratePerQuoteNgn) else "Not set",
@@ -495,6 +499,8 @@ fun OwnerPaymentAndRatesCard(
                         config = config,
                         initialVerticals = session?.enabledTrades()?.size ?: 1,
                         initialMaxQuotes = session?.maxQuotes ?: 25,
+                        initialQuotePeriod = session?.quoteLimitPeriod ?: config.rateQuotePeriod,
+                        initialQuoteCustomDays = session?.quoteLimitCustomDays ?: config.rateQuoteCustomDays,
                         nowEpoch = nowEpoch
                     )
                 }
@@ -540,6 +546,8 @@ fun SubscriptionRateCheckerPanel(
     config: SubscriptionPaymentConfig,
     initialVerticals: Int = 1,
     initialMaxQuotes: Int = 25,
+    initialQuotePeriod: LimitPeriodType = config.rateQuotePeriod,
+    initialQuoteCustomDays: Int = config.rateQuoteCustomDays,
     nowEpoch: Long = System.currentTimeMillis()
 ) {
     var years by remember { mutableIntStateOf(0) }
@@ -552,6 +560,10 @@ fun SubscriptionRateCheckerPanel(
     var quotesCount by remember(initialMaxQuotes) {
         mutableIntStateOf(if (initialMaxQuotes > 0) initialMaxQuotes else 25)
     }
+    var quotePeriod by remember(initialQuotePeriod) { mutableStateOf(initialQuotePeriod) }
+    var quoteCustomDays by remember(initialQuoteCustomDays) {
+        mutableIntStateOf(initialQuoteCustomDays.coerceIn(1, 3650))
+    }
 
     val targetEpoch = remember(nowEpoch, years, months, weeks, days) {
         addDurationToEpoch(nowEpoch, years = years, months = months, weeks = weeks, days = days)
@@ -559,12 +571,14 @@ fun SubscriptionRateCheckerPanel(
     val totalDays = remember(nowEpoch, targetEpoch) {
         computeDurationDays(nowEpoch, targetEpoch)
     }
-    val estimate = remember(config, totalDays, verticalCount, unlimitedQuotes, quotesCount) {
+    val estimate = remember(config, totalDays, verticalCount, unlimitedQuotes, quotesCount, quotePeriod, quoteCustomDays) {
         calculateSubscriptionRateEstimate(
             config = config,
             durationDays = totalDays,
             verticalCount = verticalCount,
-            maxQuotes = if (unlimitedQuotes) -1 else quotesCount
+            maxQuotes = if (unlimitedQuotes) -1 else quotesCount,
+            quoteLimitPeriod = quotePeriod,
+            quoteLimitCustomDays = quoteCustomDays
         )
     }
     val durationSummary = SubscriptionDurationInput(years, months, weeks, days).formattedLabel()
@@ -588,7 +602,7 @@ fun SubscriptionRateCheckerPanel(
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "Combine Years, Months, Weeks & Days with verticals and quote quota to check your renewal fee:",
+                text = "Combine Years, Months, Weeks & Days with verticals and quote quota cadence to check your renewal fee:",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -638,6 +652,40 @@ fun SubscriptionRateCheckerPanel(
                 )
             }
 
+            if (!unlimitedQuotes) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Quote Quota Period",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        LimitPeriodType.entries.forEach { period ->
+                            FilterChip(
+                                selected = quotePeriod == period,
+                                onClick = { quotePeriod = period },
+                                label = { Text(period.shortLabel) },
+                                modifier = Modifier.testTag("checker_quote_period_${period.name.lowercase()}")
+                            )
+                        }
+                    }
+                    if (quotePeriod == LimitPeriodType.CUSTOM_DAYS) {
+                        SmallDigitInputField(
+                            label = "Custom Period Days (1–3650)",
+                            value = quoteCustomDays,
+                            onValueChange = { quoteCustomDays = it.coerceIn(1, 3650) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("checker_quote_custom_days_input")
+                        )
+                    }
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -666,7 +714,7 @@ fun SubscriptionRateCheckerPanel(
                         text = if (estimate.hasUnlimitedQuotes) {
                             "Quotes (Unlimited): ${Formatters.formatNaira(estimate.quotesCostNgn)}"
                         } else {
-                            "Quotes (${estimate.maxQuotes} quotes • ${estimate.quotePackCount} pack(s)): ${Formatters.formatNaira(estimate.quotesCostNgn)}"
+                            "Quotes (${estimate.maxQuotes} ${quotePeriod.displaySuffix(quoteCustomDays)} • ${estimate.quotePackCount} pack(s)): ${Formatters.formatNaira(estimate.quotesCostNgn)}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

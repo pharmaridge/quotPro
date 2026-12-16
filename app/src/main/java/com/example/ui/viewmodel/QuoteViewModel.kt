@@ -194,6 +194,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     private val _generatedPdf = MutableStateFlow<File?>(null)
     val generatedPdf: StateFlow<File?> = _generatedPdf.asStateFlow()
 
+    private val _mergedPdfFile = MutableStateFlow<File?>(null)
+    val mergedPdfFile: StateFlow<File?> = _mergedPdfFile.asStateFlow()
+
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
@@ -2086,6 +2089,108 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         )
         if (!started) {
             _toastMessage.value = "Android Print Service is unavailable on this device."
+        }
+    }
+
+    fun generateMergedPdf(
+        context: Context,
+        orderedQuotes: List<QuotationWithDetails>,
+        mergedTitle: String,
+        mergedNotes: String,
+        session: UserSession?,
+        onReady: ((File) -> Unit)? = null
+    ) {
+        if (orderedQuotes.isEmpty()) {
+            _toastMessage.value = "Select at least one quotation to merge."
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    QuotePdfGenerator.generateMergedPdf(
+                        context = context,
+                        orderedQuotes = orderedQuotes,
+                        mergedTitle = mergedTitle,
+                        mergedNotes = mergedNotes,
+                        activeSession = session
+                    )
+                }
+            }
+            res.fold(
+                onSuccess = { file ->
+                    _mergedPdfFile.value = file
+                    _toastMessage.value = "Merged ${orderedQuotes.size} quotation(s) into final bill PDF."
+                    onReady?.invoke(file)
+                },
+                onFailure = { err ->
+                    _toastMessage.value = err.message ?: "Failed to build merged PDF."
+                }
+            )
+        }
+    }
+
+    fun saveMergedPdfToDevice(
+        context: Context,
+        orderedQuotes: List<QuotationWithDetails>,
+        mergedTitle: String,
+        mergedNotes: String,
+        session: UserSession?
+    ) {
+        if (orderedQuotes.isEmpty()) {
+            _toastMessage.value = "Select at least one quotation to merge."
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = QuotePdfGenerator.generateMergedPdf(
+                        context = context,
+                        orderedQuotes = orderedQuotes,
+                        mergedTitle = mergedTitle,
+                        mergedNotes = mergedNotes,
+                        activeSession = session
+                    )
+                    _mergedPdfFile.value = file
+                    val safeName = mergedTitle
+                        .replace(Regex("[^A-Za-z0-9_-]"), "_")
+                        .ifBlank { "Consolidated_Bill" }
+                    QuotePdfGenerator.saveExportToDevicePublicFolder(
+                        context = context,
+                        sourceFile = file,
+                        displayFileName = "${safeName}_Final_Bill.pdf",
+                        mimeType = "application/pdf"
+                    ).getOrThrow()
+                }
+            }
+            res.fold(
+                onSuccess = { msg -> _toastMessage.value = msg },
+                onFailure = { err -> _toastMessage.value = err.message ?: "Failed saving merged PDF." }
+            )
+        }
+    }
+
+    fun printMergedPdf(
+        context: Context,
+        orderedQuotes: List<QuotationWithDetails>,
+        mergedTitle: String,
+        mergedNotes: String,
+        session: UserSession?
+    ) {
+        generateMergedPdf(
+            context = context,
+            orderedQuotes = orderedQuotes,
+            mergedTitle = mergedTitle,
+            mergedNotes = mergedNotes,
+            session = session
+        ) { file ->
+            val started = QuotationPdfPrintService.printPdfFile(
+                context = context,
+                pdfFile = file,
+                jobTitle = mergedTitle.ifBlank { "Quote Ridge Consolidated Bill" }
+            )
+            if (!started) {
+                _toastMessage.value = "Android Print Service is unavailable on this device."
+            }
         }
     }
 

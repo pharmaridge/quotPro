@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.repository.ManagedUserAccount
 import com.example.data.repository.calculateSubscriptionRateEstimate
@@ -38,7 +39,7 @@ fun CreateUserDialog(
     paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
     nowEpoch: Long = System.currentTimeMillis(),
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String, String, String, String, Long, Int, Int, List<TradeType>, Double?, String) -> Unit
+    onCreate: (String, String, String, String, String, String, String, Long, Int, Int, List<TradeType>, Double?, String, LimitPeriodType, Int) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var businessName by remember { mutableStateOf("") }
@@ -50,21 +51,27 @@ fun CreateUserDialog(
     var selectedVerticals by remember { mutableStateOf(TradeType.entries.toList()) }
     var subEndEpoch by remember { mutableStateOf(nowEpoch + TimeUnit.DAYS.toMillis(30)) }
     var maxQuotes by remember { mutableStateOf(25) }
+    var quoteLimitPeriod by remember { mutableStateOf(LimitPeriodType.ENTIRE_PLAN) }
+    var quoteLimitCustomDaysText by remember { mutableStateOf("14") }
     var maxDevices by remember { mutableStateOf(1) }
+    var customDevicesText by remember { mutableStateOf("1") }
     var customLimitText by remember { mutableStateOf("25") }
     var customFeeText by remember { mutableStateOf("") }
     var adminNotes by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
+    val quoteLimitCustomDays = quoteLimitCustomDaysText.toIntOrNull()?.coerceIn(1, 3650) ?: 14
     val durationDays = remember(nowEpoch, subEndEpoch) {
         computeDurationDays(nowEpoch, subEndEpoch)
     }
-    val rateEstimate = remember(paymentConfig, durationDays, selectedVerticals.size, maxQuotes) {
+    val rateEstimate = remember(paymentConfig, durationDays, selectedVerticals.size, maxQuotes, quoteLimitPeriod, quoteLimitCustomDays) {
         calculateSubscriptionRateEstimate(
             config = paymentConfig,
             durationDays = durationDays,
             verticalCount = selectedVerticals.size,
-            maxQuotes = maxQuotes
+            maxQuotes = maxQuotes,
+            quoteLimitPeriod = quoteLimitPeriod,
+            quoteLimitCustomDays = quoteLimitCustomDays
         )
     }
 
@@ -226,6 +233,16 @@ fun CreateUserDialog(
                             .fillMaxWidth()
                             .testTag("create_custom_limit_input")
                     )
+                    Spacer(Modifier.height(6.dp))
+                    QuoteLimitPeriodSelector(
+                        selectedPeriod = quoteLimitPeriod,
+                        customDaysText = quoteLimitCustomDaysText,
+                        onPeriodSelected = { quoteLimitPeriod = it },
+                        onCustomDaysTextChange = { raw ->
+                            quoteLimitCustomDaysText = raw.filter { it.isDigit() }.take(4)
+                        },
+                        testTagPrefix = "create_quote_period"
+                    )
                 }
                 item {
                     val devLimitText = if (maxDevices < 0) "Unlimited" else "$maxDevices"
@@ -241,14 +258,22 @@ fun CreateUserDialog(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilledTonalButton(
-                                onClick = { maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1) },
+                                onClick = {
+                                    val updated = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1)
+                                    maxDevices = updated
+                                    customDevicesText = updated.toString()
+                                },
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .minimumInteractiveComponentSize()
                             ) { Text("-1 Dev") }
                             FilledTonalButton(
-                                onClick = { maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1) },
+                                onClick = {
+                                    val updated = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1)
+                                    maxDevices = updated
+                                    customDevicesText = updated.toString()
+                                },
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -263,12 +288,30 @@ fun CreateUserDialog(
                         listOf(1 to "1 Device", 2 to "2 Devices", 3 to "3 Devices", -1 to "Unlimited").forEach { (limit, lbl) ->
                             FilterChip(
                                 selected = maxDevices == limit,
-                                onClick = { maxDevices = limit },
+                                onClick = {
+                                    maxDevices = limit
+                                    customDevicesText = if (limit >= 0) limit.toString() else ""
+                                },
                                 label = { Text(lbl) },
                                 modifier = Modifier.testTag("create_device_limit_${if (limit < 0) "unlimited" else limit}")
                             )
                         }
                     }
+                    OutlinedTextField(
+                        value = customDevicesText,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }
+                            customDevicesText = digits
+                            val parsed = digits.toIntOrNull()
+                            maxDevices = if (digits.isEmpty() || parsed == null) -1 else parsed.coerceAtLeast(1)
+                        },
+                        label = { Text("Custom Device Limit (blank = Unlimited)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("create_max_devices_input")
+                    )
                 }
                 item {
                     Text("Subscription Expiry Date & Duration", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -311,7 +354,7 @@ fun CreateUserDialog(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${rateEstimate.durationDays}d (${Formatters.formatNaira(rateEstimate.daysCostNgn)}) + ${rateEstimate.verticalCount} vertical(s) (${Formatters.formatNaira(rateEstimate.verticalsCostNgn)}) + ${if (rateEstimate.hasUnlimitedQuotes) "Unlimited" else "${rateEstimate.maxQuotes} quotes"} (${Formatters.formatNaira(rateEstimate.quotesCostNgn)})",
+                                text = "${rateEstimate.durationDays}d (${Formatters.formatNaira(rateEstimate.daysCostNgn)}) + ${rateEstimate.verticalCount} vertical(s) (${Formatters.formatNaira(rateEstimate.verticalsCostNgn)}) + ${if (rateEstimate.hasUnlimitedQuotes) "Unlimited" else "${rateEstimate.maxQuotes} quotes ${quoteLimitPeriod.displaySuffix(quoteLimitCustomDays)}"} (${Formatters.formatNaira(rateEstimate.quotesCostNgn)})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -361,7 +404,7 @@ fun CreateUserDialog(
                             onCreate(
                                 email, password, fullName, businessName, phone, address,
                                 role, subEndEpoch, maxQuotes, maxDevices, selectedVerticals,
-                                parsedFee, adminNotes.trim()
+                                parsedFee, adminNotes.trim(), quoteLimitPeriod, quoteLimitCustomDays
                             )
                         }
                     }
@@ -400,7 +443,9 @@ data class AdminSubscriptionUpdatePayload(
     val quotesUsedOverride: Int? = null,
     val customPlanPriceNgn: Double? = null,
     val clearCustomPlanPrice: Boolean = false,
-    val adminNotes: String? = null
+    val adminNotes: String? = null,
+    val quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
+    val quoteLimitCustomDays: Int = 30
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -418,8 +463,15 @@ fun ManageSubscriptionDialog(
     var dialogTab by remember(user.id) { mutableIntStateOf(0) }
     var selectedEnd by remember(user.id) { mutableStateOf(user.subscriptionEndEpoch) }
     var maxQuotes by remember(user.id) { mutableStateOf(user.maxQuotes) }
-    var editedQuotesUsed by remember(user.id) { mutableStateOf(user.quotesUsed) }
+    var quoteLimitPeriod by remember(user.id) { mutableStateOf(user.quoteLimitPeriod) }
+    var quoteLimitCustomDaysText by remember(user.id) {
+        mutableStateOf(user.quoteLimitCustomDays.coerceIn(1, 3650).toString())
+    }
+    var editedQuotesUsed by remember(user.id) { mutableStateOf(user.effectiveQuotesUsed(nowEpoch)) }
     var maxDevices by remember(user.id) { mutableStateOf(user.maxDevices) }
+    var customDevicesText by remember(user.id) {
+        mutableStateOf(if (user.maxDevices >= 0) user.maxDevices.toString() else "")
+    }
     var customLimitText by remember(user.id) {
         mutableStateOf(if (user.maxQuotes >= 0) user.maxQuotes.toString() else "")
     }
@@ -432,7 +484,7 @@ fun ManageSubscriptionDialog(
     }
     var adminNotes by remember(user.id) { mutableStateOf(user.adminNotes) }
     var isActive by remember(user.id) { mutableStateOf(user.isActive) }
-    var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired(nowEpoch) || user.isQuotaExhausted()) }
+    var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired(nowEpoch) || user.isQuotaExhausted(nowEpoch)) }
     var selectedVerticals by remember(user.id) { mutableStateOf(initialVerticals) }
     var role by remember(user.id) {
         mutableStateOf(if (user.isSiteEngineer) "SITE_ENGINEER" else "ARTISAN")
@@ -443,15 +495,18 @@ fun ManageSubscriptionDialog(
     var businessAddress by remember(user.id) { mutableStateOf(user.businessAddress) }
     var validationError by remember(user.id) { mutableStateOf<String?>(null) }
 
+    val quoteLimitCustomDays = quoteLimitCustomDaysText.toIntOrNull()?.coerceIn(1, 3650) ?: user.quoteLimitCustomDays
     val durationDays = remember(nowEpoch, selectedEnd) {
         computeDurationDays(nowEpoch, selectedEnd)
     }
-    val rateEstimate = remember(paymentConfig, durationDays, selectedVerticals.size, maxQuotes) {
+    val rateEstimate = remember(paymentConfig, durationDays, selectedVerticals.size, maxQuotes, quoteLimitPeriod, quoteLimitCustomDays) {
         calculateSubscriptionRateEstimate(
             config = paymentConfig,
             durationDays = durationDays,
             verticalCount = selectedVerticals.size,
-            maxQuotes = maxQuotes
+            maxQuotes = maxQuotes,
+            quoteLimitPeriod = quoteLimitPeriod,
+            quoteLimitCustomDays = quoteLimitCustomDays
         )
     }
 
@@ -652,6 +707,16 @@ fun ManageSubscriptionDialog(
                                         .testTag("dialog_custom_limit_input")
                                 )
 
+                                QuoteLimitPeriodSelector(
+                                    selectedPeriod = quoteLimitPeriod,
+                                    customDaysText = quoteLimitCustomDaysText,
+                                    onPeriodSelected = { quoteLimitPeriod = it },
+                                    onCustomDaysTextChange = { raw ->
+                                        quoteLimitCustomDaysText = raw.filter { it.isDigit() }.take(4)
+                                    },
+                                    testTagPrefix = "manage_quote_period"
+                                )
+
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -786,7 +851,7 @@ fun ManageSubscriptionDialog(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = "${rateEstimate.durationDays}d (${Formatters.formatNaira(rateEstimate.daysCostNgn)}) + ${rateEstimate.verticalCount} vertical(s) (${Formatters.formatNaira(rateEstimate.verticalsCostNgn)}) + ${if (rateEstimate.hasUnlimitedQuotes) "Unlimited" else "${rateEstimate.maxQuotes} quotes"} (${Formatters.formatNaira(rateEstimate.quotesCostNgn)})",
+                                            text = "${rateEstimate.durationDays}d (${Formatters.formatNaira(rateEstimate.daysCostNgn)}) + ${rateEstimate.verticalCount} vertical(s) (${Formatters.formatNaira(rateEstimate.verticalsCostNgn)}) + ${if (rateEstimate.hasUnlimitedQuotes) "Unlimited" else "${rateEstimate.maxQuotes} quotes ${quoteLimitPeriod.displaySuffix(quoteLimitCustomDays)}"} (${Formatters.formatNaira(rateEstimate.quotesCostNgn)})",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -909,7 +974,9 @@ fun ManageSubscriptionDialog(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         FilledTonalButton(
                                             onClick = {
-                                                maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1)
+                                                val updated = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, -1)
+                                                maxDevices = updated
+                                                customDevicesText = updated.toString()
                                             },
                                             contentPadding = PaddingValues(horizontal = 12.dp),
                                             modifier = Modifier
@@ -918,7 +985,9 @@ fun ManageSubscriptionDialog(
                                         ) { Text("-1 Dev") }
                                         FilledTonalButton(
                                             onClick = {
-                                                maxDevices = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1)
+                                                val updated = com.example.data.repository.adjustAdminDeviceLimit(maxDevices, 1)
+                                                maxDevices = updated
+                                                customDevicesText = updated.toString()
                                             },
                                             contentPadding = PaddingValues(horizontal = 12.dp),
                                             modifier = Modifier
@@ -934,12 +1003,30 @@ fun ManageSubscriptionDialog(
                                     listOf(1 to "1 Device", 2 to "2 Devices", 3 to "3 Devices", -1 to "Unlimited").forEach { (limit, lbl) ->
                                         FilterChip(
                                             selected = maxDevices == limit,
-                                            onClick = { maxDevices = limit },
+                                            onClick = {
+                                                maxDevices = limit
+                                                customDevicesText = if (limit >= 0) limit.toString() else ""
+                                            },
                                             label = { Text(lbl) },
                                             modifier = Modifier.testTag("manage_device_limit_${if (limit < 0) "unlimited" else limit}")
                                         )
                                     }
                                 }
+                                OutlinedTextField(
+                                    value = customDevicesText,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }
+                                        customDevicesText = digits
+                                        val parsed = digits.toIntOrNull()
+                                        maxDevices = if (digits.isEmpty() || parsed == null) -1 else parsed.coerceAtLeast(1)
+                                    },
+                                    label = { Text("Custom Device Limit (blank = Unlimited)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("manage_max_devices_input")
+                                )
                                 OutlinedButton(
                                     onClick = onRevokeDevices,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -1032,7 +1119,9 @@ fun ManageSubscriptionDialog(
                                 quotesUsedOverride = usageOverride,
                                 customPlanPriceNgn = parsedCustomFee,
                                 clearCustomPlanPrice = shouldClearFee,
-                                adminNotes = adminNotes.trim()
+                                adminNotes = adminNotes.trim(),
+                                quoteLimitPeriod = quoteLimitPeriod,
+                                quoteLimitCustomDays = quoteLimitCustomDays
                             )
                         )
                     }
@@ -1053,6 +1142,50 @@ fun ManageSubscriptionDialog(
             }
         }
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun QuoteLimitPeriodSelector(
+    selectedPeriod: LimitPeriodType,
+    customDaysText: String,
+    onPeriodSelected: (LimitPeriodType) -> Unit,
+    onCustomDaysTextChange: (String) -> Unit,
+    testTagPrefix: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Quote Reset Period (Per Week, Month, Year or Custom)",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            LimitPeriodType.entries.forEach { period ->
+                FilterChip(
+                    selected = selectedPeriod == period,
+                    onClick = { onPeriodSelected(period) },
+                    label = { Text(period.shortLabel) },
+                    modifier = Modifier.testTag("${testTagPrefix}_${period.name.lowercase()}")
+                )
+            }
+        }
+        if (selectedPeriod == LimitPeriodType.CUSTOM_DAYS) {
+            OutlinedTextField(
+                value = customDaysText,
+                onValueChange = onCustomDaysTextChange,
+                label = { Text("Custom Reset Duration (Days, 1–3650)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTagPrefix}_custom_days_input")
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

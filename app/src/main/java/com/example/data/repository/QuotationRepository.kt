@@ -16,6 +16,7 @@ import com.example.data.local.QuotationDao
 import com.example.data.local.QuotationEntity
 import com.example.data.local.QuotationItemEntity
 import com.example.data.local.QuotationWithDetails
+import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
 import com.example.data.local.parseAllowedVerticalsCsv
@@ -234,14 +235,24 @@ class QuotationRepository(
         val effectiveNow = evaluatedClock?.authoritativeNowEpoch ?: authoritativeNowEpoch
         val effectiveTampered = clockTampered || (evaluatedClock?.clockTampered == true)
 
+        val resolvedStartEpoch = cachedAccount?.subscriptionStartEpoch ?: session.subscriptionStartEpoch
+        val resolvedEndEpoch = cachedAccount?.subscriptionEndEpoch ?: session.subscriptionEndEpoch
+        val resolvedPeriod = cachedAccount?.quoteLimitPeriod?.let { LimitPeriodType.fromRaw(it) } ?: session.quoteLimitPeriod
+        val resolvedCustomDays = (cachedAccount?.quoteLimitCustomDays ?: session.quoteLimitCustomDays).coerceIn(1, 3650)
+        val resolvedWindowStart = cachedAccount?.quoteWindowStartEpoch ?: session.quoteWindowStartEpoch
+        val mergedRawUsed = maxOf(session.quotesUsed, cachedAccount?.quotesUsed ?: 0)
         val effectiveSession = session.copy(
             isActive = cachedAccount?.isActive ?: session.isActive,
-            subscriptionEndEpoch = cachedAccount?.subscriptionEndEpoch ?: session.subscriptionEndEpoch,
+            subscriptionStartEpoch = resolvedStartEpoch,
+            subscriptionEndEpoch = resolvedEndEpoch,
             maxQuotes = cachedAccount?.maxQuotes ?: session.maxQuotes,
-            quotesUsed = maxOf(session.quotesUsed, cachedAccount?.quotesUsed ?: 0),
+            quotesUsed = mergedRawUsed,
             maxDevices = cachedAccount?.maxDevices ?: session.maxDevices,
             activeDevicesCount = cachedAccount?.activeDevicesCount ?: session.activeDevicesCount,
-            allowedVerticals = cachedAccount?.allowedVerticals?.let { parseAllowedVerticalsCsv(it) } ?: session.allowedVerticals
+            allowedVerticals = cachedAccount?.allowedVerticals?.let { parseAllowedVerticalsCsv(it) } ?: session.allowedVerticals,
+            quoteLimitPeriod = resolvedPeriod,
+            quoteLimitCustomDays = resolvedCustomDays,
+            quoteWindowStartEpoch = resolvedWindowStart
         )
         val blockReason = effectiveSession.blockReason(effectiveNow, effectiveTampered)
         val blocked = if (existingQuoteId == 0L) {
@@ -262,7 +273,7 @@ class QuotationRepository(
                         SubscriptionBlockReason.DAYS_EXPIRED ->
                             "Your subscription days have expired. Ask the Admin to re-subscribe your account."
                         SubscriptionBlockReason.QUOTA_REACHED ->
-                            "Subscription limit of ${effectiveSession.maxQuotes} quotation(s) reached. Ask the Admin to re-subscribe your account."
+                            "Subscription limit of ${effectiveSession.maxQuotes} quotation(s) (${effectiveSession.quoteLimitPeriod.displaySuffix(effectiveSession.quoteLimitCustomDays)}) reached. Ask the Admin to re-subscribe your account."
                         SubscriptionBlockReason.NONE -> "Subscription verification failed."
                     }
                 )
@@ -285,14 +296,14 @@ class QuotationRepository(
                     }
                     QuoteReservationOutcome.OfflineFallback -> {
                         val currentPending = cachedAccount?.pendingQuotesDelta ?: 0
-                        val offlineLimit = effectiveSession.offlineBufferLimit(currentPending)
+                        val offlineLimit = effectiveSession.offlineBufferLimit(currentPending, effectiveNow)
                         if (effectiveSession.maxQuotes >= 0 && currentPending >= offlineLimit) {
-                            val serverRemainingAtSync = (effectiveSession.remainingQuotes() + currentPending)
+                            val serverRemainingAtSync = (effectiveSession.remainingQuotes(effectiveNow) + currentPending)
                                 .coerceAtMost(effectiveSession.maxQuotes)
                             val msg = if (effectiveSession.activeDevicesCount > 1) {
                                 "Offline multi-device quota guard: ${effectiveSession.activeDevicesCount} devices share $serverRemainingAtSync remaining quote(s). Connect to the internet to verify quota before creating this quote."
                             } else {
-                                "Subscription limit reached (${effectiveSession.maxQuotes} quotes). Connect online and contact Admin to re-subscribe."
+                                "Subscription limit reached (${effectiveSession.maxQuotes} quotes ${effectiveSession.quoteLimitPeriod.displaySuffix(effectiveSession.quoteLimitCustomDays)}). Connect online and contact Admin to re-subscribe."
                             }
                             return Result.failure(IllegalStateException(msg))
                         }
@@ -493,10 +504,15 @@ class QuotationRepository(
                 .map { it.trim() }
                 .filter { it.isNotBlank() } + quotationEntity.quoteUid)
                 .distinct()
-            dao.recordOfflineQuoteUsage(
+            val windowBounds = effectiveSession.activeLimitWindow(effectiveNow)
+            val storedWinStart = latestCached?.quoteWindowStartEpoch ?: effectiveSession.quoteWindowStartEpoch
+            val rolledOver = windowBounds.isRecurring && storedWinStart in 1L until windowBounds.windowStartEpoch
+            dao.recordOfflineQuoteUsageInWindow(
                 userId = session.userId,
                 delta = 1,
-                updatedPendingCsv = updatedUids.joinToString(",")
+                updatedPendingCsv = updatedUids.joinToString(","),
+                windowStartEpoch = windowBounds.windowStartEpoch,
+                resetWindow = if (rolledOver) 1 else 0
             )
         }
         return Result.success(savedId)

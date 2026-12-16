@@ -178,6 +178,7 @@ fun DashboardScreen(
     onRefreshPaymentSettings: () -> Unit = onSyncPendingQuotes,
     showWorkspaceDirectory: Boolean? = null,
     onShowWorkspaceDirectoryChange: ((Boolean) -> Unit)? = null,
+    onOpenMergeQuotations: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var internalShowWorkspace by remember { mutableStateOf(false) }
@@ -336,10 +337,12 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                val usedInWindow = session.effectiveQuotesUsed(nowEpoch)
+                                val periodTag = session.quoteLimitPeriod.shortChipLabel(session.quoteLimitCustomDays)
                                 val subBadge = if (session.maxQuotes > 0) {
-                                    "${session.quotesUsed}/${session.maxQuotes} • ${session.daysRemaining(nowEpoch)}d"
+                                    "$usedInWindow/${session.maxQuotes} ($periodTag) • ${session.daysRemaining(nowEpoch)}d"
                                 } else {
-                                    "${session.daysRemaining(nowEpoch)}d"
+                                    "${session.daysRemaining(nowEpoch)}d ($periodTag)"
                                 }
                                 StatusPill(
                                     text = subBadge,
@@ -394,7 +397,7 @@ fun DashboardScreen(
 
             if (!session.isAdmin) {
                 val daysLeft = session.daysRemaining(nowEpoch)
-                val quotesLeft = session.remainingQuotes()
+                val quotesLeft = session.remainingQuotes(nowEpoch)
                 val lowDays = daysLeft in 1L..5L
                 val lowQuotes = session.maxQuotes > 0 && quotesLeft in 1..3
                 if (lowDays || lowQuotes) {
@@ -418,10 +421,11 @@ fun DashboardScreen(
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
+                                val periodSuffix = session.quoteLimitPeriod.displaySuffix(session.quoteLimitCustomDays)
                                 val quotaPart = if (session.maxQuotes < 0) {
-                                    "Unlimited quotes"
+                                    "Unlimited quotes ($periodSuffix)"
                                 } else {
-                                    "$quotesLeft of ${session.maxQuotes} quote(s) left"
+                                    "$quotesLeft of ${session.maxQuotes} quote(s) left $periodSuffix"
                                 }
                                 Text(
                                     text = "Subscription Notice: $daysLeft day(s) remaining • $quotaPart. Tap to view Owner payment & rates.",
@@ -557,6 +561,71 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = "Start drafting quotation",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                // 4. Card 3 (Directly Under Draft Quotation): Merge Quotations
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenMergeQuotations)
+                            .testTag("merge_quotations_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.LibraryBooks,
+                                        contentDescription = "Merge quotations",
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Merge Quotations",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${quotations.size} saved • Pick PDF order (1, 2, 3...) + Consolidated Final Bill",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Select sorted quotations in your exact print order and merge them into one master PDF with a final bill",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Open merge quotations",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -761,7 +830,7 @@ fun DashboardScreen(
                         items(quotesSlice.items, key = { it.quotation.id }) { details ->
                             SavedQuoteCard(
                                 details = details,
-                                canDuplicate = !session.isAdmin && session.hasRemainingQuoteCapacity(),
+                                canDuplicate = !session.isAdmin && session.hasRemainingQuoteCapacity(nowEpoch = nowEpoch),
                                 onOpen = { onOpenQuote(details.quotation.id) },
                                 onDelete = { onDeleteQuote(details.quotation.id) },
                                 onRevise = { onReviseQuote(details) },

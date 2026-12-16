@@ -33,6 +33,9 @@ create table if not exists public.artisan_accounts (
     session_token text,
     custom_plan_price_ngn double precision default null,
     admin_notes text not null default '',
+    quote_limit_period text not null default 'ENTIRE_PLAN',
+    quote_limit_custom_days integer not null default 30,
+    quote_window_start timestamptz not null default now(),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
@@ -44,6 +47,9 @@ alter table public.artisan_accounts add column if not exists max_devices integer
 alter table public.artisan_accounts add column if not exists allowed_verticals text not null default 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL,ARCHITECTURE,SITE_ENGINEERING,SURVEY_GEOTECH';
 alter table public.artisan_accounts add column if not exists custom_plan_price_ngn double precision default null;
 alter table public.artisan_accounts add column if not exists admin_notes text not null default '';
+alter table public.artisan_accounts add column if not exists quote_limit_period text not null default 'ENTIRE_PLAN';
+alter table public.artisan_accounts add column if not exists quote_limit_custom_days integer not null default 30;
+alter table public.artisan_accounts add column if not exists quote_window_start timestamptz not null default now();
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
 
@@ -94,6 +100,11 @@ create table if not exists public.platform_subscription_settings (
     rate_per_vertical_ngn double precision not null default 0,
     rate_per_quote_ngn double precision not null default 0,
     quotes_per_rate_unit integer not null default 1 check (quotes_per_rate_unit >= 1),
+    rate_time_unit text not null default 'PER_DAY',
+    rate_time_custom_days integer not null default 1,
+    rate_time_amount_ngn double precision not null default 0,
+    rate_quote_period text not null default 'ENTIRE_PLAN',
+    rate_quote_custom_days integer not null default 30,
     updated_at timestamptz not null default now()
 );
 
@@ -107,6 +118,11 @@ alter table public.platform_subscription_settings add column if not exists rate_
 alter table public.platform_subscription_settings add column if not exists rate_per_vertical_ngn double precision not null default 0;
 alter table public.platform_subscription_settings add column if not exists rate_per_quote_ngn double precision not null default 0;
 alter table public.platform_subscription_settings add column if not exists quotes_per_rate_unit integer not null default 1;
+alter table public.platform_subscription_settings add column if not exists rate_time_unit text not null default 'PER_DAY';
+alter table public.platform_subscription_settings add column if not exists rate_time_custom_days integer not null default 1;
+alter table public.platform_subscription_settings add column if not exists rate_time_amount_ngn double precision not null default 0;
+alter table public.platform_subscription_settings add column if not exists rate_quote_period text not null default 'ENTIRE_PLAN';
+alter table public.platform_subscription_settings add column if not exists rate_quote_custom_days integer not null default 30;
 
 insert into public.platform_subscription_settings (id)
 values (1)
@@ -155,11 +171,46 @@ begin
               'admin_revoke_user_devices',
               'increment_my_quote_usage',
               'get_subscription_payment_settings',
-              'admin_update_subscription_settings'
+              'admin_update_subscription_settings',
+              'qr_compute_window_start'
           )
     loop
         execute 'drop function if exists ' || fn.sig || ' cascade';
     end loop;
+end;
+$$;
+
+-- Helper: Compute active recurring quota window start timestamp
+create or replace function public.qr_compute_window_start(
+    p_sub_start timestamptz,
+    p_period text,
+    p_custom_days integer,
+    p_now timestamptz default now()
+)
+returns timestamptz
+language plpgsql
+immutable
+as $$
+declare
+    v_days integer;
+    v_win_sec double precision;
+    v_anchor timestamptz;
+    v_idx bigint;
+begin
+    v_days := case upper(trim(coalesce(p_period, 'ENTIRE_PLAN')))
+        when 'PER_WEEK' then 7
+        when 'PER_MONTH' then 30
+        when 'PER_YEAR' then 365
+        when 'CUSTOM_DAYS' then greatest(1, least(3650, coalesce(p_custom_days, 30)))
+        else 0
+    end;
+    if v_days <= 0 then
+        return coalesce(p_sub_start, p_now);
+    end if;
+    v_anchor := least(coalesce(p_sub_start, p_now), p_now);
+    v_win_sec := v_days::double precision * 86400.0;
+    v_idx := floor(greatest(0.0, extract(epoch from (p_now - v_anchor))) / v_win_sec)::bigint;
+    return v_anchor + (v_idx * v_win_sec) * interval '1 second';
 end;
 $$;
 
@@ -203,7 +254,10 @@ returns table (
     session_token text,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -244,7 +298,7 @@ begin
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, quotes_used, max_devices,
-        allowed_verticals, is_active, session_token
+        allowed_verticals, is_active, session_token, quote_limit_period, quote_limit_custom_days, quote_window_start
     )
     values (
         v_clean_email,
@@ -261,7 +315,10 @@ begin
         -1,
         'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL,ARCHITECTURE,SITE_ENGINEERING,SURVEY_GEOTECH',
         true,
-        v_token
+        v_token,
+        'ENTIRE_PLAN',
+        30,
+        now()
     )
     returning a.id into v_id;
 
@@ -279,7 +336,8 @@ begin
            a.max_quotes, a.quotes_used, a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
            a.allowed_verticals, a.is_active, v_token, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
     from public.artisan_accounts a
     where a.id = v_id;
 end;
@@ -311,7 +369,10 @@ returns table (
     session_token text,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -322,6 +383,7 @@ declare
     v_user public.artisan_accounts%rowtype;
     v_token text;
     v_clean_device_id text;
+    v_cur_win_start timestamptz;
 begin
     select a.* into v_user
     from public.artisan_accounts a
@@ -372,8 +434,13 @@ begin
           );
     end if;
 
+    v_cur_win_start := public.qr_compute_window_start(v_user.subscription_start, v_user.quote_limit_period, v_user.quote_limit_custom_days, now());
+
     update public.artisan_accounts as a
-    set session_token = v_token, updated_at = now()
+    set session_token = v_token,
+        quotes_used = case when a.quote_limit_period <> 'ENTIRE_PLAN' and a.quote_window_start < v_cur_win_start then 0 else a.quotes_used end,
+        quote_window_start = case when a.quote_limit_period <> 'ENTIRE_PLAN' and a.quote_window_start < v_cur_win_start then v_cur_win_start else a.quote_window_start end,
+        updated_at = now()
     where a.id = v_user.id;
 
     return query
@@ -382,7 +449,8 @@ begin
            a.max_quotes, a.quotes_used, a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
            a.allowed_verticals, a.is_active, v_token, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
@@ -412,7 +480,10 @@ returns table (
     session_token text,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -455,10 +526,19 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.max_devices,
+           a.max_quotes,
+           case
+               when a.quote_limit_period <> 'ENTIRE_PLAN'
+                and a.quote_window_start < public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now())
+               then 0
+               else a.quotes_used
+           end as quotes_used,
+           a.max_devices,
            greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
            a.allowed_verticals, a.is_active, p_session_token, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days,
+           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -492,7 +572,10 @@ returns table (
     session_token text,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -540,10 +623,19 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.max_devices,
+           a.max_quotes,
+           case
+               when a.quote_limit_period <> 'ENTIRE_PLAN'
+                and a.quote_window_start < public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now())
+               then 0
+               else a.quotes_used
+           end as quotes_used,
+           a.max_devices,
            greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
            a.allowed_verticals, a.is_active, p_session_token, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days,
+           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -640,7 +732,10 @@ returns table (
     is_active boolean,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -669,10 +764,19 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.max_devices,
+           a.max_quotes,
+           case
+               when a.quote_limit_period <> 'ENTIRE_PLAN'
+                and a.quote_window_start < public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now())
+               then 0
+               else a.quotes_used
+           end as quotes_used,
+           a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
            a.allowed_verticals, a.is_active, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days,
+           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start
     from public.artisan_accounts a
     order by a.created_at desc;
 end;
@@ -694,7 +798,9 @@ create or replace function public.admin_create_user(
     p_allowed_verticals text default 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL,ARCHITECTURE,SITE_ENGINEERING,SURVEY_GEOTECH',
     p_max_devices integer default 1,
     p_custom_plan_price_ngn double precision default null,
-    p_admin_notes text default ''
+    p_admin_notes text default '',
+    p_quote_limit_period text default 'ENTIRE_PLAN',
+    p_quote_limit_custom_days integer default 30
 )
 returns table (
     id uuid,
@@ -714,7 +820,10 @@ returns table (
     is_active boolean,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -729,6 +838,8 @@ declare
     v_clean_name text;
     v_clean_biz text;
     v_safe_max_devices integer;
+    v_clean_period text;
+    v_safe_custom_days integer;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
@@ -772,12 +883,20 @@ begin
 
     v_clean_verticals := coalesce(nullif(trim(p_allowed_verticals), ''), 'ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL,ARCHITECTURE,SITE_ENGINEERING,SURVEY_GEOTECH');
     v_safe_max_devices := case when coalesce(p_max_devices, 1) < 0 then -1 else greatest(1, coalesce(p_max_devices, 1)) end;
+    v_clean_period := case upper(trim(coalesce(p_quote_limit_period, 'ENTIRE_PLAN')))
+        when 'PER_WEEK' then 'PER_WEEK'
+        when 'PER_MONTH' then 'PER_MONTH'
+        when 'PER_YEAR' then 'PER_YEAR'
+        when 'CUSTOM_DAYS' then 'CUSTOM_DAYS'
+        else 'ENTIRE_PLAN'
+    end;
+    v_safe_custom_days := greatest(1, least(3650, coalesce(p_quote_limit_custom_days, 30)));
 
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, quotes_used, max_devices, allowed_verticals, is_active,
-        custom_plan_price_ngn, admin_notes
+        custom_plan_price_ngn, admin_notes, quote_limit_period, quote_limit_custom_days, quote_window_start
     )
     values (
         v_clean_email,
@@ -795,7 +914,10 @@ begin
         v_clean_verticals,
         true,
         case when p_custom_plan_price_ngn is not null and p_custom_plan_price_ngn >= 0 then p_custom_plan_price_ngn else null end,
-        coalesce(trim(p_admin_notes), '')
+        coalesce(trim(p_admin_notes), ''),
+        v_clean_period,
+        v_safe_custom_days,
+        now()
     )
     returning a.id into v_new_id;
 
@@ -803,7 +925,8 @@ begin
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices, 0::integer, a.allowed_verticals, a.is_active, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
     from public.artisan_accounts a
     where a.id = v_new_id;
 end;
@@ -828,7 +951,9 @@ create or replace function public.admin_update_subscription(
     p_quotes_used_override integer default null,
     p_custom_plan_price_ngn double precision default null,
     p_clear_custom_plan_price boolean default false,
-    p_admin_notes text default null
+    p_admin_notes text default null,
+    p_quote_limit_period text default null,
+    p_quote_limit_custom_days integer default null
 )
 returns table (
     id uuid,
@@ -848,7 +973,10 @@ returns table (
     is_active boolean,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -860,6 +988,8 @@ declare
     v_safe_max_devices integer;
     v_safe_role text;
     v_safe_quotes_used integer;
+    v_safe_period text;
+    v_safe_custom_days integer;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
@@ -895,6 +1025,19 @@ begin
         when p_quotes_used_override is null then null
         else greatest(0, p_quotes_used_override)
     end;
+    v_safe_period := case
+        when p_quote_limit_period is null or trim(p_quote_limit_period) = '' then null
+        when upper(trim(p_quote_limit_period)) = 'PER_WEEK' then 'PER_WEEK'
+        when upper(trim(p_quote_limit_period)) = 'PER_MONTH' then 'PER_MONTH'
+        when upper(trim(p_quote_limit_period)) = 'PER_YEAR' then 'PER_YEAR'
+        when upper(trim(p_quote_limit_period)) = 'CUSTOM_DAYS' then 'CUSTOM_DAYS'
+        when upper(trim(p_quote_limit_period)) = 'ENTIRE_PLAN' then 'ENTIRE_PLAN'
+        else null
+    end;
+    v_safe_custom_days := case
+        when p_quote_limit_custom_days is null then null
+        else greatest(1, least(3650, p_quote_limit_custom_days))
+    end;
 
     update public.artisan_accounts as a
     set subscription_start = case when coalesce(p_reset_quotes_used, false) then now() else a.subscription_start end,
@@ -904,6 +1047,12 @@ begin
             when coalesce(p_reset_quotes_used, false) then 0
             when v_safe_quotes_used is not null then v_safe_quotes_used
             else a.quotes_used
+        end,
+        quote_limit_period = coalesce(v_safe_period, a.quote_limit_period),
+        quote_limit_custom_days = coalesce(v_safe_custom_days, a.quote_limit_custom_days),
+        quote_window_start = case
+            when coalesce(p_reset_quotes_used, false) then now()
+            else public.qr_compute_window_start(a.subscription_start, coalesce(v_safe_period, a.quote_limit_period), coalesce(v_safe_custom_days, a.quote_limit_custom_days), now())
         end,
         max_devices = coalesce(v_safe_max_devices, a.max_devices),
         role = coalesce(v_safe_role, a.role),
@@ -948,10 +1097,18 @@ begin
     return query
     select a.id, a.email, a.full_name, a.business_name, a.business_phone,
            a.business_address, a.role, a.subscription_start, a.subscription_end,
-           a.max_quotes, a.quotes_used, a.max_devices,
+           a.max_quotes,
+           case
+               when a.quote_limit_period <> 'ENTIRE_PLAN'
+                and a.quote_window_start < public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now())
+               then 0
+               else a.quotes_used
+           end as quotes_used,
+           a.max_devices,
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
            a.allowed_verticals, a.is_active, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
     from public.artisan_accounts a
     where a.id = p_target_user_id;
 end;
@@ -1087,7 +1244,10 @@ returns table (
     session_token text,
     server_now timestamptz,
     custom_plan_price_ngn double precision,
-    admin_notes text
+    admin_notes text,
+    quote_limit_period text,
+    quote_limit_custom_days integer,
+    quote_window_start timestamptz
 )
 language plpgsql
 security definer
@@ -1102,6 +1262,7 @@ declare
     v_clean_uid text;
     v_inserted_uid text;
     v_clean_device_id text;
+    v_cur_win_start timestamptz;
 begin
     select a.* into v_user
     from public.artisan_accounts a
@@ -1139,6 +1300,17 @@ begin
       and sd.session_token = p_session_token
       and sd.is_revoked = false;
 
+    v_cur_win_start := public.qr_compute_window_start(v_user.subscription_start, v_user.quote_limit_period, v_user.quote_limit_custom_days, now());
+    if v_user.quote_limit_period <> 'ENTIRE_PLAN' and v_user.quote_window_start < v_cur_win_start then
+        update public.artisan_accounts as a
+        set quotes_used = 0,
+            quote_window_start = v_cur_win_start,
+            updated_at = now()
+        where a.id = p_user_id;
+        v_user.quotes_used := 0;
+        v_user.quote_window_start := v_cur_win_start;
+    end if;
+
     v_safe_delta := greatest(0, coalesce(p_delta, 1));
     v_clean_uid := nullif(trim(coalesce(p_quote_uid, '')), '');
     v_clean_device_id := coalesce(nullif(trim(p_device_id), ''), 'default-device');
@@ -1157,7 +1329,8 @@ begin
                        a.max_quotes, a.quotes_used, a.max_devices,
                        greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
                        a.allowed_verticals, a.is_active, p_session_token, now(),
-                       a.custom_plan_price_ngn, a.admin_notes
+                       a.custom_plan_price_ngn, a.admin_notes,
+                       a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
                 from public.artisan_accounts a
                 where a.id = p_user_id;
                 return;
@@ -1165,12 +1338,12 @@ begin
         end if;
 
         if v_user.max_quotes = 0 or (v_user.max_quotes > 0 and v_user.quotes_used >= v_user.max_quotes) then
-            raise exception 'Quotation quota reached. Contact Quote Ridge Admin to re-subscribe.';
+            raise exception 'Quotation quota reached for the active limit period. Contact Quote Ridge Admin to re-subscribe.';
         end if;
 
         if v_clean_uid is not null then
             insert into public.quote_usage_ledger (quote_uid, user_id, device_id, cycle_start)
-            values (v_clean_uid, p_user_id, v_clean_device_id, v_user.subscription_start)
+            values (v_clean_uid, p_user_id, v_clean_device_id, v_user.quote_window_start)
             on conflict (quote_uid) do nothing
             returning quote_uid into v_inserted_uid;
 
@@ -1200,7 +1373,8 @@ begin
            a.max_quotes, a.quotes_used, a.max_devices,
            greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
            a.allowed_verticals, a.is_active, p_session_token, now(),
-           a.custom_plan_price_ngn, a.admin_notes
+           a.custom_plan_price_ngn, a.admin_notes,
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -1219,6 +1393,11 @@ returns table (
     rate_per_vertical_ngn double precision,
     rate_per_quote_ngn double precision,
     quotes_per_rate_unit integer,
+    rate_time_unit text,
+    rate_time_custom_days integer,
+    rate_time_amount_ngn double precision,
+    rate_quote_period text,
+    rate_quote_custom_days integer,
     updated_at timestamptz
 )
 language plpgsql
@@ -1241,6 +1420,11 @@ begin
            s.rate_per_vertical_ngn,
            s.rate_per_quote_ngn,
            s.quotes_per_rate_unit,
+           s.rate_time_unit,
+           s.rate_time_custom_days,
+           s.rate_time_amount_ngn,
+           s.rate_quote_period,
+           s.rate_quote_custom_days,
            s.updated_at
     from public.platform_subscription_settings s
     where s.id = 1;
@@ -1260,7 +1444,12 @@ create or replace function public.admin_update_subscription_settings(
     p_rate_per_day_ngn double precision default 0,
     p_rate_per_vertical_ngn double precision default 0,
     p_rate_per_quote_ngn double precision default 0,
-    p_quotes_per_rate_unit integer default 1
+    p_quotes_per_rate_unit integer default 1,
+    p_rate_time_unit text default 'PER_DAY',
+    p_rate_time_custom_days integer default 1,
+    p_rate_time_amount_ngn double precision default 0,
+    p_rate_quote_period text default 'ENTIRE_PLAN',
+    p_rate_quote_custom_days integer default 30
 )
 returns table (
     owner_contact_phone text,
@@ -1273,6 +1462,11 @@ returns table (
     rate_per_vertical_ngn double precision,
     rate_per_quote_ngn double precision,
     quotes_per_rate_unit integer,
+    rate_time_unit text,
+    rate_time_custom_days integer,
+    rate_time_amount_ngn double precision,
+    rate_quote_period text,
+    rate_quote_custom_days integer,
     updated_at timestamptz
 )
 language plpgsql
@@ -1280,6 +1474,14 @@ security definer
 set search_path = public, extensions
 as $$
 #variable_conflict use_column
+declare
+    v_clean_time_unit text;
+    v_clean_quote_period text;
+    v_safe_time_custom_days integer;
+    v_safe_quote_custom_days integer;
+    v_unit_days integer;
+    v_safe_time_amount double precision;
+    v_normalized_per_day double precision;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
@@ -1299,6 +1501,37 @@ begin
         raise exception 'Unauthorized: App Owner (Admin) access required.';
     end if;
 
+    v_clean_time_unit := case upper(trim(coalesce(p_rate_time_unit, 'PER_DAY')))
+        when 'PER_WEEK' then 'PER_WEEK'
+        when 'PER_MONTH' then 'PER_MONTH'
+        when 'PER_YEAR' then 'PER_YEAR'
+        when 'CUSTOM_DAYS' then 'CUSTOM_DAYS'
+        else 'PER_DAY'
+    end;
+    v_safe_time_custom_days := greatest(1, least(3650, coalesce(p_rate_time_custom_days, 1)));
+    v_unit_days := case v_clean_time_unit
+        when 'PER_WEEK' then 7
+        when 'PER_MONTH' then 30
+        when 'PER_YEAR' then 365
+        when 'CUSTOM_DAYS' then v_safe_time_custom_days
+        else 1
+    end;
+    v_clean_quote_period := case upper(trim(coalesce(p_rate_quote_period, 'ENTIRE_PLAN')))
+        when 'PER_WEEK' then 'PER_WEEK'
+        when 'PER_MONTH' then 'PER_MONTH'
+        when 'PER_YEAR' then 'PER_YEAR'
+        when 'CUSTOM_DAYS' then 'CUSTOM_DAYS'
+        else 'ENTIRE_PLAN'
+    end;
+    v_safe_quote_custom_days := greatest(1, least(3650, coalesce(p_rate_quote_custom_days, 30)));
+    v_safe_time_amount := greatest(0, coalesce(p_rate_time_amount_ngn, 0));
+    if v_safe_time_amount > 0 then
+        v_normalized_per_day := v_safe_time_amount / greatest(1, v_unit_days)::double precision;
+    else
+        v_normalized_per_day := greatest(0, coalesce(p_rate_per_day_ngn, 0));
+        v_safe_time_amount := v_normalized_per_day * v_unit_days::double precision;
+    end if;
+
     insert into public.platform_subscription_settings as s (
         id,
         owner_contact_phone,
@@ -1311,6 +1544,11 @@ begin
         rate_per_vertical_ngn,
         rate_per_quote_ngn,
         quotes_per_rate_unit,
+        rate_time_unit,
+        rate_time_custom_days,
+        rate_time_amount_ngn,
+        rate_quote_period,
+        rate_quote_custom_days,
         updated_at
     )
     values (
@@ -1321,10 +1559,15 @@ begin
         coalesce(trim(p_owner_account_number), ''),
         coalesce(trim(p_owner_account_name), ''),
         coalesce(trim(p_owner_payment_instructions), ''),
-        greatest(0, coalesce(p_rate_per_day_ngn, 0)),
+        v_normalized_per_day,
         greatest(0, coalesce(p_rate_per_vertical_ngn, 0)),
         greatest(0, coalesce(p_rate_per_quote_ngn, 0)),
         greatest(1, coalesce(p_quotes_per_rate_unit, 1)),
+        v_clean_time_unit,
+        v_safe_time_custom_days,
+        v_safe_time_amount,
+        v_clean_quote_period,
+        v_safe_quote_custom_days,
         now()
     )
     on conflict (id) do update
@@ -1338,6 +1581,11 @@ begin
         rate_per_vertical_ngn = excluded.rate_per_vertical_ngn,
         rate_per_quote_ngn = excluded.rate_per_quote_ngn,
         quotes_per_rate_unit = excluded.quotes_per_rate_unit,
+        rate_time_unit = excluded.rate_time_unit,
+        rate_time_custom_days = excluded.rate_time_custom_days,
+        rate_time_amount_ngn = excluded.rate_time_amount_ngn,
+        rate_quote_period = excluded.rate_quote_period,
+        rate_quote_custom_days = excluded.rate_quote_custom_days,
         updated_at = now();
 
     return query
@@ -1351,6 +1599,11 @@ begin
            s.rate_per_vertical_ngn,
            s.rate_per_quote_ngn,
            s.quotes_per_rate_unit,
+           s.rate_time_unit,
+           s.rate_time_custom_days,
+           s.rate_time_amount_ngn,
+           s.rate_quote_period,
+           s.rate_quote_custom_days,
            s.updated_at
     from public.platform_subscription_settings s
     where s.id = 1;
@@ -1364,13 +1617,13 @@ grant execute on function public.refresh_my_profile(uuid, text) to anon, authent
 grant execute on function public.update_my_branding(uuid, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.change_my_password(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
-grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text) to anon, authenticated;
+grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text, text, integer) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text, text, integer) to anon, authenticated;
 grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
 grant execute on function public.admin_revoke_user_devices(uuid, text, uuid) to anon, authenticated;
 grant execute on function public.increment_my_quote_usage(uuid, text, integer, text, text) to anon, authenticated;
 grant execute on function public.get_subscription_payment_settings() to anon, authenticated;
-grant execute on function public.admin_update_subscription_settings(uuid, text, text, text, text, text, text, text, double precision, double precision, double precision, integer) to anon, authenticated;
+grant execute on function public.admin_update_subscription_settings(uuid, text, text, text, text, text, text, text, double precision, double precision, double precision, integer, text, integer, double precision, text, integer) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

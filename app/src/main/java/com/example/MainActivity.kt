@@ -50,6 +50,7 @@ object Routes {
     const val PROFILE = "profile"
     const val QUOTE_BUILDER = "quote_builder"
     const val QUOTE_DETAIL = "quote_detail"
+    const val MERGE_QUOTATIONS = "merge_quotations"
 }
 
 class MainActivity : ComponentActivity() {
@@ -204,6 +205,7 @@ private fun AuthenticatedAppShell(
     val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
     val selectedQuote by quoteViewModel.selectedQuote.collectAsStateWithLifecycle()
     val generatedPdf by quoteViewModel.generatedPdf.collectAsStateWithLifecycle()
+    val mergedPdfFile by quoteViewModel.mergedPdfFile.collectAsStateWithLifecycle()
     val quoteToast by quoteViewModel.toastMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(quoteToast) {
@@ -346,6 +348,9 @@ private fun AuthenticatedAppShell(
                             onRefreshPaymentSettings = authViewModel::refreshSubscriptionSettings,
                             showWorkspaceDirectory = showWorkspaceDirectory,
                             onShowWorkspaceDirectoryChange = { showWorkspaceDirectory = it },
+                            onOpenMergeQuotations = {
+                                navController.navigate(Routes.MERGE_QUOTATIONS)
+                            },
                             onSyncPendingQuotes = authViewModel::refreshProfile,
                             onCycleThemeMode = onChangeThemeMode,
                             onCreateQuote = { trade, project, mode, workCategory ->
@@ -461,7 +466,9 @@ private fun AuthenticatedAppShell(
                                         quotesUsedOverride = payload.quotesUsedOverride,
                                         customPlanPriceNgn = payload.customPlanPriceNgn,
                                         clearCustomPlanPrice = payload.clearCustomPlanPrice,
-                                        adminNotes = payload.adminNotes
+                                        adminNotes = payload.adminNotes,
+                                        quoteLimitPeriod = payload.quoteLimitPeriod,
+                                        quoteLimitCustomDays = payload.quoteLimitCustomDays
                                     )
                                 },
                                 onUpdatePaymentSettings = authViewModel::updateSubscriptionSettings,
@@ -496,6 +503,43 @@ private fun AuthenticatedAppShell(
                             onUpdateBranding = authViewModel::updateMyBranding,
                             onChangePassword = authViewModel::changeMyPassword,
                             onLogout = authViewModel::logout
+                        )
+                    }
+
+                    composable(Routes.MERGE_QUOTATIONS) {
+                        MergeQuotationsScreen(
+                            session = session,
+                            quotations = quotations,
+                            mergedPdfFile = mergedPdfFile,
+                            onBack = { navController.popBackStack() },
+                            onPreviewMergedPdf = { orderedQuotes, title, notes, onReady ->
+                                quoteViewModel.generateMergedPdf(
+                                    context = context,
+                                    orderedQuotes = orderedQuotes,
+                                    mergedTitle = title,
+                                    mergedNotes = notes,
+                                    session = session,
+                                    onReady = onReady
+                                )
+                            },
+                            onSaveMergedPdf = { orderedQuotes, title, notes ->
+                                quoteViewModel.saveMergedPdfToDevice(
+                                    context = context,
+                                    orderedQuotes = orderedQuotes,
+                                    mergedTitle = title,
+                                    mergedNotes = notes,
+                                    session = session
+                                )
+                            },
+                            onPrintMergedPdf = { orderedQuotes, title, notes ->
+                                quoteViewModel.printMergedPdf(
+                                    context = context,
+                                    orderedQuotes = orderedQuotes,
+                                    mergedTitle = title,
+                                    mergedNotes = notes,
+                                    session = session
+                                )
+                            }
                         )
                     }
 

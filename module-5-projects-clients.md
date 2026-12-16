@@ -3,6 +3,7 @@
 ## 1. Scope & Ownership
 - **UI**:
   - `app/src/main/java/com/example/ui/screens/DashboardScreen.kt`
+  - `app/src/main/java/com/example/ui/screens/MergeQuotationsScreen.kt`
   - `app/src/main/java/com/example/ui/screens/ProjectAndClientDialogs.kt`
 - **Local DAOs & Utilities**:
   - `app/src/main/java/com/example/data/local/ProjectDao.kt`
@@ -31,6 +32,7 @@
 | 2026-12-13 | Routed Project and Client "Create Quote" shortcuts through `QuoteViewModel.startGuidedDraft(enabledTrades, project, customer)` so every draft entry point opens the seamless guided wizard with project/client/trade pre-filled | `QuoteViewModel.kt`, `MainActivity.kt` | Unify Project and Client shortcut flows with the guided quotation wizard | Worked |
 | 2026-12-14 | Gated `fab_new_quote` to `showWorkspaceDirectory == true` so Minimalist Home shows no overlapping floating button, added `nextProjectStatus` 4-state cycle (`PLANNING -> IN_PROGRESS -> ON_HOLD -> COMPLETED`), and wired `pendingOfflineSyncCount` + 1-tap `Sync` action on `DashboardScreen` banner | `DashboardScreen.kt`, `CommonComponents.kt`, `MainActivity.kt`, `AdminDashboardLogicTest.kt` | Eliminate duplicate Home draft affordance, close `ON_HOLD` project status cycle gap, and expose offline queue sync on Home | Worked |
 | 2026-12-14 | Removed dead `quickMode`/`quickCategory` remember state in `DashboardScreen` so Project/Client `+` shortcuts pass directly into the Guided Entry wizard without stale local classification flags | `DashboardScreen.kt` | Keep shortcut launches aligned with zero-repetition Guided Entry flow | Worked |
+| 2026-12-16 | Added 3rd home card (`merge_quotations_card` — "Merge Quotations") directly under Draft Quotation, routing to `MergeQuotationsScreen` with sorted/filtered saved quotes, circular numeric order badges (`1`, `2`, `3`...), Move Up/Down controls, live Consolidated Final Bill summary bar, and master PDF preview/print/save/share; updated Dashboard hero badge & `subscription_low_banner` to reflect `effectiveQuotesUsed` & `quoteLimitPeriod` | `DashboardScreen.kt`, `MergeQuotationsScreen.kt`, `QuoteViewModel.kt`, `MainActivity.kt` | Provide streamlined 1-tap multi-quote ordering and consolidated master final billing directly from the home landing page | Worked |
 
 ## 4. Protected Fixes
 - **Page Clamping Pagination**: `DashboardScreen` and `AdminUsersScreen` keep pagination controls interactive and clamp stale page numbers when filtered counts shrink.

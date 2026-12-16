@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.LimitPeriodType
+import com.example.data.local.RateTimeUnit
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.data.repository.AdminAccountFilter
@@ -44,7 +46,7 @@ import com.example.util.paginateItems
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AdminUsersScreen(
     session: UserSession,
@@ -63,7 +65,9 @@ fun AdminUsersScreen(
         maxDevices: Int,
         allowedVerticals: List<TradeType>,
         customPlanPriceNgn: Double?,
-        adminNotes: String
+        adminNotes: String,
+        quoteLimitPeriod: LimitPeriodType,
+        quoteLimitCustomDays: Int
     ) -> Unit,
     onUpdateSubscription: (AdminSubscriptionUpdatePayload) -> Unit,
     onUpdatePaymentSettings: (SubscriptionPaymentConfig) -> Unit = {},
@@ -242,7 +246,9 @@ fun AdminUsersScreen(
                                         businessAddress = user.businessAddress,
                                         customPlanPriceNgn = user.customPlanPriceNgn,
                                         clearCustomPlanPrice = false,
-                                        adminNotes = user.adminNotes
+                                        adminNotes = user.adminNotes,
+                                        quoteLimitPeriod = user.quoteLimitPeriod,
+                                        quoteLimitCustomDays = user.quoteLimitCustomDays
                                     )
                                 )
                             },
@@ -265,7 +271,9 @@ fun AdminUsersScreen(
                                         businessAddress = user.businessAddress,
                                         customPlanPriceNgn = user.customPlanPriceNgn,
                                         clearCustomPlanPrice = false,
-                                        adminNotes = user.adminNotes
+                                        adminNotes = user.adminNotes,
+                                        quoteLimitPeriod = user.quoteLimitPeriod,
+                                        quoteLimitCustomDays = user.quoteLimitCustomDays
                                     )
                                 )
                             },
@@ -382,10 +390,11 @@ fun AdminUsersScreen(
             paymentConfig = authUiState.paymentConfig,
             nowEpoch = nowEpoch,
             onDismiss = { showCreateDialog = false },
-            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes ->
+            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes, quoteLimitPeriod, quoteLimitCustomDays ->
                 onCreateUser(
                     email, password, fullName, bizName, phone, addr, role,
-                    endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes
+                    endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes,
+                    quoteLimitPeriod, quoteLimitCustomDays
                 )
                 showCreateDialog = false
             }
@@ -580,6 +589,7 @@ private fun AdminEmptyAccountsState(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OwnerPaymentAndRatesEditorCard(
     config: SubscriptionPaymentConfig,
@@ -593,8 +603,13 @@ private fun OwnerPaymentAndRatesEditorCard(
     var accountNumber by remember(config) { mutableStateOf(config.ownerAccountNumber) }
     var accountName by remember(config) { mutableStateOf(config.ownerAccountName) }
     var instructions by remember(config) { mutableStateOf(config.ownerPaymentInstructions) }
-    var rateDayText by remember(config) {
-        mutableStateOf(if (config.ratePerDayNgn > 0.0) Formatters.formatQty(config.ratePerDayNgn) else "")
+    var rateTimeUnit by remember(config) { mutableStateOf(config.rateTimeUnit) }
+    var rateTimeCustomDaysText by remember(config) {
+        mutableStateOf(config.rateTimeCustomDays.coerceIn(1, 3650).toString())
+    }
+    var rateTimeAmountText by remember(config) {
+        val initialAmt = config.effectiveTimeUnitAmountNgn()
+        mutableStateOf(if (initialAmt > 0.0) Formatters.formatQty(initialAmt) else "")
     }
     var rateVerticalText by remember(config) {
         mutableStateOf(if (config.ratePerVerticalNgn > 0.0) Formatters.formatQty(config.ratePerVerticalNgn) else "")
@@ -605,11 +620,22 @@ private fun OwnerPaymentAndRatesEditorCard(
     var quotesPerUnitText by remember(config) {
         mutableStateOf(config.quotesPerRateUnit.coerceAtLeast(1).toString())
     }
+    var rateQuotePeriod by remember(config) { mutableStateOf(config.rateQuotePeriod) }
+    var rateQuoteCustomDaysText by remember(config) {
+        mutableStateOf(config.rateQuoteCustomDays.coerceIn(1, 3650).toString())
+    }
+
+    val safeTimeCustomDays = rateTimeCustomDaysText.toIntOrNull()?.coerceIn(1, 3650) ?: 14
+    val safeQuoteCustomDays = rateQuoteCustomDaysText.toIntOrNull()?.coerceIn(1, 3650) ?: 30
 
     val previewConfig = remember(
-        contactPhone, whatsAppNumber, bankName, accountNumber, accountName,
-        instructions, rateDayText, rateVerticalText, rateQuoteText, quotesPerUnitText
+        contactPhone, whatsAppNumber, bankName, accountNumber, accountName, instructions,
+        rateTimeUnit, safeTimeCustomDays, rateTimeAmountText, rateVerticalText,
+        rateQuoteText, quotesPerUnitText, rateQuotePeriod, safeQuoteCustomDays
     ) {
+        val timeAmt = rateTimeAmountText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+        val unitDays = rateTimeUnit.unitDays(safeTimeCustomDays).coerceAtLeast(1)
+        val normalizedPerDay = if (timeAmt > 0.0) timeAmt / unitDays.toDouble() else 0.0
         SubscriptionPaymentConfig(
             ownerContactPhone = contactPhone.trim(),
             ownerWhatsAppNumber = whatsAppNumber.trim(),
@@ -617,10 +643,15 @@ private fun OwnerPaymentAndRatesEditorCard(
             ownerAccountNumber = accountNumber.trim(),
             ownerAccountName = accountName.trim(),
             ownerPaymentInstructions = instructions.trim(),
-            ratePerDayNgn = rateDayText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+            ratePerDayNgn = normalizedPerDay,
             ratePerVerticalNgn = rateVerticalText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
             ratePerQuoteNgn = rateQuoteText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
-            quotesPerRateUnit = quotesPerUnitText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            quotesPerRateUnit = quotesPerUnitText.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+            rateTimeUnit = rateTimeUnit,
+            rateTimeCustomDays = safeTimeCustomDays,
+            rateTimeAmountNgn = timeAmt,
+            rateQuotePeriod = rateQuotePeriod,
+            rateQuoteCustomDays = safeQuoteCustomDays
         )
     }
 
@@ -629,7 +660,9 @@ private fun OwnerPaymentAndRatesEditorCard(
             config = previewConfig,
             durationDays = 30,
             verticalCount = 3,
-            maxQuotes = 25
+            maxQuotes = 25,
+            quoteLimitPeriod = previewConfig.rateQuotePeriod,
+            quoteLimitCustomDays = previewConfig.rateQuoteCustomDays
         )
     }
 
@@ -753,15 +786,40 @@ private fun OwnerPaymentAndRatesEditorCard(
 
             HorizontalDivider()
 
-            Text("Subscription Rate Schedule (₦)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text("Time Access Rate Basis (Day / Week / Month / Year / Custom)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                RateTimeUnit.entries.forEach { unit ->
+                    FilterChip(
+                        selected = rateTimeUnit == unit,
+                        onClick = { rateTimeUnit = unit },
+                        label = { Text(unit.shortLabel) },
+                        modifier = Modifier.testTag("admin_rate_time_unit_${unit.name.lowercase()}")
+                    )
+                }
+            }
+            if (rateTimeUnit == RateTimeUnit.CUSTOM_DAYS) {
+                OutlinedTextField(
+                    value = rateTimeCustomDaysText,
+                    onValueChange = { raw -> rateTimeCustomDaysText = raw.filter { it.isDigit() }.take(4) },
+                    label = { Text("Custom Rate Duration (Days, 1–3650)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_rate_time_custom_days_input")
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
-                    value = rateDayText,
-                    onValueChange = { raw -> rateDayText = raw.filter { it.isDigit() || it == '.' } },
-                    label = { Text("Rate / Day (₦)") },
+                    value = rateTimeAmountText,
+                    onValueChange = { raw -> rateTimeAmountText = raw.filter { it.isDigit() || it == '.' } },
+                    label = { Text("Rate / ${rateTimeUnit.shortDisplay(safeTimeCustomDays)} (₦)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier
@@ -804,6 +862,13 @@ private fun OwnerPaymentAndRatesEditorCard(
                         .testTag("admin_rate_per_quote_input")
                 )
             }
+            QuoteLimitPeriodSelector(
+                selectedPeriod = rateQuotePeriod,
+                customDaysText = rateQuoteCustomDaysText,
+                onPeriodSelected = { rateQuotePeriod = it },
+                onCustomDaysTextChange = { raw -> rateQuoteCustomDaysText = raw.filter { it.isDigit() }.take(4) },
+                testTagPrefix = "admin_rate_quote_period"
+            )
 
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -815,13 +880,13 @@ private fun OwnerPaymentAndRatesEditorCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Sample Preview (30d + 3 Verticals + 25 Quotes)",
+                        text = "Sample Preview (30d + 3 Verticals + 25 Quotes ${rateQuotePeriod.displaySuffix(safeQuoteCustomDays)})",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Days ${Formatters.formatNaira(sample30DaysEstimate.daysCostNgn)} + Verticals ${Formatters.formatNaira(sample30DaysEstimate.verticalsCostNgn)} + Quotes ${Formatters.formatNaira(sample30DaysEstimate.quotesCostNgn)} = ${Formatters.formatNaira(sample30DaysEstimate.totalEstimatedNgn)}",
+                        text = "Time ${Formatters.formatNaira(sample30DaysEstimate.daysCostNgn)} (≈ ${Formatters.formatNaira(previewConfig.effectiveRatePerDayNgn())}/d) + Verticals ${Formatters.formatNaira(sample30DaysEstimate.verticalsCostNgn)} + Quotes ${Formatters.formatNaira(sample30DaysEstimate.quotesCostNgn)} = ${Formatters.formatNaira(sample30DaysEstimate.totalEstimatedNgn)}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold
                     )

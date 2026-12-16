@@ -2240,7 +2240,79 @@ class QuotationCalculatorTest {
         assertEquals(6, fullBlueprints.size + 2)
         assertEquals(6, laborBlueprints.size + 2)
     }
+
+    @Test
+    fun mergedQuoteTotalsAndTwoFaceFlyerCoverAllVerticalsAndContacts() {
+        val q1 = com.example.data.local.QuotationEntity(
+            id = 1L,
+            ownerUserId = "u1",
+            quoteNumber = "QR-101",
+            tradeType = TradeType.BLOCKWORK.name,
+            title = "Perimeter Fence",
+            scopeSummary = "Scope 1",
+            dimensionSummary = "20m",
+            clientName = "Chief Obi",
+            clientPhone = "0801",
+            clientAddress = "Lekki",
+            preparedByName = "Obi",
+            businessName = "Obi Works",
+            businessPhone = "0801",
+            businessAddress = "Lagos",
+            projectStartDateEpoch = startEpoch,
+            workerCount = 3,
+            materialsSubtotal = 200_000.0,
+            servicesSubtotal = 25_000.0,
+            damagesPlusTotal = 0.0,
+            damagesMinusTotal = 0.0,
+            laborFee = 80_000.0,
+            logisticsFee = 15_000.0,
+            grandTotal = 320_000.0
+        )
+        val q2 = com.example.data.local.QuotationEntity(
+            id = 2L,
+            ownerUserId = "u1",
+            quoteNumber = "QR-102",
+            tradeType = TradeType.ARCHITECTURE.name,
+            title = "Architectural Design",
+            scopeSummary = "Scope 2",
+            dimensionSummary = "300 sqm",
+            clientName = "Chief Obi",
+            clientPhone = "0801",
+            clientAddress = "Lekki",
+            preparedByName = "Obi",
+            businessName = "Obi Works",
+            businessPhone = "0801",
+            businessAddress = "Lagos",
+            projectStartDateEpoch = startEpoch,
+            workerCount = 2,
+            materialsSubtotal = 50_000.0,
+            servicesSubtotal = 100_000.0,
+            damagesPlusTotal = 0.0,
+            damagesMinusTotal = 0.0,
+            laborFee = 120_000.0,
+            logisticsFee = 10_000.0,
+            grandTotal = 280_000.0
+        )
+        val d1 = com.example.data.local.QuotationWithDetails(q1, emptyList(), emptyList(), null, null)
+        val d2 = com.example.data.local.QuotationWithDetails(q2, emptyList(), emptyList(), null, null)
+
+        val mergedTotals = com.example.pdf.QuotePdfGenerator.computeMergedQuoteTotals(listOf(d1, d2))
+        assertEquals(2, mergedTotals.quoteCount)
+        assertEquals(250_000.0, mergedTotals.totalMaterialsNgn, 0.01)
+        assertEquals(125_000.0, mergedTotals.totalServicesNgn, 0.01)
+        assertEquals(200_000.0, mergedTotals.totalWorkmanshipNgn, 0.01)
+        assertEquals(25_000.0, mergedTotals.totalLogisticsNgn, 0.01)
+        assertEquals(600_000.0, mergedTotals.grandTotalNgn, 0.01)
+
+        // Two-face Flyer coverage: all 25 unique verticals & required contact numbers
+        val groupedFlyerTrades = com.example.pdf.FlyerPdfGenerator.allGroupedVerticals().flatMap { it.trades }
+        assertEquals(TradeType.entries.size, groupedFlyerTrades.toSet().size)
+        assertEquals(25, groupedFlyerTrades.size)
+        assertEquals("07043979846", com.example.pdf.FlyerPdfGenerator.FLYER_WHATSAPP_NUMBER)
+        assertEquals("07019923947", com.example.pdf.FlyerPdfGenerator.FLYER_CALL_NUMBER)
+    }
 }
+
 
 
 

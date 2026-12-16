@@ -6,14 +6,17 @@ import android.os.SystemClock
 import android.util.Base64
 import com.example.data.local.AuthoritativeClockResult
 import com.example.data.local.DEFAULT_VERTICALS_CSV
+import com.example.data.local.LimitPeriodType
 import com.example.data.local.LocalAccountEntity
 import com.example.data.local.PlatformSettingsEntity
 import com.example.data.local.QuotationDao
+import com.example.data.local.RateTimeUnit
 import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SessionPreferences
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.data.local.parseAllowedVerticalsCsv
+import com.example.data.local.resolveEffectiveQuotesUsed
 import com.example.domain.model.TradeType
 import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
@@ -91,7 +94,10 @@ data class ManagedUserAccount(
     val allowedVerticals: List<String> = TradeType.entries.map { it.name },
     val isActive: Boolean,
     val customPlanPriceNgn: Double? = null,
-    val adminNotes: String = ""
+    val adminNotes: String = "",
+    val quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
+    val quoteLimitCustomDays: Int = 30,
+    val quoteWindowStartEpoch: Long = subscriptionStartEpoch
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
@@ -109,13 +115,26 @@ data class ManagedUserAccount(
         return matched.ifEmpty { TradeType.entries }
     }
 
+    fun effectiveQuotesUsed(now: Long = System.currentTimeMillis()): Int =
+        resolveEffectiveQuotesUsed(
+            rawQuotesUsed = quotesUsed,
+            storedWindowStartEpoch = quoteWindowStartEpoch,
+            period = quoteLimitPeriod,
+            customDays = quoteLimitCustomDays,
+            subscriptionStartEpoch = subscriptionStartEpoch,
+            subscriptionEndEpoch = subscriptionEndEpoch,
+            nowEpoch = now
+        )
+
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = !isAdmin && subscriptionEndEpoch <= now
 
-    fun isQuotaExhausted(): Boolean =
-        !isAdmin && (maxQuotes == 0 || (maxQuotes > 0 && quotesUsed >= maxQuotes))
+    fun isQuotaExhausted(now: Long = System.currentTimeMillis()): Boolean {
+        val used = effectiveQuotesUsed(now)
+        return !isAdmin && (maxQuotes == 0 || (maxQuotes > 0 && used >= maxQuotes))
+    }
 
-    fun remainingQuotes(): Int =
-        if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - quotesUsed).coerceAtLeast(0)
+    fun remainingQuotes(now: Long = System.currentTimeMillis()): Int =
+        if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - effectiveQuotesUsed(now)).coerceAtLeast(0)
 
     fun daysRemaining(now: Long = System.currentTimeMillis()): Long {
         if (isAdmin) return Long.MAX_VALUE
@@ -127,9 +146,18 @@ data class ManagedUserAccount(
         isAdmin -> AdminAccountStatus.OWNER
         !isActive -> AdminAccountStatus.SUSPENDED
         isExpired(now) -> AdminAccountStatus.EXPIRED
-        isQuotaExhausted() -> AdminAccountStatus.QUOTA_REACHED
+        isQuotaExhausted(now) -> AdminAccountStatus.QUOTA_REACHED
         daysRemaining(now) <= 7L -> AdminAccountStatus.EXPIRING_SOON
         else -> AdminAccountStatus.ACTIVE
+    }
+
+    fun quoteLimitSummary(now: Long = System.currentTimeMillis()): String {
+        val suffix = quoteLimitPeriod.displaySuffix(quoteLimitCustomDays)
+        return if (maxQuotes < 0) {
+            "Unlimited ($suffix)"
+        } else {
+            "${effectiveQuotesUsed(now)}/$maxQuotes $suffix"
+        }
     }
 }
 
@@ -290,25 +318,35 @@ data class SubscriptionRateEstimate(
     val daysCostNgn: Double,
     val verticalsCostNgn: Double,
     val quotesCostNgn: Double,
-    val totalEstimatedNgn: Double
+    val totalEstimatedNgn: Double,
+    val quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
+    val quoteLimitCustomDays: Int = 30
 )
 
 fun calculateSubscriptionRateEstimate(
     config: SubscriptionPaymentConfig,
     durationDays: Int,
     verticalCount: Int,
-    maxQuotes: Int
+    maxQuotes: Int,
+    quoteLimitPeriod: LimitPeriodType = config.rateQuotePeriod,
+    quoteLimitCustomDays: Int = config.rateQuoteCustomDays
 ): SubscriptionRateEstimate {
     val safeDays = durationDays.coerceAtLeast(0)
     val safeVerticals = verticalCount.coerceAtLeast(0)
     val safeUnit = config.quotesPerRateUnit.coerceAtLeast(1)
+    val safePeriodCustomDays = quoteLimitCustomDays.coerceIn(1, 3650)
+    val periodDays = quoteLimitPeriod.periodDays(safePeriodCustomDays)
     val unlimitedQuotes = maxQuotes < 0
     val quotePacks = if (unlimitedQuotes || maxQuotes <= 0) {
         0
+    } else if (quoteLimitPeriod != LimitPeriodType.ENTIRE_PLAN && periodDays > 0 && safeDays > 0) {
+        val cycles = ceil(safeDays.toDouble() / periodDays.toDouble()).toInt().coerceAtLeast(1)
+        val totalProjectedQuotes = maxQuotes.toLong() * cycles.toLong()
+        ceil(totalProjectedQuotes.toDouble() / safeUnit.toDouble()).toInt()
     } else {
         ceil(maxQuotes.toDouble() / safeUnit.toDouble()).toInt()
     }
-    val daysCost = safeDays * config.ratePerDayNgn.coerceAtLeast(0.0)
+    val daysCost = safeDays * config.effectiveRatePerDayNgn().coerceAtLeast(0.0)
     val verticalsCost = safeVerticals * config.ratePerVerticalNgn.coerceAtLeast(0.0)
     val quotesCost = quotePacks * config.ratePerQuoteNgn.coerceAtLeast(0.0)
     return SubscriptionRateEstimate(
@@ -321,7 +359,9 @@ fun calculateSubscriptionRateEstimate(
         daysCostNgn = daysCost,
         verticalsCostNgn = verticalsCost,
         quotesCostNgn = quotesCost,
-        totalEstimatedNgn = daysCost + verticalsCost + quotesCost
+        totalEstimatedNgn = daysCost + verticalsCost + quotesCost,
+        quoteLimitPeriod = quoteLimitPeriod,
+        quoteLimitCustomDays = safePeriodCustomDays
     )
 }
 
@@ -1112,7 +1152,9 @@ class AuthRepository(
         maxDevices: Int = 1,
         allowedVerticals: List<TradeType> = TradeType.entries,
         customPlanPriceNgn: Double? = null,
-        adminNotes: String = ""
+        adminNotes: String = "",
+        quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
+        quoteLimitCustomDays: Int = 30
     ): Result<ManagedUserAccount> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can create accounts."))
@@ -1126,6 +1168,7 @@ class AuthRepository(
         val normalizedMaxDevices = if (maxDevices < 0) -1 else maxDevices.coerceAtLeast(1)
         val safeCustomPrice = customPlanPriceNgn?.takeIf { it >= 0.0 }
         val cleanNotes = adminNotes.trim()
+        val safeCustomPeriodDays = quoteLimitCustomDays.coerceIn(1, 3650)
 
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
@@ -1146,7 +1189,9 @@ class AuthRepository(
                         allowedVerticals = cleanVerticalsCsv,
                         maxDevices = normalizedMaxDevices,
                         customPlanPriceNgn = safeCustomPrice,
-                        adminNotes = cleanNotes
+                        adminNotes = cleanNotes,
+                        quoteLimitPeriod = quoteLimitPeriod.name,
+                        quoteLimitCustomDays = safeCustomPeriodDays
                     )
                 )
                 var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
@@ -1178,13 +1223,17 @@ class AuthRepository(
                 if (resp.isSuccessful && created != null) {
                     val sessionSnap = created.toSession("SUPABASE").copy(
                         customPlanPriceNgn = created.customPlanPriceNgn ?: safeCustomPrice,
-                        adminNotes = created.adminNotes?.ifBlank { cleanNotes } ?: cleanNotes
+                        adminNotes = created.adminNotes?.ifBlank { cleanNotes } ?: cleanNotes,
+                        quoteLimitPeriod = if (!created.quoteLimitPeriod.isNullOrBlank()) LimitPeriodType.fromRaw(created.quoteLimitPeriod) else quoteLimitPeriod,
+                        quoteLimitCustomDays = if (created.quoteLimitCustomDays > 0) created.quoteLimitCustomDays else safeCustomPeriodDays
                     )
                     cacheLocalPasswordAccount(sessionSnap, password)
                     return Result.success(
                         created.toManagedAccount().copy(
                             customPlanPriceNgn = created.customPlanPriceNgn ?: safeCustomPrice,
-                            adminNotes = created.adminNotes?.ifBlank { cleanNotes } ?: cleanNotes
+                            adminNotes = created.adminNotes?.ifBlank { cleanNotes } ?: cleanNotes,
+                            quoteLimitPeriod = sessionSnap.quoteLimitPeriod,
+                            quoteLimitCustomDays = sessionSnap.quoteLimitCustomDays
                         )
                     )
                 }
@@ -1223,7 +1272,10 @@ class AuthRepository(
             allowedVerticals = cleanVerticalsCsv,
             isActive = true,
             customPlanPriceNgn = safeCustomPrice,
-            adminNotes = cleanNotes
+            adminNotes = cleanNotes,
+            quoteLimitPeriod = quoteLimitPeriod.name,
+            quoteLimitCustomDays = safeCustomPeriodDays,
+            quoteWindowStartEpoch = now
         )
         dao.upsertLocalAccount(entity)
         return Result.success(entity.toManagedAccount())
@@ -1246,7 +1298,9 @@ class AuthRepository(
         quotesUsedOverride: Int? = null,
         customPlanPriceNgn: Double? = null,
         clearCustomPlanPrice: Boolean = false,
-        adminNotes: String? = null
+        adminNotes: String? = null,
+        quoteLimitPeriod: LimitPeriodType? = null,
+        quoteLimitCustomDays: Int? = null
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
@@ -1266,6 +1320,7 @@ class AuthRepository(
         val safeQuotesUsedOverride = quotesUsedOverride?.coerceAtLeast(0)
         val safeCustomPrice = customPlanPriceNgn?.takeIf { it >= 0.0 }
         val cleanAdminNotes = adminNotes?.trim()
+        val safePeriodCustomDays = quoteLimitCustomDays?.coerceIn(1, 3650)
         val endIso = formatIsoUtc(newSubscriptionEndEpoch)
 
         val api = SupabaseClient.api
@@ -1290,7 +1345,9 @@ class AuthRepository(
                         quotesUsedOverride = safeQuotesUsedOverride,
                         customPlanPriceNgn = if (clearCustomPlanPrice) null else safeCustomPrice,
                         clearCustomPlanPrice = clearCustomPlanPrice,
-                        adminNotes = cleanAdminNotes
+                        adminNotes = cleanAdminNotes,
+                        quoteLimitPeriod = quoteLimitPeriod?.name,
+                        quoteLimitCustomDays = safePeriodCustomDays
                     )
                 )
                 var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
@@ -1331,13 +1388,14 @@ class AuthRepository(
                 return Result.failure(IllegalStateException("Network error updating subscription: ${e.message}"))
             }
         }
+        val nowEpoch = System.currentTimeMillis()
         dao.updateLocalSubscription(
             userId = targetUserId,
             newEndEpoch = newSubscriptionEndEpoch,
             maxQuotes = maxQuotes,
             isActive = isActive,
             allowedVerticals = cleanVerticalsCsv,
-            newStartEpoch = System.currentTimeMillis(),
+            newStartEpoch = nowEpoch,
             resetQuotesUsed = resetQuotesUsed,
             maxDevices = normalizedMaxDevices,
             role = safeRole,
@@ -1348,7 +1406,10 @@ class AuthRepository(
             quotesUsedOverride = safeQuotesUsedOverride,
             customPlanPriceNgn = if (clearCustomPlanPrice) null else safeCustomPrice,
             clearCustomPlanPrice = clearCustomPlanPrice,
-            adminNotes = cleanAdminNotes
+            adminNotes = cleanAdminNotes,
+            quoteLimitPeriod = quoteLimitPeriod?.name,
+            quoteLimitCustomDays = safePeriodCustomDays,
+            quoteWindowStartEpoch = if (resetQuotesUsed) nowEpoch else null
         )
         if (!isActive) {
             sessionPrefs.clearCachedSupabaseAuth(targetUserId)
@@ -1388,6 +1449,13 @@ class AuthRepository(
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update payment info and subscription rates."))
         }
+        val safeTimeCustomDays = config.rateTimeCustomDays.coerceIn(1, 3650)
+        val unitAmount = config.effectiveTimeUnitAmountNgn().coerceAtLeast(0.0)
+        val normalizedRatePerDay = if (unitAmount > 0.0) {
+            unitAmount / config.rateTimeUnit.unitDays(safeTimeCustomDays).toDouble()
+        } else {
+            config.ratePerDayNgn.coerceAtLeast(0.0)
+        }
         val normalized = config.copy(
             ownerContactPhone = config.ownerContactPhone.trim(),
             ownerWhatsAppNumber = config.ownerWhatsAppNumber.trim(),
@@ -1395,16 +1463,19 @@ class AuthRepository(
             ownerAccountNumber = config.ownerAccountNumber.trim(),
             ownerAccountName = config.ownerAccountName.trim(),
             ownerPaymentInstructions = config.ownerPaymentInstructions.trim(),
-            ratePerDayNgn = config.ratePerDayNgn.coerceAtLeast(0.0),
+            ratePerDayNgn = normalizedRatePerDay,
             ratePerVerticalNgn = config.ratePerVerticalNgn.coerceAtLeast(0.0),
             ratePerQuoteNgn = config.ratePerQuoteNgn.coerceAtLeast(0.0),
             quotesPerRateUnit = config.quotesPerRateUnit.coerceAtLeast(1),
+            rateTimeCustomDays = safeTimeCustomDays,
+            rateTimeAmountNgn = unitAmount,
+            rateQuoteCustomDays = config.rateQuoteCustomDays.coerceIn(1, 3650),
             updatedAtEpoch = System.currentTimeMillis()
         )
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
-                val resp = api.adminUpdateSubscriptionSettings(
+                var resp = api.adminUpdateSubscriptionSettings(
                     AdminUpdateSubscriptionSettingsRpcRequest(
                         adminId = currentSession.userId,
                         sessionToken = currentSession.sessionToken,
@@ -1417,25 +1488,59 @@ class AuthRepository(
                         ratePerDayNgn = normalized.ratePerDayNgn,
                         ratePerVerticalNgn = normalized.ratePerVerticalNgn,
                         ratePerQuoteNgn = normalized.ratePerQuoteNgn,
-                        quotesPerRateUnit = normalized.quotesPerRateUnit
+                        quotesPerRateUnit = normalized.quotesPerRateUnit,
+                        rateTimeUnit = normalized.rateTimeUnit.name,
+                        rateTimeCustomDays = normalized.rateTimeCustomDays,
+                        rateTimeAmountNgn = normalized.rateTimeAmountNgn,
+                        rateQuotePeriod = normalized.rateQuotePeriod.name,
+                        rateQuoteCustomDays = normalized.rateQuoteCustomDays
                     )
                 )
+                var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
+                var errCode = resp.code()
+
+                if (!resp.isSuccessful && isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                    resp = api.adminUpdateSubscriptionSettingsWithParams(
+                        mapOf(
+                            "p_admin_id" to currentSession.userId,
+                            "p_session_token" to currentSession.sessionToken,
+                            "p_owner_contact_phone" to normalized.ownerContactPhone,
+                            "p_owner_whatsapp_number" to normalized.ownerWhatsAppNumber,
+                            "p_owner_bank_name" to normalized.ownerBankName,
+                            "p_owner_account_number" to normalized.ownerAccountNumber,
+                            "p_owner_account_name" to normalized.ownerAccountName,
+                            "p_owner_payment_instructions" to normalized.ownerPaymentInstructions,
+                            "p_rate_per_day_ngn" to normalized.ratePerDayNgn,
+                            "p_rate_per_vertical_ngn" to normalized.ratePerVerticalNgn,
+                            "p_rate_per_quote_ngn" to normalized.ratePerQuoteNgn,
+                            "p_quotes_per_rate_unit" to normalized.quotesPerRateUnit
+                        )
+                    )
+                    errCode = resp.code()
+                    rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
+                }
+
                 val updatedDto = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && updatedDto != null) {
-                    val savedConfig = updatedDto.toConfig()
+                    val savedConfig = updatedDto.toConfig().copy(
+                        rateTimeUnit = normalized.rateTimeUnit,
+                        rateTimeCustomDays = normalized.rateTimeCustomDays,
+                        rateTimeAmountNgn = normalized.rateTimeAmountNgn,
+                        rateQuotePeriod = normalized.rateQuotePeriod,
+                        rateQuoteCustomDays = normalized.rateQuoteCustomDays
+                    )
                     sessionPrefs.saveSubscriptionPaymentConfig(savedConfig)
                     dao.upsertPlatformSettings(savedConfig.toEntity())
                     return Result.success(savedConfig)
                 }
-                val rawErr = resp.errorBody()?.string()
-                if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
                     return Result.failure(
                         IllegalStateException(
                             "Supabase RPC admin_update_subscription_settings not found. Run supabase/schema.sql in your Supabase SQL Editor."
                         )
                     )
                 }
-                val err = parseSupabaseError(rawErr) ?: "Could not save Owner & Rate settings (${resp.code()})"
+                val err = parseSupabaseError(rawErr) ?: "Could not save Owner & Rate settings ($errCode)"
                 return Result.failure(IllegalStateException(err))
             } catch (e: Exception) {
                 return Result.failure(IllegalStateException("Network error saving Owner & Rate settings: ${e.message}"))
@@ -1571,7 +1676,10 @@ class AuthRepository(
                 allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive,
                 customPlanPriceNgn = session.customPlanPriceNgn,
-                adminNotes = session.adminNotes
+                adminNotes = session.adminNotes,
+                quoteLimitPeriod = session.quoteLimitPeriod.name,
+                quoteLimitCustomDays = session.quoteLimitCustomDays.coerceIn(1, 3650),
+                quoteWindowStartEpoch = session.quoteWindowStartEpoch
             )
         )
     }
@@ -1617,7 +1725,10 @@ class AuthRepository(
                 allowedVerticals = session.allowedVerticals.joinToString(",").ifBlank { DEFAULT_VERTICALS_CSV },
                 isActive = session.isActive,
                 customPlanPriceNgn = session.customPlanPriceNgn,
-                adminNotes = session.adminNotes
+                adminNotes = session.adminNotes,
+                quoteLimitPeriod = session.quoteLimitPeriod.name,
+                quoteLimitCustomDays = session.quoteLimitCustomDays.coerceIn(1, 3650),
+                quoteWindowStartEpoch = session.quoteWindowStartEpoch
             )
         )
     }
@@ -1671,6 +1782,7 @@ class AuthRepository(
 
     private fun SupabaseUserDto.toSession(authSource: String): UserSession {
         val now = System.currentTimeMillis()
+        val subStart = parseIsoUtc(subscriptionStartIso) ?: now
         return UserSession(
             userId = id,
             email = email,
@@ -1679,7 +1791,7 @@ class AuthRepository(
             businessPhone = businessPhone.orEmpty(),
             businessAddress = businessAddress.orEmpty(),
             role = role,
-            subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
+            subscriptionStartEpoch = subStart,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
             quotesUsed = quotesUsed,
@@ -1691,12 +1803,16 @@ class AuthRepository(
             authSource = authSource,
             lastSyncedEpoch = now,
             customPlanPriceNgn = customPlanPriceNgn,
-            adminNotes = adminNotes.orEmpty()
+            adminNotes = adminNotes.orEmpty(),
+            quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
+            quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
+            quoteWindowStartEpoch = parseIsoUtc(quoteWindowStartIso) ?: subStart
         )
     }
 
     private fun SupabaseUserDto.toManagedAccount(): ManagedUserAccount {
         val now = System.currentTimeMillis()
+        val subStart = parseIsoUtc(subscriptionStartIso) ?: now
         return ManagedUserAccount(
             id = id,
             email = email,
@@ -1705,7 +1821,7 @@ class AuthRepository(
             businessPhone = businessPhone.orEmpty(),
             businessAddress = businessAddress.orEmpty(),
             role = role,
-            subscriptionStartEpoch = parseIsoUtc(subscriptionStartIso) ?: now,
+            subscriptionStartEpoch = subStart,
             subscriptionEndEpoch = parseIsoUtc(subscriptionEndIso) ?: now,
             maxQuotes = maxQuotes,
             quotesUsed = quotesUsed,
@@ -1714,7 +1830,10 @@ class AuthRepository(
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             customPlanPriceNgn = customPlanPriceNgn,
-            adminNotes = adminNotes.orEmpty()
+            adminNotes = adminNotes.orEmpty(),
+            quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
+            quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
+            quoteWindowStartEpoch = parseIsoUtc(quoteWindowStartIso) ?: subStart
         )
     }
 
@@ -1739,7 +1858,10 @@ class AuthRepository(
             authSource = authSource,
             lastSyncedEpoch = System.currentTimeMillis(),
             customPlanPriceNgn = customPlanPriceNgn,
-            adminNotes = adminNotes
+            adminNotes = adminNotes,
+            quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
+            quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
+            quoteWindowStartEpoch = quoteWindowStartEpoch
         )
     }
 
@@ -1761,11 +1883,18 @@ class AuthRepository(
             allowedVerticals = parseAllowedVerticalsCsv(allowedVerticals),
             isActive = isActive,
             customPlanPriceNgn = customPlanPriceNgn,
-            adminNotes = adminNotes
+            adminNotes = adminNotes,
+            quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
+            quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
+            quoteWindowStartEpoch = quoteWindowStartEpoch
         )
     }
 
     private fun PlatformSubscriptionSettingsDto.toConfig(): SubscriptionPaymentConfig {
+        val unit = RateTimeUnit.fromRaw(rateTimeUnit)
+        val unitCustom = rateTimeCustomDays.coerceIn(1, 3650)
+        val cleanPerDay = ratePerDayNgn.coerceAtLeast(0.0)
+        val unitAmount = if (rateTimeAmountNgn > 0.0) rateTimeAmountNgn else cleanPerDay * unit.unitDays(unitCustom)
         return SubscriptionPaymentConfig(
             ownerContactPhone = ownerContactPhone.orEmpty().trim(),
             ownerWhatsAppNumber = ownerWhatsAppNumber.orEmpty().trim(),
@@ -1773,15 +1902,23 @@ class AuthRepository(
             ownerAccountNumber = ownerAccountNumber.orEmpty().trim(),
             ownerAccountName = ownerAccountName.orEmpty().trim(),
             ownerPaymentInstructions = ownerPaymentInstructions.orEmpty().trim(),
-            ratePerDayNgn = ratePerDayNgn.coerceAtLeast(0.0),
+            ratePerDayNgn = cleanPerDay,
             ratePerVerticalNgn = ratePerVerticalNgn.coerceAtLeast(0.0),
             ratePerQuoteNgn = ratePerQuoteNgn.coerceAtLeast(0.0),
             quotesPerRateUnit = quotesPerRateUnit.coerceAtLeast(1),
-            updatedAtEpoch = parseIsoUtc(updatedAtIso) ?: System.currentTimeMillis()
+            updatedAtEpoch = parseIsoUtc(updatedAtIso) ?: System.currentTimeMillis(),
+            rateTimeUnit = unit,
+            rateTimeCustomDays = unitCustom,
+            rateTimeAmountNgn = unitAmount,
+            rateQuotePeriod = LimitPeriodType.fromRaw(rateQuotePeriod),
+            rateQuoteCustomDays = rateQuoteCustomDays.coerceIn(1, 3650)
         )
     }
 
     private fun PlatformSettingsEntity.toConfig(): SubscriptionPaymentConfig {
+        val unit = RateTimeUnit.fromRaw(rateTimeUnit)
+        val unitCustom = rateTimeCustomDays.coerceIn(1, 3650)
+        val unitAmount = if (rateTimeAmountNgn > 0.0) rateTimeAmountNgn else ratePerDayNgn * unit.unitDays(unitCustom)
         return SubscriptionPaymentConfig(
             ownerContactPhone = ownerContactPhone,
             ownerWhatsAppNumber = ownerWhatsAppNumber,
@@ -1793,11 +1930,19 @@ class AuthRepository(
             ratePerVerticalNgn = ratePerVerticalNgn,
             ratePerQuoteNgn = ratePerQuoteNgn,
             quotesPerRateUnit = quotesPerRateUnit.coerceAtLeast(1),
-            updatedAtEpoch = updatedAtEpoch
+            updatedAtEpoch = updatedAtEpoch,
+            rateTimeUnit = unit,
+            rateTimeCustomDays = unitCustom,
+            rateTimeAmountNgn = unitAmount,
+            rateQuotePeriod = LimitPeriodType.fromRaw(rateQuotePeriod),
+            rateQuoteCustomDays = rateQuoteCustomDays.coerceIn(1, 3650)
         )
     }
 
     private fun SubscriptionPaymentConfig.toEntity(): PlatformSettingsEntity {
+        val safeTimeCustom = rateTimeCustomDays.coerceIn(1, 3650)
+        val safeUnitAmount = effectiveTimeUnitAmountNgn().coerceAtLeast(0.0)
+        val safePerDay = effectiveRatePerDayNgn().coerceAtLeast(0.0)
         return PlatformSettingsEntity(
             id = 1,
             ownerContactPhone = ownerContactPhone,
@@ -1806,11 +1951,16 @@ class AuthRepository(
             ownerAccountNumber = ownerAccountNumber,
             ownerAccountName = ownerAccountName,
             ownerPaymentInstructions = ownerPaymentInstructions,
-            ratePerDayNgn = ratePerDayNgn.coerceAtLeast(0.0),
+            ratePerDayNgn = safePerDay,
             ratePerVerticalNgn = ratePerVerticalNgn.coerceAtLeast(0.0),
             ratePerQuoteNgn = ratePerQuoteNgn.coerceAtLeast(0.0),
             quotesPerRateUnit = quotesPerRateUnit.coerceAtLeast(1),
-            updatedAtEpoch = if (updatedAtEpoch > 0L) updatedAtEpoch else System.currentTimeMillis()
+            updatedAtEpoch = if (updatedAtEpoch > 0L) updatedAtEpoch else System.currentTimeMillis(),
+            rateTimeUnit = rateTimeUnit.name,
+            rateTimeCustomDays = safeTimeCustom,
+            rateTimeAmountNgn = safeUnitAmount,
+            rateQuotePeriod = rateQuotePeriod.name,
+            rateQuoteCustomDays = rateQuoteCustomDays.coerceIn(1, 3650)
         )
     }
 

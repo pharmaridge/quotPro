@@ -158,6 +158,131 @@ fun upsertRememberedAccountHint(
     return (listOf(normalized) + remaining).take(maxItems.coerceAtLeast(1))
 }
 
+enum class LimitPeriodType(
+    val label: String,
+    val shortLabel: String,
+    val fixedDays: Int
+) {
+    ENTIRE_PLAN("Entire Plan", "Per Plan", 0),
+    PER_WEEK("Per Week (7 days)", "Per Week", 7),
+    PER_MONTH("Per Month (30 days)", "Per Month", 30),
+    PER_YEAR("Per Year (365 days)", "Per Year", 365),
+    CUSTOM_DAYS("Custom Duration", "Custom Days", 30);
+
+    fun periodDays(customDays: Int): Int = when (this) {
+        ENTIRE_PLAN -> 0
+        CUSTOM_DAYS -> customDays.coerceIn(1, 3650)
+        else -> fixedDays
+    }
+
+    fun shortChipLabel(customDays: Int = 30): String = when (this) {
+        CUSTOM_DAYS -> "Per ${customDays.coerceIn(1, 3650)}d"
+        else -> shortLabel
+    }
+
+    fun displaySuffix(customDays: Int = 30): String = when (this) {
+        ENTIRE_PLAN -> "per plan"
+        PER_WEEK -> "per week"
+        PER_MONTH -> "per month"
+        PER_YEAR -> "per year"
+        CUSTOM_DAYS -> "per ${customDays.coerceIn(1, 3650)}d"
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): LimitPeriodType {
+            val clean = raw?.trim()?.uppercase().orEmpty()
+            return entries.find { it.name == clean } ?: ENTIRE_PLAN
+        }
+    }
+}
+
+enum class RateTimeUnit(
+    val label: String,
+    val shortLabel: String,
+    val fixedDays: Int
+) {
+    PER_DAY("Per Day", "Day", 1),
+    PER_WEEK("Per Week (7d)", "Week", 7),
+    PER_MONTH("Per Month (30d)", "Month", 30),
+    PER_YEAR("Per Year (365d)", "Year", 365),
+    CUSTOM_DAYS("Custom Duration", "Custom", 1);
+
+    fun unitDays(customDays: Int): Int = when (this) {
+        CUSTOM_DAYS -> customDays.coerceIn(1, 3650)
+        else -> fixedDays
+    }
+
+    fun shortDisplay(customDays: Int = 1): String = when (this) {
+        CUSTOM_DAYS -> "${customDays.coerceIn(1, 3650)}d"
+        else -> shortLabel
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): RateTimeUnit {
+            val clean = raw?.trim()?.uppercase().orEmpty()
+            return entries.find { it.name == clean } ?: PER_DAY
+        }
+    }
+}
+
+data class LimitWindowBounds(
+    val windowStartEpoch: Long,
+    val windowEndEpoch: Long,
+    val periodDays: Int,
+    val isRecurring: Boolean
+)
+
+fun computeLimitWindowBounds(
+    period: LimitPeriodType,
+    customDays: Int,
+    subscriptionStartEpoch: Long,
+    subscriptionEndEpoch: Long,
+    nowEpoch: Long = System.currentTimeMillis()
+): LimitWindowBounds {
+    val periodDays = period.periodDays(customDays)
+    if (period == LimitPeriodType.ENTIRE_PLAN || periodDays <= 0) {
+        return LimitWindowBounds(
+            windowStartEpoch = subscriptionStartEpoch,
+            windowEndEpoch = subscriptionEndEpoch,
+            periodDays = 0,
+            isRecurring = false
+        )
+    }
+    val windowMs = periodDays.toLong() * 86_400_000L
+    val anchor = if (subscriptionStartEpoch > 0L) minOf(subscriptionStartEpoch, nowEpoch) else nowEpoch
+    val elapsed = (nowEpoch - anchor).coerceAtLeast(0L)
+    val index = elapsed / windowMs
+    val winStart = anchor + index * windowMs
+    val winEnd = if (subscriptionEndEpoch > winStart) minOf(subscriptionEndEpoch, winStart + windowMs) else winStart + windowMs
+    return LimitWindowBounds(
+        windowStartEpoch = winStart,
+        windowEndEpoch = winEnd,
+        periodDays = periodDays,
+        isRecurring = true
+    )
+}
+
+fun resolveEffectiveQuotesUsed(
+    rawQuotesUsed: Int,
+    storedWindowStartEpoch: Long,
+    period: LimitPeriodType,
+    customDays: Int,
+    subscriptionStartEpoch: Long,
+    subscriptionEndEpoch: Long,
+    nowEpoch: Long = System.currentTimeMillis()
+): Int {
+    val cleanRaw = rawQuotesUsed.coerceAtLeast(0)
+    if (period == LimitPeriodType.ENTIRE_PLAN) return cleanRaw
+    val bounds = computeLimitWindowBounds(
+        period = period,
+        customDays = customDays,
+        subscriptionStartEpoch = subscriptionStartEpoch,
+        subscriptionEndEpoch = subscriptionEndEpoch,
+        nowEpoch = nowEpoch
+    )
+    return if (storedWindowStartEpoch in 1L until bounds.windowStartEpoch) 0 else cleanRaw
+}
+
 data class SubscriptionPaymentConfig(
     val ownerContactPhone: String = "",
     val ownerWhatsAppNumber: String = "",
@@ -169,8 +294,24 @@ data class SubscriptionPaymentConfig(
     val ratePerVerticalNgn: Double = 0.0,
     val ratePerQuoteNgn: Double = 0.0,
     val quotesPerRateUnit: Int = 1,
-    val updatedAtEpoch: Long = 0L
+    val updatedAtEpoch: Long = 0L,
+    val rateTimeUnit: RateTimeUnit = RateTimeUnit.PER_DAY,
+    val rateTimeCustomDays: Int = 1,
+    val rateTimeAmountNgn: Double = 0.0,
+    val rateQuotePeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
+    val rateQuoteCustomDays: Int = 30
 ) {
+    fun effectiveTimeUnitAmountNgn(): Double = when {
+        rateTimeAmountNgn > 0.0 -> rateTimeAmountNgn
+        ratePerDayNgn > 0.0 -> ratePerDayNgn * rateTimeUnit.unitDays(rateTimeCustomDays)
+        else -> 0.0
+    }
+
+    fun effectiveRatePerDayNgn(): Double = when {
+        rateTimeAmountNgn > 0.0 -> rateTimeAmountNgn / rateTimeUnit.unitDays(rateTimeCustomDays).toDouble()
+        else -> ratePerDayNgn.coerceAtLeast(0.0)
+    }
+
     fun hasContactInfo(): Boolean =
         ownerContactPhone.isNotBlank() || ownerWhatsAppNumber.isNotBlank()
 
@@ -178,7 +319,7 @@ data class SubscriptionPaymentConfig(
         ownerBankName.isNotBlank() || ownerAccountNumber.isNotBlank() || ownerAccountName.isNotBlank()
 
     fun hasRatesConfigured(): Boolean =
-        ratePerDayNgn > 0.0 || ratePerVerticalNgn > 0.0 || ratePerQuoteNgn > 0.0
+        ratePerDayNgn > 0.0 || rateTimeAmountNgn > 0.0 || ratePerVerticalNgn > 0.0 || ratePerQuoteNgn > 0.0
 
     fun hasAnyPublicInfo(): Boolean =
         hasContactInfo() || hasBankInfo() || ownerPaymentInstructions.isNotBlank() || hasRatesConfigured()
@@ -204,7 +345,10 @@ data class UserSession(
     val authSource: String, // "SUPABASE" or "LOCAL_OFFLINE"
     val lastSyncedEpoch: Long,
     val customPlanPriceNgn: Double? = null,
-    val adminNotes: String = ""
+    val adminNotes: String = "",
+    val quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
+    val quoteLimitCustomDays: Int = 30,
+    val quoteWindowStartEpoch: Long = subscriptionStartEpoch
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
@@ -224,6 +368,26 @@ data class UserSession(
 
     fun supportsTrade(trade: TradeType): Boolean = trade in enabledTrades()
 
+    fun activeLimitWindow(nowEpoch: Long = System.currentTimeMillis()): LimitWindowBounds =
+        computeLimitWindowBounds(
+            period = quoteLimitPeriod,
+            customDays = quoteLimitCustomDays,
+            subscriptionStartEpoch = subscriptionStartEpoch,
+            subscriptionEndEpoch = subscriptionEndEpoch,
+            nowEpoch = nowEpoch
+        )
+
+    fun effectiveQuotesUsed(nowEpoch: Long = System.currentTimeMillis()): Int =
+        resolveEffectiveQuotesUsed(
+            rawQuotesUsed = quotesUsed,
+            storedWindowStartEpoch = quoteWindowStartEpoch,
+            period = quoteLimitPeriod,
+            customDays = quoteLimitCustomDays,
+            subscriptionStartEpoch = subscriptionStartEpoch,
+            subscriptionEndEpoch = subscriptionEndEpoch,
+            nowEpoch = nowEpoch
+        )
+
     fun blockReason(
         nowEpoch: Long = System.currentTimeMillis(),
         clockTampered: Boolean = false
@@ -232,7 +396,8 @@ data class UserSession(
         if (isAdmin) return SubscriptionBlockReason.NONE
         if (clockTampered) return SubscriptionBlockReason.CLOCK_TAMPERED
         if (subscriptionEndEpoch <= nowEpoch) return SubscriptionBlockReason.DAYS_EXPIRED
-        if (maxQuotes == 0 || (maxQuotes > 0 && quotesUsed >= maxQuotes)) {
+        val usedInWindow = effectiveQuotesUsed(nowEpoch)
+        if (maxQuotes == 0 || (maxQuotes > 0 && usedInWindow >= maxQuotes)) {
             return SubscriptionBlockReason.QUOTA_REACHED
         }
         return SubscriptionBlockReason.NONE
@@ -243,24 +408,40 @@ data class UserSession(
         clockTampered: Boolean = false
     ): Boolean = blockReason(nowEpoch, clockTampered) == SubscriptionBlockReason.NONE
 
-    fun remainingQuotes(): Int =
-        if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - quotesUsed).coerceAtLeast(0)
+    fun remainingQuotes(nowEpoch: Long = System.currentTimeMillis()): Int =
+        if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - effectiveQuotesUsed(nowEpoch)).coerceAtLeast(0)
 
-    fun offlineBufferLimit(pendingOfflineCount: Int = 0): Int {
+    fun offlineBufferLimit(
+        pendingOfflineCount: Int = 0,
+        nowEpoch: Long = System.currentTimeMillis()
+    ): Int {
         if (isAdmin || maxQuotes < 0) return Int.MAX_VALUE
-        val serverRemainingAtSync = (remainingQuotes() + pendingOfflineCount.coerceAtLeast(0))
+        val serverRemainingAtSync = (remainingQuotes(nowEpoch) + pendingOfflineCount.coerceAtLeast(0))
             .coerceAtMost(maxQuotes)
         return serverRemainingAtSync / activeDevicesCount.coerceAtLeast(1)
     }
 
-    fun hasRemainingQuoteCapacity(currentQuoteCount: Int = quotesUsed): Boolean {
+    fun hasRemainingQuoteCapacity(
+        currentQuoteCount: Int? = null,
+        nowEpoch: Long = System.currentTimeMillis()
+    ): Boolean {
         if (isAdmin || maxQuotes < 0) return true
-        return currentQuoteCount < maxQuotes
+        val effectiveUsed = currentQuoteCount ?: effectiveQuotesUsed(nowEpoch)
+        return effectiveUsed < maxQuotes
     }
 
     fun daysRemaining(nowEpoch: Long = System.currentTimeMillis()): Long {
         val diff = subscriptionEndEpoch - nowEpoch
         return if (diff <= 0L) 0L else (diff / (1000L * 60L * 60L * 24L)) + 1L
+    }
+
+    fun quoteLimitSummary(nowEpoch: Long = System.currentTimeMillis()): String {
+        val suffix = quoteLimitPeriod.displaySuffix(quoteLimitCustomDays)
+        return if (maxQuotes < 0) {
+            "Unlimited ($suffix)"
+        } else {
+            "${effectiveQuotesUsed(nowEpoch)}/$maxQuotes $suffix"
+        }
     }
 }
 
@@ -308,6 +489,14 @@ class SessionPreferences(private val context: Context) {
         val RATE_PER_QUOTE_NGN = doublePreferencesKey("rate_per_quote_ngn")
         val QUOTES_PER_RATE_UNIT = intPreferencesKey("quotes_per_rate_unit")
         val SETTINGS_UPDATED_AT = longPreferencesKey("settings_updated_at")
+        val QUOTE_LIMIT_PERIOD = stringPreferencesKey("quote_limit_period")
+        val QUOTE_LIMIT_CUSTOM_DAYS = intPreferencesKey("quote_limit_custom_days")
+        val QUOTE_WINDOW_START_EPOCH = longPreferencesKey("quote_window_start_epoch")
+        val RATE_TIME_UNIT = stringPreferencesKey("rate_time_unit")
+        val RATE_TIME_CUSTOM_DAYS = intPreferencesKey("rate_time_custom_days")
+        val RATE_TIME_AMOUNT_NGN = doublePreferencesKey("rate_time_amount_ngn")
+        val RATE_QUOTE_PERIOD = stringPreferencesKey("rate_quote_period")
+        val RATE_QUOTE_CUSTOM_DAYS = intPreferencesKey("rate_quote_custom_days")
     }
 
     private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
@@ -432,11 +621,18 @@ class SessionPreferences(private val context: Context) {
             authSource = prefs[Keys.AUTH_SOURCE] ?: "LOCAL_OFFLINE",
             lastSyncedEpoch = prefs[Keys.LAST_SYNCED] ?: 0L,
             customPlanPriceNgn = if (prefs[Keys.HAS_CUSTOM_PLAN_PRICE] == true) prefs[Keys.CUSTOM_PLAN_PRICE_NGN] else null,
-            adminNotes = prefs[Keys.ADMIN_NOTES].orEmpty()
+            adminNotes = prefs[Keys.ADMIN_NOTES].orEmpty(),
+            quoteLimitPeriod = LimitPeriodType.fromRaw(prefs[Keys.QUOTE_LIMIT_PERIOD]),
+            quoteLimitCustomDays = (prefs[Keys.QUOTE_LIMIT_CUSTOM_DAYS] ?: 30).coerceIn(1, 3650),
+            quoteWindowStartEpoch = prefs[Keys.QUOTE_WINDOW_START_EPOCH] ?: (prefs[Keys.SUB_START] ?: 0L)
         )
     }
 
     val subscriptionPaymentConfigFlow: Flow<SubscriptionPaymentConfig> = context.sessionDataStore.data.map { prefs ->
+        val ratePerDay = prefs[Keys.RATE_PER_DAY_NGN] ?: 0.0
+        val unit = RateTimeUnit.fromRaw(prefs[Keys.RATE_TIME_UNIT])
+        val unitCustomDays = (prefs[Keys.RATE_TIME_CUSTOM_DAYS] ?: 1).coerceIn(1, 3650)
+        val amount = prefs[Keys.RATE_TIME_AMOUNT_NGN] ?: if (ratePerDay > 0.0) ratePerDay * unit.unitDays(unitCustomDays) else 0.0
         SubscriptionPaymentConfig(
             ownerContactPhone = prefs[Keys.OWNER_CONTACT_PHONE].orEmpty(),
             ownerWhatsAppNumber = prefs[Keys.OWNER_WHATSAPP_NUMBER].orEmpty(),
@@ -444,15 +640,27 @@ class SessionPreferences(private val context: Context) {
             ownerAccountNumber = prefs[Keys.OWNER_ACCOUNT_NUMBER].orEmpty(),
             ownerAccountName = prefs[Keys.OWNER_ACCOUNT_NAME].orEmpty(),
             ownerPaymentInstructions = prefs[Keys.OWNER_PAYMENT_INSTRUCTIONS].orEmpty(),
-            ratePerDayNgn = prefs[Keys.RATE_PER_DAY_NGN] ?: 0.0,
+            ratePerDayNgn = ratePerDay,
             ratePerVerticalNgn = prefs[Keys.RATE_PER_VERTICAL_NGN] ?: 0.0,
             ratePerQuoteNgn = prefs[Keys.RATE_PER_QUOTE_NGN] ?: 0.0,
             quotesPerRateUnit = (prefs[Keys.QUOTES_PER_RATE_UNIT] ?: 1).coerceAtLeast(1),
-            updatedAtEpoch = prefs[Keys.SETTINGS_UPDATED_AT] ?: 0L
+            updatedAtEpoch = prefs[Keys.SETTINGS_UPDATED_AT] ?: 0L,
+            rateTimeUnit = unit,
+            rateTimeCustomDays = unitCustomDays,
+            rateTimeAmountNgn = amount,
+            rateQuotePeriod = LimitPeriodType.fromRaw(prefs[Keys.RATE_QUOTE_PERIOD]),
+            rateQuoteCustomDays = (prefs[Keys.RATE_QUOTE_CUSTOM_DAYS] ?: 30).coerceIn(1, 3650)
         )
     }
 
     suspend fun saveSubscriptionPaymentConfig(config: SubscriptionPaymentConfig) {
+        val cleanCustomDays = config.rateTimeCustomDays.coerceIn(1, 3650)
+        val unitAmount = config.effectiveTimeUnitAmountNgn().coerceAtLeast(0.0)
+        val normalizedPerDay = if (unitAmount > 0.0) {
+            unitAmount / config.rateTimeUnit.unitDays(cleanCustomDays).toDouble()
+        } else {
+            config.ratePerDayNgn.coerceAtLeast(0.0)
+        }
         context.sessionDataStore.edit { prefs ->
             prefs[Keys.OWNER_CONTACT_PHONE] = config.ownerContactPhone.trim()
             prefs[Keys.OWNER_WHATSAPP_NUMBER] = config.ownerWhatsAppNumber.trim()
@@ -460,11 +668,16 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.OWNER_ACCOUNT_NUMBER] = config.ownerAccountNumber.trim()
             prefs[Keys.OWNER_ACCOUNT_NAME] = config.ownerAccountName.trim()
             prefs[Keys.OWNER_PAYMENT_INSTRUCTIONS] = config.ownerPaymentInstructions.trim()
-            prefs[Keys.RATE_PER_DAY_NGN] = config.ratePerDayNgn.coerceAtLeast(0.0)
+            prefs[Keys.RATE_PER_DAY_NGN] = normalizedPerDay
             prefs[Keys.RATE_PER_VERTICAL_NGN] = config.ratePerVerticalNgn.coerceAtLeast(0.0)
             prefs[Keys.RATE_PER_QUOTE_NGN] = config.ratePerQuoteNgn.coerceAtLeast(0.0)
             prefs[Keys.QUOTES_PER_RATE_UNIT] = config.quotesPerRateUnit.coerceAtLeast(1)
             prefs[Keys.SETTINGS_UPDATED_AT] = config.updatedAtEpoch
+            prefs[Keys.RATE_TIME_UNIT] = config.rateTimeUnit.name
+            prefs[Keys.RATE_TIME_CUSTOM_DAYS] = cleanCustomDays
+            prefs[Keys.RATE_TIME_AMOUNT_NGN] = unitAmount
+            prefs[Keys.RATE_QUOTE_PERIOD] = config.rateQuotePeriod.name
+            prefs[Keys.RATE_QUOTE_CUSTOM_DAYS] = config.rateQuoteCustomDays.coerceIn(1, 3650)
         }
     }
 
@@ -512,6 +725,9 @@ class SessionPreferences(private val context: Context) {
                 prefs.remove(Keys.CUSTOM_PLAN_PRICE_NGN)
             }
             prefs[Keys.ADMIN_NOTES] = session.adminNotes
+            prefs[Keys.QUOTE_LIMIT_PERIOD] = session.quoteLimitPeriod.name
+            prefs[Keys.QUOTE_LIMIT_CUSTOM_DAYS] = session.quoteLimitCustomDays.coerceIn(1, 3650)
+            prefs[Keys.QUOTE_WINDOW_START_EPOCH] = session.quoteWindowStartEpoch
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
             prefs.remove(Keys.FORCED_LOGOUT_REASON)
         }
@@ -585,6 +801,9 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.CUSTOM_PLAN_PRICE_NGN)
             prefs.remove(Keys.HAS_CUSTOM_PLAN_PRICE)
             prefs.remove(Keys.ADMIN_NOTES)
+            prefs.remove(Keys.QUOTE_LIMIT_PERIOD)
+            prefs.remove(Keys.QUOTE_LIMIT_CUSTOM_DAYS)
+            prefs.remove(Keys.QUOTE_WINDOW_START_EPOCH)
         }
     }
 }

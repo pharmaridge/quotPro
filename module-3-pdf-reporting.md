@@ -3,10 +3,13 @@
 ## 1. Scope & Ownership
 - **PDF & Print Engines**:
   - `app/src/main/java/com/example/pdf/QuotePdfGenerator.kt`
+  - `app/src/main/java/com/example/pdf/FlyerPdfGenerator.kt`
   - `app/src/main/java/com/example/pdf/QuotationPdfPrintService.kt`
 - **UI**:
   - `app/src/main/java/com/example/ui/screens/QuoteDetailScreen.kt`
+  - `app/src/main/java/com/example/ui/screens/MergeQuotationsScreen.kt`
   - `app/src/main/java/com/example/ui/components/QuoteLineItemDialogs.kt`
+  - `app/src/main/java/com/example/ui/components/PdfPreviewComponents.kt`
 - **Formatting & FileProvider**:
   - `app/src/main/java/com/example/util/Formatters.kt`
   - `app/src/main/res/xml/file_paths.xml`
@@ -37,6 +40,7 @@
 | 2026-12-11 | Updated `QuotePdfGenerator` & `QuoteDetailScreen` via `QuotationRepository.parseQuoteClassification` to display Two-Level Supply + Category (`Materials + Labor • Construction/Maintenance` or `Labor • Construction/Maintenance`), client-supplied labels in Labor-Only Maintenance/Construction, while keeping bold white-on-black `FINAL GRAND TOTAL` | `QuotePdfGenerator.kt`, `QuoteDetailScreen.kt`, `QuotationRepository.kt` | Ensure saved/revised quotes and exported A4 PDFs stay consistent across Two-Level modes and legacy Maintenance rows | Worked |
 | 2026-12-12 | Updated `QuotePdfGenerator.drawFinancialSummary` grand total banner to crisp **bold black ink (`#000000`) on pure white (`#FFFFFF`) background** (`2.2f` black border), added stitched PNG export (`renderPdfToStitchedPngFile`), zero-permission `MediaStore` save (`saveExportToDevicePublicFolder` to Downloads/Pictures), and `QuoteDetailScreen` Print / Save PDF / Save PNG / Share PDF / Share PNG bottom sheet & preview dialog buttons | `QuotePdfGenerator.kt`, `QuoteViewModel.kt`, `QuoteDetailScreen.kt`, `MainActivity.kt` | Ensure final payable figure prints sharply in black ink on white paper and users can save, print, or share both multi-page PDF and high-res PNG | Worked |
 | 2026-12-15 | Removed the Save/Share as PNG export flow (`renderPdfToStitchedPngFile`, `generatedPng`, `generatePngForSelected`, `savePngToDevice`, and Save/Share PNG buttons) while keeping PDF Preview, Save PDF, Share PDF, Open, and Print intact | `QuotePdfGenerator.kt`, `QuoteDetailScreen.kt`, `QuoteViewModel.kt`, `MainActivity.kt` | Streamline quotation export directly around multi-page A4 PDF preview, print, save, and share | Worked |
+| 2026-12-16 | Added sequential multi-quote `generateMergedPdf` + `computeMergedQuoteTotals` (`CONSOLIDATED FINAL BILL`) and minimal-color two-face executive A4 flyer `FlyerPdfGenerator.generateFlyerPdf` covering all 25 TradeType verticals, flexibility/advantages, 6-step guide, flexible plan periods, and WhatsApp `07043979846` / Call `07019923947` via shared `PdfPreviewDialog` & `AppFlyerActionCard` | `QuotePdfGenerator.kt`, `FlyerPdfGenerator.kt`, `PdfPreviewComponents.kt`, `MergeQuotationsScreen.kt`, `ProfileSettingsScreen.kt`, `AuthScreens.kt`, `QuoteViewModel.kt`, `MainActivity.kt`, `QuotationCalculatorTest.kt` | Enable ordered master multi-quote billing PDFs and give owners/artisans a clean 2-face monochrome marketing/onboarding PDF flyer | Worked |
 
 ## 4. Protected Fixes
 - **Monochrome Stage-Above-Table PDF Layout**: Stage summaries stay outside line-item tables, every stage prints its distinct total plus grand final total, and zero `[]` characters appear anywhere in the generated PDF.

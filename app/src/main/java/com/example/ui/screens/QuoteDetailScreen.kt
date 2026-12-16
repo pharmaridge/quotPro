@@ -49,11 +49,10 @@ import com.example.ui.components.AddCustomLineItemDialog
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.EditLineItemFlexibleDialog
 import com.example.ui.components.PaymentTermsPresetStrip
+import com.example.ui.components.PdfPreviewDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.util.Formatters
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -903,6 +902,7 @@ fun QuoteDetailScreen(
     if (showPdfPreview && generatedPdf != null) {
         PdfPreviewDialog(
             pdfFile = generatedPdf,
+            title = "Branded PDF Preview",
             onDismiss = { showPdfPreview = false },
             onSavePdf = onSavePdf,
             onSharePdf = {
@@ -921,7 +921,8 @@ fun QuoteDetailScreen(
                     val shareIntent = QuotePdfGenerator.createShareIntent(context, generatedPdf, "Quotation")
                     context.startActivity(android.content.Intent.createChooser(shareIntent, "Open PDF With"))
                 }
-            }
+            },
+            onPrintPdf = onPrintPdf
         )
     }
 
@@ -1520,142 +1521,6 @@ private fun SummaryRow(label: String, value: String) {
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun PdfPreviewDialog(
-    pdfFile: File,
-    onDismiss: () -> Unit,
-    onSavePdf: () -> Unit,
-    onSharePdf: () -> Unit,
-    onOpenExternal: () -> Unit
-) {
-    var pages by remember(pdfFile) { mutableStateOf<List<Bitmap>>(emptyList()) }
-
-    LaunchedEffect(pdfFile) {
-        pages = withContext(Dispatchers.IO) {
-            val bitmaps = mutableListOf<Bitmap>()
-            try {
-                ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        for (i in 0 until renderer.pageCount) {
-                            renderer.openPage(i).use { page ->
-                                val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
-                                bmp.eraseColor(android.graphics.Color.WHITE)
-                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                bitmaps.add(bmp)
-                            }
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-            bitmaps
-        }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.88f)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Branded PDF Preview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
-                        Icon(Icons.Default.Close, contentDescription = "Close preview")
-                    }
-                }
-                HorizontalDivider()
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .background(Color(0xFFE2E0D8)),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (pages.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(260.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    } else {
-                        itemsIndexed(pages) { index, bmp ->
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "Page ${index + 1} of ${pages.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF334155)
-                                )
-                                Card(elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = "PDF page ${index + 1} of ${pages.size}",
-                                        contentScale = ContentScale.FillWidth,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onSavePdf,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Save PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenExternal,
-                        modifier = Modifier
-                            .weight(0.9f)
-                            .minimumInteractiveComponentSize()
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Open", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Button(
-                        onClick = onSharePdf,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Share PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
     }
 }
 

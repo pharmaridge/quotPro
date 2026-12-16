@@ -64,4 +64,9 @@ interface SupabaseApi {
     suspend fun adminUpdateSubscriptionSettings(
         @Body request: AdminUpdateSubscriptionSettingsRpcRequest
     ): Response<List<PlatformSubscriptionSettingsDto>>
+
+    @POST("rest/v1/rpc/admin_update_subscription_settings")
+    suspend fun adminUpdateSubscriptionSettingsWithParams(
+        @Body params: Map<String, @JvmSuppressWildcards Any?>
+    ): Response<List<PlatformSubscriptionSettingsDto>>
 }
