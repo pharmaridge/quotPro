@@ -36,6 +36,7 @@ import com.example.data.repository.QuotationRepository
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
+import com.example.pdf.PdfStylePreset
 import com.example.pdf.QuotePdfGenerator
 import com.example.ui.screens.*
 import com.example.ui.theme.QuoteRidgeTheme
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by sessionPrefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
+            val pdfStylePreset by sessionPrefs.pdfStylePresetFlow.collectAsStateWithLifecycle(initialValue = PdfStylePreset.CLASSIC_SLATE)
             val appScope = rememberCoroutineScope()
 
             QuoteRidgeTheme(themeMode = themeMode) {
@@ -159,9 +161,11 @@ class MainActivity : ComponentActivity() {
                             nowEpoch = nowEpoch,
                             isClockTampered = isClockTampered,
                             themeMode = themeMode,
+                            pdfStylePreset = pdfStylePreset,
                             pendingOpenQuoteId = pendingOpenQuoteId,
                             onConsumedPendingOpenQuote = { pendingOpenQuoteId = null },
                             onChangeThemeMode = { mode -> appScope.launch { sessionPrefs.setThemeMode(mode) } },
+                            onChangePdfStylePreset = { style -> appScope.launch { sessionPrefs.setPdfStylePreset(style) } },
                             authViewModel = authViewModel,
                             quoteViewModel = quoteViewModel
                         )
@@ -185,9 +189,11 @@ private fun AuthenticatedAppShell(
     nowEpoch: Long,
     isClockTampered: Boolean,
     themeMode: AppThemeMode,
+    pdfStylePreset: PdfStylePreset,
     pendingOpenQuoteId: Long?,
     onConsumedPendingOpenQuote: () -> Unit,
     onChangeThemeMode: (AppThemeMode) -> Unit,
+    onChangePdfStylePreset: (PdfStylePreset) -> Unit,
     authViewModel: AuthViewModel,
     quoteViewModel: QuoteViewModel
 ) {
@@ -484,12 +490,14 @@ private fun AuthenticatedAppShell(
                             session = session,
                             nowEpoch = nowEpoch,
                             themeMode = themeMode,
+                            pdfStylePreset = pdfStylePreset,
                             quoteCount = quotations.size,
                             isSupabaseConfigured = authUiState.isSupabaseConfigured,
                             isSyncing = authUiState.isLoading || authUiState.isUpdatingPaymentSettings,
                             pendingOfflineSyncCount = authUiState.pendingOfflineSyncCount,
                             paymentConfig = authUiState.paymentConfig,
                             onChangeThemeMode = onChangeThemeMode,
+                            onChangePdfStylePreset = onChangePdfStylePreset,
                             onSyncProfile = authViewModel::refreshProfile,
                             onRefreshPaymentSettings = authViewModel::refreshSubscriptionSettings,
                             onOpenAdminOwnerSettings = if (session.isAdmin) {
@@ -507,10 +515,16 @@ private fun AuthenticatedAppShell(
                     }
 
                     composable(Routes.MERGE_QUOTATIONS) {
+                        var activeMergeStyle by remember(pdfStylePreset) { mutableStateOf(pdfStylePreset) }
                         MergeQuotationsScreen(
                             session = session,
                             quotations = quotations,
                             mergedPdfFile = mergedPdfFile,
+                            pdfStylePreset = activeMergeStyle,
+                            onChangePdfStylePreset = { style ->
+                                activeMergeStyle = style
+                                onChangePdfStylePreset(style)
+                            },
                             onBack = { navController.popBackStack() },
                             onPreviewMergedPdf = { orderedQuotes, title, notes, onReady ->
                                 quoteViewModel.generateMergedPdf(
@@ -519,6 +533,7 @@ private fun AuthenticatedAppShell(
                                     mergedTitle = title,
                                     mergedNotes = notes,
                                     session = session,
+                                    pdfStyle = activeMergeStyle,
                                     onReady = onReady
                                 )
                             },
@@ -528,7 +543,8 @@ private fun AuthenticatedAppShell(
                                     orderedQuotes = orderedQuotes,
                                     mergedTitle = title,
                                     mergedNotes = notes,
-                                    session = session
+                                    session = session,
+                                    pdfStyle = activeMergeStyle
                                 )
                             },
                             onPrintMergedPdf = { orderedQuotes, title, notes ->
@@ -537,7 +553,8 @@ private fun AuthenticatedAppShell(
                                     orderedQuotes = orderedQuotes,
                                     mergedTitle = title,
                                     mergedNotes = notes,
-                                    session = session
+                                    session = session,
+                                    pdfStyle = activeMergeStyle
                                 )
                             }
                         )
@@ -583,6 +600,7 @@ private fun AuthenticatedAppShell(
                             onResetLineItem = quoteViewModel::resetLineItemOverride,
                             onRestoreExcludedItems = quoteViewModel::restoreAllExcludedItems,
                             onRecalculateFromMeasurements = quoteViewModel::recalculateFromMeasurements,
+                            onApplyTotalLength = quoteViewModel::applyTotalLengthToActiveTrade,
                             onQuickCreateCustomer = { name, phone, email, company, address, notes ->
                                 quoteViewModel.saveCustomerQuickInBuilder(
                                     ownerUserId = session.userId,
@@ -690,8 +708,13 @@ private fun AuthenticatedAppShell(
                                     navController.navigate(Routes.QUOTE_BUILDER)
                                 }
                             },
-                            onGeneratePdf = { quoteViewModel.generatePdfForSelected(context, session) },
-                            onPrintPdf = { quoteViewModel.printSelectedQuote(context, session) },
+                            onGeneratePdf = { quoteViewModel.generatePdfForSelected(context, session, pdfStylePreset) },
+                            onPrintPdf = { quoteViewModel.printSelectedQuote(context, session, pdfStylePreset) },
+                            pdfStylePreset = pdfStylePreset,
+                            onChangePdfStylePreset = { newStyle ->
+                                onChangePdfStylePreset(newStyle)
+                                quoteViewModel.generatePdfForSelected(context, session, newStyle)
+                            },
                             onEditInBuilder = { details ->
                                 if (quoteViewModel.openSavedQuoteForEdit(details, session, nowEpoch, isClockTampered)) {
                                     navController.navigate(Routes.QUOTE_BUILDER)
@@ -746,9 +769,9 @@ private fun AuthenticatedAppShell(
                                 )
                             },
                             onUpdateStageDetails = quoteViewModel::updateSavedStageDetails,
-                            onSavePdf = { quoteViewModel.savePdfToDevice(context, session) },
+                            onSavePdf = { quoteViewModel.savePdfToDevice(context, session, pdfStylePreset) },
                             onSharePdf = {
-                                quoteViewModel.generatePdfForSelected(context, session) { pdf ->
+                                quoteViewModel.generatePdfForSelected(context, session, pdfStylePreset) { pdf ->
                                     val shareIntent = QuotePdfGenerator.createShareIntent(
                                         context,
                                         pdf,

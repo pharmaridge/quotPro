@@ -60,6 +60,7 @@ import com.example.domain.model.TradeType
 import com.example.ui.components.AddCustomLineItemDialog
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.EditLineItemFlexibleDialog
+import com.example.ui.components.FlexibleLengthCalculatorCard
 import com.example.ui.components.PaymentTermsPresetStrip
 import com.example.ui.components.QuickSiteServiceDialog
 import com.example.ui.components.StatusPill
@@ -92,6 +93,7 @@ fun QuoteBuilderScreen(
     onResetLineItem: (LineItemDraft) -> Unit = {},
     onRestoreExcludedItems: () -> Unit = {},
     onRecalculateFromMeasurements: () -> Unit = {},
+    onApplyTotalLength: () -> Unit = {},
     onQuickCreateCustomer: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
     onQuickCreateProject: (String, String, TradeType, String, Long?, Long) -> Unit = { _, _, _, _, _, _ -> },
     onQuickAddService: (String, TradeType, String, String, Double, Int, Double) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -448,6 +450,50 @@ fun QuoteBuilderScreen(
                         }
                     }
 
+                    // Compact Step-by-Step Progress Header for both Auto & Manual Calculate
+                    val progressFraction = ((safeStepIndex + 1).toFloat() / steps.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "STEP ${safeStepIndex + 1} OF ${steps.size} • ${if (isManualMode) "MANUAL" else "AUTO"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = state.selectedTrade.shortTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                        Text(
+                            text = activeStep.headline,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = activeStep.helperText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     when (activeStep) {
                         AutoGuideStep.EXECUTION_MODE -> BuilderExecutionModeCard(
                             executionMode = state.executionMode,
@@ -477,12 +523,22 @@ fun QuoteBuilderScreen(
                             onUpdateState = onUpdateState
                         )
 
-                        AutoGuideStep.MEASUREMENTS_AND_PHASES -> BuilderAutoTradeStepCard(
-                            state = state,
-                            subTabFilter = 1,
-                            isMaintenance = false,
-                            onUpdateState = onUpdateState
-                        )
+                        AutoGuideStep.MEASUREMENTS_AND_PHASES -> {
+                            FlexibleLengthCalculatorCard(
+                                entries = state.lengthTakeoffEntries,
+                                tradeShortTitle = state.selectedTrade.shortTitle,
+                                onEntriesChange = { updated ->
+                                    onUpdateState { it.copy(lengthTakeoffEntries = updated) }
+                                },
+                                onApplyToTrade = onApplyTotalLength
+                            )
+                            BuilderAutoTradeStepCard(
+                                state = state,
+                                subTabFilter = 1,
+                                isMaintenance = false,
+                                onUpdateState = onUpdateState
+                            )
+                        }
 
                         AutoGuideStep.FAULTS_AND_SCOPE -> BuilderAutoTradeStepCard(
                             state = state,
@@ -995,42 +1051,13 @@ private fun BuilderAutoTradeStepCard(
         ) {
             Text(
                 text = when {
-                    isMaintenance -> "${state.selectedTrade.shortTitle} Maintenance & Faults"
-                    subTabFilter == 0 -> "${state.selectedTrade.shortTitle} • Market Grade & Specs"
-                    else -> "${state.selectedTrade.shortTitle} • Measurements & Scope"
+                    isMaintenance -> "${state.selectedTrade.shortTitle} Maintenance & Repairs"
+                    subTabFilter == 0 -> "${state.selectedTrade.shortTitle} • Quality & Materials"
+                    else -> "${state.selectedTrade.shortTitle} • Sizes & Scope"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            if (isMaintenance || subTabFilter == 0) {
-                Text(
-                    text = "Quotation Detail Level (Artisan / Engineer)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PractitionerTier.entries.forEach { tier ->
-                        FilterChip(
-                            selected = state.practitionerTier == tier,
-                            onClick = { onUpdateState { it.copy(practitionerTier = tier) } },
-                            label = { Text(tier.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("tier_${tier.name.lowercase()}")
-                        )
-                    }
-                }
-                Text(
-                    text = state.practitionerTier.siteNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                HorizontalDivider()
-            }
             if (isMaintenance) {
                 MaintenanceConfigSection(
                     tradeType = state.selectedTrade,

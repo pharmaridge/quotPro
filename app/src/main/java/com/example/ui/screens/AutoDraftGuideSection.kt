@@ -37,59 +37,59 @@ enum class AutoGuideStep(
 ) {
     EXECUTION_MODE(
         headline = "Materials & Labor",
-        helperText = "Choose whether you are quoting Materials + Labor or Labor only."
+        helperText = "Tap whether this quote covers Materials + Labor or Labor only."
     ),
     WORK_CATEGORY(
         headline = "Fresh Work or Maintenance?",
-        helperText = "Choose whether this is brand-new work or maintenance/repair."
+        helperText = "Pick brand-new work or repair / maintenance work."
     ),
     CLIENT_SITE(
         headline = "Client & Job Details",
-        helperText = "Pick a saved client or type the client name and site address below."
+        helperText = "Choose a saved client or type their name and job site."
     ),
     SPECS_AND_GRADE(
-        headline = "Choose quality & materials",
-        helperText = "Pick the market grade, brand, or approach for this job."
+        headline = "Quality & Materials",
+        helperText = "Pick the trade option and material type for this job."
     ),
     MEASUREMENTS_AND_PHASES(
-        headline = "Enter sizes & work stages",
-        helperText = "Select the work phases and enter site measurements."
+        headline = "Enter Lengths & Sizes",
+        helperText = "Add dimensions in any unit to calculate total length automatically."
     ),
     FAULTS_AND_SCOPE(
-        headline = "Pick repair jobs & parts",
-        helperText = "Select the fault checks and repair tasks needed on site."
+        headline = "Select Repair Tasks",
+        helperText = "Check every repair or servicing task needed on site."
     ),
     CREW_SERVICES_TERMS(
-        headline = "Workers, workmanship & terms",
+        headline = "Workmanship, Transport & Terms",
         helperText = "Set workers, workmanship pay, transport fee, and payment note."
     ),
     REVIEW_AND_SAVE(
-        headline = "Check price & save quotation",
-        helperText = "Review totals, edit any item or stage, then save your quote."
+        headline = "Check Total & Save",
+        helperText = "Confirm the items and total price, then save your quote."
     ),
     MANUAL_WORKMANSHIP(
-        headline = "Workers & Workmanship",
-        helperText = "Set workers on site and enter workmanship rows."
+        headline = "Step 1: Workmanship",
+        helperText = "Set worker count and add simple workmanship rows."
     ),
     MANUAL_MATERIALS(
-        headline = "Materials & Supplies",
-        helperText = "Add materials or pick saved market rates row by row."
+        headline = "Step 2: Materials",
+        helperText = "Add material rows or tap saved market rates."
     ),
     MANUAL_SERVICES(
-        headline = "Site Services & Extras",
-        helperText = "Add equipment hire, testing, supervision, or site visits."
+        headline = "Step 3: Site Services",
+        helperText = "Add extras like tool hire, testing, or supervision."
     ),
     MANUAL_ADJUSTMENTS(
-        headline = "Wastage & Deductions",
-        helperText = "Add buffer allowances (+) or client discounts (-)."
+        headline = "Step 4: Buffers & Discounts",
+        helperText = "Add wastage allowances (+) or discounts (-)."
     ),
     MANUAL_TRANSPORT_TERMS(
-        headline = "Transport, Schedule & Terms",
-        helperText = "Set delivery fee, stage days, and payment terms."
+        headline = "Step 5: Transport & Terms",
+        helperText = "Set delivery fee, work days, and payment terms."
     ),
     MANUAL_REVIEW_SAVE(
-        headline = "Review & Save Quotation",
-        helperText = "Verify all subtotals before saving this quotation."
+        headline = "Review & Save Quote",
+        helperText = "Check every subtotal before saving this quotation."
     )
 }
 
@@ -141,11 +141,11 @@ fun autoNextButtonLabel(steps: List<AutoGuideStep>, currentIndex: Int): String {
         AutoGuideStep.EXECUTION_MODE -> "Next"
         AutoGuideStep.WORK_CATEGORY -> "Next: Work Type"
         AutoGuideStep.CLIENT_SITE -> "Next: Client Details"
-        AutoGuideStep.SPECS_AND_GRADE -> "Next: Grade"
-        AutoGuideStep.MEASUREMENTS_AND_PHASES -> "Next: Sizes"
-        AutoGuideStep.FAULTS_AND_SCOPE -> "Next: Faults"
+        AutoGuideStep.SPECS_AND_GRADE -> "Next: Materials"
+        AutoGuideStep.MEASUREMENTS_AND_PHASES -> "Next: Lengths"
+        AutoGuideStep.FAULTS_AND_SCOPE -> "Next: Repairs"
         AutoGuideStep.CREW_SERVICES_TERMS -> "Next: Workmanship"
-        AutoGuideStep.REVIEW_AND_SAVE -> "Check Price"
+        AutoGuideStep.REVIEW_AND_SAVE -> "Check Total"
         AutoGuideStep.MANUAL_WORKMANSHIP -> "Next: Workmanship"
         AutoGuideStep.MANUAL_MATERIALS -> "Next: Materials"
         AutoGuideStep.MANUAL_SERVICES -> "Next: Services"

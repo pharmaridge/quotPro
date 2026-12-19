@@ -2163,10 +2163,10 @@ class QuotationCalculatorTest {
         )
         assertEquals("Next: Work Type", autoNextButtonLabel(constructionSteps, 0))
         assertEquals("Next: Client Details", autoNextButtonLabel(constructionSteps, 1))
-        assertEquals("Next: Grade", autoNextButtonLabel(constructionSteps, 2))
-        assertEquals("Next: Sizes", autoNextButtonLabel(constructionSteps, 3))
+        assertEquals("Next: Materials", autoNextButtonLabel(constructionSteps, 2))
+        assertEquals("Next: Lengths", autoNextButtonLabel(constructionSteps, 3))
         assertEquals("Next: Workmanship", autoNextButtonLabel(constructionSteps, 4))
-        assertEquals("Check Price", autoNextButtonLabel(constructionSteps, 5))
+        assertEquals("Check Total", autoNextButtonLabel(constructionSteps, 5))
         assertEquals("Save Quotation", autoNextButtonLabel(constructionSteps, 6))
 
         val laborConstructionSteps = autoGuideStepsFor(
@@ -2194,7 +2194,7 @@ class QuotationCalculatorTest {
         )
         assertEquals("Next: Work Type", autoNextButtonLabel(maintenanceSteps, 0))
         assertEquals("Next: Client Details", autoNextButtonLabel(maintenanceSteps, 1))
-        assertEquals("Next: Faults", autoNextButtonLabel(maintenanceSteps, 2))
+        assertEquals("Next: Repairs", autoNextButtonLabel(maintenanceSteps, 2))
         assertEquals("Next: Workmanship", autoNextButtonLabel(maintenanceSteps, 3))
 
         val manualSteps = autoGuideStepsFor(
@@ -2306,6 +2306,42 @@ class QuotationCalculatorTest {
 
         // Ensure all 25 trade verticals remain intact across Quote Ridge
         assertEquals(25, TradeType.entries.size)
+    }
+
+    @Test
+    fun multiDimensionLengthSummaryAndSevenPdfStylesAndNineThemesAreValid() {
+        val entries = listOf(
+            LengthDimensionEntry(label = "Front Wall", length = 10.0, unit = DimensionUnit.M, quantity = 1, width = 3.0, widthUnit = DimensionUnit.M),
+            LengthDimensionEntry(label = "Side Run", length = 10.0, unit = DimensionUnit.FT, quantity = 2),
+            LengthDimensionEntry(label = "Trim Strip", length = 150.0, unit = DimensionUnit.CM, quantity = 2),
+            LengthDimensionEntry(label = "Door Span", length = 1200.0, unit = DimensionUnit.MM, quantity = 1)
+        )
+        val summary = computeLengthDimensionSummary(entries)
+        assertEquals(4, summary.rowCount)
+        assertEquals(6, summary.totalPieces)
+        // 10.0 + (2 * 3.048) + (2 * 1.5) + 1.2 = 20.296 m
+        assertEquals(20.296, summary.totalLengthMeters, 0.001)
+        assertEquals(30.0, summary.totalAreaSqMeters, 0.001)
+        assertTrue(summary.breakdownText.contains("10m"))
+        assertTrue(summary.breakdownText.contains("2×10ft"))
+
+        // 7 distinct final PDF format styles (current + 6 new)
+        val styles = com.example.pdf.PdfStylePreset.entries
+        assertEquals(7, styles.size)
+        assertEquals(7, styles.map { it.primaryHex }.toSet().size)
+        assertEquals(com.example.pdf.PdfStylePreset.CLASSIC_SLATE, styles.first())
+
+        // Expanded theme collection beyond System, Light, Dark
+        val themes = com.example.data.local.AppThemeMode.entries
+        assertTrue(themes.size >= 9)
+        assertTrue(com.example.data.local.AppThemeMode.SYSTEM.isDarkPalette(true))
+        assertFalse(com.example.data.local.AppThemeMode.SYSTEM.isDarkPalette(false))
+        assertFalse(com.example.data.local.AppThemeMode.OCEAN_BLUE.isDarkPalette(true))
+        assertTrue(com.example.data.local.AppThemeMode.MIDNIGHT_NAVY.isDarkPalette(false))
+        assertFalse(com.example.data.local.AppThemeMode.WARM_SAND.isDarkPalette(true))
+        assertTrue(com.example.data.local.AppThemeMode.FOREST_DUSK.isDarkPalette(false))
+        assertFalse(com.example.data.local.AppThemeMode.ROYAL_GRAPHITE.isDarkPalette(true))
+        assertTrue(com.example.data.local.AppThemeMode.AMBER_CHARCOAL.isDarkPalette(false))
     }
 }
 

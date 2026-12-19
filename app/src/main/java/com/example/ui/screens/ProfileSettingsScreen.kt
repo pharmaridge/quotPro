@@ -3,8 +3,13 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -13,12 +18,14 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
@@ -26,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -39,25 +47,29 @@ import com.example.data.local.AppThemeMode
 import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
+import com.example.pdf.PdfStylePreset
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
+import com.example.ui.components.PdfStyleSelectorStrip
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.util.Formatters
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileSettingsScreen(
     session: UserSession,
     nowEpoch: Long = System.currentTimeMillis(),
     themeMode: AppThemeMode,
+    pdfStylePreset: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE,
     quoteCount: Int,
     isSupabaseConfigured: Boolean,
     pendingOfflineSyncCount: Int = 0,
     paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
     isSyncing: Boolean,
     onChangeThemeMode: (AppThemeMode) -> Unit,
+    onChangePdfStylePreset: (PdfStylePreset) -> Unit = {},
     onSyncProfile: () -> Unit,
     onRefreshPaymentSettings: () -> Unit = onSyncProfile,
     onOpenAdminOwnerSettings: (() -> Unit)? = null,
@@ -308,7 +320,7 @@ fun ProfileSettingsScreen(
                     }
                 }
 
-                // Appearance / Theme Switcher Card
+                // Appearance / Theme Switcher Card (9 curated themes)
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -319,33 +331,120 @@ fun ProfileSettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("App Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("App Appearance & Theme", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            text = "Choose Light, Dark, or follow your phone's system theme. Note: Exported client PDFs always print on crisp white paper.",
+                            text = "Active: ${themeMode.label}. Choose System, Light, Dark, or any signature studio palette below.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(
-                                Triple(AppThemeMode.SYSTEM, "System", Icons.Default.BrightnessAuto),
-                                Triple(AppThemeMode.LIGHT, "Light", Icons.Default.LightMode),
-                                Triple(AppThemeMode.DARK, "Dark", Icons.Default.DarkMode)
-                            ).forEach { (mode, label, icon) ->
-                                FilterChip(
-                                    selected = themeMode == mode,
-                                    onClick = { onChangeThemeMode(mode) },
-                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text(label) },
+                            items(AppThemeMode.entries, key = { it.name }) { mode ->
+                                val selected = themeMode == mode
+                                val swatchPrimary = Color(mode.primaryHex)
+                                val swatchBg = Color(mode.bgHex)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                    ),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .width(114.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onChangeThemeMode(mode) }
                                         .testTag("theme_mode_${mode.name.lowercase()}")
-                                )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatchBg),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatchPrimary)
+                                                )
+                                            }
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = when (mode.isDark) {
+                                                        null -> "Auto"
+                                                        true -> "Dark"
+                                                        false -> "Light"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = mode.shortLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
+                }
+
+                // Default Final PDF Format / Style Card (7 distinct styles)
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Default PDF Format Style", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = "${pdfStylePreset.label}: ${pdfStylePreset.description}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        PdfStyleSelectorStrip(
+                            selectedStyle = pdfStylePreset,
+                            onSelectStyle = onChangePdfStylePreset
+                        )
                     }
                 }
 

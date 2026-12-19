@@ -225,15 +225,12 @@ fun ThemeModeToggleButton(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current
 ) {
-    val nextMode = when (currentMode) {
-        AppThemeMode.SYSTEM -> AppThemeMode.LIGHT
-        AppThemeMode.LIGHT -> AppThemeMode.DARK
-        AppThemeMode.DARK -> AppThemeMode.SYSTEM
-    }
-    val icon = when (currentMode) {
-        AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
-        AppThemeMode.LIGHT -> Icons.Default.LightMode
-        AppThemeMode.DARK -> Icons.Default.DarkMode
+    val allModes = AppThemeMode.entries
+    val nextMode = allModes[(allModes.indexOf(currentMode) + 1) % allModes.size]
+    val icon = when {
+        currentMode == AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+        currentMode.isDark == true -> Icons.Default.DarkMode
+        else -> Icons.Default.LightMode
     }
     IconButton(
         onClick = { onCycleMode(nextMode) },

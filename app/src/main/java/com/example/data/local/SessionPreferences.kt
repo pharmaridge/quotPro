@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.TradeType
+import com.example.pdf.PdfStylePreset
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -25,10 +26,24 @@ private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataS
 const val DEFAULT_VERTICALS_CSV = "ALUMINUM,WELDING,BLOCKWORK,IRON_BENDING,ROOFING_WOOD,EXCAVATION_CONCRETE,PLASTERING,PAINTING,CABINETRY_JOINERY,GLASS_CUBICLES,ELECTRICAL,PLUMBING,BOREHOLE_WATER,SOLAR,TILING,POP,INTERLOCK,LANDSCAPING,HVAC_AC,SECURITY_CCTV,SMART_ACCESS,SCAFFOLD_RENTAL,ARCHITECTURE,SITE_ENGINEERING,SURVEY_GEOTECH"
 const val CLOCK_ROLLBACK_TOLERANCE_MS = 300_000L // 5 minutes tolerance for normal device clock drift
 
-enum class AppThemeMode(val label: String) {
-    SYSTEM("System"),
-    LIGHT("Light"),
-    DARK("Dark")
+enum class AppThemeMode(
+    val label: String,
+    val shortLabel: String,
+    val isDark: Boolean?,
+    val primaryHex: Long,
+    val bgHex: Long
+) {
+    SYSTEM("Follow System", "System", null, 0xFF094A32, 0xFFF7F6F1),
+    LIGHT("Emerald Daylight", "Light", false, 0xFF094A32, 0xFFF7F6F1),
+    DARK("Workshop Obsidian", "Dark", true, 0xFF5CE0AB, 0xFF0B120F),
+    OCEAN_BLUE("Blueprint Ocean", "Ocean", false, 0xFF0F4C81, 0xFFF4F7FB),
+    MIDNIGHT_NAVY("Midnight Blueprint", "Midnight", true, 0xFF60A5FA, 0xFF0B1220),
+    WARM_SAND("Terracotta Sand", "Sand", false, 0xFF9A3412, 0xFFFAF6F2),
+    FOREST_DUSK("Forest & Brass", "Forest", true, 0xFFD9A648, 0xFF0E1712),
+    ROYAL_GRAPHITE("Indigo Studio", "Indigo", false, 0xFF3730A3, 0xFFF5F5FB),
+    AMBER_CHARCOAL("Industrial Amber", "Amber", true, 0xFFF59E0B, 0xFF141416);
+
+    fun isDarkPalette(systemDark: Boolean): Boolean = isDark ?: systemDark
 }
 
 fun parseAllowedVerticalsCsv(csv: String?): List<String> {
@@ -468,6 +483,7 @@ class SessionPreferences(private val context: Context) {
         val LAST_SYNCED = longPreferencesKey("last_synced")
         val ADMIN_SETUP_COMPLETED = booleanPreferencesKey("admin_setup_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PDF_STYLE_PRESET = stringPreferencesKey("pdf_style_preset")
         val INSTALL_DEVICE_ID = stringPreferencesKey("install_device_id")
         val LAST_SERVER_EPOCH = longPreferencesKey("last_server_epoch")
         val LAST_ELAPSED_REALTIME = longPreferencesKey("last_elapsed_realtime")
@@ -510,6 +526,17 @@ class SessionPreferences(private val context: Context) {
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.sessionDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    val pdfStylePresetFlow: Flow<PdfStylePreset> = context.sessionDataStore.data.map { prefs ->
+        val raw = prefs[Keys.PDF_STYLE_PRESET] ?: PdfStylePreset.CLASSIC_SLATE.name
+        PdfStylePreset.entries.find { it.name == raw } ?: PdfStylePreset.CLASSIC_SLATE
+    }
+
+    suspend fun setPdfStylePreset(preset: PdfStylePreset) {
+        context.sessionDataStore.edit { prefs ->
+            prefs[Keys.PDF_STYLE_PRESET] = preset.name
         }
     }
 

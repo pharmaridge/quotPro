@@ -29,8 +29,10 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.QuotationWithDetails
 import com.example.data.local.UserSession
 import com.example.domain.model.TradeType
+import com.example.pdf.PdfStylePreset
 import com.example.pdf.QuotePdfGenerator
 import com.example.ui.components.PdfPreviewDialog
+import com.example.ui.components.PdfStyleSelectorStrip
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.ui.components.tradeIconFor
@@ -52,6 +54,8 @@ fun MergeQuotationsScreen(
     ) -> Unit,
     onSaveMergedPdf: (orderedQuotes: List<QuotationWithDetails>, title: String, notes: String) -> Unit,
     onPrintMergedPdf: (orderedQuotes: List<QuotationWithDetails>, title: String, notes: String) -> Unit,
+    pdfStylePreset: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE,
+    onChangePdfStylePreset: (PdfStylePreset) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -244,6 +248,17 @@ fun MergeQuotationsScreen(
                             Text("Title")
                         }
                     }
+
+                    Text(
+                        text = "PDF Style: ${pdfStylePreset.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    PdfStyleSelectorStrip(
+                        selectedStyle = pdfStylePreset,
+                        onSelectStyle = onChangePdfStylePreset
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -756,7 +771,12 @@ fun MergeQuotationsScreen(
                     Toast.makeText(context, "No external PDF viewer installed.", Toast.LENGTH_SHORT).show()
                 }
             },
-            onPrintPdf = { onPrintMergedPdf(selectedOrderedQuotes, mergedTitle, mergedNotes) }
+            onPrintPdf = { onPrintMergedPdf(selectedOrderedQuotes, mergedTitle, mergedNotes) },
+            selectedStyle = pdfStylePreset,
+            onSelectStyle = { newStyle ->
+                onChangePdfStylePreset(newStyle)
+                onPreviewMergedPdf(selectedOrderedQuotes, mergedTitle, mergedNotes) {}
+            }
         )
     }
 }

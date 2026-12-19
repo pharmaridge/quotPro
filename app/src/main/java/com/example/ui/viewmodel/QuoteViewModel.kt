@@ -16,6 +16,7 @@ import com.example.data.local.UserSession
 import com.example.data.repository.QuotationRepository
 import com.example.domain.calculator.QuotationCalculator
 import com.example.domain.model.*
+import com.example.pdf.PdfStylePreset
 import com.example.pdf.QuotePdfGenerator
 import com.example.pdf.QuotationPdfPrintService
 import com.example.util.Formatters
@@ -113,6 +114,10 @@ data class QuoteBuilderState(
         TradeType.ALUMINUM,
         QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
         QuoteWorkCategory.CONSTRUCTION
+    ),
+    val lengthTakeoffEntries: List<LengthDimensionEntry> = listOf(
+        LengthDimensionEntry(label = "Section 1", length = 12.0, unit = DimensionUnit.M, quantity = 1),
+        LengthDimensionEntry(label = "Section 2", length = 8.0, unit = DimensionUnit.M, quantity = 1)
     ),
     val duplicatedDraftBase: CalculatedQuoteDraft? = null,
     val editableDraft: CalculatedQuoteDraft? = null,
@@ -580,6 +585,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             prev.manualRows != cleaned.manualRows ||
             prev.duplicatedDraftBase != cleaned.duplicatedDraftBase ||
             prev.practitionerTier != cleaned.practitionerTier ||
+            prev.lengthTakeoffEntries != cleaned.lengthTakeoffEntries ||
             prev.includeMinorConsumablesInLaborOnly != cleaned.includeMinorConsumablesInLaborOnly ||
             prev.projectStartDateEpoch != cleaned.projectStartDateEpoch ||
             prev.workerCount != cleaned.workerCount ||
@@ -917,6 +923,149 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
         recalculateDraft()
         _toastMessage.value = "Recalculated fresh BOQ from builder measurements."
+    }
+
+    fun applyTotalLengthToActiveTrade() {
+        val state = _builderState.value
+        val summary = computeLengthDimensionSummary(state.lengthTakeoffEntries)
+        if (summary.totalLengthMeters <= 0.0) {
+            _toastMessage.value = "Enter at least one length above 0 first."
+            return
+        }
+        val totalM = summary.totalLengthMeters
+        val validEntries = state.lengthTakeoffEntries.filter { it.length > 0.0 }
+        val updatedState = when (state.selectedTrade) {
+            TradeType.BLOCKWORK -> {
+                val segments = validEntries.mapIndexed { idx, e ->
+                    WallSegmentEntry(
+                        label = e.label.ifBlank { "Wall ${idx + 1}" },
+                        length = e.length,
+                        lengthUnit = e.unit,
+                        multiplier = e.safeQty
+                    )
+                }
+                state.copy(blockworkConfig = state.blockworkConfig.copy(wallSegments = segments))
+            }
+            TradeType.IRON_BENDING -> state.copy(
+                ironBendingConfig = state.ironBendingConfig.copy(
+                    groundBeamMeters = totalM,
+                    lintelAndRingBeamMeters = totalM
+                )
+            )
+            TradeType.ROOFING_WOOD -> state.copy(
+                roofingWoodConfig = state.roofingWoodConfig.copy(
+                    buildingLength = totalM,
+                    buildingLengthUnit = DimensionUnit.M,
+                    formworkBeamLintelMeters = totalM
+                )
+            )
+            TradeType.SOLAR -> state.copy(
+                solarConfig = state.solarConfig.copy(panelCableRunMeters = totalM)
+            )
+            TradeType.HVAC_AC -> state.copy(
+                hvacAcConfig = state.hvacAcConfig.copy(
+                    averagePipeRunMeters = (totalM / state.hvacAcConfig.unitsCount.coerceAtLeast(1)).coerceAtLeast(1.0)
+                )
+            )
+            TradeType.SECURITY_CCTV -> state.copy(
+                securityCctvConfig = state.securityCctvConfig.copy(
+                    cableRunMeters = totalM,
+                    fencePerimeterMeters = totalM
+                )
+            )
+            TradeType.ALUMINUM -> {
+                val openings = validEntries.mapIndexed { idx, e ->
+                    DimensionEntry(
+                        label = e.label.ifBlank { "Opening ${idx + 1}" },
+                        width = e.length,
+                        widthUnit = e.unit,
+                        height = if (e.width > 0.0) e.width else 1.2,
+                        heightUnit = if (e.width > 0.0) e.widthUnit else DimensionUnit.M,
+                        quantity = e.safeQty
+                    )
+                }
+                state.copy(aluminumConfig = state.aluminumConfig.copy(entries = openings))
+            }
+            TradeType.WELDING -> {
+                val openings = validEntries.mapIndexed { idx, e ->
+                    DimensionEntry(
+                        label = e.label.ifBlank { "Frame ${idx + 1}" },
+                        width = e.length,
+                        widthUnit = e.unit,
+                        height = if (e.width > 0.0) e.width else 2.1,
+                        heightUnit = if (e.width > 0.0) e.widthUnit else DimensionUnit.M,
+                        quantity = e.safeQty
+                    )
+                }
+                state.copy(weldingConfig = state.weldingConfig.copy(entries = openings))
+            }
+            TradeType.TILING -> {
+                val areas = validEntries.mapIndexed { idx, e ->
+                    DimensionEntry(
+                        label = e.label.ifBlank { "Zone ${idx + 1}" },
+                        width = e.length,
+                        widthUnit = e.unit,
+                        height = if (e.width > 0.0) e.width else 1.0,
+                        heightUnit = if (e.width > 0.0) e.widthUnit else DimensionUnit.M,
+                        quantity = e.safeQty
+                    )
+                }
+                state.copy(
+                    tilingConfig = state.tilingConfig.copy(
+                        entries = areas,
+                        skirtingOrWallMeters = totalM
+                    )
+                )
+            }
+            TradeType.POP -> {
+                val areas = validEntries.mapIndexed { idx, e ->
+                    DimensionEntry(
+                        label = e.label.ifBlank { "Room ${idx + 1}" },
+                        width = e.length,
+                        widthUnit = e.unit,
+                        height = if (e.width > 0.0) e.width else 3.6,
+                        heightUnit = if (e.width > 0.0) e.widthUnit else DimensionUnit.M,
+                        quantity = e.safeQty
+                    )
+                }
+                state.copy(popConfig = state.popConfig.copy(entries = areas))
+            }
+            TradeType.PAINTING -> {
+                val areas = validEntries.mapIndexed { idx, e ->
+                    DimensionEntry(
+                        label = e.label.ifBlank { "Wall ${idx + 1}" },
+                        width = e.length,
+                        widthUnit = e.unit,
+                        height = if (e.width > 0.0) e.width else 3.0,
+                        heightUnit = if (e.width > 0.0) e.widthUnit else DimensionUnit.M,
+                        quantity = e.safeQty
+                    )
+                }
+                state.copy(paintingConfig = state.paintingConfig.copy(entries = areas))
+            }
+            TradeType.INTERLOCK -> {
+                val areas = validEntries.mapIndexed { idx, e ->
+                    DimensionEntry(
+                        label = e.label.ifBlank { "Area ${idx + 1}" },
+                        width = e.length,
+                        widthUnit = e.unit,
+                        height = if (e.width > 0.0) e.width else 2.0,
+                        heightUnit = if (e.width > 0.0) e.widthUnit else DimensionUnit.M,
+                        quantity = e.safeQty
+                    )
+                }
+                state.copy(
+                    interlockConfig = state.interlockConfig.copy(
+                        entries = areas,
+                        kerbLinearMeters = totalM
+                    )
+                )
+            }
+            else -> state.copy(duplicatedDraftBase = null)
+        }
+        _builderState.value = updatedState
+        recalculateDraft()
+        _toastMessage.value = "Applied ${String.format(java.util.Locale.US, "%.2f", totalM)} m (${summary.totalPieces} pc) to ${state.selectedTrade.shortTitle} quote."
     }
 
     fun updateStageDuration(stageId: String, newDays: Int) {
@@ -1550,10 +1699,20 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             baseHadLabor -> 0.0
             else -> baseDraft.laborFee
         }
+        val currentTakeoff = _builderState.value.lengthTakeoffEntries
+        val takeoffSummary = computeLengthDimensionSummary(currentTakeoff)
+        val mergedDimSummary = if (takeoffSummary.totalLengthMeters > 0.0 && currentTakeoff.isNotEmpty() && state.draftingMode == QuoteDraftingMode.AUTO) {
+            val baseDim = baseDraft.dimensionSummary
+            val formattedTotal = String.format(java.util.Locale.US, "%.2f m (%.1f ft)", takeoffSummary.totalLengthMeters, takeoffSummary.totalLengthFeet)
+            if (baseDim.contains("Total Length:")) baseDim else "$baseDim • Total Length: $formattedTotal [${takeoffSummary.breakdownText}]"
+        } else {
+            baseDraft.dimensionSummary
+        }
         val combinedDraft = baseDraft.copy(
             lineItems = combinedItems,
             stages = adjustedStages,
-            laborFee = resolvedLaborFee
+            laborFee = resolvedLaborFee,
+            dimensionSummary = mergedDimSummary
         )
         _builderState.update { it.copy(editableDraft = combinedDraft) }
     }
@@ -2039,16 +2198,17 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     fun generatePdfForSelected(
         context: Context,
         session: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE,
         onReady: ((File) -> Unit)? = null
     ) {
         val quoteId = _selectedQuote.value?.quotation?.id ?: return
         viewModelScope.launch {
             val file = withContext(Dispatchers.IO) {
-                QuotationPdfPrintService.generatePdfFromRoom(context, quoteId, session)
+                QuotationPdfPrintService.generatePdfFromRoom(context, quoteId, session, pdfStyle)
             }
             if (file != null) {
                 _generatedPdf.value = file
-                _toastMessage.value = "Branded PDF ready: ${file.name}"
+                _toastMessage.value = "PDF ready (${pdfStyle.shortLabel}): ${file.name}"
                 onReady?.invoke(file)
             } else {
                 _toastMessage.value = "Could not load quotation from local database."
@@ -2056,11 +2216,15 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun savePdfToDevice(context: Context, session: UserSession?) {
+    fun savePdfToDevice(
+        context: Context,
+        session: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
+    ) {
         val quote = _selectedQuote.value?.quotation ?: return
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                val pdf = QuotationPdfPrintService.generatePdfFromRoom(context, quote.id, session)
+                val pdf = QuotationPdfPrintService.generatePdfFromRoom(context, quote.id, session, pdfStyle)
                     ?: return@withContext Result.failure<String>(IllegalStateException("Quotation not found."))
                 _generatedPdf.value = pdf
                 val safeRef = quote.quoteNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
@@ -2078,14 +2242,19 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         }
     }
 
-    fun printSelectedQuote(context: Context, session: UserSession?) {
+    fun printSelectedQuote(
+        context: Context,
+        session: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
+    ) {
         val quote = _selectedQuote.value?.quotation ?: return
         val brandingTitle = if (session != null && !session.isAdmin) session.businessName else quote.businessName
         val started = QuotationPdfPrintService.printEstimateFromRoom(
             context = context,
             quotationId = quote.id,
             activeSession = session,
-            fallbackTitle = "$brandingTitle ${quote.quoteNumber}"
+            fallbackTitle = "$brandingTitle ${quote.quoteNumber}",
+            pdfStyle = pdfStyle
         )
         if (!started) {
             _toastMessage.value = "Android Print Service is unavailable on this device."
@@ -2098,6 +2267,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         mergedTitle: String,
         mergedNotes: String,
         session: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE,
         onReady: ((File) -> Unit)? = null
     ) {
         if (orderedQuotes.isEmpty()) {
@@ -2112,14 +2282,15 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                         orderedQuotes = orderedQuotes,
                         mergedTitle = mergedTitle,
                         mergedNotes = mergedNotes,
-                        activeSession = session
+                        activeSession = session,
+                        pdfStyle = pdfStyle
                     )
                 }
             }
             res.fold(
                 onSuccess = { file ->
                     _mergedPdfFile.value = file
-                    _toastMessage.value = "Merged ${orderedQuotes.size} quotation(s) into final bill PDF."
+                    _toastMessage.value = "Merged ${orderedQuotes.size} quotation(s) (${pdfStyle.shortLabel} style)."
                     onReady?.invoke(file)
                 },
                 onFailure = { err ->
@@ -2134,7 +2305,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         orderedQuotes: List<QuotationWithDetails>,
         mergedTitle: String,
         mergedNotes: String,
-        session: UserSession?
+        session: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ) {
         if (orderedQuotes.isEmpty()) {
             _toastMessage.value = "Select at least one quotation to merge."
@@ -2148,7 +2320,8 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                         orderedQuotes = orderedQuotes,
                         mergedTitle = mergedTitle,
                         mergedNotes = mergedNotes,
-                        activeSession = session
+                        activeSession = session,
+                        pdfStyle = pdfStyle
                     )
                     _mergedPdfFile.value = file
                     val safeName = mergedTitle
@@ -2174,14 +2347,16 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         orderedQuotes: List<QuotationWithDetails>,
         mergedTitle: String,
         mergedNotes: String,
-        session: UserSession?
+        session: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ) {
         generateMergedPdf(
             context = context,
             orderedQuotes = orderedQuotes,
             mergedTitle = mergedTitle,
             mergedNotes = mergedNotes,
-            session = session
+            session = session,
+            pdfStyle = pdfStyle
         ) { file ->
             val started = QuotationPdfPrintService.printPdfFile(
                 context = context,

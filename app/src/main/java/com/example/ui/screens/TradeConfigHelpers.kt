@@ -48,17 +48,17 @@ private data class NigerianTierFieldGuide(
 @Composable
 internal fun NigerianTierFieldGuideCard(
     tradeType: TradeType,
-    practitionerTier: PractitionerTier
+    @Suppress("UNUSED_PARAMETER") practitionerTier: PractitionerTier
 ) {
-    val guide = remember(tradeType, practitionerTier) {
-        tierGuideFor(tradeType, practitionerTier)
+    val guide = remember(tradeType) {
+        tierGuideFor(tradeType, PractitionerTier.MASTER_FOREMAN)
     }
-    var expanded by remember(tradeType, practitionerTier) { mutableStateOf(false) }
+    var expanded by remember(tradeType) { mutableStateOf(false) }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.34f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -82,7 +82,7 @@ internal fun NigerianTierFieldGuideCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = guide.badge,
+                        text = "${tradeType.shortTitle} Quick Tip",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -98,14 +98,14 @@ internal fun NigerianTierFieldGuideCard(
                         .testTag("tier_guide_toggle_${tradeType.name.lowercase()}")
                 ) {
                     Text(
-                        text = if (expanded) "Hide Steps" else "Stage Checkpoints",
+                        text = if (expanded) "Hide Steps" else "Quick Steps",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "Hide stage checkpoints" else "Show stage checkpoints",
+                        contentDescription = if (expanded) "Hide quick steps" else "Show quick steps",
                         modifier = Modifier.size(16.dp)
                     )
                 }

@@ -34,18 +34,20 @@ object QuotationPdfPrintService {
     suspend fun generatePdfFromRoom(
         context: Context,
         quotationId: Long,
-        activeSession: UserSession?
+        activeSession: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ): File? = withContext(Dispatchers.IO) {
         val dao = AppDatabase.getInstance(context).quotationDao()
         val details = dao.getQuotationByIdOnce(quotationId) ?: return@withContext null
-        QuotePdfGenerator.generatePdf(context, details, activeSession)
+        QuotePdfGenerator.generatePdf(context, details, activeSession, pdfStyle)
     }
 
     fun printEstimateFromRoom(
         context: Context,
         quotationId: Long,
         activeSession: UserSession?,
-        fallbackTitle: String = "Quote Ridge Estimate"
+        fallbackTitle: String = "Quote Ridge Estimate",
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ): Boolean {
         val activity = context.findActivity() ?: return false
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return false
@@ -53,7 +55,8 @@ object QuotationPdfPrintService {
         val adapter = RoomQuotationPrintAdapter(
             appContext = activity.applicationContext,
             quotationId = quotationId,
-            activeSession = activeSession
+            activeSession = activeSession,
+            pdfStyle = pdfStyle
         )
         val attributes = PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
@@ -153,7 +156,8 @@ object QuotationPdfPrintService {
     private class RoomQuotationPrintAdapter(
         private val appContext: Context,
         private val quotationId: Long,
-        private val activeSession: UserSession?
+        private val activeSession: UserSession?,
+        private val pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ) : PrintDocumentAdapter() {
 
         private var layoutJob: Job? = null
@@ -185,7 +189,7 @@ object QuotationPdfPrintService {
                         return@launch
                     }
 
-                    val pdfFile = QuotePdfGenerator.generatePdf(appContext, details, activeSession)
+                    val pdfFile = QuotePdfGenerator.generatePdf(appContext, details, activeSession, pdfStyle)
                     cachedPdfFile = pdfFile
                     pageCount = countPdfPages(pdfFile).coerceAtLeast(1)
 
@@ -225,7 +229,7 @@ object QuotationPdfPrintService {
             writeJob?.cancel()
             writeJob = CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val file = cachedPdfFile ?: generatePdfFromRoom(appContext, quotationId, activeSession)
+                    val file = cachedPdfFile ?: generatePdfFromRoom(appContext, quotationId, activeSession, pdfStyle)
                     if (file == null || !file.exists()) {
                         withContext(Dispatchers.Main) {
                             callback.onWriteFailed("PDF file missing.")

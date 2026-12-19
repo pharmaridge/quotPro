@@ -44,12 +44,14 @@ import com.example.data.local.UserSession
 import com.example.domain.model.BlockDamageSummary
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.TradeType
+import com.example.pdf.PdfStylePreset
 import com.example.pdf.QuotePdfGenerator
 import com.example.ui.components.AddCustomLineItemDialog
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.EditLineItemFlexibleDialog
 import com.example.ui.components.PaymentTermsPresetStrip
 import com.example.ui.components.PdfPreviewDialog
+import com.example.ui.components.PdfStyleSelectorStrip
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.util.Formatters
@@ -83,7 +85,9 @@ fun QuoteDetailScreen(
     onUpdateSavedLineItemReassigned: ((Long, Long, String, String, Double, String, Double, LineItemCategory?, Int?, String?) -> Unit)? = null,
     onUpdateStageDetails: ((Long, Long, String, Int, Int) -> Unit)? = null,
     onSavePdf: () -> Unit = {},
-    onSharePdf: () -> Unit = {}
+    onSharePdf: () -> Unit = {},
+    pdfStylePreset: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE,
+    onChangePdfStylePreset: (PdfStylePreset) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showPdfPreview by remember { mutableStateOf(false) }
@@ -148,6 +152,16 @@ fun QuoteDetailScreen(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Text(
+                            text = "PDF Style: ${pdfStylePreset.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        PdfStyleSelectorStrip(
+                            selectedStyle = pdfStylePreset,
+                            onSelectStyle = onChangePdfStylePreset
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -922,7 +936,11 @@ fun QuoteDetailScreen(
                     context.startActivity(android.content.Intent.createChooser(shareIntent, "Open PDF With"))
                 }
             },
-            onPrintPdf = onPrintPdf
+            onPrintPdf = onPrintPdf,
+            selectedStyle = pdfStylePreset,
+            onSelectStyle = { newStyle ->
+                onChangePdfStylePreset(newStyle)
+            }
         )
     }
 
@@ -943,9 +961,13 @@ fun QuoteDetailScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Export as multi-page A4 PDF (${details.quotation.quoteNumber}).",
+                    text = "Export as multi-page A4 PDF (${details.quotation.quoteNumber}) • Style: ${pdfStylePreset.label}.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PdfStyleSelectorStrip(
+                    selectedStyle = pdfStylePreset,
+                    onSelectStyle = onChangePdfStylePreset
                 )
                 Button(
                     onClick = {

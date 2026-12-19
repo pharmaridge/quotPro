@@ -49,22 +49,59 @@ object QuotePdfGenerator {
     private const val CONTENT_WIDTH = PAGE_WIDTH - (MARGIN_X * 2)
     private const val FOOTER_LIMIT_Y = 788f
 
-    // Mature, restrained monochrome-slate executive palette (lazy for pure-JVM test safety)
-    private val COLOR_CHARCOAL by lazy { Color.parseColor("#1C2127") }
-    private val COLOR_SLATE_DARK by lazy { Color.parseColor("#2B323B") }
-    private val COLOR_INK by lazy { Color.parseColor("#111418") }
-    private val COLOR_MUTED by lazy { Color.parseColor("#555D66") }
-    private val COLOR_BORDER by lazy { Color.parseColor("#D4D9DF") }
-    private val COLOR_BORDER_STRONG by lazy { Color.parseColor("#9AA3AE") }
-    private val COLOR_SURFACE_SUBTLE by lazy { Color.parseColor("#F6F7F9") }
-    private val COLOR_SUBTOTAL_FILL by lazy { Color.parseColor("#ECEFF3") }
-    private val COLOR_DEDUCT by lazy { Color.parseColor("#7A2E2E") }
+    private data class PdfPalette(
+        val preset: PdfStylePreset,
+        val primary: Int,
+        val tableHeader: Int,
+        val accent: Int,
+        val ink: Int,
+        val muted: Int,
+        val border: Int,
+        val borderStrong: Int,
+        val surfaceSubtle: Int,
+        val subtotalFill: Int,
+        val deduct: Int
+    ) {
+        companion object {
+            fun from(preset: PdfStylePreset): PdfPalette = PdfPalette(
+                preset = preset,
+                primary = Color.parseColor(preset.primaryHex),
+                tableHeader = Color.parseColor(preset.tableHeaderHex),
+                accent = Color.parseColor(preset.accentHex),
+                ink = Color.parseColor(preset.inkHex),
+                muted = Color.parseColor(preset.mutedHex),
+                border = Color.parseColor(preset.borderHex),
+                borderStrong = Color.parseColor(preset.borderStrongHex),
+                surfaceSubtle = Color.parseColor(preset.surfaceSubtleHex),
+                subtotalFill = Color.parseColor(preset.subtotalFillHex),
+                deduct = Color.parseColor(preset.deductHex)
+            )
+        }
+    }
+
+    private val threadPalette = ThreadLocal<PdfPalette>()
+    private val activePalette: PdfPalette
+        get() = threadPalette.get() ?: PdfPalette.from(PdfStylePreset.CLASSIC_SLATE)
+
+    private val COLOR_CHARCOAL: Int get() = activePalette.primary
+    private val COLOR_SLATE_DARK: Int get() = activePalette.tableHeader
+    private val COLOR_ACCENT: Int get() = activePalette.accent
+    private val COLOR_INK: Int get() = activePalette.ink
+    private val COLOR_MUTED: Int get() = activePalette.muted
+    private val COLOR_BORDER: Int get() = activePalette.border
+    private val COLOR_BORDER_STRONG: Int get() = activePalette.borderStrong
+    private val COLOR_SURFACE_SUBTLE: Int get() = activePalette.surfaceSubtle
+    private val COLOR_SUBTOTAL_FILL: Int get() = activePalette.subtotalFill
+    private val COLOR_DEDUCT: Int get() = activePalette.deduct
 
     fun generatePdf(
         context: Context,
         details: QuotationWithDetails,
-        activeSession: UserSession?
+        activeSession: UserSession?,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ): File {
+        threadPalette.set(PdfPalette.from(pdfStyle))
+        try {
         val quote = details.quotation
         // Always stamp the Artisan / Engineer's personal business branding — never the App Owner (Admin) branding.
         val sessionBrand = activeSession?.takeIf { !it.isAdmin }
@@ -252,10 +289,7 @@ object QuotePdfGenerator {
                 }
 
                 val rowRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight)
-                val bgPaint = Paint().apply {
-                    color = if (idx % 2 == 0) Color.WHITE else COLOR_SURFACE_SUBTLE
-                }
-                canvas.drawRect(rowRect, bgPaint)
+                drawStyledTableRowBackground(canvas, rowRect, idx)
 
                 val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = if (isMinus) COLOR_DEDUCT else COLOR_INK
@@ -283,14 +317,7 @@ object QuotePdfGenerator {
                 numPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 canvas.drawText(totalPrefix + Formatters.formatNairaPdf(item.totalPrice), PAGE_WIDTH - MARGIN_X - 7f, y + 17f, numPaint)
 
-                val borderPaint = Paint().apply {
-                    color = COLOR_BORDER
-                    strokeWidth = 0.6f
-                }
-                // Crisp outer table borders & bottom row divider
-                canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowHeight, borderPaint)
-                canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
-                canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+                drawStyledTableRowBorders(canvas, y, rowHeight)
                 y += rowHeight
             }
 
@@ -340,6 +367,9 @@ object QuotePdfGenerator {
         }
         document.close()
         return outFile
+        } finally {
+            threadPalette.remove()
+        }
     }
 
     fun computeMergedQuoteTotals(orderedQuotes: List<QuotationWithDetails>): MergedQuoteTotalsSummary {
@@ -377,9 +407,12 @@ object QuotePdfGenerator {
         orderedQuotes: List<QuotationWithDetails>,
         mergedTitle: String = "Consolidated Multi-Quotation & Final Bill",
         mergedNotes: String = "",
-        activeSession: UserSession? = null
+        activeSession: UserSession? = null,
+        pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ): File {
         require(orderedQuotes.isNotEmpty()) { "Select at least one quotation to merge." }
+        threadPalette.set(PdfPalette.from(pdfStyle))
+        try {
 
         val firstQuote = orderedQuotes.first().quotation
         val sessionBrand = activeSession?.takeIf { !it.isAdmin }
@@ -657,9 +690,7 @@ object QuotePdfGenerator {
                     }
 
                     val rowRect = RectF(MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight)
-                    canvas.drawRect(rowRect, Paint().apply {
-                        color = if (itemIdx % 2 == 0) Color.WHITE else COLOR_SURFACE_SUBTLE
-                    })
+                    drawStyledTableRowBackground(canvas, rowRect, itemIdx)
                     val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = if (isMinus) COLOR_DEDUCT else COLOR_INK
                         textSize = 8.6f
@@ -685,10 +716,7 @@ object QuotePdfGenerator {
                     numPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                     canvas.drawText(totalPrefix + Formatters.formatNairaPdf(item.totalPrice), PAGE_WIDTH - MARGIN_X - 7f, y + 17f, numPaint)
 
-                    val borderPaint = Paint().apply { color = COLOR_BORDER; strokeWidth = 0.6f }
-                    canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowHeight, borderPaint)
-                    canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
-                    canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+                    drawStyledTableRowBorders(canvas, y, rowHeight)
                     y += rowHeight
                 }
 
@@ -767,6 +795,9 @@ object QuotePdfGenerator {
         }
         document.close()
         return outFile
+        } finally {
+            threadPalette.remove()
+        }
     }
 
     fun getShareUri(context: Context, pdfFile: File): Uri {
@@ -834,6 +865,167 @@ object QuotePdfGenerator {
         }
     }
 
+    private fun drawStyledTableRowBackground(canvas: Canvas, rowRect: RectF, idx: Int) {
+        when (activePalette.preset.tableStyle) {
+            PdfTableStyle.SOFT_PILL_ROWS -> {
+                val fill = if (idx % 2 == 0) Color.WHITE else COLOR_SURFACE_SUBTLE
+                val inset = RectF(rowRect.left + 1.5f, rowRect.top + 1f, rowRect.right - 1.5f, rowRect.bottom - 1f)
+                canvas.drawRoundRect(inset, 3f, 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
+            }
+            PdfTableStyle.CLEAN_LINES -> {
+                if (idx % 2 == 1) {
+                    canvas.drawRect(rowRect, Paint().apply { color = COLOR_SURFACE_SUBTLE })
+                }
+            }
+            PdfTableStyle.BOXED_ZEBRA, PdfTableStyle.FULL_GRID -> {
+                canvas.drawRect(rowRect, Paint().apply {
+                    color = if (idx % 2 == 0) Color.WHITE else COLOR_SURFACE_SUBTLE
+                })
+            }
+        }
+    }
+
+    private fun drawStyledTableRowBorders(canvas: Canvas, y: Float, rowHeight: Float) {
+        val borderPaint = Paint().apply {
+            color = COLOR_BORDER
+            strokeWidth = 0.6f
+        }
+        when (activePalette.preset.tableStyle) {
+            PdfTableStyle.CLEAN_LINES -> {
+                canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+            }
+            PdfTableStyle.SOFT_PILL_ROWS -> {
+                canvas.drawLine(MARGIN_X + 4f, y + rowHeight, PAGE_WIDTH - MARGIN_X - 4f, y + rowHeight, Paint().apply {
+                    color = COLOR_BORDER
+                    strokeWidth = 0.45f
+                })
+            }
+            PdfTableStyle.BOXED_ZEBRA -> {
+                canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowHeight, borderPaint)
+                canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+                canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+            }
+            PdfTableStyle.FULL_GRID -> {
+                canvas.drawLine(MARGIN_X, y, MARGIN_X, y + rowHeight, borderPaint)
+                canvas.drawLine(PAGE_WIDTH - MARGIN_X, y, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+                canvas.drawLine(MARGIN_X, y + rowHeight, PAGE_WIDTH - MARGIN_X, y + rowHeight, borderPaint)
+                val gridV = Paint().apply { color = COLOR_BORDER; strokeWidth = 0.45f }
+                canvas.drawLine(MARGIN_X + 228f, y, MARGIN_X + 228f, y + rowHeight, gridV)
+                canvas.drawLine(MARGIN_X + 334f, y, MARGIN_X + 334f, y + rowHeight, gridV)
+                canvas.drawLine(MARGIN_X + 430f, y, MARGIN_X + 430f, y + rowHeight, gridV)
+            }
+        }
+    }
+
+    private fun drawStyledGrandTotalBanner(
+        canvas: Canvas,
+        totalRect: RectF,
+        titleText: String,
+        subText: String,
+        amountText: String
+    ) {
+        val bannerStyle = activePalette.preset.totalBannerStyle
+        when (bannerStyle) {
+            PdfTotalBannerStyle.SOLID_PRIMARY -> {
+                canvas.drawRoundRect(totalRect, 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_CHARCOAL })
+                canvas.drawRect(totalRect.left, totalRect.top, totalRect.right, totalRect.top + 3.5f, Paint().apply { color = COLOR_ACCENT })
+                canvas.drawText(titleText, totalRect.left + 14f, totalRect.bottom - 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 11.4f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                })
+                canvas.drawText(subText, totalRect.left + 14f, totalRect.bottom - 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#E5E7EB")
+                    textSize = 8.0f
+                })
+                canvas.drawText(amountText, totalRect.right - 14f, totalRect.bottom - 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 16.5f
+                    textAlign = Paint.Align.RIGHT
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                })
+            }
+            PdfTotalBannerStyle.DOUBLE_BORDER_LIGHT -> {
+                canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = COLOR_SURFACE_SUBTLE })
+                canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply {
+                    color = COLOR_CHARCOAL
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.6f
+                })
+                val inner = RectF(totalRect.left + 3f, totalRect.top + 3f, totalRect.right - 3f, totalRect.bottom - 3f)
+                canvas.drawRoundRect(inner, 2f, 2f, Paint().apply {
+                    color = COLOR_ACCENT
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.7f
+                })
+                canvas.drawText(titleText, totalRect.left + 14f, totalRect.bottom - 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_CHARCOAL
+                    textSize = 11.2f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                })
+                canvas.drawText(subText, totalRect.left + 14f, totalRect.bottom - 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_MUTED
+                    textSize = 8.0f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                })
+                canvas.drawText(amountText, totalRect.right - 14f, totalRect.bottom - 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_CHARCOAL
+                    textSize = 16.2f
+                    textAlign = Paint.Align.RIGHT
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                })
+            }
+            PdfTotalBannerStyle.LEFT_ACCENT_CARD -> {
+                canvas.drawRoundRect(totalRect, 5f, 5f, Paint().apply { color = COLOR_SUBTOTAL_FILL })
+                canvas.drawRoundRect(totalRect, 5f, 5f, Paint().apply {
+                    color = COLOR_BORDER_STRONG
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.9f
+                })
+                canvas.drawRect(totalRect.left, totalRect.top, totalRect.left + 6f, totalRect.bottom, Paint().apply { color = COLOR_CHARCOAL })
+                canvas.drawText(titleText, totalRect.left + 16f, totalRect.bottom - 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_CHARCOAL
+                    textSize = 11.4f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                })
+                canvas.drawText(subText, totalRect.left + 16f, totalRect.bottom - 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_INK
+                    textSize = 8.0f
+                })
+                canvas.drawText(amountText, totalRect.right - 14f, totalRect.bottom - 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_CHARCOAL
+                    textSize = 16.5f
+                    textAlign = Paint.Align.RIGHT
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                })
+            }
+            PdfTotalBannerStyle.OUTLINED_WHITE -> {
+                canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = Color.WHITE })
+                canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply {
+                    color = Color.BLACK
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.2f
+                })
+                canvas.drawText(titleText, totalRect.left + 14f, totalRect.bottom - 27f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = 11.6f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                })
+                canvas.drawText(subText, totalRect.left + 14f, totalRect.bottom - 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_INK
+                    textSize = 8.0f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                })
+                canvas.drawText(amountText, totalRect.right - 14f, totalRect.bottom - 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = 16.8f
+                    textAlign = Paint.Align.RIGHT
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                })
+            }
+        }
+    }
+
     private fun drawBrandHeader(
         canvas: Canvas,
         quoteNumber: String,
@@ -845,12 +1037,76 @@ object QuotePdfGenerator {
         businessEmail: String,
         businessAddress: String
     ): Float {
-        // Executive white letterhead with sleek top charcoal bar rule
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 5f, Paint().apply { color = COLOR_CHARCOAL })
+        val headerStyle = activePalette.preset.headerStyle
+        val bizTitle = stripBrackets(businessName.ifBlank { "ARTISAN WORKSHOP" }).uppercase()
+        val contactLine = listOf(businessPhone, businessEmail, businessAddress)
+            .filter { it.isNotBlank() }
+            .joinToString("  •  ")
+
+        if (headerStyle == PdfHeaderStyle.SOLID_BANNER) {
+            val bannerH = 92f
+            canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), bannerH, Paint().apply { color = COLOR_CHARCOAL })
+            canvas.drawRect(0f, bannerH, PAGE_WIDTH.toFloat(), bannerH + 4f, Paint().apply { color = COLOR_ACCENT })
+            val bizPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 16.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val preparedPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#E5E7EB")
+                textSize = 9f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val contactPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#D1D5DB")
+                textSize = 8.2f
+            }
+            val docLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 11.2f
+                textAlign = Paint.Align.RIGHT
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val refPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#E5E7EB")
+                textSize = 8.6f
+                textAlign = Paint.Align.RIGHT
+            }
+            val bizHeight = measureTextHeight(bizTitle, 325f, 16.5f)
+            drawWrappedText(canvas, bizTitle, MARGIN_X, 22f, 325f, bizPaint)
+            val prepY = minOf(56f, 22f + bizHeight + 4f)
+            canvas.drawText("Prepared by: $artisanName ($roleLabel)", MARGIN_X, prepY + 8f, preparedPaint)
+            if (contactLine.isNotBlank()) {
+                drawWrappedText(canvas, contactLine, MARGIN_X, prepY + 14f, 340f, contactPaint)
+            }
+            canvas.drawText("OFFICIAL QUOTATION", PAGE_WIDTH - MARGIN_X, 34f, docLabelPaint)
+            canvas.drawText("Ref: $quoteNumber", PAGE_WIDTH - MARGIN_X, 50f, refPaint)
+            canvas.drawText("Date: ${Formatters.formatDate(createdAt)}", PAGE_WIDTH - MARGIN_X, 64f, refPaint)
+            return bannerH + 18f
+        }
+
+        val leftOffset = if (headerStyle == PdfHeaderStyle.LEFT_ACCENT_BAR) 10f else 0f
+        when (headerStyle) {
+            PdfHeaderStyle.TOP_RULE -> {
+                canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 5f, Paint().apply { color = COLOR_CHARCOAL })
+            }
+            PdfHeaderStyle.LEFT_ACCENT_BAR -> {
+                canvas.drawRect(MARGIN_X, 18f, MARGIN_X + 4.5f, 80f, Paint().apply { color = COLOR_CHARCOAL })
+                canvas.drawRect(MARGIN_X, 76f, MARGIN_X + 4.5f, 80f, Paint().apply { color = COLOR_ACCENT })
+            }
+            PdfHeaderStyle.DOUBLE_RULE_FORMAL -> {
+                canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 3.5f, Paint().apply { color = COLOR_CHARCOAL })
+                canvas.drawRect(0f, 6f, PAGE_WIDTH.toFloat(), 7.5f, Paint().apply { color = COLOR_ACCENT })
+            }
+            PdfHeaderStyle.MINIMAL_HAIRLINE -> {
+                canvas.drawLine(MARGIN_X, 14f, PAGE_WIDTH - MARGIN_X, 14f, Paint().apply { color = COLOR_BORDER_STRONG; strokeWidth = 0.8f })
+            }
+            PdfHeaderStyle.SOLID_BANNER -> Unit
+        }
 
         val bizPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_CHARCOAL
-            textSize = 16.5f
+            textSize = if (headerStyle == PdfHeaderStyle.MINIMAL_HAIRLINE) 15.5f else 16.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val preparedPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -874,18 +1130,14 @@ object QuotePdfGenerator {
             textAlign = Paint.Align.RIGHT
         }
 
-        val bizTitle = stripBrackets(businessName.ifBlank { "ARTISAN WORKSHOP" }).uppercase()
-        val bizHeight = measureTextHeight(bizTitle, 330f, 16.5f)
-        drawWrappedText(canvas, bizTitle, MARGIN_X, 22f, 330f, bizPaint)
+        val bizHeight = measureTextHeight(bizTitle, 320f, bizPaint.textSize)
+        drawWrappedText(canvas, bizTitle, MARGIN_X + leftOffset, 22f, 320f, bizPaint)
 
         val prepY = 22f + bizHeight + 4f
-        canvas.drawText("Prepared by: $artisanName ($roleLabel)", MARGIN_X, prepY + 8f, preparedPaint)
-        val contactLine = listOf(businessPhone, businessEmail, businessAddress)
-            .filter { it.isNotBlank() }
-            .joinToString("  •  ")
+        canvas.drawText("Prepared by: $artisanName ($roleLabel)", MARGIN_X + leftOffset, prepY + 8f, preparedPaint)
         val contactHeight = if (contactLine.isNotBlank()) {
-            drawWrappedText(canvas, contactLine, MARGIN_X, prepY + 14f, 345f, contactPaint)
-            measureTextHeight(contactLine, 345f, 8.4f)
+            drawWrappedText(canvas, contactLine, MARGIN_X + leftOffset, prepY + 14f, 335f, contactPaint)
+            measureTextHeight(contactLine, 335f, 8.4f)
         } else 0f
 
         canvas.drawText("OFFICIAL QUOTATION", PAGE_WIDTH - MARGIN_X, 34f, docLabelPaint)
@@ -894,14 +1146,22 @@ object QuotePdfGenerator {
 
         val dividerY = maxOf(84f, prepY + 18f + contactHeight + 6f)
         canvas.drawLine(MARGIN_X, dividerY, PAGE_WIDTH - MARGIN_X, dividerY, Paint().apply {
-            color = COLOR_CHARCOAL
-            strokeWidth = 1.2f
+            color = if (headerStyle == PdfHeaderStyle.MINIMAL_HAIRLINE) COLOR_BORDER_STRONG else COLOR_CHARCOAL
+            strokeWidth = if (headerStyle == PdfHeaderStyle.MINIMAL_HAIRLINE) 0.7f else 1.2f
         })
+        if (headerStyle == PdfHeaderStyle.DOUBLE_RULE_FORMAL) {
+            canvas.drawLine(MARGIN_X, dividerY + 2.5f, PAGE_WIDTH - MARGIN_X, dividerY + 2.5f, Paint().apply {
+                color = COLOR_ACCENT
+                strokeWidth = 0.9f
+            })
+            return dividerY + 14f
+        }
         return dividerY + 12f
     }
 
     private fun drawContinuationHeader(canvas: Canvas, quoteNumber: String, businessName: String): Float {
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 3.5f, Paint().apply { color = COLOR_CHARCOAL })
+        canvas.drawRect(0f, 3.5f, PAGE_WIDTH.toFloat(), 5f, Paint().apply { color = COLOR_ACCENT })
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_CHARCOAL
@@ -1399,36 +1659,18 @@ object QuotePdfGenerator {
         }
 
         val totalRect = RectF(MARGIN_X, drawY + boxH - totalBannerH, PAGE_WIDTH - MARGIN_X, drawY + boxH)
-        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = Color.WHITE })
-        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply {
-            color = Color.BLACK
-            style = Paint.Style.STROKE
-            strokeWidth = 2.2f
-        })
-        val totalLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 11.6f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val totalSubLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#111111")
-            textSize = 8.0f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val totalVal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 16.8f
-            textAlign = Paint.Align.RIGHT
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
         val totalSubText = if (isPureLaborOnly) {
             "Workmanship + Logistics (${parsedCat.shortLabel} • Net Payable)"
         } else {
             "Materials + Workmanship + Logistics (${parsedCat.shortLabel} • Net Payable)"
         }
-        canvas.drawText("FINAL GRAND TOTAL (ALL STAGES)", MARGIN_X + 14f, drawY + boxH - 27f, totalLabel)
-        canvas.drawText(totalSubText, MARGIN_X + 14f, drawY + boxH - 13f, totalSubLabel)
-        canvas.drawText(Formatters.formatNairaPdf(q.grandTotal), PAGE_WIDTH - MARGIN_X - 14f, drawY + boxH - 18f, totalVal)
+        drawStyledGrandTotalBanner(
+            canvas = canvas,
+            totalRect = totalRect,
+            titleText = "FINAL GRAND TOTAL (ALL STAGES)",
+            subText = totalSubText,
+            amountText = Formatters.formatNairaPdf(q.grandTotal)
+        )
 
         return drawY + boxH + 14f
     }
@@ -1515,42 +1757,12 @@ object QuotePdfGenerator {
         }
 
         val totalRect = RectF(MARGIN_X, drawY + boxH - totalBannerH, PAGE_WIDTH - MARGIN_X, drawY + boxH)
-        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply { color = Color.WHITE })
-        canvas.drawRoundRect(totalRect, 4f, 4f, Paint().apply {
-            color = Color.BLACK
-            style = Paint.Style.STROKE
-            strokeWidth = 2.4f
-        })
-        canvas.drawText(
-            "CONSOLIDATED FINAL GRAND TOTAL",
-            MARGIN_X + 14f,
-            drawY + boxH - 30f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                textSize = 11.4f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-        )
-        canvas.drawText(
-            "${summaryTotals.quoteCount} Quotation(s) • ${summaryTotals.totalItemsCount} Total BOQ Line Items • Net Payable",
-            MARGIN_X + 14f,
-            drawY + boxH - 14f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_CHARCOAL
-                textSize = 8.0f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-        )
-        canvas.drawText(
-            Formatters.formatNairaPdf(summaryTotals.grandTotalNgn),
-            PAGE_WIDTH - MARGIN_X - 14f,
-            drawY + boxH - 19f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                textSize = 16.5f
-                textAlign = Paint.Align.RIGHT
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            }
+        drawStyledGrandTotalBanner(
+            canvas = canvas,
+            totalRect = totalRect,
+            titleText = "CONSOLIDATED FINAL GRAND TOTAL",
+            subText = "${summaryTotals.quoteCount} Quotation(s) • ${summaryTotals.totalItemsCount} Total BOQ Line Items • Net Payable",
+            amountText = Formatters.formatNairaPdf(summaryTotals.grandTotalNgn)
         )
 
         return drawY + boxH + 14f
