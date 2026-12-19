@@ -2304,12 +2304,8 @@ class QuotationCalculatorTest {
         assertEquals(25_000.0, mergedTotals.totalLogisticsNgn, 0.01)
         assertEquals(600_000.0, mergedTotals.grandTotalNgn, 0.01)
 
-        // Two-face Flyer coverage: all 25 unique verticals & required contact numbers
-        val groupedFlyerTrades = com.example.pdf.FlyerPdfGenerator.allGroupedVerticals().flatMap { it.trades }
-        assertEquals(TradeType.entries.size, groupedFlyerTrades.toSet().size)
-        assertEquals(25, groupedFlyerTrades.size)
-        assertEquals("07043979846", com.example.pdf.FlyerPdfGenerator.FLYER_WHATSAPP_NUMBER)
-        assertEquals("07019923947", com.example.pdf.FlyerPdfGenerator.FLYER_CALL_NUMBER)
+        // Ensure all 25 trade verticals remain intact across Quote Ridge
+        assertEquals(25, TradeType.entries.size)
     }
 }
 

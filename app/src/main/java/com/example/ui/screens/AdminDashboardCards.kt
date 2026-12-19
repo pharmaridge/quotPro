@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.local.LimitPeriodType
+import com.example.data.local.computeLimitWindowBounds
 import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.AdminDashboardStats
@@ -356,6 +358,20 @@ fun RegisteredAccountCard(
                             fontWeight = if (user.isQuotaExhausted(nowEpoch)) FontWeight.Bold else FontWeight.Normal,
                             color = if (user.isQuotaExhausted(nowEpoch)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (user.quoteLimitPeriod != LimitPeriodType.ENTIRE_PLAN) {
+                            val cycleWin = computeLimitWindowBounds(
+                                period = user.quoteLimitPeriod,
+                                customDays = user.quoteLimitCustomDays,
+                                subscriptionStartEpoch = user.subscriptionStartEpoch,
+                                subscriptionEndEpoch = user.subscriptionEndEpoch,
+                                nowEpoch = nowEpoch
+                            )
+                            Text(
+                                text = "Cycle Window: ${Formatters.formatDate(cycleWin.windowStartEpoch)} – ${Formatters.formatDate(cycleWin.windowEndEpoch)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         val devLimitLabel = if (user.maxDevices < 0) "Unlimited" else "${user.maxDevices}"
                         Text(
                             text = "Active Devices: ${user.activeDevicesCount} / $devLimitLabel allowed",

@@ -283,6 +283,11 @@ fun MarketRatesScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    Text(
+                                        text = "Updated ${Formatters.formatDate(rate.updatedAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -396,6 +401,11 @@ fun MarketRatesScreen(
                                     if (svc.description.isNotBlank()) {
                                         Text(svc.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                    Text(
+                                        text = "Updated ${Formatters.formatDate(svc.updatedAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

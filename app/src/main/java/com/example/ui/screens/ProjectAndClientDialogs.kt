@@ -366,6 +366,11 @@ fun ClientsDirectoryDialog(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
+                                    Text(
+                                        text = "Added ${Formatters.formatDate(c.createdAt)} • Updated ${Formatters.formatDate(c.updatedAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }

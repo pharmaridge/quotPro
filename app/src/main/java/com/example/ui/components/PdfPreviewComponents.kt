@@ -1,12 +1,9 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.components
 
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,9 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
@@ -27,18 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.example.data.local.SubscriptionPaymentConfig
-import com.example.pdf.FlyerPdfGenerator
-import com.example.pdf.QuotePdfGenerator
-import com.example.pdf.QuotationPdfPrintService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -209,219 +198,6 @@ fun PdfPreviewDialog(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun AppFlyerActionCard(
-    paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
-    testTagPrefix: String = "flyer",
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var isGenerating by remember { mutableStateOf(false) }
-    var flyerPdfFile by remember { mutableStateOf<File?>(null) }
-    var showPreview by remember { mutableStateOf(false) }
-
-    fun generateAsync(onReady: (File) -> Unit) {
-        if (isGenerating) return
-        scope.launch {
-            isGenerating = true
-            val file = withContext(Dispatchers.IO) {
-                runCatching { FlyerPdfGenerator.generateFlyerPdf(context, paymentConfig) }.getOrNull()
-            }
-            isGenerating = false
-            if (file != null) {
-                flyerPdfFile = file
-                onReady(file)
-            } else {
-                Toast.makeText(context, "Could not generate flyer PDF.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${testTagPrefix}_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Description,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Two-Face App Flyer & Quick Guide (PDF)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Front & Back A4 • All 25 Verticals • Quick App Guide • WhatsApp ${FlyerPdfGenerator.FLYER_WHATSAPP_NUMBER} • Call ${FlyerPdfGenerator.FLYER_CALL_NUMBER}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = {
-                        generateAsync { showPreview = true }
-                    },
-                    enabled = !isGenerating,
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("${testTagPrefix}_preview_btn")
-                ) {
-                    Icon(Icons.Default.Preview, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Preview", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = {
-                        generateAsync { file ->
-                            val started = QuotationPdfPrintService.printPdfFile(
-                                context = context,
-                                pdfFile = file,
-                                jobTitle = "Quote Ridge Two-Face Flyer"
-                            )
-                            if (!started) {
-                                Toast.makeText(context, "Print service unavailable.", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-                    enabled = !isGenerating,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("${testTagPrefix}_print_btn")
-                ) {
-                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Print", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = {
-                        generateAsync { file ->
-                            scope.launch {
-                                val res = withContext(Dispatchers.IO) {
-                                    QuotePdfGenerator.saveExportToDevicePublicFolder(
-                                        context = context,
-                                        sourceFile = file,
-                                        displayFileName = "Quote_Ridge_Two_Face_Flyer.pdf",
-                                        mimeType = "application/pdf"
-                                    )
-                                }
-                                val msg = res.getOrElse { it.message ?: "Save failed." }
-                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
-                    enabled = !isGenerating,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("${testTagPrefix}_save_btn")
-                ) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = {
-                        generateAsync { file ->
-                            val shareIntent = QuotePdfGenerator.createShareIntent(
-                                context = context,
-                                pdfFile = file,
-                                quoteTitle = "Quote Ridge Two-Face Flyer (25 Verticals)"
-                            )
-                            context.startActivity(Intent.createChooser(shareIntent, "Share Quote Ridge Flyer PDF"))
-                        }
-                    },
-                    enabled = !isGenerating,
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("${testTagPrefix}_share_btn")
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-
-    val activeFlyer = flyerPdfFile
-    if (showPreview && activeFlyer != null) {
-        PdfPreviewDialog(
-            pdfFile = activeFlyer,
-            title = "Quote Ridge Flyer (Front & Back)",
-            onDismiss = { showPreview = false },
-            onSavePdf = {
-                scope.launch {
-                    val res = withContext(Dispatchers.IO) {
-                        QuotePdfGenerator.saveExportToDevicePublicFolder(
-                            context = context,
-                            sourceFile = activeFlyer,
-                            displayFileName = "Quote_Ridge_Two_Face_Flyer.pdf",
-                            mimeType = "application/pdf"
-                        )
-                    }
-                    Toast.makeText(context, res.getOrElse { it.message ?: "Save failed." }, Toast.LENGTH_LONG).show()
-                }
-            },
-            onSharePdf = {
-                val shareIntent = QuotePdfGenerator.createShareIntent(
-                    context = context,
-                    pdfFile = activeFlyer,
-                    quoteTitle = "Quote Ridge Two-Face Flyer (25 Verticals)"
-                )
-                context.startActivity(Intent.createChooser(shareIntent, "Share Quote Ridge Flyer PDF"))
-            },
-            onOpenExternal = {
-                runCatching {
-                    context.startActivity(QuotePdfGenerator.createViewIntent(context, activeFlyer))
-                }.onFailure {
-                    Toast.makeText(context, "No external PDF viewer installed.", Toast.LENGTH_SHORT).show()
-                }
-            },
-            onPrintPdf = {
-                val started = QuotationPdfPrintService.printPdfFile(
-                    context = context,
-                    pdfFile = activeFlyer,
-                    jobTitle = "Quote Ridge Two-Face Flyer"
-                )
-                if (!started) {
-                    Toast.makeText(context, "Print service unavailable.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        )
     }
 }
 

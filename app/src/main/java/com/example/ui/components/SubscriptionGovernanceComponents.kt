@@ -89,8 +89,13 @@ fun OwnerPaymentAndRatesCard(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
+                        val updatedLabel = if (config.updatedAtEpoch > 0L) {
+                            " • Updated ${Formatters.formatDate(config.updatedAtEpoch)}"
+                        } else {
+                            ""
+                        }
                         Text(
-                            text = "Official subscription fees, bank account & step-by-step guide",
+                            text = "Official subscription fees, bank account & step-by-step guide$updatedLabel",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

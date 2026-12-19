@@ -689,8 +689,13 @@ private fun OwnerPaymentAndRatesEditorCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                    val lastSavedPart = if (config.updatedAtEpoch > 0L) {
+                        " Last saved: ${Formatters.formatDate(config.updatedAtEpoch)}."
+                    } else {
+                        ""
+                    }
                     Text(
-                        text = "Published directly to subscribers on their Plan screen and Renewal lock screen.",
+                        text = "Published directly to subscribers on their Plan screen and Renewal lock screen.$lastSavedPart",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

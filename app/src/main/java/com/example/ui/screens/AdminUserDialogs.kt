@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionPaymentConfig
+import com.example.data.local.computeLimitWindowBounds
 import com.example.data.repository.ManagedUserAccount
 import com.example.data.repository.calculateSubscriptionRateEstimate
 import com.example.data.repository.computeDurationDays
@@ -716,6 +717,20 @@ fun ManageSubscriptionDialog(
                                     },
                                     testTagPrefix = "manage_quote_period"
                                 )
+                                if (quoteLimitPeriod != LimitPeriodType.ENTIRE_PLAN) {
+                                    val cyclePreview = computeLimitWindowBounds(
+                                        period = quoteLimitPeriod,
+                                        customDays = quoteLimitCustomDays,
+                                        subscriptionStartEpoch = user.subscriptionStartEpoch,
+                                        subscriptionEndEpoch = selectedEnd,
+                                        nowEpoch = nowEpoch
+                                    )
+                                    Text(
+                                        text = "Active Cycle Window: ${Formatters.formatDate(cyclePreview.windowStartEpoch)} – ${Formatters.formatDate(cyclePreview.windowEndEpoch)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
 
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),

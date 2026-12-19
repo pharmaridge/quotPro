@@ -29,11 +29,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.LimitPeriodType
 import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
-import com.example.ui.components.AppFlyerActionCard
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
@@ -502,11 +502,6 @@ fun AuthGateScreen(
                         }
                     }
                 }
-
-                AppFlyerActionCard(
-                    paymentConfig = uiState.paymentConfig,
-                    testTagPrefix = "auth_flyer"
-                )
             }
         }
     }
@@ -628,6 +623,15 @@ fun SubscriptionExpiredScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (reason == SubscriptionBlockReason.QUOTA_REACHED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
+                            if (session.quoteLimitPeriod != LimitPeriodType.ENTIRE_PLAN) {
+                                val cycleBounds = session.activeLimitWindow(nowEpoch)
+                                Text(
+                                    text = "Cycle Window: ${Formatters.formatDate(cycleBounds.windowStartEpoch)} – ${Formatters.formatDate(cycleBounds.windowEndEpoch)} (resets ${Formatters.formatDate(cycleBounds.windowEndEpoch)})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("expired_cycle_window_text")
+                                )
+                            }
                             if (pendingOfflineSyncCount > 0) {
                                 Text(
                                     text = "$pendingOfflineSyncCount offline quote usage record(s) queued — tap Refresh Subscription Status when online to sync.",
@@ -703,11 +707,6 @@ fun SubscriptionExpiredScreen(
                 nowEpoch = nowEpoch,
                 defaultExpandedCalculator = true,
                 onRefreshSettings = onRefreshPaymentSettings
-            )
-
-            AppFlyerActionCard(
-                paymentConfig = paymentConfig,
-                testTagPrefix = "expired_flyer"
             )
             }
         }

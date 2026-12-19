@@ -36,9 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.AppThemeMode
+import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
-import com.example.ui.components.AppFlyerActionCard
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
@@ -258,6 +258,15 @@ fun ProfileSettingsScreen(
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
+                            if (session.quoteLimitPeriod != LimitPeriodType.ENTIRE_PLAN) {
+                                val cycleBounds = session.activeLimitWindow(nowEpoch)
+                                Text(
+                                    text = "Cycle Window: ${Formatters.formatDate(cycleBounds.windowStartEpoch)} – ${Formatters.formatDate(cycleBounds.windowEndEpoch)} (resets ${Formatters.formatDate(cycleBounds.windowEndEpoch)})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("profile_cycle_window_text")
+                                )
+                            }
                             val devLimit = if (session.maxDevices < 0) "Unlimited" else "${session.maxDevices}"
                             Text(
                                 text = "Devices: ${session.activeDevicesCount} / $devLimit active",
@@ -349,11 +358,6 @@ fun ProfileSettingsScreen(
                     onEditOwnerSettings = if (session.isAdmin) onOpenAdminOwnerSettings else null
                 )
             }
-
-            AppFlyerActionCard(
-                paymentConfig = paymentConfig,
-                testTagPrefix = "profile_flyer"
-            )
 
             OfflineStorageBanner(
                 isSupabaseConfigured = isSupabaseConfigured,
