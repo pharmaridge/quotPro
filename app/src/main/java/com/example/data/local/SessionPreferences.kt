@@ -12,6 +12,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.TradeType
+import com.example.domain.model.formatLocationSummary
+import com.example.domain.model.parseCsvList
+import com.example.domain.model.roleDisplayName
 import com.example.pdf.PdfStylePreset
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -111,11 +114,7 @@ data class RememberedAccountHint(
     val businessName: String,
     val role: String
 ) {
-    fun roleDisplayLabel(): String = when {
-        role.equals("ADMIN", ignoreCase = true) -> "App Owner"
-        role.equals("SITE_ENGINEER", ignoreCase = true) -> "Engineer"
-        else -> "Artisan"
-    }
+    fun roleDisplayLabel(): String = roleDisplayName(role)
 }
 
 private val rememberedHintsMoshi: Moshi by lazy {
@@ -347,7 +346,7 @@ data class UserSession(
     val businessName: String,
     val businessPhone: String,
     val businessAddress: String,
-    val role: String, // "ADMIN", "ARTISAN", or "SITE_ENGINEER"
+    val role: String, // "ADMIN", "ARTISAN", "SITE_ENGINEER", or "SELLER"
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1, // -1 = unlimited quotes within subscription period
@@ -363,16 +362,25 @@ data class UserSession(
     val adminNotes: String = "",
     val quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
     val quoteLimitCustomDays: Int = 30,
-    val quoteWindowStartEpoch: Long = subscriptionStartEpoch
+    val quoteWindowStartEpoch: Long = subscriptionStartEpoch,
+    val attendantName: String = "",
+    val contactNumbers: String = "",
+    val contactEmail: String = "",
+    val shopNumber: String = "",
+    val state: String = "",
+    val lga: String = "",
+    val marketOrPlaza: String = "",
+    val productCategories: String = ""
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
+    val isSeller: Boolean get() = role.equals("SELLER", ignoreCase = true)
 
-    fun roleDisplayLabel(): String = when {
-        isAdmin -> "App Owner (Admin)"
-        isSiteEngineer -> "Engineer"
-        else -> "Artisan"
-    }
+    fun roleDisplayLabel(): String = roleDisplayName(role)
+
+    fun productCategoryList(): List<String> = parseCsvList(productCategories)
+
+    fun locationSummary(): String = formatLocationSummary(state, lga, marketOrPlaza)
 
     fun enabledTrades(): List<TradeType> {
         if (isAdmin) return TradeType.entries
@@ -411,9 +419,11 @@ data class UserSession(
         if (isAdmin) return SubscriptionBlockReason.NONE
         if (clockTampered) return SubscriptionBlockReason.CLOCK_TAMPERED
         if (subscriptionEndEpoch <= nowEpoch) return SubscriptionBlockReason.DAYS_EXPIRED
-        val usedInWindow = effectiveQuotesUsed(nowEpoch)
-        if (maxQuotes == 0 || (maxQuotes > 0 && usedInWindow >= maxQuotes)) {
-            return SubscriptionBlockReason.QUOTA_REACHED
+        if (!isSeller) {
+            val usedInWindow = effectiveQuotesUsed(nowEpoch)
+            if (maxQuotes == 0 || (maxQuotes > 0 && usedInWindow >= maxQuotes)) {
+                return SubscriptionBlockReason.QUOTA_REACHED
+            }
         }
         return SubscriptionBlockReason.NONE
     }
@@ -513,6 +523,14 @@ class SessionPreferences(private val context: Context) {
         val RATE_TIME_AMOUNT_NGN = doublePreferencesKey("rate_time_amount_ngn")
         val RATE_QUOTE_PERIOD = stringPreferencesKey("rate_quote_period")
         val RATE_QUOTE_CUSTOM_DAYS = intPreferencesKey("rate_quote_custom_days")
+        val ATTENDANT_NAME = stringPreferencesKey("attendant_name")
+        val CONTACT_NUMBERS = stringPreferencesKey("contact_numbers")
+        val CONTACT_EMAIL = stringPreferencesKey("contact_email")
+        val SHOP_NUMBER = stringPreferencesKey("shop_number")
+        val STATE = stringPreferencesKey("profile_state")
+        val LGA = stringPreferencesKey("profile_lga")
+        val MARKET_OR_PLAZA = stringPreferencesKey("profile_market_or_plaza")
+        val PRODUCT_CATEGORIES = stringPreferencesKey("product_categories")
     }
 
     private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
@@ -651,7 +669,15 @@ class SessionPreferences(private val context: Context) {
             adminNotes = prefs[Keys.ADMIN_NOTES].orEmpty(),
             quoteLimitPeriod = LimitPeriodType.fromRaw(prefs[Keys.QUOTE_LIMIT_PERIOD]),
             quoteLimitCustomDays = (prefs[Keys.QUOTE_LIMIT_CUSTOM_DAYS] ?: 30).coerceIn(1, 3650),
-            quoteWindowStartEpoch = prefs[Keys.QUOTE_WINDOW_START_EPOCH] ?: (prefs[Keys.SUB_START] ?: 0L)
+            quoteWindowStartEpoch = prefs[Keys.QUOTE_WINDOW_START_EPOCH] ?: (prefs[Keys.SUB_START] ?: 0L),
+            attendantName = prefs[Keys.ATTENDANT_NAME].orEmpty(),
+            contactNumbers = prefs[Keys.CONTACT_NUMBERS].orEmpty(),
+            contactEmail = prefs[Keys.CONTACT_EMAIL].orEmpty(),
+            shopNumber = prefs[Keys.SHOP_NUMBER].orEmpty(),
+            state = prefs[Keys.STATE].orEmpty(),
+            lga = prefs[Keys.LGA].orEmpty(),
+            marketOrPlaza = prefs[Keys.MARKET_OR_PLAZA].orEmpty(),
+            productCategories = prefs[Keys.PRODUCT_CATEGORIES].orEmpty()
         )
     }
 
@@ -755,6 +781,14 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.QUOTE_LIMIT_PERIOD] = session.quoteLimitPeriod.name
             prefs[Keys.QUOTE_LIMIT_CUSTOM_DAYS] = session.quoteLimitCustomDays.coerceIn(1, 3650)
             prefs[Keys.QUOTE_WINDOW_START_EPOCH] = session.quoteWindowStartEpoch
+            prefs[Keys.ATTENDANT_NAME] = session.attendantName
+            prefs[Keys.CONTACT_NUMBERS] = session.contactNumbers
+            prefs[Keys.CONTACT_EMAIL] = session.contactEmail
+            prefs[Keys.SHOP_NUMBER] = session.shopNumber
+            prefs[Keys.STATE] = session.state
+            prefs[Keys.LGA] = session.lga
+            prefs[Keys.MARKET_OR_PLAZA] = session.marketOrPlaza
+            prefs[Keys.PRODUCT_CATEGORIES] = session.productCategories
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
             prefs.remove(Keys.FORCED_LOGOUT_REASON)
         }
@@ -831,6 +865,14 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.QUOTE_LIMIT_PERIOD)
             prefs.remove(Keys.QUOTE_LIMIT_CUSTOM_DAYS)
             prefs.remove(Keys.QUOTE_WINDOW_START_EPOCH)
+            prefs.remove(Keys.ATTENDANT_NAME)
+            prefs.remove(Keys.CONTACT_NUMBERS)
+            prefs.remove(Keys.CONTACT_EMAIL)
+            prefs.remove(Keys.SHOP_NUMBER)
+            prefs.remove(Keys.STATE)
+            prefs.remove(Keys.LGA)
+            prefs.remove(Keys.MARKET_OR_PLAZA)
+            prefs.remove(Keys.PRODUCT_CATEGORIES)
         }
     }
 }

@@ -20,8 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.GENERAL_ENGINEERING_CATEGORY
 import com.example.domain.model.LineItemCategory
 import com.example.domain.model.TradeType
+import com.example.domain.model.catalogCategory
 import com.example.util.Formatters
 
 @Composable
@@ -514,6 +516,7 @@ fun EditLineItemFlexibleDialog(
 @Composable
 fun QuickSiteServiceDialog(
     defaultTrade: TradeType,
+    allowGeneralCategory: Boolean = true,
     onDismiss: () -> Unit,
     onAdd: (
         name: String,
@@ -534,9 +537,10 @@ fun QuickSiteServiceDialog(
         unitQuantity: Double
     ) -> Unit)? = null
 ) {
+    val defaultCatalogCategory = defaultTrade.catalogCategory()
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var selectedCategory by remember(defaultTrade) { mutableStateOf(defaultTrade.name) }
+    var selectedCategory by remember(defaultTrade, allowGeneralCategory) { mutableStateOf(defaultCatalogCategory) }
     var unitLabel by remember { mutableStateOf("service") }
     var priceText by remember { mutableStateOf("") }
     var batchQtyText by remember { mutableStateOf("1") }
@@ -564,23 +568,25 @@ fun QuickSiteServiceDialog(
                 Text("Service Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = selectedCategory == defaultTrade.name,
-                        onClick = { selectedCategory = defaultTrade.name },
+                        selected = selectedCategory == defaultCatalogCategory,
+                        onClick = { selectedCategory = defaultCatalogCategory },
                         label = { Text(defaultTrade.shortTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .testTag("quick_service_cat_trade")
                     )
-                    FilterChip(
-                        selected = selectedCategory == "General Engineering",
-                        onClick = { selectedCategory = "General Engineering" },
-                        label = { Text("General", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("quick_service_cat_general")
-                    )
+                    if (allowGeneralCategory) {
+                        FilterChip(
+                            selected = selectedCategory == GENERAL_ENGINEERING_CATEGORY,
+                            onClick = { selectedCategory = GENERAL_ENGINEERING_CATEGORY },
+                            label = { Text("General", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("quick_service_cat_general")
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = name,

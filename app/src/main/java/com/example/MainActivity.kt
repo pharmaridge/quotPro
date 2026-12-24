@@ -33,6 +33,7 @@ import com.example.data.local.SessionPreferences
 import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.QuotationRepository
+import com.example.data.repository.SellerRepository
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.TradeType
@@ -42,10 +43,12 @@ import com.example.ui.screens.*
 import com.example.ui.theme.QuoteRidgeTheme
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.QuoteViewModel
+import com.example.ui.viewmodel.SellerViewModel
 import kotlinx.coroutines.launch
 
 object Routes {
     const val DASHBOARD = "dashboard"
+    const val SELLER_HOME = "seller_home"
     const val MARKET_RATES = "market_rates"
     const val ADMIN_USERS = "admin_users"
     const val PROFILE = "profile"
@@ -64,9 +67,11 @@ class MainActivity : ComponentActivity() {
         val customerDao = db.customerProfileDao()
         val projectDao = db.projectDao()
         val artisanServiceDao = db.artisanServiceDao()
+        val sellerProductDao = db.sellerProductDao()
         val sessionPrefs = SessionPreferences(applicationContext)
         val authRepo = AuthRepository(dao, sessionPrefs)
         val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao, authRepo)
+        val sellerRepo = SellerRepository(sellerProductDao)
 
         setContent {
             val themeMode by sessionPrefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
@@ -76,6 +81,7 @@ class MainActivity : ComponentActivity() {
             QuoteRidgeTheme(themeMode = themeMode) {
                 val authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory(authRepo))
                 val quoteViewModel: QuoteViewModel = viewModel(factory = QuoteViewModel.Factory(quoteRepo))
+                val sellerViewModel: SellerViewModel = viewModel(factory = SellerViewModel.Factory(sellerRepo))
 
                 val session by authViewModel.sessionState.collectAsStateWithLifecycle()
                 val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
@@ -153,8 +159,9 @@ class MainActivity : ComponentActivity() {
 
                     else -> {
                         val activeSession = session!!
-                        LaunchedEffect(activeSession.userId) {
+                        LaunchedEffect(activeSession.userId, activeSession.role) {
                             quoteViewModel.setActiveUser(activeSession.userId)
+                            sellerViewModel.bindSeller(activeSession)
                         }
                         AuthenticatedAppShell(
                             session = activeSession,
@@ -167,7 +174,8 @@ class MainActivity : ComponentActivity() {
                             onChangeThemeMode = { mode -> appScope.launch { sessionPrefs.setThemeMode(mode) } },
                             onChangePdfStylePreset = { style -> appScope.launch { sessionPrefs.setPdfStylePreset(style) } },
                             authViewModel = authViewModel,
-                            quoteViewModel = quoteViewModel
+                            quoteViewModel = quoteViewModel,
+                            sellerViewModel = sellerViewModel
                         )
                     }
                 }
@@ -195,7 +203,8 @@ private fun AuthenticatedAppShell(
     onChangeThemeMode: (AppThemeMode) -> Unit,
     onChangePdfStylePreset: (PdfStylePreset) -> Unit,
     authViewModel: AuthViewModel,
-    quoteViewModel: QuoteViewModel
+    quoteViewModel: QuoteViewModel,
+    sellerViewModel: SellerViewModel
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -213,6 +222,9 @@ private fun AuthenticatedAppShell(
     val generatedPdf by quoteViewModel.generatedPdf.collectAsStateWithLifecycle()
     val mergedPdfFile by quoteViewModel.mergedPdfFile.collectAsStateWithLifecycle()
     val quoteToast by quoteViewModel.toastMessage.collectAsStateWithLifecycle()
+    val sellerProducts by sellerViewModel.products.collectAsStateWithLifecycle()
+    val sellerUiState by sellerViewModel.uiState.collectAsStateWithLifecycle()
+    var showSellerAddDialog by rememberSaveable(session.userId) { mutableStateOf(false) }
 
     LaunchedEffect(quoteToast) {
         quoteToast?.let {
@@ -240,17 +252,24 @@ private fun AuthenticatedAppShell(
         }
     }
 
-    // Admin is strictly the App Owner (manages Artisan/Engineer accounts & subscription limits only).
-    // Artisans & Engineers use Projects, Quotations, Materials/Services Catalog, and Personal PDF Branding.
-    val startDestination = if (session.isAdmin) Routes.ADMIN_USERS else Routes.DASHBOARD
-    val tabs = remember(session.isAdmin) {
-        if (session.isAdmin) {
-            listOf(
+    // Admin is strictly the App Owner (manages Artisan/Engineer/Seller accounts & subscription limits only).
+    // Sellers manage their shop profile & product catalog; Artisans & Engineers use Projects & Quotations.
+    val startDestination = when {
+        session.isAdmin -> Routes.ADMIN_USERS
+        session.isSeller -> Routes.SELLER_HOME
+        else -> Routes.DASHBOARD
+    }
+    val tabs = remember(session.isAdmin, session.isSeller) {
+        when {
+            session.isAdmin -> listOf(
                 TopTab(Routes.ADMIN_USERS, "Accounts", Icons.Default.AdminPanelSettings, "nav_admin"),
                 TopTab(Routes.PROFILE, "Owner", Icons.Default.ManageAccounts, "nav_profile")
             )
-        } else {
-            listOf(
+            session.isSeller -> listOf(
+                TopTab(Routes.SELLER_HOME, "Shop", Icons.Default.Storefront, "nav_seller_home"),
+                TopTab(Routes.PROFILE, "Account", Icons.Default.ManageAccounts, "nav_profile")
+            )
+            else -> listOf(
                 TopTab(Routes.DASHBOARD, "Quotes", Icons.Default.Dashboard, "nav_dashboard"),
                 TopTab(Routes.MARKET_RATES, "Catalog", Icons.Default.Inventory2, "nav_rates"),
                 TopTab(Routes.PROFILE, "Account", Icons.Default.ManageAccounts, "nav_profile")
@@ -269,7 +288,16 @@ private fun AuthenticatedAppShell(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                if (!session.isAdmin && currentRoute == Routes.DASHBOARD && showWorkspaceDirectory) {
+                if (session.isSeller && currentRoute == Routes.SELLER_HOME) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showSellerAddDialog = true },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("Add Product") },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("fab_add_product")
+                    )
+                } else if (!session.isAdmin && !session.isSeller && currentRoute == Routes.DASHBOARD && showWorkspaceDirectory) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             quoteViewModel.startGuidedDraft(session.enabledTrades())
@@ -339,6 +367,40 @@ private fun AuthenticatedAppShell(
                     startDestination = startDestination,
                     modifier = Modifier.weight(1f)
                 ) {
+                    composable(Routes.SELLER_HOME) {
+                        SellerDashboardScreen(
+                            session = session,
+                            products = sellerProducts,
+                            isSyncing = sellerUiState.isSyncing,
+                            isSaving = sellerUiState.isSaving,
+                            toastMessage = sellerUiState.toastMessage,
+                            errorMessage = sellerUiState.errorMessage,
+                            showAddDialogExternal = showSellerAddDialog,
+                            onDismissExternalAddDialog = { showSellerAddDialog = false },
+                            onDismissMessages = sellerViewModel::clearMessages,
+                            onOpenEditShopProfile = {
+                                navController.navigate(Routes.PROFILE) {
+                                    popUpTo(startDestination) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            onSync = { sellerViewModel.syncProducts(session, silent = false) },
+                            onSaveProduct = { draft, onDone ->
+                                sellerViewModel.saveProduct(session, draft, onDone)
+                            },
+                            onQuickUpdate = { product, price, qty, avail, neg, onDone ->
+                                sellerViewModel.quickUpdateProduct(session, product, price, qty, avail, neg, onDone)
+                            },
+                            onToggleAvailability = { product, avail ->
+                                sellerViewModel.toggleAvailability(session, product, avail)
+                            },
+                            onDeleteProduct = { product ->
+                                sellerViewModel.deleteProduct(session, product)
+                            }
+                        )
+                    }
+
                     composable(Routes.DASHBOARD) {
                         DashboardScreen(
                             session = session,
@@ -419,6 +481,9 @@ private fun AuthenticatedAppShell(
                         MarketRatesScreen(
                             rates = marketRates,
                             services = artisanServices,
+                            enabledTrades = session.enabledTrades(),
+                            isAdmin = session.isAdmin,
+                            currentUserId = session.userId,
                             onUpdateRate = quoteViewModel::updateMarketRate,
                             onAddCustomMaterial = { label, category, unit, price, unitQuantity ->
                                 quoteViewModel.addCustomMaterial(
@@ -454,7 +519,33 @@ private fun AuthenticatedAppShell(
                                 session = session,
                                 authUiState = authUiState,
                                 onRefreshUsers = authViewModel::loadManagedUsers,
-                                onCreateUser = authViewModel::createManagedUser,
+                                onCreateUser = { payload ->
+                                    authViewModel.createManagedUser(
+                                        email = payload.email,
+                                        password = payload.password,
+                                        fullName = payload.fullName,
+                                        businessName = payload.businessName,
+                                        businessPhone = payload.businessPhone,
+                                        businessAddress = payload.businessAddress,
+                                        role = payload.role,
+                                        subscriptionEndEpoch = payload.subscriptionEndEpoch,
+                                        maxQuotes = payload.maxQuotes,
+                                        maxDevices = payload.maxDevices,
+                                        allowedVerticals = payload.allowedVerticals,
+                                        customPlanPriceNgn = payload.customPlanPriceNgn,
+                                        adminNotes = payload.adminNotes,
+                                        quoteLimitPeriod = payload.quoteLimitPeriod,
+                                        quoteLimitCustomDays = payload.quoteLimitCustomDays,
+                                        attendantName = payload.attendantName,
+                                        contactNumbers = payload.contactNumbers,
+                                        contactEmail = payload.contactEmail,
+                                        shopNumber = payload.shopNumber,
+                                        state = payload.state,
+                                        lga = payload.lga,
+                                        marketOrPlaza = payload.marketOrPlaza,
+                                        productCategories = payload.productCategories
+                                    )
+                                },
                                 onUpdateSubscription = { payload ->
                                     authViewModel.updateSubscription(
                                         targetUserId = payload.targetUserId,
@@ -474,7 +565,15 @@ private fun AuthenticatedAppShell(
                                         clearCustomPlanPrice = payload.clearCustomPlanPrice,
                                         adminNotes = payload.adminNotes,
                                         quoteLimitPeriod = payload.quoteLimitPeriod,
-                                        quoteLimitCustomDays = payload.quoteLimitCustomDays
+                                        quoteLimitCustomDays = payload.quoteLimitCustomDays,
+                                        attendantName = payload.attendantName,
+                                        contactNumbers = payload.contactNumbers,
+                                        contactEmail = payload.contactEmail,
+                                        shopNumber = payload.shopNumber,
+                                        state = payload.state,
+                                        lga = payload.lga,
+                                        marketOrPlaza = payload.marketOrPlaza,
+                                        productCategories = payload.productCategories
                                     )
                                 },
                                 onUpdatePaymentSettings = authViewModel::updateSubscriptionSettings,
@@ -508,7 +607,22 @@ private fun AuthenticatedAppShell(
                                     }
                                 }
                             } else null,
-                            onUpdateBranding = authViewModel::updateMyBranding,
+                            onUpdateBranding = { payload ->
+                                authViewModel.updateMyBranding(
+                                    fullName = payload.fullName,
+                                    businessName = payload.businessName,
+                                    businessPhone = payload.businessPhone,
+                                    businessAddress = payload.businessAddress,
+                                    attendantName = payload.attendantName,
+                                    contactNumbers = payload.contactNumbers,
+                                    contactEmail = payload.contactEmail,
+                                    shopNumber = payload.shopNumber,
+                                    state = payload.state,
+                                    lga = payload.lga,
+                                    marketOrPlaza = payload.marketOrPlaza,
+                                    productCategories = payload.productCategories
+                                )
+                            },
                             onChangePassword = authViewModel::changeMyPassword,
                             onLogout = authViewModel::logout
                         )

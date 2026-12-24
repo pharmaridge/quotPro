@@ -28,6 +28,9 @@ interface SupabaseApi {
     @POST("rest/v1/rpc/update_my_branding")
     suspend fun updateMyBranding(@Body request: UpdateBrandingRpcRequest): Response<List<SupabaseUserDto>>
 
+    @POST("rest/v1/rpc/update_my_branding")
+    suspend fun updateMyBrandingWithParams(@Body params: Map<String, @JvmSuppressWildcards Any?>): Response<List<SupabaseUserDto>>
+
     @POST("rest/v1/rpc/change_my_password")
     suspend fun changeMyPassword(@Body request: ChangeMyPasswordRpcRequest): Response<Boolean>
 
@@ -69,4 +72,19 @@ interface SupabaseApi {
     suspend fun adminUpdateSubscriptionSettingsWithParams(
         @Body params: Map<String, @JvmSuppressWildcards Any?>
     ): Response<List<PlatformSubscriptionSettingsDto>>
+
+    @POST("rest/v1/rpc/list_my_seller_products")
+    suspend fun listMySellerProducts(
+        @Body request: ListSellerProductsRpcRequest
+    ): Response<List<SellerProductDto>>
+
+    @POST("rest/v1/rpc/upsert_my_seller_product")
+    suspend fun upsertMySellerProduct(
+        @Body request: UpsertSellerProductRpcRequest
+    ): Response<List<SellerProductDto>>
+
+    @POST("rest/v1/rpc/delete_my_seller_product")
+    suspend fun deleteMySellerProduct(
+        @Body request: DeleteSellerProductRpcRequest
+    ): Response<Boolean>
 }

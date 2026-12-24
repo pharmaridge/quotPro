@@ -57,6 +57,10 @@ import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.StageEstimateDraft
 import com.example.domain.model.TradeType
+import com.example.domain.model.isMaterialCategoryAllowed
+import com.example.domain.model.isServiceCategoryAllowed
+import com.example.domain.model.normalizeCatalogCategory
+import com.example.domain.model.tradeForCatalogCategory
 import com.example.ui.components.AddCustomLineItemDialog
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.EditLineItemFlexibleDialog
@@ -130,6 +134,30 @@ fun QuoteBuilderScreen(
     var servicesExpanded by remember { mutableStateOf(state.selectedServices.isNotEmpty()) }
     val scrollState = rememberScrollState()
     val enabledTrades = remember(session) { session.enabledTrades() }
+    val includeGeneralEngineering = session.isAdmin || enabledTrades.size == TradeType.entries.size
+    val allowedMarketRates = remember(marketRates, enabledTrades, session.userId, state.selectedTrade) {
+        marketRates
+            .filter { rate ->
+                isMaterialCategoryAllowed(
+                    rawCategory = rate.category,
+                    enabledTrades = enabledTrades,
+                    isUserCustomUnscoped = rate.isCustom && rate.ownerUserId == session.userId
+                )
+            }
+            .sortedByDescending { tradeForCatalogCategory(it.category) == state.selectedTrade }
+    }
+    val allowedServices = remember(availableServices, enabledTrades, includeGeneralEngineering, session.userId, state.selectedTrade) {
+        availableServices
+            .filter { svc ->
+                isServiceCategoryAllowed(
+                    rawCategory = svc.tradeCategory,
+                    enabledTrades = enabledTrades,
+                    includeGeneralEngineering = includeGeneralEngineering,
+                    isUserCustomUnscoped = svc.isCustom && svc.ownerUserId == session.userId
+                )
+            }
+            .sortedByDescending { tradeForCatalogCategory(it.tradeCategory) == state.selectedTrade }
+    }
     val isRevising = state.editingQuoteId != null
     val isManualMode = state.draftingMode == QuoteDraftingMode.MANUAL
 
@@ -549,7 +577,7 @@ fun QuoteBuilderScreen(
 
                         AutoGuideStep.CREW_SERVICES_TERMS -> BuilderAutoCrewAndTermsCard(
                             state = state,
-                            availableServices = availableServices,
+                            availableServices = allowedServices,
                             servicesExpanded = servicesExpanded,
                             onToggleExpandServices = { servicesExpanded = !servicesExpanded },
                             onToggleService = onToggleService,
@@ -581,8 +609,8 @@ fun QuoteBuilderScreen(
                         AutoGuideStep.MANUAL_REVIEW_SAVE -> ManualQuoteBuilderStepContent(
                             activeStep = activeStep,
                             state = state,
-                            marketRates = marketRates,
-                            availableServices = availableServices,
+                            marketRates = allowedMarketRates,
+                            availableServices = allowedServices,
                             onQuickAddService = { showQuickServiceDialog = true },
                             onUpdateState = onUpdateState,
                             onAddManualRow = onAddManualRow,
@@ -711,6 +739,7 @@ fun QuoteBuilderScreen(
     if (showQuickServiceDialog) {
         QuickSiteServiceDialog(
             defaultTrade = state.selectedTrade,
+            allowGeneralCategory = includeGeneralEngineering,
             onDismiss = { showQuickServiceDialog = false },
             onAdd = { name, trade, desc, unitLabel, price, days, batchQty ->
                 onQuickAddService(name, trade, desc, unitLabel, price, days, batchQty)
@@ -1344,7 +1373,7 @@ private fun BuilderAutoCrewAndTermsCard(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            text = "${svc.tradeCategory} • ${Formatters.formatNaira(svc.unitPriceNgn)} / ${svc.unitLabel}",
+                                            text = "${normalizeCatalogCategory(svc.tradeCategory)} • ${Formatters.formatNaira(svc.unitPriceNgn)} / ${svc.unitLabel}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )

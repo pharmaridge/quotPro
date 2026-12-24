@@ -8,10 +8,13 @@
   - `app/src/main/java/com/example/ui/components/QuoteLineItemDialogs.kt`
   - `app/src/main/java/com/example/ui/components/SubscriptionGovernanceComponents.kt`
   - `app/src/main/java/com/example/ui/components/PdfPreviewComponents.kt`
+  - `app/src/main/java/com/example/ui/components/LocationAndCategoryComponents.kt`
 - **Local Database & Preferences**:
-  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 16`, `MIGRATION_3_4` through `MIGRATION_15_16`)
+  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 17`, `MIGRATION_3_4` through `MIGRATION_16_17`)
   - `app/src/main/java/com/example/data/local/Entities.kt`
+  - `app/src/main/java/com/example/data/local/SellerProductDao.kt`
   - `app/src/main/java/com/example/data/local/SessionPreferences.kt`
+  - `app/src/main/java/com/example/domain/model/NigeriaLocations.kt`
 - **Remote Supabase API & Schema**:
   - `app/src/main/java/com/example/data/remote/SupabaseApi.kt`
   - `app/src/main/java/com/example/data/remote/SupabaseClient.kt`
@@ -20,6 +23,9 @@
 - **Repositories**:
   - `app/src/main/java/com/example/data/repository/QuotationRepository.kt`
   - `app/src/main/java/com/example/data/repository/AuthRepository.kt`
+  - `app/src/main/java/com/example/data/repository/SellerRepository.kt`
+- **Public Web Directory (`website/`)**:
+  - `website/index.html`, `website/styles.css`, `website/app.js`, `website/locations.js`, `website/config.js`, `website/README.md`
 
 ## 2. Invariants & Sync Rules
 1. **Multi-Device Quota Sync Without Double-Counting**:
@@ -56,6 +62,7 @@
 | 2026-12-15 | Upgraded Room `AppDatabase` to `version = 15` (`MIGRATION_14_15` backfilling `ARCHITECTURE,SITE_ENGINEERING,SURVEY_GEOTECH` across default/admin accounts), synced `DEFAULT_VERTICALS_CSV` & `supabase/schema.sql`, added `TradeDesignEngineeringColor`/icons in `Color.kt` + `CommonComponents.kt`, and cleaned PNG callbacks from `MainActivity` | `AppDatabase.kt`, `SessionPreferences.kt`, `supabase/schema.sql`, `Color.kt`, `CommonComponents.kt`, `MainActivity.kt`, `SupabaseRpcSerializationTest.kt` | Keep local Room migrations, Supabase defaults, M3 trade colors/icons, and platform callbacks aligned across all 25 building verticals | Worked |
 | 2026-12-16 | Upgraded Room `AppDatabase` to `version = 16` (`MIGRATION_15_16` adding `quoteLimitPeriod`, `quoteLimitCustomDays`, `quoteWindowStartEpoch` on `local_accounts` and `rateTimeUnit`, `rateTimeCustomDays`, `rateTimeAmountNgn`, `rateQuotePeriod`, `rateQuoteCustomDays` on `platform_settings`), synced `supabase/schema.sql` (`qr_compute_window_start`, rolling quota RPCs, PGRST202 backward-compatible fallbacks), DataStore `SessionPreferences`, `Routes.MERGE_QUOTATIONS` in `MainActivity`, and completed 100% schema-to-UI parity audit | `AppDatabase.kt`, `Entities.kt`, `SessionPreferences.kt`, `SupabaseModels.kt`, `SupabaseApi.kt`, `AuthRepository.kt`, `QuotationRepository.kt`, `supabase/schema.sql`, `MainActivity.kt`, `PdfPreviewComponents.kt`, `SupabaseRpcSerializationTest.kt` | Persist flexible limit windows & rate units cleanly across Room v16, DataStore, and Supabase RPCs while wiring multi-quote merge navigation end-to-end | Worked |
 | 2026-12-16 | Closed remaining schema-to-UI display gaps (`quoteWindowStartEpoch` rolling cycle dates, `platform_subscription_settings.updated_at`, `MaterialRateEntity.updatedAt`, `ArtisanServiceEntity.updatedAt`, `CustomerProfileEntity.createdAt`/`updatedAt`) and cleaned flyer UI code out of `PdfPreviewComponents.kt` | `PdfPreviewComponents.kt`, `ProfileSettingsScreen.kt`, `AuthScreens.kt`, `AdminDashboardCards.kt`, `AdminUserDialogs.kt`, `AdminUsersScreen.kt`, `SubscriptionGovernanceComponents.kt`, `MarketRatesScreen.kt`, `ProjectAndClientDialogs.kt` | Ensure 100% of Room v16, DataStore, and Supabase columns are actively wired & displayed with zero orphaned schema fields | Worked |
+| 2026-12-24 | Upgraded Room `AppDatabase` to `version = 17` (`MIGRATION_16_17` adding `seller_products` table with `INTEGER` `stockQuantity`/`minOrderQuantity` + 8 `local_accounts` columns), added `SellerProductDao` & offline-first `SellerRepository`, extended Supabase schema/DTOs/API (`SELLER` role check, `seller_products` + RLS + CRUD RPCs, `increment_my_quote_usage` bypass, read-only `public_directory_providers`/`public_directory_products`/`public_directory_locations` RPCs with `anon, authenticated` grants), added root `/website/` static directory (cascading State → LGA → Market/Plaza + category/stock/negotiable/search filters, blank config placeholders, safe DOM rendering), fixed `MenuAnchorType`/`formatNaira`/DAO UID mismatches, and verified `compile_applet`, `node --check`, and all 5 pure-JVM unit test suites | `Entities.kt`, `SellerProductDao.kt`, `AppDatabase.kt`, `QuotationDao.kt`, `SessionPreferences.kt`, `NigeriaLocations.kt`, `SupabaseModels.kt`, `SupabaseApi.kt`, `supabase/schema.sql`, `AuthRepository.kt`, `SellerRepository.kt`, `LocationAndCategoryComponents.kt`, `MainActivity.kt`, `website/*`, `AdminDashboardLogicTest.kt`, `SupabaseRpcSerializationTest.kt` | Persist Seller products & Nigeria location/contact metadata across Room v17, DataStore, and Supabase while powering a live filterable public web directory with zero hardcoded secrets or mock data | Worked |
 
 ## 4. Protected Fixes
 - **Offline Delta Accounting**: `pending_offline_quote_count` only increments when a quote is actually saved without network confirmation and decrements atomically per synced quote.

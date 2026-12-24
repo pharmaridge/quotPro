@@ -42,7 +42,7 @@ fun AdminKpiGrid(
             KpiSpec(
                 title = "Registered",
                 value = stats.totalRegistered.toString(),
-                subtitle = "${stats.artisanCount} Artisans • ${stats.engineerCount} Eng.",
+                subtitle = "${stats.artisanCount} Art. • ${stats.engineerCount} Eng. • ${stats.sellerCount} Sel.",
                 icon = Icons.Default.Groups,
                 accent = MaterialTheme.colorScheme.primary,
                 filter = AdminAccountFilter.ALL
@@ -174,7 +174,7 @@ fun AdminSearchAndFilterBar(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("Search name, PDF business brand, or email") },
+            placeholder = { Text("Search name, brand, shop #, location, market, or email") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -199,6 +199,7 @@ fun AdminSearchAndFilterBar(
                     AdminAccountFilter.SUSPENDED -> stats.suspendedCount
                     AdminAccountFilter.ARTISANS -> stats.artisanCount
                     AdminAccountFilter.ENGINEERS -> stats.engineerCount
+                    AdminAccountFilter.SELLERS -> stats.sellerCount
                 }
                 FilterChip(
                     selected = selectedFilter == filter,
@@ -283,13 +284,27 @@ fun RegisteredAccountCard(
                         )
                     }
                     Text(
-                        text = "PDF Brand: ${user.businessName}",
+                        text = if (user.isSeller) "Shop: ${user.businessName}" else "PDF Brand: ${user.businessName}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (user.shopNumber.isNotBlank() || user.attendantName.isNotBlank()) {
+                        val metaParts = buildList {
+                            if (user.shopNumber.isNotBlank()) add("Shop ${user.shopNumber}")
+                            if (user.attendantName.isNotBlank()) add("Attendant: ${user.attendantName}")
+                        }
+                        Text(
+                            text = metaParts.joinToString(" • "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
                         text = if (user.businessPhone.isNotBlank()) "${user.email} • ${user.businessPhone}" else user.email,
                         style = MaterialTheme.typography.bodySmall,
@@ -297,6 +312,30 @@ fun RegisteredAccountCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (user.contactNumbers.isNotBlank() || user.contactEmail.isNotBlank()) {
+                        val contactExtras = buildList {
+                            if (user.contactNumbers.isNotBlank()) add(user.contactNumbers)
+                            if (user.contactEmail.isNotBlank()) add(user.contactEmail)
+                        }
+                        Text(
+                            text = contactExtras.joinToString(" • "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val locationSummary = user.locationSummary()
+                    if (locationSummary.isNotBlank()) {
+                        Text(
+                            text = locationSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (user.businessAddress.isNotBlank()) {
                         Text(
                             text = user.businessAddress,
@@ -319,13 +358,32 @@ fun RegisteredAccountCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                user.enabledTrades().forEach { trade ->
-                    val accent = TradeAccentColor(trade)
-                    StatusPill(
-                        text = trade.shortTitle,
-                        containerColor = accent.copy(alpha = 0.14f),
-                        contentColor = accent
-                    )
+                if (user.isSeller) {
+                    val cats = user.productCategoryList()
+                    if (cats.isEmpty()) {
+                        StatusPill(
+                            text = "No product categories set",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        cats.forEach { cat ->
+                            StatusPill(
+                                text = cat,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                } else {
+                    user.enabledTrades().forEach { trade ->
+                        val accent = TradeAccentColor(trade)
+                        StatusPill(
+                            text = trade.shortTitle,
+                            containerColor = accent.copy(alpha = 0.14f),
+                            contentColor = accent
+                        )
+                    }
                 }
             }
 
@@ -352,25 +410,34 @@ fun RegisteredAccountCard(
                             fontWeight = FontWeight.SemiBold,
                             color = if (user.isExpired(nowEpoch)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = "Quote Limit: ${user.quoteLimitSummary(nowEpoch)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (user.isQuotaExhausted(nowEpoch)) FontWeight.Bold else FontWeight.Normal,
-                            color = if (user.isQuotaExhausted(nowEpoch)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (user.quoteLimitPeriod != LimitPeriodType.ENTIRE_PLAN) {
-                            val cycleWin = computeLimitWindowBounds(
-                                period = user.quoteLimitPeriod,
-                                customDays = user.quoteLimitCustomDays,
-                                subscriptionStartEpoch = user.subscriptionStartEpoch,
-                                subscriptionEndEpoch = user.subscriptionEndEpoch,
-                                nowEpoch = nowEpoch
-                            )
+                        if (user.isSeller) {
                             Text(
-                                text = "Cycle Window: ${Formatters.formatDate(cycleWin.windowStartEpoch)} – ${Formatters.formatDate(cycleWin.windowEndEpoch)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Shop Listing Account (No Quote Cap)",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
                             )
+                        } else {
+                            Text(
+                                text = "Quote Limit: ${user.quoteLimitSummary(nowEpoch)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (user.isQuotaExhausted(nowEpoch)) FontWeight.Bold else FontWeight.Normal,
+                                color = if (user.isQuotaExhausted(nowEpoch)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (user.quoteLimitPeriod != LimitPeriodType.ENTIRE_PLAN) {
+                                val cycleWin = computeLimitWindowBounds(
+                                    period = user.quoteLimitPeriod,
+                                    customDays = user.quoteLimitCustomDays,
+                                    subscriptionStartEpoch = user.subscriptionStartEpoch,
+                                    subscriptionEndEpoch = user.subscriptionEndEpoch,
+                                    nowEpoch = nowEpoch
+                                )
+                                Text(
+                                    text = "Cycle Window: ${Formatters.formatDate(cycleWin.windowStartEpoch)} – ${Formatters.formatDate(cycleWin.windowEndEpoch)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         val devLimitLabel = if (user.maxDevices < 0) "Unlimited" else "${user.maxDevices}"
                         Text(
@@ -444,7 +511,7 @@ fun RegisteredAccountCard(
                 ) {
                     Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Limits & Verticals")
+                    Text(if (user.isSeller) "Manage Shop" else "Limits & Verticals")
                 }
             }
 

@@ -34,6 +34,7 @@ import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
+import com.example.ui.components.NigeriaLocationSelector
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
@@ -47,7 +48,19 @@ import com.example.util.Formatters
 fun AuthGateScreen(
     uiState: AuthUiState,
     onLogin: (String, String) -> Unit,
-    onBootstrapAdmin: (String, String, String, String, String, String) -> Unit,
+    onBootstrapAdmin: (
+        email: String,
+        password: String,
+        fullName: String,
+        businessName: String,
+        businessPhone: String,
+        businessAddress: String,
+        contactNumbers: String,
+        contactEmail: String,
+        state: String,
+        lga: String,
+        marketOrPlaza: String
+    ) -> Unit,
     onClearMessages: () -> Unit,
     onDismissForcedLogout: () -> Unit = {},
     onRecheckSetup: () -> Unit = {},
@@ -61,6 +74,11 @@ fun AuthGateScreen(
     var businessName by remember { mutableStateOf("Quote Ridge") }
     var businessPhone by remember { mutableStateOf("") }
     var businessAddress by remember { mutableStateOf("") }
+    var contactNumbers by remember { mutableStateOf("") }
+    var contactEmail by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf("") }
+    var lga by remember { mutableStateOf("") }
+    var marketOrPlaza by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -291,7 +309,7 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "This Admin account belongs to the owner of Quote Ridge. It only creates Artisan & Engineer accounts and sets their subscription limits. Each Artisan or Engineer gets their own business branding on their printed PDFs.",
+                                text = "This Admin account belongs to the owner of Quote Ridge. It creates Artisan, Engineer & Seller accounts and sets their subscription limits. Each subscriber gets their own business/shop profile.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -338,6 +356,37 @@ fun AuthGateScreen(
                                     .testTag("setup_address")
                             )
                             OutlinedTextField(
+                                value = contactNumbers,
+                                onValueChange = { contactNumbers = it },
+                                label = { Text("Extra Contact Numbers (Optional)") },
+                                leadingIcon = { Icon(Icons.Default.Call, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("setup_contact_numbers")
+                            )
+                            OutlinedTextField(
+                                value = contactEmail,
+                                onValueChange = { contactEmail = it },
+                                label = { Text("Public Support Email (Optional)") },
+                                leadingIcon = { Icon(Icons.Default.AlternateEmail, contentDescription = null) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("setup_contact_email")
+                            )
+                            NigeriaLocationSelector(
+                                state = state,
+                                lga = lga,
+                                marketOrPlaza = marketOrPlaza,
+                                onStateChange = { state = it },
+                                onLgaChange = { lga = it },
+                                onMarketOrPlazaChange = { marketOrPlaza = it },
+                                title = "Owner Location (Optional)",
+                                showMarketSuggestions = false
+                            )
+                            OutlinedTextField(
                                 value = email,
                                 onValueChange = { email = it },
                                 label = { Text("Owner Admin Email *") },
@@ -361,7 +410,19 @@ fun AuthGateScreen(
 
                             Button(
                                 onClick = {
-                                    onBootstrapAdmin(email, password, fullName, businessName, businessPhone, businessAddress)
+                                    onBootstrapAdmin(
+                                        email,
+                                        password,
+                                        fullName,
+                                        businessName,
+                                        businessPhone,
+                                        businessAddress,
+                                        contactNumbers,
+                                        contactEmail,
+                                        state,
+                                        lga,
+                                        marketOrPlaza
+                                    )
                                 },
                                 enabled = !uiState.isLoading,
                                 modifier = Modifier

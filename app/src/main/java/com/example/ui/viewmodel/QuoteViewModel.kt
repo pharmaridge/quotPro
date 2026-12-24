@@ -1998,7 +1998,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             val newId = repository.addCustomArtisanService(
                 ownerUserId = ownerUserId,
                 name = name,
-                tradeCategory = tradeCategoryKey.ifBlank { tradeCategory.name },
+                tradeCategory = normalizeCatalogCategory(tradeCategoryKey.ifBlank { tradeCategory.catalogCategory() }),
                 description = description,
                 unitLabel = unitLabel,
                 unitPriceNgn = unitPriceNgn,
@@ -2379,7 +2379,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     ) {
         val updated = rate.copy(
             label = if (rate.isCustom) newLabel?.trim()?.takeIf { it.isNotBlank() } ?: rate.label else rate.label,
-            category = if (rate.isCustom) newCategory?.trim()?.takeIf { it.isNotBlank() } ?: rate.category else rate.category,
+            category = if (rate.isCustom) {
+                normalizeCatalogCategory(newCategory?.trim()?.takeIf { it.isNotBlank() } ?: rate.category)
+            } else rate.category,
             unit = if (rate.isCustom) newUnit?.trim()?.takeIf { it.isNotBlank() } ?: rate.unit else rate.unit,
             unitPriceNgn = newPrice.coerceAtLeast(0.0),
             unitQuantity = newUnitQuantity.coerceAtLeast(1.0)
@@ -2400,7 +2402,14 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     ) {
         if (label.isBlank()) return
         viewModelScope.launch {
-            repository.addCustomMaterial(ownerUserId, label, category, unit, unitPriceNgn, unitQuantity)
+            repository.addCustomMaterial(
+                ownerUserId = ownerUserId,
+                label = label,
+                category = normalizeCatalogCategory(category),
+                unit = unit,
+                unitPriceNgn = unitPriceNgn,
+                unitQuantity = unitQuantity
+            )
             _toastMessage.value = "Added custom material: $label"
         }
     }
@@ -2424,7 +2433,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
     ) {
         val updated = service.copy(
             name = if (service.isCustom) newName?.trim()?.takeIf { it.isNotBlank() } ?: service.name else service.name,
-            tradeCategory = if (service.isCustom) newTradeCategory?.trim()?.takeIf { it.isNotBlank() } ?: service.tradeCategory else service.tradeCategory,
+            tradeCategory = if (service.isCustom) {
+                normalizeCatalogCategory(newTradeCategory?.trim()?.takeIf { it.isNotBlank() } ?: service.tradeCategory)
+            } else service.tradeCategory,
             description = newDescription?.trim() ?: service.description,
             unitLabel = if (service.isCustom) newUnitLabel?.trim()?.takeIf { it.isNotBlank() } ?: service.unitLabel else service.unitLabel,
             unitPriceNgn = newPrice.coerceAtLeast(0.0),
@@ -2452,7 +2463,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             repository.addCustomArtisanService(
                 ownerUserId = ownerUserId,
                 name = name,
-                tradeCategory = tradeCategory,
+                tradeCategory = normalizeCatalogCategory(tradeCategory),
                 description = description,
                 unitLabel = unitLabel,
                 unitPriceNgn = unitPriceNgn,

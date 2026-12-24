@@ -48,13 +48,30 @@ import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.pdf.PdfStylePreset
+import com.example.ui.components.NigeriaLocationSelector
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.PdfStyleSelectorStrip
+import com.example.ui.components.ProductCategoryMultiSelector
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.util.Formatters
+
+data class ProfileBrandingPayload(
+    val fullName: String,
+    val businessName: String,
+    val businessPhone: String,
+    val businessAddress: String,
+    val attendantName: String = "",
+    val contactNumbers: String = "",
+    val contactEmail: String = "",
+    val shopNumber: String = "",
+    val state: String = "",
+    val lga: String = "",
+    val marketOrPlaza: String = "",
+    val productCategories: String = ""
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -73,7 +90,7 @@ fun ProfileSettingsScreen(
     onSyncProfile: () -> Unit,
     onRefreshPaymentSettings: () -> Unit = onSyncProfile,
     onOpenAdminOwnerSettings: (() -> Unit)? = null,
-    onUpdateBranding: (fullName: String, businessName: String, businessPhone: String, businessAddress: String) -> Unit,
+    onUpdateBranding: (ProfileBrandingPayload) -> Unit,
     onChangePassword: (currentPassword: String, newPassword: String) -> Unit = { _, _ -> },
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
@@ -190,7 +207,7 @@ fun ProfileSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Personal PDF Business Branding",
+                                    text = if (session.isSeller) "Shop Profile & Public Directory" else "Personal PDF Business Branding",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -200,38 +217,93 @@ fun ProfileSettingsScreen(
                                 ) {
                                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Edit Branding")
+                                    Text(if (session.isSeller) "Edit Shop" else "Edit Branding")
                                 }
                             }
                             Text(
-                                text = "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by Quote Ridge\" in the footer.",
+                                text = if (session.isSeller) {
+                                    "Clients browsing the directory see \"${session.businessName}\", your shop number, attendant, contact details, location, and live product listings."
+                                } else {
+                                    "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by Quote Ridge\" in the footer."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (session.isSeller && session.attendantName.isNotBlank()) {
+                                Text("Attendant / Contact Person: ${session.attendantName}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (session.isSeller && session.shopNumber.isNotBlank()) {
+                                Text("Shop / Suite Number: ${session.shopNumber}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            }
                             if (session.businessPhone.isNotBlank()) {
                                 Text("Phone: ${session.businessPhone}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (session.contactNumbers.isNotBlank()) {
+                                Text("Extra Contact / WhatsApp: ${session.contactNumbers}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (session.contactEmail.isNotBlank()) {
+                                Text("Public Email: ${session.contactEmail}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            val locSummary = session.locationSummary()
+                            if (locSummary.isNotBlank()) {
+                                Text(
+                                    text = "Directory Location: $locSummary",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
                             if (session.businessAddress.isNotBlank()) {
                                 Text("Address: ${session.businessAddress}", style = MaterialTheme.typography.bodySmall)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Assigned Business Verticals",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            @OptIn(ExperimentalLayoutApi::class)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                session.enabledTrades().forEach { trade ->
-                                    val accent = TradeAccentColor(trade)
-                                    StatusPill(
-                                        text = trade.shortTitle,
-                                        containerColor = accent.copy(alpha = 0.14f),
-                                        contentColor = accent
-                                    )
+                            if (session.isSeller) {
+                                Text(
+                                    text = "Product Categories Sold",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val categories = session.productCategoryList()
+                                    if (categories.isEmpty()) {
+                                        StatusPill(
+                                            text = "No categories selected yet",
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        categories.forEach { cat ->
+                                            StatusPill(
+                                                text = cat,
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Assigned Business Verticals",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    session.enabledTrades().forEach { trade ->
+                                        val accent = TradeAccentColor(trade)
+                                        StatusPill(
+                                            text = trade.shortTitle,
+                                            containerColor = accent.copy(alpha = 0.14f),
+                                            contentColor = accent
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -252,6 +324,23 @@ fun ProfileSettingsScreen(
                         }
                         if (session.isAdmin) {
                             Text("App Owner Plan: Unlimited Administration", style = MaterialTheme.typography.bodyMedium)
+                        } else if (session.isSeller) {
+                            Text(
+                                text = "Subscription Period: ${Formatters.formatDate(session.subscriptionStartEpoch)} – ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) left)",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Shop Listing Plan: Unlimited Products (No Quote Cap)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val devLimit = if (session.maxDevices < 0) "Unlimited" else "${session.maxDevices}"
+                            Text(
+                                text = "Devices: ${session.activeDevicesCount} / $devLimit active",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         } else {
                             Text(
                                 text = "Subscription Period: ${Formatters.formatDate(session.subscriptionStartEpoch)} – ${Formatters.formatDate(session.subscriptionEndEpoch)} (${session.daysRemaining(nowEpoch)} day(s) left)",
@@ -516,8 +605,8 @@ fun ProfileSettingsScreen(
         EditBrandingDialog(
             session = session,
             onDismiss = { showBrandingDialog = false },
-            onSave = { name, biz, phone, addr ->
-                onUpdateBranding(name, biz, phone, addr)
+            onSave = { payload ->
+                onUpdateBranding(payload)
                 showBrandingDialog = false
             }
         )
@@ -621,26 +710,38 @@ private fun ChangeMyPasswordDialog(
 private fun EditBrandingDialog(
     session: UserSession,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit
+    onSave: (ProfileBrandingPayload) -> Unit
 ) {
     var fullName by remember(session.userId) { mutableStateOf(session.fullName) }
     var businessName by remember(session.userId) { mutableStateOf(session.businessName) }
     var businessPhone by remember(session.userId) { mutableStateOf(session.businessPhone) }
     var businessAddress by remember(session.userId) { mutableStateOf(session.businessAddress) }
+    var attendantName by remember(session.userId) { mutableStateOf(session.attendantName) }
+    var contactNumbers by remember(session.userId) { mutableStateOf(session.contactNumbers) }
+    var contactEmail by remember(session.userId) { mutableStateOf(session.contactEmail) }
+    var shopNumber by remember(session.userId) { mutableStateOf(session.shopNumber) }
+    var state by remember(session.userId) { mutableStateOf(session.state) }
+    var lga by remember(session.userId) { mutableStateOf(session.lga) }
+    var marketOrPlaza by remember(session.userId) { mutableStateOf(session.marketOrPlaza) }
+    var productCategories by remember(session.userId) { mutableStateOf(session.productCategories) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Your PDF Branding") },
+        title = { Text(if (session.isSeller) "Edit Shop Profile & Directory" else "Edit Your PDF Branding & Location") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
-                    .heightIn(max = 460.dp)
+                    .heightIn(max = 500.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Only your personal business details appear on client PDFs (never the app owner's details).",
+                    text = if (session.isSeller) {
+                        "Keep your shop number, attendant name, location, contact details, and categories accurate so clients can find you."
+                    } else {
+                        "Only your personal business details appear on client PDFs and the public directory."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -650,52 +751,124 @@ private fun EditBrandingDialog(
                 OutlinedTextField(
                     value = fullName,
                     onValueChange = { fullName = it; validationError = null },
-                    label = { Text("Your Full Name *") },
+                    label = { Text(if (session.isSeller) "Seller / Owner Name *" else "Your Full Name *") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("edit_branding_full_name")
                 )
+                if (session.isSeller) {
+                    OutlinedTextField(
+                        value = attendantName,
+                        onValueChange = { attendantName = it },
+                        label = { Text("Sales Attendant / Representative") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_branding_attendant_name")
+                    )
+                }
                 OutlinedTextField(
                     value = businessName,
                     onValueChange = { businessName = it; validationError = null },
-                    label = { Text("Your Business Name (PDF Header) *") },
+                    label = { Text(if (session.isSeller) "Business / Shop Name *" else "Your Business Name (PDF Header) *") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("edit_branding_business_name")
                 )
+                if (session.isSeller) {
+                    OutlinedTextField(
+                        value = shopNumber,
+                        onValueChange = { shopNumber = it },
+                        label = { Text("Shop / Suite Number (Letters & Digits)") },
+                        placeholder = { Text("e.g. B12, Plaza A-04, Shop 19B") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_branding_shop_number")
+                    )
+                }
                 OutlinedTextField(
                     value = businessPhone,
                     onValueChange = { businessPhone = it },
-                    label = { Text("Business Phone") },
+                    label = { Text("Primary Phone") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    value = contactNumbers,
+                    onValueChange = { contactNumbers = it },
+                    label = { Text("Extra Contact / WhatsApp Numbers") },
+                    placeholder = { Text("e.g. 0801..., 0802...") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_branding_contact_numbers")
+                )
+                OutlinedTextField(
+                    value = contactEmail,
+                    onValueChange = { contactEmail = it },
+                    label = { Text("Public Contact Email") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_branding_contact_email")
+                )
+                OutlinedTextField(
                     value = businessAddress,
                     onValueChange = { businessAddress = it },
-                    label = { Text("Workshop / Office Address") },
+                    label = { Text(if (session.isSeller) "Business Shop Address" else "Workshop / Office Address") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                NigeriaLocationSelector(
+                    state = state,
+                    lga = lga,
+                    marketOrPlaza = marketOrPlaza,
+                    onStateChange = { state = it },
+                    onLgaChange = { lga = it },
+                    onMarketOrPlazaChange = { marketOrPlaza = it }
+                )
+                if (session.isSeller) {
+                    ProductCategoryMultiSelector(
+                        selectedCsv = productCategories,
+                        onSelectedCsvChange = { productCategories = it }
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
                     if (fullName.isBlank() || businessName.isBlank()) {
-                        validationError = "Full Name and Personal Business Name are required."
+                        validationError = "Full Name and Business / Shop Name are required."
                     } else {
-                        onSave(fullName, businessName, businessPhone, businessAddress)
+                        onSave(
+                            ProfileBrandingPayload(
+                                fullName = fullName.trim(),
+                                businessName = businessName.trim(),
+                                businessPhone = businessPhone.trim(),
+                                businessAddress = businessAddress.trim(),
+                                attendantName = attendantName.trim(),
+                                contactNumbers = contactNumbers.trim(),
+                                contactEmail = contactEmail.trim(),
+                                shopNumber = shopNumber.trim(),
+                                state = state.trim(),
+                                lga = lga.trim(),
+                                marketOrPlaza = marketOrPlaza.trim(),
+                                productCategories = productCategories.trim()
+                            )
+                        )
                     }
                 },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("save_branding_btn")
             ) {
-                Text("Save Branding")
+                Text(if (session.isSeller) "Save Shop Profile" else "Save Branding")
             }
         },
         dismissButton = {

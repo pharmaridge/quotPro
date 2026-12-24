@@ -22,9 +22,10 @@ import kotlinx.coroutines.launch
         MaterialRateEntity::class,
         ArtisanServiceEntity::class,
         LocalAccountEntity::class,
-        PlatformSettingsEntity::class
+        PlatformSettingsEntity::class,
+        SellerProductEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun customerProfileDao(): CustomerProfileDao
     abstract fun projectDao(): ProjectDao
     abstract fun artisanServiceDao(): ArtisanServiceDao
+    abstract fun sellerProductDao(): SellerProductDao
 
     companion object {
         @Volatile
@@ -306,6 +308,45 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `attendantName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `contactNumbers` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `contactEmail` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `shopNumber` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `state` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `lga` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `marketOrPlaza` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `productCategories` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `seller_products` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `productUid` TEXT NOT NULL,
+                        `sellerUserId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `brandOrSpec` TEXT NOT NULL,
+                        `skuCode` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `unitLabel` TEXT NOT NULL,
+                        `priceNgn` REAL NOT NULL,
+                        `stockQuantity` INTEGER NOT NULL,
+                        `isAvailable` INTEGER NOT NULL,
+                        `isNegotiable` INTEGER NOT NULL,
+                        `minOrderQuantity` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isSynced` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_seller_products_sellerUserId` ON `seller_products` (`sellerUserId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_seller_products_productUid` ON `seller_products` (`productUid`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_seller_products_sellerUserId_category` ON `seller_products` (`sellerUserId`, `category`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -328,7 +369,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_12_13,
                         MIGRATION_13_14,
                         MIGRATION_14_15,
-                        MIGRATION_15_16
+                        MIGRATION_15_16,
+                        MIGRATION_16_17
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

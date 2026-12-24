@@ -9,12 +9,16 @@ import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionSettingsRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
 import com.example.data.remote.ChangeMyPasswordRpcRequest
+import com.example.data.remote.DeleteSellerProductRpcRequest
 import com.example.data.remote.IncrementQuoteUsageRpcRequest
+import com.example.data.remote.ListSellerProductsRpcRequest
 import com.example.data.remote.LoginRpcRequest
 import com.example.data.remote.PlatformSubscriptionSettingsDto
 import com.example.data.remote.RefreshProfileRpcRequest
+import com.example.data.remote.SellerProductDto
 import com.example.data.remote.SupabaseUserDto
 import com.example.data.remote.UpdateBrandingRpcRequest
+import com.example.data.remote.UpsertSellerProductRpcRequest
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -523,5 +527,120 @@ class SupabaseRpcSerializationTest {
         assertEquals(7, userDto.quoteLimitCustomDays)
         assertEquals("2026-12-01T00:00:00Z", userDto.quoteWindowStartIso)
     }
+
+    @Test
+    fun sellerProductAndLocationDirectoryFieldsSerializeAndDeserializeAccurately() {
+        val bootstrapMap = mapAdapter.fromJson(
+            moshi.adapter(BootstrapAdminRpcRequest::class.java).toJson(
+                BootstrapAdminRpcRequest(
+                    email = "owner@quoteridge.app",
+                    password = "pw123456",
+                    fullName = "Ada",
+                    businessName = "Quote Ridge",
+                    businessPhone = "0801",
+                    businessAddress = "Abuja",
+                    contactNumbers = "0802,0803",
+                    contactEmail = "support@quoteridge.app",
+                    state = "FCT (Abuja)",
+                    lga = "Bwari",
+                    marketOrPlaza = "Dei-Dei Market"
+                )
+            )
+        )!!
+        assertEquals("0802,0803", bootstrapMap["p_contact_numbers"])
+        assertEquals("support@quoteridge.app", bootstrapMap["p_contact_email"])
+        assertEquals("FCT (Abuja)", bootstrapMap["p_state"])
+        assertEquals("Bwari", bootstrapMap["p_lga"])
+        assertEquals("Dei-Dei Market", bootstrapMap["p_market_or_plaza"])
+
+        val userRaw = """
+            {
+              "id": "sel-99",
+              "email": "bala@shop.ng",
+              "full_name": "Alhaji Bala",
+              "business_name": "Bala Supplies",
+              "role": "SELLER",
+              "attendant_name": "Sadiq",
+              "contact_numbers": "08030001111,08030002222",
+              "contact_email": "sales@bala.ng",
+              "shop_number": "A-14B",
+              "state": "Lagos",
+              "lga": "Ikeja",
+              "market_or_plaza": "Alaba Plaza",
+              "product_categories": "Plumbing,Electrical"
+            }
+        """.trimIndent()
+        val sellerDto = moshi.adapter(SupabaseUserDto::class.java).fromJson(userRaw)!!
+        assertEquals("SELLER", sellerDto.role)
+        assertEquals("Sadiq", sellerDto.attendantName)
+        assertEquals("A-14B", sellerDto.shopNumber)
+        assertEquals("sales@bala.ng", sellerDto.contactEmail)
+        assertEquals("Lagos", sellerDto.state)
+        assertEquals("Ikeja", sellerDto.lga)
+        assertEquals("Alaba Plaza", sellerDto.marketOrPlaza)
+        assertEquals("Plumbing,Electrical", sellerDto.productCategories)
+
+        val upsertMap = mapAdapter.fromJson(
+            moshi.adapter(UpsertSellerProductRpcRequest::class.java).toJson(
+                UpsertSellerProductRpcRequest(
+                    userId = "sel-99",
+                    sessionToken = "tok-99",
+                    productUid = "prod-1",
+                    name = "PVC Pipe 4 inch",
+                    category = "Plumbing",
+                    brandOrSpec = "Tiger",
+                    skuCode = "PL-4",
+                    description = "Heavy duty",
+                    unitLabel = "length",
+                    priceNgn = 4800.0,
+                    stockQuantity = 40,
+                    isAvailable = true,
+                    isNegotiable = true,
+                    minOrderQuantity = 2
+                )
+            )
+        )!!
+        assertEquals("prod-1", upsertMap["p_product_uid"])
+        assertEquals("PVC Pipe 4 inch", upsertMap["p_name"])
+        assertEquals(4800.0, upsertMap["p_price_ngn"])
+        assertEquals(40.0, upsertMap["p_stock_quantity"])
+        assertEquals(true, upsertMap["p_is_available"])
+        assertEquals(true, upsertMap["p_is_negotiable"])
+        assertEquals(2.0, upsertMap["p_min_order_quantity"])
+
+        val prodRaw = """
+            {
+              "product_uid": "prod-1",
+              "seller_user_id": "sel-99",
+              "name": "PVC Pipe 4 inch",
+              "category": "Plumbing",
+              "unit_label": "length",
+              "price_ngn": 4800.0,
+              "stock_quantity": 40,
+              "is_available": true,
+              "is_negotiable": true,
+              "min_order_quantity": 2
+            }
+        """.trimIndent()
+        val prodDto = moshi.adapter(SellerProductDto::class.java).fromJson(prodRaw)!!
+        assertEquals("prod-1", prodDto.productUid)
+        assertEquals(4800.0, prodDto.priceNgn, 0.01)
+        assertEquals(true, prodDto.isNegotiable)
+
+        val listMap = mapAdapter.fromJson(
+            moshi.adapter(ListSellerProductsRpcRequest::class.java).toJson(
+                ListSellerProductsRpcRequest("sel-99", "tok-99")
+            )
+        )!!
+        assertEquals("sel-99", listMap["p_user_id"])
+
+        val delMap = mapAdapter.fromJson(
+            moshi.adapter(DeleteSellerProductRpcRequest::class.java).toJson(
+                DeleteSellerProductRpcRequest("sel-99", "tok-99", "prod-1")
+            )
+        )!!
+        assertEquals("prod-1", delMap["p_product_uid"])
+    }
 }
+
 

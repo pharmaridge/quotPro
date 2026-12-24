@@ -22,7 +22,12 @@ data class BootstrapAdminRpcRequest(
     @Json(name = "p_business_phone") val businessPhone: String,
     @Json(name = "p_business_address") val businessAddress: String,
     @Json(name = "p_device_id") val deviceId: String = "owner-primary",
-    @Json(name = "p_device_name") val deviceName: String = "Owner Device"
+    @Json(name = "p_device_name") val deviceName: String = "Owner Device",
+    @Json(name = "p_contact_numbers") val contactNumbers: String = "",
+    @Json(name = "p_contact_email") val contactEmail: String = "",
+    @Json(name = "p_state") val state: String = "",
+    @Json(name = "p_lga") val lga: String = "",
+    @Json(name = "p_market_or_plaza") val marketOrPlaza: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -38,7 +43,15 @@ data class UpdateBrandingRpcRequest(
     @Json(name = "p_full_name") val fullName: String,
     @Json(name = "p_business_name") val businessName: String,
     @Json(name = "p_business_phone") val businessPhone: String,
-    @Json(name = "p_business_address") val businessAddress: String
+    @Json(name = "p_business_address") val businessAddress: String,
+    @Json(name = "p_attendant_name") val attendantName: String = "",
+    @Json(name = "p_contact_numbers") val contactNumbers: String = "",
+    @Json(name = "p_contact_email") val contactEmail: String = "",
+    @Json(name = "p_shop_number") val shopNumber: String = "",
+    @Json(name = "p_state") val state: String = "",
+    @Json(name = "p_lga") val lga: String = "",
+    @Json(name = "p_market_or_plaza") val marketOrPlaza: String = "",
+    @Json(name = "p_product_categories") val productCategories: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -73,7 +86,15 @@ data class AdminCreateUserRpcRequest(
     @Json(name = "p_custom_plan_price_ngn") val customPlanPriceNgn: Double? = null,
     @Json(name = "p_admin_notes") val adminNotes: String = "",
     @Json(name = "p_quote_limit_period") val quoteLimitPeriod: String = "ENTIRE_PLAN",
-    @Json(name = "p_quote_limit_custom_days") val quoteLimitCustomDays: Int = 30
+    @Json(name = "p_quote_limit_custom_days") val quoteLimitCustomDays: Int = 30,
+    @Json(name = "p_attendant_name") val attendantName: String = "",
+    @Json(name = "p_contact_numbers") val contactNumbers: String = "",
+    @Json(name = "p_contact_email") val contactEmail: String = "",
+    @Json(name = "p_shop_number") val shopNumber: String = "",
+    @Json(name = "p_state") val state: String = "",
+    @Json(name = "p_lga") val lga: String = "",
+    @Json(name = "p_market_or_plaza") val marketOrPlaza: String = "",
+    @Json(name = "p_product_categories") val productCategories: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -97,7 +118,15 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_clear_custom_plan_price") val clearCustomPlanPrice: Boolean = false,
     @Json(name = "p_admin_notes") val adminNotes: String? = null,
     @Json(name = "p_quote_limit_period") val quoteLimitPeriod: String? = null,
-    @Json(name = "p_quote_limit_custom_days") val quoteLimitCustomDays: Int? = null
+    @Json(name = "p_quote_limit_custom_days") val quoteLimitCustomDays: Int? = null,
+    @Json(name = "p_attendant_name") val attendantName: String? = null,
+    @Json(name = "p_contact_numbers") val contactNumbers: String? = null,
+    @Json(name = "p_contact_email") val contactEmail: String? = null,
+    @Json(name = "p_shop_number") val shopNumber: String? = null,
+    @Json(name = "p_state") val state: String? = null,
+    @Json(name = "p_lga") val lga: String? = null,
+    @Json(name = "p_market_or_plaza") val marketOrPlaza: String? = null,
+    @Json(name = "p_product_categories") val productCategories: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -188,5 +217,63 @@ data class SupabaseUserDto(
     @Json(name = "admin_notes") val adminNotes: String? = "",
     @Json(name = "quote_limit_period") val quoteLimitPeriod: String? = "ENTIRE_PLAN",
     @Json(name = "quote_limit_custom_days") val quoteLimitCustomDays: Int = 30,
-    @Json(name = "quote_window_start") val quoteWindowStartIso: String? = null
+    @Json(name = "quote_window_start") val quoteWindowStartIso: String? = null,
+    @Json(name = "attendant_name") val attendantName: String? = "",
+    @Json(name = "contact_numbers") val contactNumbers: String? = "",
+    @Json(name = "contact_email") val contactEmail: String? = "",
+    @Json(name = "shop_number") val shopNumber: String? = "",
+    @Json(name = "state") val state: String? = "",
+    @Json(name = "lga") val lga: String? = "",
+    @Json(name = "market_or_plaza") val marketOrPlaza: String? = "",
+    @Json(name = "product_categories") val productCategories: String? = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class ListSellerProductsRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String
+)
+
+@JsonClass(generateAdapter = true)
+data class UpsertSellerProductRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_product_uid") val productUid: String,
+    @Json(name = "p_name") val name: String,
+    @Json(name = "p_category") val category: String,
+    @Json(name = "p_brand_or_spec") val brandOrSpec: String = "",
+    @Json(name = "p_sku_code") val skuCode: String = "",
+    @Json(name = "p_description") val description: String = "",
+    @Json(name = "p_unit_label") val unitLabel: String = "piece",
+    @Json(name = "p_price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "p_stock_quantity") val stockQuantity: Int = 0,
+    @Json(name = "p_is_available") val isAvailable: Boolean = true,
+    @Json(name = "p_is_negotiable") val isNegotiable: Boolean = false,
+    @Json(name = "p_min_order_quantity") val minOrderQuantity: Int = 1
+)
+
+@JsonClass(generateAdapter = true)
+data class DeleteSellerProductRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_product_uid") val productUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class SellerProductDto(
+    @Json(name = "product_uid") val productUid: String,
+    @Json(name = "seller_user_id") val sellerUserId: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "category") val category: String,
+    @Json(name = "brand_or_spec") val brandOrSpec: String? = "",
+    @Json(name = "sku_code") val skuCode: String? = "",
+    @Json(name = "description") val description: String? = "",
+    @Json(name = "unit_label") val unitLabel: String? = "piece",
+    @Json(name = "price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "stock_quantity") val stockQuantity: Int = 0,
+    @Json(name = "is_available") val isAvailable: Boolean = true,
+    @Json(name = "is_negotiable") val isNegotiable: Boolean = false,
+    @Json(name = "min_order_quantity") val minOrderQuantity: Int = 1,
+    @Json(name = "created_at") val createdAtIso: String? = null,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
 )

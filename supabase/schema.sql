@@ -8,8 +8,9 @@
 -- artisan's / site engineer's local device in Room.
 -- Supabase manages ONLY:
 --   1. The single App Owner (ADMIN) account who provisions users & limits
---   2. Artisan & Site Engineer accounts, personal PDF business branding,
---      subscription dates, quote usage ledger, and active device sessions.
+--   2. Artisan, Site Engineer & Seller accounts, business branding, location
+--      directory metadata (State, LGA, Market/Plaza), subscription dates,
+--      quote usage ledger, active device sessions, and Seller product listings.
 -- ============================================================================
 
 create extension if not exists pgcrypto;
@@ -22,7 +23,7 @@ create table if not exists public.artisan_accounts (
     business_name text not null,
     business_phone text default '',
     business_address text default '',
-    role text not null default 'ARTISAN' check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER')),
+    role text not null default 'ARTISAN' check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER', 'SELLER')),
     subscription_start timestamptz not null default now(),
     subscription_end timestamptz not null default (now() + interval '30 days'),
     max_quotes integer not null default -1, -- -1 = unlimited quotes within subscription period
@@ -36,6 +37,14 @@ create table if not exists public.artisan_accounts (
     quote_limit_period text not null default 'ENTIRE_PLAN',
     quote_limit_custom_days integer not null default 30,
     quote_window_start timestamptz not null default now(),
+    attendant_name text not null default '',
+    contact_numbers text not null default '',
+    contact_email text not null default '',
+    shop_number text not null default '',
+    state text not null default '',
+    lga text not null default '',
+    market_or_plaza text not null default '',
+    product_categories text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
@@ -50,8 +59,16 @@ alter table public.artisan_accounts add column if not exists admin_notes text no
 alter table public.artisan_accounts add column if not exists quote_limit_period text not null default 'ENTIRE_PLAN';
 alter table public.artisan_accounts add column if not exists quote_limit_custom_days integer not null default 30;
 alter table public.artisan_accounts add column if not exists quote_window_start timestamptz not null default now();
+alter table public.artisan_accounts add column if not exists attendant_name text not null default '';
+alter table public.artisan_accounts add column if not exists contact_numbers text not null default '';
+alter table public.artisan_accounts add column if not exists contact_email text not null default '';
+alter table public.artisan_accounts add column if not exists shop_number text not null default '';
+alter table public.artisan_accounts add column if not exists state text not null default '';
+alter table public.artisan_accounts add column if not exists lga text not null default '';
+alter table public.artisan_accounts add column if not exists market_or_plaza text not null default '';
+alter table public.artisan_accounts add column if not exists product_categories text not null default '';
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
-alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER'));
+alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER', 'SELLER'));
 
 -- Backfill existing App Owners and default-vertical subscribers with all 25 ecosystem trades while preserving custom restricted stacks
 update public.artisan_accounts
@@ -128,11 +145,34 @@ insert into public.platform_subscription_settings (id)
 values (1)
 on conflict (id) do nothing;
 
--- Production query indexes for fast admin listing, device checks, & quota lookups
+-- Seller Product Catalog table (synced by SELLER accounts & exposed via read-only public directory RPCs)
+create table if not exists public.seller_products (
+    product_uid text primary key,
+    seller_user_id uuid not null references public.artisan_accounts(id) on delete cascade,
+    name text not null,
+    category text not null default 'General Building Materials',
+    brand_or_spec text not null default '',
+    sku_code text not null default '',
+    description text not null default '',
+    unit_label text not null default 'piece',
+    price_ngn double precision not null default 0 check (price_ngn >= 0),
+    stock_quantity integer not null default 0 check (stock_quantity >= 0),
+    is_available boolean not null default true,
+    is_negotiable boolean not null default false,
+    min_order_quantity integer not null default 1 check (min_order_quantity >= 1),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+-- Production query indexes for fast admin listing, directory filtering, device checks, & quota lookups
 create index if not exists idx_artisan_accounts_role_active on public.artisan_accounts (role, is_active);
 create index if not exists idx_artisan_accounts_created_at on public.artisan_accounts (created_at desc);
+create index if not exists idx_artisan_accounts_directory_loc on public.artisan_accounts (role, state, lga, market_or_plaza);
 create index if not exists idx_subscriber_devices_token on public.subscriber_devices (user_id, session_token) where is_revoked = false;
 create index if not exists idx_quote_usage_ledger_user on public.quote_usage_ledger (user_id, created_at desc);
+create index if not exists idx_seller_products_seller on public.seller_products (seller_user_id, updated_at desc);
+create index if not exists idx_seller_products_category on public.seller_products (seller_user_id, category);
+create index if not exists idx_seller_products_public_filter on public.seller_products (is_available, category, is_negotiable);
 
 -- Lock down direct table access from anon/authenticated REST calls.
 -- All access goes exclusively through SECURITY DEFINER RPC functions below.
@@ -140,12 +180,14 @@ alter table public.artisan_accounts enable row level security;
 alter table public.subscriber_devices enable row level security;
 alter table public.quote_usage_ledger enable row level security;
 alter table public.platform_subscription_settings enable row level security;
+alter table public.seller_products enable row level security;
 
 grant usage on schema public to anon, authenticated;
 revoke all on public.artisan_accounts from anon, authenticated;
 revoke all on public.subscriber_devices from anon, authenticated;
 revoke all on public.quote_usage_ledger from anon, authenticated;
 revoke all on public.platform_subscription_settings from anon, authenticated;
+revoke all on public.seller_products from anon, authenticated;
 
 -- Drop any existing overloads (v1/v2/v3) so PostgREST resolves unambiguous RPC signatures
 do $$
@@ -172,7 +214,13 @@ begin
               'increment_my_quote_usage',
               'get_subscription_payment_settings',
               'admin_update_subscription_settings',
-              'qr_compute_window_start'
+              'qr_compute_window_start',
+              'list_my_seller_products',
+              'upsert_my_seller_product',
+              'delete_my_seller_product',
+              'public_directory_providers',
+              'public_directory_products',
+              'public_directory_locations'
           )
     loop
         execute 'drop function if exists ' || fn.sig || ' cascade';
@@ -233,7 +281,12 @@ create or replace function public.bootstrap_first_admin(
     p_business_phone text default '',
     p_business_address text default '',
     p_device_id text default 'owner-primary',
-    p_device_name text default 'Owner Device'
+    p_device_name text default 'Owner Device',
+    p_contact_numbers text default '',
+    p_contact_email text default '',
+    p_state text default '',
+    p_lga text default '',
+    p_market_or_plaza text default ''
 )
 returns table (
     id uuid,
@@ -257,7 +310,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -298,7 +359,8 @@ begin
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, quotes_used, max_devices,
-        allowed_verticals, is_active, session_token, quote_limit_period, quote_limit_custom_days, quote_window_start
+        allowed_verticals, is_active, session_token, quote_limit_period, quote_limit_custom_days, quote_window_start,
+        contact_numbers, contact_email, state, lga, market_or_plaza
     )
     values (
         v_clean_email,
@@ -318,7 +380,12 @@ begin
         v_token,
         'ENTIRE_PLAN',
         30,
-        now()
+        now(),
+        coalesce(trim(p_contact_numbers), ''),
+        coalesce(trim(p_contact_email), ''),
+        coalesce(trim(p_state), ''),
+        coalesce(trim(p_lga), ''),
+        coalesce(trim(p_market_or_plaza), '')
     )
     returning a.id into v_id;
 
@@ -337,7 +404,9 @@ begin
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
            a.allowed_verticals, a.is_active, v_token, now(),
            a.custom_plan_price_ngn, a.admin_notes,
-           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     where a.id = v_id;
 end;
@@ -372,7 +441,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -450,7 +527,9 @@ begin
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
            a.allowed_verticals, a.is_active, v_token, now(),
            a.custom_plan_price_ngn, a.admin_notes,
-           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
@@ -483,7 +562,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -538,20 +625,30 @@ begin
            a.allowed_verticals, a.is_active, p_session_token, now(),
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days,
-           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start
+           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
 $$;
 
--- 5. Artisan / Site Engineer: Update personal PDF business branding
+-- 5. Artisan / Site Engineer / Seller: Update personal PDF business branding & shop location
 create or replace function public.update_my_branding(
     p_user_id uuid,
     p_session_token text,
     p_full_name text,
     p_business_name text,
     p_business_phone text default '',
-    p_business_address text default ''
+    p_business_address text default '',
+    p_attendant_name text default '',
+    p_contact_numbers text default '',
+    p_contact_email text default '',
+    p_shop_number text default '',
+    p_state text default '',
+    p_lga text default '',
+    p_market_or_plaza text default '',
+    p_product_categories text default ''
 )
 returns table (
     id uuid,
@@ -575,7 +672,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -617,6 +722,14 @@ begin
         business_name = coalesce(nullif(trim(p_business_name), ''), a.business_name),
         business_phone = coalesce(trim(p_business_phone), ''),
         business_address = coalesce(trim(p_business_address), ''),
+        attendant_name = coalesce(trim(p_attendant_name), ''),
+        contact_numbers = coalesce(trim(p_contact_numbers), ''),
+        contact_email = coalesce(trim(p_contact_email), ''),
+        shop_number = coalesce(trim(p_shop_number), ''),
+        state = coalesce(trim(p_state), ''),
+        lga = coalesce(trim(p_lga), ''),
+        market_or_plaza = coalesce(trim(p_market_or_plaza), ''),
+        product_categories = coalesce(trim(p_product_categories), ''),
         updated_at = now()
     where a.id = p_user_id;
 
@@ -635,7 +748,9 @@ begin
            a.allowed_verticals, a.is_active, p_session_token, now(),
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days,
-           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start
+           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -735,7 +850,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -776,13 +899,15 @@ begin
            a.allowed_verticals, a.is_active, now(),
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days,
-           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start
+           public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     order by a.created_at desc;
 end;
 $$;
 
--- 8. Admin: Create new Artisan or Site Engineer user with stacked business verticals, PDF branding, quote & device limits
+-- 8. Admin: Create new Artisan, Site Engineer or Seller user with verticals, PDF/Shop branding, location, quote & device limits
 create or replace function public.admin_create_user(
     p_admin_id uuid,
     p_session_token text,
@@ -800,7 +925,15 @@ create or replace function public.admin_create_user(
     p_custom_plan_price_ngn double precision default null,
     p_admin_notes text default '',
     p_quote_limit_period text default 'ENTIRE_PLAN',
-    p_quote_limit_custom_days integer default 30
+    p_quote_limit_custom_days integer default 30,
+    p_attendant_name text default '',
+    p_contact_numbers text default '',
+    p_contact_email text default '',
+    p_shop_number text default '',
+    p_state text default '',
+    p_lga text default '',
+    p_market_or_plaza text default '',
+    p_product_categories text default ''
 )
 returns table (
     id uuid,
@@ -823,7 +956,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -878,6 +1019,7 @@ begin
 
     v_clean_role := case
         when upper(trim(coalesce(p_role, ''))) in ('SITE_ENGINEER', 'ENGINEER') then 'SITE_ENGINEER'
+        when upper(trim(coalesce(p_role, ''))) in ('SELLER', 'VENDOR', 'SHOP') then 'SELLER'
         else 'ARTISAN'
     end;
 
@@ -896,7 +1038,8 @@ begin
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, quotes_used, max_devices, allowed_verticals, is_active,
-        custom_plan_price_ngn, admin_notes, quote_limit_period, quote_limit_custom_days, quote_window_start
+        custom_plan_price_ngn, admin_notes, quote_limit_period, quote_limit_custom_days, quote_window_start,
+        attendant_name, contact_numbers, contact_email, shop_number, state, lga, market_or_plaza, product_categories
     )
     values (
         v_clean_email,
@@ -917,7 +1060,15 @@ begin
         coalesce(trim(p_admin_notes), ''),
         v_clean_period,
         v_safe_custom_days,
-        now()
+        now(),
+        coalesce(trim(p_attendant_name), ''),
+        coalesce(trim(p_contact_numbers), ''),
+        coalesce(trim(p_contact_email), ''),
+        coalesce(trim(p_shop_number), ''),
+        coalesce(trim(p_state), ''),
+        coalesce(trim(p_lga), ''),
+        coalesce(trim(p_market_or_plaza), ''),
+        coalesce(trim(p_product_categories), '')
     )
     returning a.id into v_new_id;
 
@@ -926,13 +1077,15 @@ begin
            a.business_address, a.role, a.subscription_start, a.subscription_end,
            a.max_quotes, a.quotes_used, a.max_devices, 0::integer, a.allowed_verticals, a.is_active, now(),
            a.custom_plan_price_ngn, a.admin_notes,
-           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     where a.id = v_new_id;
 end;
 $$;
 
--- 9. Admin: Update / re-subscribe Artisan or Site Engineer limits, dates, devices, verticals & cycle reset
+-- 9. Admin: Update / re-subscribe Artisan, Site Engineer or Seller limits, dates, devices, verticals, location & cycle reset
 create or replace function public.admin_update_subscription(
     p_admin_id uuid,
     p_session_token text,
@@ -953,7 +1106,15 @@ create or replace function public.admin_update_subscription(
     p_clear_custom_plan_price boolean default false,
     p_admin_notes text default null,
     p_quote_limit_period text default null,
-    p_quote_limit_custom_days integer default null
+    p_quote_limit_custom_days integer default null,
+    p_attendant_name text default null,
+    p_contact_numbers text default null,
+    p_contact_email text default null,
+    p_shop_number text default null,
+    p_state text default null,
+    p_lga text default null,
+    p_market_or_plaza text default null,
+    p_product_categories text default null
 )
 returns table (
     id uuid,
@@ -976,7 +1137,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -1017,7 +1186,8 @@ begin
     end;
     v_safe_role := case
         when p_role is null or trim(p_role) = '' then null
-        when upper(trim(p_role)) = 'SITE_ENGINEER' then 'SITE_ENGINEER'
+        when upper(trim(p_role)) in ('SITE_ENGINEER', 'ENGINEER') then 'SITE_ENGINEER'
+        when upper(trim(p_role)) in ('SELLER', 'VENDOR', 'SHOP') then 'SELLER'
         when upper(trim(p_role)) = 'ARTISAN' then 'ARTISAN'
         else null
     end;
@@ -1068,6 +1238,14 @@ begin
             else a.custom_plan_price_ngn
         end,
         admin_notes = coalesce(p_admin_notes, a.admin_notes),
+        attendant_name = coalesce(p_attendant_name, a.attendant_name),
+        contact_numbers = coalesce(p_contact_numbers, a.contact_numbers),
+        contact_email = coalesce(p_contact_email, a.contact_email),
+        shop_number = coalesce(p_shop_number, a.shop_number),
+        state = coalesce(p_state, a.state),
+        lga = coalesce(p_lga, a.lga),
+        market_or_plaza = coalesce(p_market_or_plaza, a.market_or_plaza),
+        product_categories = coalesce(p_product_categories, a.product_categories),
         updated_at = now()
     where a.id = p_target_user_id
       and a.role <> 'ADMIN';
@@ -1108,7 +1286,9 @@ begin
            (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false),
            a.allowed_verticals, a.is_active, now(),
            a.custom_plan_price_ngn, a.admin_notes,
-           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     where a.id = p_target_user_id;
 end;
@@ -1247,7 +1427,15 @@ returns table (
     admin_notes text,
     quote_limit_period text,
     quote_limit_custom_days integer,
-    quote_window_start timestamptz
+    quote_window_start timestamptz,
+    attendant_name text,
+    contact_numbers text,
+    contact_email text,
+    shop_number text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    product_categories text
 )
 language plpgsql
 security definer
@@ -1315,7 +1503,7 @@ begin
     v_clean_uid := nullif(trim(coalesce(p_quote_uid, '')), '');
     v_clean_device_id := coalesce(nullif(trim(p_device_id), ''), 'default-device');
 
-    if v_user.role <> 'ADMIN' and v_safe_delta > 0 then
+    if v_user.role not in ('ADMIN', 'SELLER') and v_safe_delta > 0 then
         if v_user.subscription_end <= now() then
             raise exception 'Subscription days expired. Contact Quote Ridge Admin to re-subscribe.';
         end if;
@@ -1330,7 +1518,9 @@ begin
                        greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
                        a.allowed_verticals, a.is_active, p_session_token, now(),
                        a.custom_plan_price_ngn, a.admin_notes,
-                       a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
+                       a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
+                       a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+                       a.state, a.lga, a.market_or_plaza, a.product_categories
                 from public.artisan_accounts a
                 where a.id = p_user_id;
                 return;
@@ -1374,7 +1564,9 @@ begin
            greatest(1, (select count(*)::integer from public.subscriber_devices sd where sd.user_id = a.id and sd.is_revoked = false)),
            a.allowed_verticals, a.is_active, p_session_token, now(),
            a.custom_plan_price_ngn, a.admin_notes,
-           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start
+           a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
+           a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
+           a.state, a.lga, a.market_or_plaza, a.product_categories
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -1610,20 +1802,488 @@ begin
 end;
 $$;
 
+-- ============================================================================
+-- 15. Seller: List own product inventory
+-- ============================================================================
+create or replace function public.list_my_seller_products(
+    p_user_id uuid,
+    p_session_token text
+)
+returns table (
+    product_uid text,
+    seller_user_id uuid,
+    name text,
+    category text,
+    brand_or_spec text,
+    sku_code text,
+    description text,
+    unit_label text,
+    price_ngn double precision,
+    stock_quantity integer,
+    is_available boolean,
+    is_negotiable boolean,
+    min_order_quantity integer,
+    created_at timestamptz,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+begin
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1
+            from public.artisan_accounts a
+            join public.subscriber_devices sd on sd.user_id = a.id
+            where a.id = p_user_id
+              and a.is_active = true
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_authorized;
+    else
+        select exists(
+            select 1 from public.artisan_accounts a
+            where a.id = p_user_id
+              and a.session_token = p_session_token
+              and a.is_active = true
+        ) into v_authorized;
+    end if;
+
+    if not v_authorized then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    return query
+    select p.product_uid, p.seller_user_id, p.name, p.category,
+           p.brand_or_spec, p.sku_code, p.description, p.unit_label,
+           p.price_ngn, p.stock_quantity, p.is_available, p.is_negotiable,
+           p.min_order_quantity, p.created_at, p.updated_at
+    from public.seller_products p
+    where p.seller_user_id = p_user_id
+    order by p.updated_at desc, p.name asc;
+end;
+$$;
+
+-- 16. Seller: Upsert product item (create or edit price/availability/quantity/negotiable)
+create or replace function public.upsert_my_seller_product(
+    p_user_id uuid,
+    p_session_token text,
+    p_product_uid text,
+    p_name text,
+    p_category text default 'General Building Materials',
+    p_brand_or_spec text default '',
+    p_sku_code text default '',
+    p_description text default '',
+    p_unit_label text default 'piece',
+    p_price_ngn double precision default 0,
+    p_stock_quantity integer default 0,
+    p_is_available boolean default true,
+    p_is_negotiable boolean default false,
+    p_min_order_quantity integer default 1
+)
+returns table (
+    product_uid text,
+    seller_user_id uuid,
+    name text,
+    category text,
+    brand_or_spec text,
+    sku_code text,
+    description text,
+    unit_label text,
+    price_ngn double precision,
+    stock_quantity integer,
+    is_available boolean,
+    is_negotiable boolean,
+    min_order_quantity integer,
+    created_at timestamptz,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_user public.artisan_accounts%rowtype;
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+    v_clean_uid text;
+    v_clean_name text;
+begin
+    select a.* into v_user
+    from public.artisan_accounts a
+    where a.id = p_user_id;
+
+    if not found or not v_user.is_active then
+        raise exception 'Account is suspended or not found.';
+    end if;
+
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1 from public.subscriber_devices sd
+            where sd.user_id = p_user_id
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_authorized;
+    else
+        v_authorized := (v_user.session_token = p_session_token);
+    end if;
+
+    if not v_authorized then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    if v_user.role not in ('SELLER', 'ADMIN') then
+        raise exception 'Only Seller accounts can publish shop products.';
+    end if;
+
+    if v_user.role <> 'ADMIN' and v_user.subscription_end <= now() then
+        raise exception 'Subscription expired. Contact Quote Ridge Admin to re-subscribe.';
+    end if;
+
+    v_clean_uid := trim(coalesce(p_product_uid, ''));
+    v_clean_name := trim(coalesce(p_name, ''));
+    if v_clean_uid = '' or v_clean_name = '' then
+        raise exception 'Product ID and name are required.';
+    end if;
+
+    -- Prevent hijacking another seller's product UID
+    if exists(
+        select 1 from public.seller_products sp
+        where sp.product_uid = v_clean_uid
+          and sp.seller_user_id <> p_user_id
+    ) then
+        raise exception 'Product ID belongs to another seller.';
+    end if;
+
+    insert into public.seller_products as sp (
+        product_uid, seller_user_id, name, category, brand_or_spec,
+        sku_code, description, unit_label, price_ngn, stock_quantity,
+        is_available, is_negotiable, min_order_quantity, created_at, updated_at
+    )
+    values (
+        v_clean_uid,
+        p_user_id,
+        v_clean_name,
+        coalesce(nullif(trim(p_category), ''), 'General Building Materials'),
+        coalesce(trim(p_brand_or_spec), ''),
+        coalesce(trim(p_sku_code), ''),
+        coalesce(trim(p_description), ''),
+        coalesce(nullif(trim(p_unit_label), ''), 'piece'),
+        greatest(0, coalesce(p_price_ngn, 0)),
+        greatest(0, coalesce(p_stock_quantity, 0)),
+        coalesce(p_is_available, true),
+        coalesce(p_is_negotiable, false),
+        greatest(1, coalesce(p_min_order_quantity, 1)),
+        now(),
+        now()
+    )
+    on conflict (product_uid) do update
+    set name = excluded.name,
+        category = excluded.category,
+        brand_or_spec = excluded.brand_or_spec,
+        sku_code = excluded.sku_code,
+        description = excluded.description,
+        unit_label = excluded.unit_label,
+        price_ngn = excluded.price_ngn,
+        stock_quantity = excluded.stock_quantity,
+        is_available = excluded.is_available,
+        is_negotiable = excluded.is_negotiable,
+        min_order_quantity = excluded.min_order_quantity,
+        updated_at = now();
+
+    return query
+    select p.product_uid, p.seller_user_id, p.name, p.category,
+           p.brand_or_spec, p.sku_code, p.description, p.unit_label,
+           p.price_ngn, p.stock_quantity, p.is_available, p.is_negotiable,
+           p.min_order_quantity, p.created_at, p.updated_at
+    from public.seller_products p
+    where p.product_uid = v_clean_uid
+      and p.seller_user_id = p_user_id;
+end;
+$$;
+
+-- 17. Seller: Delete own product
+create or replace function public.delete_my_seller_product(
+    p_user_id uuid,
+    p_session_token text,
+    p_product_uid text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+begin
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1
+            from public.artisan_accounts a
+            join public.subscriber_devices sd on sd.user_id = a.id
+            where a.id = p_user_id
+              and a.is_active = true
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_authorized;
+    else
+        select exists(
+            select 1 from public.artisan_accounts a
+            where a.id = p_user_id
+              and a.session_token = p_session_token
+              and a.is_active = true
+        ) into v_authorized;
+    end if;
+
+    if not v_authorized then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    delete from public.seller_products sp
+    where sp.product_uid = trim(coalesce(p_product_uid, ''))
+      and sp.seller_user_id = p_user_id;
+
+    return true;
+end;
+$$;
+
+-- 18. Public Directory RPC: Active Artisans, Site Engineers & Sellers
+-- NEVER exposes password_hash, session_token, admin_notes, or custom_plan_price_ngn.
+create or replace function public.public_directory_providers(
+    p_role text default null,
+    p_state text default null,
+    p_lga text default null,
+    p_market_or_plaza text default null,
+    p_category text default null,
+    p_search text default null
+)
+returns table (
+    id uuid,
+    role text,
+    full_name text,
+    attendant_name text,
+    business_name text,
+    shop_number text,
+    business_phone text,
+    contact_numbers text,
+    contact_email text,
+    business_address text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    allowed_verticals text,
+    product_categories text,
+    product_count integer,
+    available_product_count integer,
+    updated_at timestamptz
+)
+language sql
+security definer
+set search_path = public, extensions
+as $$
+    select a.id,
+           a.role,
+           a.full_name,
+           a.attendant_name,
+           a.business_name,
+           a.shop_number,
+           a.business_phone,
+           a.contact_numbers,
+           a.contact_email,
+           a.business_address,
+           a.state,
+           a.lga,
+           a.market_or_plaza,
+           case when a.role = 'SELLER' then '' else a.allowed_verticals end as allowed_verticals,
+           a.product_categories,
+           (select count(*)::integer from public.seller_products sp where sp.seller_user_id = a.id) as product_count,
+           (select count(*)::integer from public.seller_products sp where sp.seller_user_id = a.id and sp.is_available = true and sp.stock_quantity > 0) as available_product_count,
+           a.updated_at
+    from public.artisan_accounts a
+    where a.role in ('ARTISAN', 'SITE_ENGINEER', 'SELLER')
+      and a.is_active = true
+      and a.subscription_end > now()
+      and (
+          p_role is null or trim(p_role) = '' or upper(trim(p_role)) = 'ALL'
+          or (upper(trim(p_role)) = 'PRO' and a.role in ('ARTISAN', 'SITE_ENGINEER'))
+          or a.role = upper(trim(p_role))
+      )
+      and (p_state is null or trim(p_state) = '' or lower(a.state) = lower(trim(p_state)))
+      and (p_lga is null or trim(p_lga) = '' or lower(a.lga) = lower(trim(p_lga)))
+      and (p_market_or_plaza is null or trim(p_market_or_plaza) = '' or a.market_or_plaza ilike '%' || trim(p_market_or_plaza) || '%')
+      and (
+          p_category is null or trim(p_category) = ''
+          or (a.role = 'SELLER' and a.product_categories ilike '%' || trim(p_category) || '%')
+          or (a.role <> 'SELLER' and a.allowed_verticals ilike '%' || trim(p_category) || '%')
+      )
+      and (
+          p_search is null or trim(p_search) = ''
+          or a.business_name ilike '%' || trim(p_search) || '%'
+          or a.full_name ilike '%' || trim(p_search) || '%'
+          or a.attendant_name ilike '%' || trim(p_search) || '%'
+          or a.shop_number ilike '%' || trim(p_search) || '%'
+          or a.business_address ilike '%' || trim(p_search) || '%'
+          or a.market_or_plaza ilike '%' || trim(p_search) || '%'
+          or a.lga ilike '%' || trim(p_search) || '%'
+          or a.state ilike '%' || trim(p_search) || '%'
+          or a.product_categories ilike '%' || trim(p_search) || '%'
+          or a.allowed_verticals ilike '%' || trim(p_search) || '%'
+      )
+    order by a.business_name asc, a.updated_at desc;
+$$;
+
+-- 19. Public Directory RPC: Active Seller Products with shop & location details
+create or replace function public.public_directory_products(
+    p_state text default null,
+    p_lga text default null,
+    p_market_or_plaza text default null,
+    p_category text default null,
+    p_available_only boolean default false,
+    p_negotiable_only boolean default false,
+    p_search text default null
+)
+returns table (
+    product_uid text,
+    seller_user_id uuid,
+    seller_business_name text,
+    attendant_name text,
+    shop_number text,
+    business_phone text,
+    contact_numbers text,
+    contact_email text,
+    business_address text,
+    state text,
+    lga text,
+    market_or_plaza text,
+    name text,
+    category text,
+    brand_or_spec text,
+    sku_code text,
+    description text,
+    unit_label text,
+    price_ngn double precision,
+    stock_quantity integer,
+    is_available boolean,
+    is_negotiable boolean,
+    min_order_quantity integer,
+    updated_at timestamptz
+)
+language sql
+security definer
+set search_path = public, extensions
+as $$
+    select sp.product_uid,
+           sp.seller_user_id,
+           a.business_name as seller_business_name,
+           a.attendant_name,
+           a.shop_number,
+           a.business_phone,
+           a.contact_numbers,
+           a.contact_email,
+           a.business_address,
+           a.state,
+           a.lga,
+           a.market_or_plaza,
+           sp.name,
+           sp.category,
+           sp.brand_or_spec,
+           sp.sku_code,
+           sp.description,
+           sp.unit_label,
+           sp.price_ngn,
+           sp.stock_quantity,
+           sp.is_available,
+           sp.is_negotiable,
+           sp.min_order_quantity,
+           sp.updated_at
+    from public.seller_products sp
+    join public.artisan_accounts a on a.id = sp.seller_user_id
+    where a.role = 'SELLER'
+      and a.is_active = true
+      and a.subscription_end > now()
+      and (p_state is null or trim(p_state) = '' or lower(a.state) = lower(trim(p_state)))
+      and (p_lga is null or trim(p_lga) = '' or lower(a.lga) = lower(trim(p_lga)))
+      and (p_market_or_plaza is null or trim(p_market_or_plaza) = '' or a.market_or_plaza ilike '%' || trim(p_market_or_plaza) || '%')
+      and (p_category is null or trim(p_category) = '' or lower(sp.category) = lower(trim(p_category)))
+      and (not coalesce(p_available_only, false) or (sp.is_available = true and sp.stock_quantity > 0))
+      and (not coalesce(p_negotiable_only, false) or sp.is_negotiable = true)
+      and (
+          p_search is null or trim(p_search) = ''
+          or sp.name ilike '%' || trim(p_search) || '%'
+          or sp.brand_or_spec ilike '%' || trim(p_search) || '%'
+          or sp.sku_code ilike '%' || trim(p_search) || '%'
+          or sp.description ilike '%' || trim(p_search) || '%'
+          or sp.category ilike '%' || trim(p_search) || '%'
+          or a.business_name ilike '%' || trim(p_search) || '%'
+          or a.market_or_plaza ilike '%' || trim(p_search) || '%'
+      )
+    order by sp.is_available desc, sp.updated_at desc, sp.name asc;
+$$;
+
+-- 20. Public Directory RPC: Distinct locations populated by active providers
+create or replace function public.public_directory_locations(
+    p_state text default null,
+    p_lga text default null
+)
+returns table (
+    state text,
+    lga text,
+    market_or_plaza text,
+    provider_count integer
+)
+language sql
+security definer
+set search_path = public, extensions
+as $$
+    select a.state,
+           a.lga,
+           a.market_or_plaza,
+           count(*)::integer as provider_count
+    from public.artisan_accounts a
+    where a.role in ('ARTISAN', 'SITE_ENGINEER', 'SELLER')
+      and a.is_active = true
+      and a.subscription_end > now()
+      and (trim(a.state) <> '' or trim(a.lga) <> '' or trim(a.market_or_plaza) <> '')
+      and (p_state is null or trim(p_state) = '' or lower(a.state) = lower(trim(p_state)))
+      and (p_lga is null or trim(p_lga) = '' or lower(a.lga) = lower(trim(p_lga)))
+    group by a.state, a.lga, a.market_or_plaza
+    order by a.state asc, a.lga asc, a.market_or_plaza asc;
+$$;
+
 grant execute on function public.has_any_admin() to anon, authenticated;
-grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text, text, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.login_user(text, text, text, text) to anon, authenticated;
 grant execute on function public.refresh_my_profile(uuid, text) to anon, authenticated;
-grant execute on function public.update_my_branding(uuid, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.update_my_branding(uuid, text, text, text, text, text, text, text, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.change_my_password(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
-grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text, text, integer) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text, text, integer) to anon, authenticated;
+grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text, text, integer, text, text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text, text, integer, text, text, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
 grant execute on function public.admin_revoke_user_devices(uuid, text, uuid) to anon, authenticated;
 grant execute on function public.increment_my_quote_usage(uuid, text, integer, text, text) to anon, authenticated;
 grant execute on function public.get_subscription_payment_settings() to anon, authenticated;
 grant execute on function public.admin_update_subscription_settings(uuid, text, text, text, text, text, text, text, double precision, double precision, double precision, integer, text, integer, double precision, text, integer) to anon, authenticated;
+grant execute on function public.list_my_seller_products(uuid, text) to anon, authenticated;
+grant execute on function public.upsert_my_seller_product(uuid, text, text, text, text, text, text, text, text, double precision, integer, boolean, boolean, integer) to anon, authenticated;
+grant execute on function public.delete_my_seller_product(uuid, text, text) to anon, authenticated;
+grant execute on function public.public_directory_providers(text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.public_directory_products(text, text, text, text, boolean, boolean, text) to anon, authenticated;
+grant execute on function public.public_directory_locations(text, text) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

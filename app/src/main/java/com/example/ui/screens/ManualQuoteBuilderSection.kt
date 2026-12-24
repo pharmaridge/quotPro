@@ -38,6 +38,8 @@ import com.example.domain.model.applyManualTotalPrice
 import com.example.domain.model.applyManualUnitPrice
 import com.example.domain.model.manualCardBlueprintsFor
 import com.example.domain.model.manualStageNamesFor
+import com.example.domain.model.normalizeCatalogCategory
+import com.example.domain.model.tradeForCatalogCategory
 import com.example.ui.components.PaymentTermsPresetStrip
 import com.example.ui.components.StatusPill
 import com.example.ui.viewmodel.QuoteBuilderState
@@ -803,7 +805,7 @@ private fun ManualRatePickerDialog(
         val base = if (query.isBlank()) rates else rates.filter {
             it.label.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true)
         }
-        base.sortedByDescending { it.category.contains(currentTrade.shortTitle, ignoreCase = true) }
+        base.sortedByDescending { tradeForCatalogCategory(it.category) == currentTrade }
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -854,7 +856,7 @@ private fun ManualRatePickerDialog(
                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(rate.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        text = "${rate.category} • per ${rate.unit}",
+                                        text = "${normalizeCatalogCategory(rate.category)} • per ${rate.unit}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -887,7 +889,7 @@ private fun ManualServicePickerDialog(
         val base = if (query.isBlank()) services else services.filter {
             it.name.contains(query, ignoreCase = true) || it.tradeCategory.contains(query, ignoreCase = true)
         }
-        base.sortedByDescending { it.tradeCategory.contains(currentTrade.shortTitle, ignoreCase = true) }
+        base.sortedByDescending { tradeForCatalogCategory(it.tradeCategory) == currentTrade }
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -946,7 +948,7 @@ private fun ManualServicePickerDialog(
                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        text = "${svc.tradeCategory} • ${svc.estimatedDays}d",
+                                        text = "${normalizeCatalogCategory(svc.tradeCategory)} • ${svc.estimatedDays}d",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

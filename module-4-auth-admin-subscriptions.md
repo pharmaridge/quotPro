@@ -7,10 +7,15 @@
   - `app/src/main/java/com/example/ui/screens/AdminDashboardCards.kt`
   - `app/src/main/java/com/example/ui/screens/AdminUserDialogs.kt`
   - `app/src/main/java/com/example/ui/screens/ProfileSettingsScreen.kt`
+  - `app/src/main/java/com/example/ui/screens/SellerDashboardScreen.kt`
+  - `app/src/main/java/com/example/ui/screens/SellerProductDialogs.kt`
   - `app/src/main/java/com/example/ui/components/SubscriptionGovernanceComponents.kt`
+  - `app/src/main/java/com/example/ui/components/LocationAndCategoryComponents.kt`
 - **ViewModel & Repository**:
   - `app/src/main/java/com/example/ui/viewmodel/AuthViewModel.kt`
+  - `app/src/main/java/com/example/ui/viewmodel/SellerViewModel.kt`
   - `app/src/main/java/com/example/data/repository/AuthRepository.kt`
+  - `app/src/main/java/com/example/data/repository/SellerRepository.kt`
 
 ## 2. Invariants & Governance Rules
 1. **Mutually Exclusive First-Run Owner Setup vs. Login Gate**:
@@ -50,6 +55,7 @@
 | 2026-12-15 | Expanded `DEFAULT_VERTICALS_CSV`, `AdminVerticalPreset` (`ALL_VERTICALS` = 25 verticals, `STRUCTURAL_CIVIL` + Design & Engineering trades), Auth hero subtitle (`25 Building Trades`), and governance unit tests to include `ARCHITECTURE`, `SITE_ENGINEERING`, and `SURVEY_GEOTECH` | `SessionPreferences.kt`, `AuthRepository.kt`, `AuthScreens.kt`, `SubscriptionGovernanceComponents.kt`, `AdminDashboardLogicTest.kt`, `SupabaseRpcSerializationTest.kt` | Keep subscriber trade-stack provisioning, onboarding copy, and RPC defaults aligned with all 25 verticals | Worked |
 | 2026-12-16 | Added flexible limit period windows (`LimitPeriodType`: `PER_WEEK`, `PER_MONTH`, `PER_YEAR`, `CUSTOM_DAYS`, `ENTIRE_PLAN`) for subscriber quote limits & rate quote packs (`RateTimeUnit`, `calculateSubscriptionRateEstimate`), windowed quota rollover (`effectiveQuotesUsed`, `remainingQuotes`, `computeLimitWindowBounds`), custom numeric `maxDevices` input alongside steppers, and Two-Face App Flyer triggers on Auth/Expired/Profile screens | `SessionPreferences.kt`, `SubscriptionGovernanceComponents.kt`, `AdminUserDialogs.kt`, `AdminDashboardCards.kt`, `AdminUsersScreen.kt`, `AuthScreens.kt`, `ProfileSettingsScreen.kt`, `AuthViewModel.kt`, `AuthRepository.kt`, `AdminDashboardLogicTest.kt` | Allow App Owner to configure weekly/monthly/yearly/custom limits and rates flexibly with strict rolling window enforcement across UI and backend | Worked |
 | 2026-12-16 | Removed `AppFlyerActionCard` from `AuthScreens` and `ProfileSettingsScreen` (marketing flyer relocated to `/public/`), and surfaced active recurring cycle windows (`activeLimitWindow` / `computeLimitWindowBounds` start & reset date) and `platform_subscription_settings.updatedAtEpoch` across `ProfileSettingsScreen`, `AuthScreens`, `AdminDashboardCards`, `ManageSubscriptionDialog`, `OwnerPaymentAndRatesCard`, and `AdminUsersScreen` | `AuthScreens.kt`, `ProfileSettingsScreen.kt`, `AdminDashboardCards.kt`, `AdminUserDialogs.kt`, `AdminUsersScreen.kt`, `SubscriptionGovernanceComponents.kt` | Complete 100% end-to-end schema-to-UI parity audit and keep marketing flyer outside the app | Worked |
+| 2026-12-24 | Added `SELLER` role alongside `ADMIN`/`ARTISAN`/`SITE_ENGINEER`, extended Artisan/Engineer/Seller profile & registration fields (`attendantName`, `contactNumbers`, `contactEmail`, `shopNumber`, `state`, `lga`, `marketOrPlaza`, `productCategories`), built Seller shop inventory UI (`SellerDashboardScreen`, `SellerProductDialogs`, `SellerViewModel`, `SellerRepository`) with `Routes.SELLER_HOME`, added `CreateUserPayload`/`ProfileBrandingPayload`, `AdminAccountFilter.SELLERS`, `stats.sellerCount`, and quote-cap bypass for Sellers | `NigeriaLocations.kt`, `LocationAndCategoryComponents.kt`, `SellerDashboardScreen.kt`, `SellerProductDialogs.kt`, `SellerViewModel.kt`, `SellerRepository.kt`, `AdminDashboardCards.kt`, `AdminUserDialogs.kt`, `AdminUsersScreen.kt`, `ProfileSettingsScreen.kt`, `AuthScreens.kt`, `AuthViewModel.kt`, `AuthRepository.kt`, `SessionPreferences.kt`, `MainActivity.kt`, `AdminDashboardLogicTest.kt` | Support Sellers/Shops with detailed location, contact, category, and product pricing/stock/negotiable management and keep all extended schema fields wired end-to-end | Worked |
 
 ## 4. Protected Fixes
 - **Mutually Exclusive Auth Gate**: Never show a "Sign In" tab during first-run setup when `0` admins exist, and never allow creating a second Admin after setup is complete. Clear `admin_setup_completed` when live Supabase `has_any_admin` returns `false`.

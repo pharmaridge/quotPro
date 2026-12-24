@@ -30,7 +30,19 @@ import com.example.data.repository.computeAdminDashboardStats
 import com.example.data.repository.computeDurationDays
 import com.example.data.repository.filterManagedAccounts
 import com.example.data.repository.summarizeVerticalDelta
+import com.example.data.local.SellerProductEntity
+import com.example.data.repository.SellerProductFilter
+import com.example.data.repository.computeSellerInventoryStats
+import com.example.data.repository.filterAndSortSellerProducts
+import com.example.domain.model.NIGERIA_STATES
+import com.example.domain.model.ROLE_SELLER
 import com.example.domain.model.TradeType
+import com.example.domain.model.encodeCsvList
+import com.example.domain.model.formatLocationSummary
+import com.example.domain.model.lgasForState
+import com.example.domain.model.normalizeRoleToken
+import com.example.domain.model.parseCsvList
+import com.example.domain.model.roleDisplayName
 import com.example.ui.screens.TradeCategoryGroup
 import com.example.ui.screens.nextProjectStatus
 import com.example.ui.screens.tradeGroupFor
@@ -622,5 +634,128 @@ class AdminDashboardLogicTest {
         )
         assertTrue(managed.quoteLimitSummary(now).contains("3/8 per 14d"))
     }
+
+    @Test
+    fun sellerRoleBypassesQuoteCapsAndIntegratesWithAdminFiltersAndStats() {
+        assertEquals(ROLE_SELLER, normalizeRoleToken("vendor"))
+        assertEquals(ROLE_SELLER, normalizeRoleToken("Seller"))
+        assertEquals(ROLE_SELLER, normalizeRoleToken("SHOP"))
+        assertEquals("Seller", roleDisplayName("SELLER"))
+
+        val sellerSession = UserSession(
+            userId = "sel-1",
+            email = "shop@quoteridge.test",
+            fullName = "Alhaji Bala",
+            businessName = "Bala Building Supply",
+            businessPhone = "08030001111",
+            businessAddress = "Line C, Dei-Dei",
+            role = "SELLER",
+            subscriptionStartEpoch = now - TimeUnit.DAYS.toMillis(5),
+            subscriptionEndEpoch = now + TimeUnit.DAYS.toMillis(30),
+            maxQuotes = 0,
+            quotesUsed = 99,
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "SUPABASE",
+            lastSyncedEpoch = now,
+            attendantName = "Sadiq",
+            contactNumbers = "08030002222",
+            contactEmail = "sales@balasupply.ng",
+            shopNumber = "B12A",
+            state = "FCT (Abuja)",
+            lga = "Bwari",
+            marketOrPlaza = "Dei-Dei Building Materials Market",
+            productCategories = "Plumbing,Electrical"
+        )
+        assertTrue(sellerSession.isSeller)
+        assertTrue(sellerSession.isSubscriptionValid(now))
+        assertEquals(SubscriptionBlockReason.NONE, sellerSession.blockReason(now))
+        assertEquals(listOf("Plumbing", "Electrical"), sellerSession.productCategoryList())
+        assertTrue(sellerSession.locationSummary().contains("Dei-Dei"))
+
+        // Expired Seller is still blocked by subscription days
+        val expiredSeller = sellerSession.copy(subscriptionEndEpoch = now - 1000L)
+        assertEquals(SubscriptionBlockReason.DAYS_EXPIRED, expiredSeller.blockReason(now))
+
+        val artisan = sampleUser("u1", "Ayo", "Ayo Fab", role = "ARTISAN", daysOffset = 20)
+        val seller = sampleUser("s1", "Bala", "Bala Building Supply", role = "SELLER", daysOffset = 20, maxQuotes = 0, quotesUsed = 50).copy(
+            attendantName = "Sadiq",
+            shopNumber = "B12A",
+            contactEmail = "sales@balasupply.ng",
+            state = "FCT (Abuja)",
+            lga = "Bwari",
+            marketOrPlaza = "Dei-Dei Building Materials Market"
+        )
+        val stats = computeAdminDashboardStats(listOf(artisan, seller), now)
+        assertEquals(2, stats.totalRegistered)
+        assertEquals(1, stats.artisanCount)
+        assertEquals(1, stats.sellerCount)
+        assertEquals(2, stats.activeCount)
+        assertEquals(0, stats.expiringOrExpiredCount)
+
+        assertEquals(listOf("s1"), filterManagedAccounts(listOf(artisan, seller), "", AdminAccountFilter.SELLERS, now).map { it.id })
+        assertEquals(listOf("s1"), filterManagedAccounts(listOf(artisan, seller), "B12A", AdminAccountFilter.ALL, now).map { it.id })
+        assertEquals(listOf("s1"), filterManagedAccounts(listOf(artisan, seller), "Dei-Dei", AdminAccountFilter.ALL, now).map { it.id })
+        assertEquals(listOf("s1"), filterManagedAccounts(listOf(artisan, seller), "sales@balasupply.ng", AdminAccountFilter.ALL, now).map { it.id })
+    }
+
+    @Test
+    fun nigeriaLocationsAndSellerInventoryFiltersWorkAccurately() {
+        assertEquals(37, NIGERIA_STATES.size)
+        assertTrue(NIGERIA_STATES.contains("Lagos"))
+        assertTrue(NIGERIA_STATES.contains("FCT (Abuja)"))
+        assertTrue(lgasForState("Lagos").contains("Ikeja"))
+        assertTrue(lgasForState("FCT (Abuja)").contains("Abuja Municipal (AMAC)"))
+        assertTrue(lgasForState("").isEmpty())
+        assertEquals("Wuse Market, Abuja Municipal (AMAC), FCT (Abuja)", formatLocationSummary("FCT (Abuja)", "Abuja Municipal (AMAC)", "Wuse Market"))
+        assertEquals(listOf("Plumbing", "Tiling"), parseCsvList(encodeCsvList(listOf(" Plumbing ", "Tiling", "Plumbing"))))
+
+        val p1 = SellerProductEntity(
+            id = 1L,
+            productUid = "p-1",
+            sellerUserId = "s1",
+            name = "Dangote Cement 50kg",
+            category = "Blockwork & Masonry",
+            brandOrSpec = "42.5N",
+            skuCode = "CEM-50",
+            description = "Fresh stock",
+            unitLabel = "bag",
+            priceNgn = 9500.0,
+            stockQuantity = 120,
+            isAvailable = true,
+            isNegotiable = false,
+            minOrderQuantity = 1,
+            updatedAt = 200L
+        )
+        val p2 = SellerProductEntity(
+            id = 2L,
+            productUid = "p-2",
+            sellerUserId = "s1",
+            name = "Copper Wire 2.5mm",
+            category = "Electrical",
+            brandOrSpec = "Cutix",
+            skuCode = "EL-25",
+            description = "Original coil",
+            unitLabel = "coil",
+            priceNgn = 58000.0,
+            stockQuantity = 0,
+            isAvailable = false,
+            isNegotiable = true,
+            minOrderQuantity = 1,
+            updatedAt = 100L
+        )
+        val stats = computeSellerInventoryStats(listOf(p1, p2))
+        assertEquals(2, stats.totalProducts)
+        assertEquals(1, stats.availableCount)
+        assertEquals(1, stats.outOfStockCount)
+        assertEquals(1, stats.negotiableCount)
+
+        assertEquals(listOf("p-1"), filterAndSortSellerProducts(listOf(p1, p2), "", SellerProductFilter.IN_STOCK, "").map { it.productUid })
+        assertEquals(listOf("p-2"), filterAndSortSellerProducts(listOf(p1, p2), "", SellerProductFilter.OUT_OF_STOCK, "").map { it.productUid })
+        assertEquals(listOf("p-2"), filterAndSortSellerProducts(listOf(p1, p2), "", SellerProductFilter.NEGOTIABLE, "").map { it.productUid })
+        assertEquals(listOf("p-1"), filterAndSortSellerProducts(listOf(p1, p2), "CEM-50", SellerProductFilter.ALL, "").map { it.productUid })
+        assertEquals(listOf("p-2"), filterAndSortSellerProducts(listOf(p1, p2), "", SellerProductFilter.ALL, "Electrical").map { it.productUid })
+    }
 }
+
 

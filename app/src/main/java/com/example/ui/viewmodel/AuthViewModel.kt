@@ -172,7 +172,12 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         fullName: String,
         businessName: String,
         businessPhone: String,
-        businessAddress: String
+        businessAddress: String,
+        contactNumbers: String = "",
+        contactEmail: String = "",
+        state: String = "",
+        lga: String = "",
+        marketOrPlaza: String = ""
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
@@ -182,7 +187,12 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 fullName = fullName,
                 businessName = businessName,
                 businessPhone = businessPhone,
-                businessAddress = businessAddress
+                businessAddress = businessAddress,
+                contactNumbers = contactNumbers,
+                contactEmail = contactEmail,
+                state = state,
+                lga = lga,
+                marketOrPlaza = marketOrPlaza
             )
             result.fold(
                 onSuccess = {
@@ -285,7 +295,15 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         fullName: String,
         businessName: String,
         businessPhone: String,
-        businessAddress: String
+        businessAddress: String,
+        attendantName: String = sessionState.value?.attendantName.orEmpty(),
+        contactNumbers: String = sessionState.value?.contactNumbers.orEmpty(),
+        contactEmail: String = sessionState.value?.contactEmail.orEmpty(),
+        shopNumber: String = sessionState.value?.shopNumber.orEmpty(),
+        state: String = sessionState.value?.state.orEmpty(),
+        lga: String = sessionState.value?.lga.orEmpty(),
+        marketOrPlaza: String = sessionState.value?.marketOrPlaza.orEmpty(),
+        productCategories: String = sessionState.value?.productCategories.orEmpty()
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -295,16 +313,27 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 fullName = fullName,
                 businessName = businessName,
                 businessPhone = businessPhone,
-                businessAddress = businessAddress
+                businessAddress = businessAddress,
+                attendantName = attendantName,
+                contactNumbers = contactNumbers,
+                contactEmail = contactEmail,
+                shopNumber = shopNumber,
+                state = state,
+                lga = lga,
+                marketOrPlaza = marketOrPlaza,
+                productCategories = productCategories
             ).fold(
                 onSuccess = {
                     _uiState.update {
-                        it.copy(isLoading = false, successMessage = "Personal PDF business branding updated.")
+                        it.copy(
+                            isLoading = false,
+                            successMessage = if (current.isSeller) "Shop profile & directory listing updated." else "Business profile & PDF branding updated."
+                        )
                     }
                 },
                 onFailure = { err ->
                     _uiState.update {
-                        it.copy(isLoading = false, errorMessage = err.message ?: "Failed to update branding")
+                        it.copy(isLoading = false, errorMessage = err.message ?: "Failed to update profile")
                     }
                 }
             )
@@ -374,7 +403,15 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         customPlanPriceNgn: Double? = null,
         adminNotes: String = "",
         quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
-        quoteLimitCustomDays: Int = 30
+        quoteLimitCustomDays: Int = 30,
+        attendantName: String = "",
+        contactNumbers: String = "",
+        contactEmail: String = "",
+        shopNumber: String = "",
+        state: String = "",
+        lga: String = "",
+        marketOrPlaza: String = "",
+        productCategories: String = ""
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -395,7 +432,15 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 customPlanPriceNgn = customPlanPriceNgn,
                 adminNotes = adminNotes,
                 quoteLimitPeriod = quoteLimitPeriod,
-                quoteLimitCustomDays = quoteLimitCustomDays
+                quoteLimitCustomDays = quoteLimitCustomDays,
+                attendantName = attendantName,
+                contactNumbers = contactNumbers,
+                contactEmail = contactEmail,
+                shopNumber = shopNumber,
+                state = state,
+                lga = lga,
+                marketOrPlaza = marketOrPlaza,
+                productCategories = productCategories
             ).fold(
                 onSuccess = { created ->
                     _uiState.update {
@@ -433,7 +478,15 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         clearCustomPlanPrice: Boolean = false,
         adminNotes: String? = null,
         quoteLimitPeriod: LimitPeriodType? = null,
-        quoteLimitCustomDays: Int? = null
+        quoteLimitCustomDays: Int? = null,
+        attendantName: String? = null,
+        contactNumbers: String? = null,
+        contactEmail: String? = null,
+        shopNumber: String? = null,
+        state: String? = null,
+        lga: String? = null,
+        marketOrPlaza: String? = null,
+        productCategories: String? = null
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -457,11 +510,20 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 clearCustomPlanPrice = clearCustomPlanPrice,
                 adminNotes = adminNotes,
                 quoteLimitPeriod = quoteLimitPeriod,
-                quoteLimitCustomDays = quoteLimitCustomDays
+                quoteLimitCustomDays = quoteLimitCustomDays,
+                attendantName = attendantName,
+                contactNumbers = contactNumbers,
+                contactEmail = contactEmail,
+                shopNumber = shopNumber,
+                state = state,
+                lga = lga,
+                marketOrPlaza = marketOrPlaza,
+                productCategories = productCategories
             ).fold(
                 onSuccess = {
                     val periodSuffix = quoteLimitPeriod?.let { " (${it.displaySuffix(quoteLimitCustomDays ?: 30)})" }.orEmpty()
                     val limitLabel = when {
+                        role.equals("SELLER", ignoreCase = true) -> "Shop Account"
                         maxQuotes < 0 -> "Unlimited"
                         maxQuotes == 0 -> "0 quotes (Blocked)"
                         else -> "$maxQuotes quotes$periodSuffix"
@@ -470,6 +532,8 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                     val resetSuffix = if (resetQuotesUsed) " (usage counter reset)" else ""
                     val statusMsg = if (!isActive) {
                         "Account subscription suspended."
+                    } else if (role.equals("SELLER", ignoreCase = true)) {
+                        "Seller shop account updated • $devLabel."
                     } else {
                         "Updated • $limitLabel • ${allowedVerticals.size} vertical(s) • $devLabel$resetSuffix."
                     }

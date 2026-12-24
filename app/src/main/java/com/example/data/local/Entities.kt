@@ -194,6 +194,34 @@ data class ArtisanServiceEntity(
     fun effectiveUnitPriceNgn(): Double = unitPriceNgn / unitQuantity.coerceAtLeast(1.0)
 }
 
+@Entity(
+    tableName = "seller_products",
+    indices = [
+        Index(value = ["sellerUserId"]),
+        Index(value = ["productUid"], unique = true),
+        Index(value = ["sellerUserId", "category"])
+    ]
+)
+data class SellerProductEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val productUid: String = UUID.randomUUID().toString(),
+    val sellerUserId: String,
+    val name: String,
+    val category: String,
+    val brandOrSpec: String = "",
+    val skuCode: String = "",
+    val description: String = "",
+    val unitLabel: String = "unit",
+    val priceNgn: Double = 0.0,
+    val stockQuantity: Int = 0,
+    val isAvailable: Boolean = true,
+    val isNegotiable: Boolean = false,
+    val minOrderQuantity: Int = 1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isSynced: Boolean = false
+)
+
 @Entity(tableName = "local_accounts", indices = [Index(value = ["email"], unique = true)])
 data class LocalAccountEntity(
     @PrimaryKey val id: String,
@@ -204,7 +232,7 @@ data class LocalAccountEntity(
     val businessName: String,
     val businessPhone: String,
     val businessAddress: String,
-    val role: String, // "ADMIN", "ARTISAN", or "SITE_ENGINEER"
+    val role: String, // "ADMIN", "ARTISAN", "SITE_ENGINEER", or "SELLER"
     val subscriptionStartEpoch: Long,
     val subscriptionEndEpoch: Long,
     val maxQuotes: Int = -1,
@@ -220,7 +248,15 @@ data class LocalAccountEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val quoteLimitPeriod: String = "ENTIRE_PLAN",
     val quoteLimitCustomDays: Int = 30,
-    val quoteWindowStartEpoch: Long = subscriptionStartEpoch
+    val quoteWindowStartEpoch: Long = subscriptionStartEpoch,
+    val attendantName: String = "",
+    val contactNumbers: String = "",
+    val contactEmail: String = "",
+    val shopNumber: String = "",
+    val state: String = "",
+    val lga: String = "",
+    val marketOrPlaza: String = "",
+    val productCategories: String = ""
 )
 
 @Entity(tableName = "platform_settings")

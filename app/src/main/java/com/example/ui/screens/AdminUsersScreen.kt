@@ -52,23 +52,7 @@ fun AdminUsersScreen(
     session: UserSession,
     authUiState: AuthUiState,
     onRefreshUsers: () -> Unit,
-    onCreateUser: (
-        email: String,
-        password: String,
-        fullName: String,
-        businessName: String,
-        businessPhone: String,
-        businessAddress: String,
-        role: String,
-        subscriptionEndEpoch: Long,
-        maxQuotes: Int,
-        maxDevices: Int,
-        allowedVerticals: List<TradeType>,
-        customPlanPriceNgn: Double?,
-        adminNotes: String,
-        quoteLimitPeriod: LimitPeriodType,
-        quoteLimitCustomDays: Int
-    ) -> Unit,
+    onCreateUser: (CreateUserPayload) -> Unit,
     onUpdateSubscription: (AdminSubscriptionUpdatePayload) -> Unit,
     onUpdatePaymentSettings: (SubscriptionPaymentConfig) -> Unit = {},
     onRefreshPaymentSettings: () -> Unit = {},
@@ -248,7 +232,15 @@ fun AdminUsersScreen(
                                         clearCustomPlanPrice = false,
                                         adminNotes = user.adminNotes,
                                         quoteLimitPeriod = user.quoteLimitPeriod,
-                                        quoteLimitCustomDays = user.quoteLimitCustomDays
+                                        quoteLimitCustomDays = user.quoteLimitCustomDays,
+                                        attendantName = user.attendantName,
+                                        contactNumbers = user.contactNumbers,
+                                        contactEmail = user.contactEmail,
+                                        shopNumber = user.shopNumber,
+                                        state = user.state,
+                                        lga = user.lga,
+                                        marketOrPlaza = user.marketOrPlaza,
+                                        productCategories = user.productCategories
                                     )
                                 )
                             },
@@ -273,7 +265,15 @@ fun AdminUsersScreen(
                                         clearCustomPlanPrice = false,
                                         adminNotes = user.adminNotes,
                                         quoteLimitPeriod = user.quoteLimitPeriod,
-                                        quoteLimitCustomDays = user.quoteLimitCustomDays
+                                        quoteLimitCustomDays = user.quoteLimitCustomDays,
+                                        attendantName = user.attendantName,
+                                        contactNumbers = user.contactNumbers,
+                                        contactEmail = user.contactEmail,
+                                        shopNumber = user.shopNumber,
+                                        state = user.state,
+                                        lga = user.lga,
+                                        marketOrPlaza = user.marketOrPlaza,
+                                        productCategories = user.productCategories
                                     )
                                 )
                             },
@@ -390,12 +390,8 @@ fun AdminUsersScreen(
             paymentConfig = authUiState.paymentConfig,
             nowEpoch = nowEpoch,
             onDismiss = { showCreateDialog = false },
-            onCreate = { email, password, fullName, bizName, phone, addr, role, endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes, quoteLimitPeriod, quoteLimitCustomDays ->
-                onCreateUser(
-                    email, password, fullName, bizName, phone, addr, role,
-                    endEpoch, maxQuotes, maxDevices, verticals, customFee, adminNotes,
-                    quoteLimitPeriod, quoteLimitCustomDays
-                )
+            onCreate = { payload ->
+                onCreateUser(payload)
                 showCreateDialog = false
             }
         )
@@ -477,7 +473,7 @@ private fun AdminConsoleHeroCard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Artisan & Engineer Accounts",
+                            text = "Artisan, Engineer & Seller Accounts",
                             style = MaterialTheme.typography.headlineSmall,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
@@ -534,7 +530,7 @@ private fun AdminConsoleHeroCard(
             ) {
                 Icon(Icons.Default.PersonAdd, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Create Artisan / Engineer Account", fontWeight = FontWeight.Bold)
+                Text("Create Account", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -566,7 +562,7 @@ private fun AdminEmptyAccountsState(
                 modifier = Modifier.size(36.dp)
             )
             Text(
-                text = if (hasAnyAccounts) "No Matching Accounts" else "No Registered Artisans or Engineers Yet",
+                text = if (hasAnyAccounts) "No Matching Accounts" else "No Registered Accounts Yet",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -574,7 +570,7 @@ private fun AdminEmptyAccountsState(
                 text = if (hasAnyAccounts) {
                     "Adjust your search query or status filter to view registered accounts."
                 } else {
-                    "Create an Artisan or Engineer account to set their subscription window, quote limit, and stacked trade verticals."
+                    "Create an Artisan, Engineer, or Seller account to manage their subscription window, limits, location, and business profile."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

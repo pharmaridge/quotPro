@@ -29,6 +29,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ArtisanServiceEntity
 import com.example.data.local.MaterialRateEntity
+import com.example.domain.model.TradeType
+import com.example.domain.model.allowedMaterialCategoriesFor
+import com.example.domain.model.allowedServiceCategoriesFor
+import com.example.domain.model.isMaterialCategoryAllowed
+import com.example.domain.model.isServiceCategoryAllowed
+import com.example.domain.model.normalizeCatalogCategory
 import com.example.ui.components.PaginationBar
 import com.example.util.Formatters
 import com.example.util.paginateItems
@@ -39,6 +45,9 @@ import kotlinx.coroutines.launch
 fun MarketRatesScreen(
     rates: List<MaterialRateEntity>,
     services: List<ArtisanServiceEntity>,
+    enabledTrades: List<TradeType> = TradeType.entries,
+    isAdmin: Boolean = false,
+    currentUserId: String = "",
     onUpdateRate: (MaterialRateEntity, Double, Double, String?, String?, String?) -> Unit,
     onAddCustomMaterial: (label: String, category: String, unit: String, price: Double, unitQuantity: Double) -> Unit,
     onDeleteCustomMaterial: (String) -> Unit,
@@ -60,30 +69,73 @@ fun MarketRatesScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    val categories = remember(rates, services, activeTab) {
-        val list = if (activeTab == 0) rates.map { it.category } else services.map { it.tradeCategory }
-        listOf("All") + list.distinct()
+    val effectiveTrades = remember(enabledTrades, isAdmin) {
+        if (isAdmin || enabledTrades.isEmpty()) TradeType.entries else enabledTrades
     }
-    LaunchedEffect(activeTab) {
-        selectedCategory = "All"
+    val includeGeneralEngineering = isAdmin || effectiveTrades.size == TradeType.entries.size
+    val allowedMaterialCategories = remember(effectiveTrades) {
+        allowedMaterialCategoriesFor(effectiveTrades)
+    }
+    val allowedServiceCategories = remember(effectiveTrades, includeGeneralEngineering) {
+        allowedServiceCategoriesFor(effectiveTrades, includeGeneralEngineering)
+    }
+    val isRestrictedToVerticals = !isAdmin && effectiveTrades.size < TradeType.entries.size
+
+    val scopedRates = remember(rates, effectiveTrades, currentUserId) {
+        rates.filter { rate ->
+            isMaterialCategoryAllowed(
+                rawCategory = rate.category,
+                enabledTrades = effectiveTrades,
+                isUserCustomUnscoped = rate.isCustom && currentUserId.isNotBlank() && rate.ownerUserId == currentUserId
+            )
+        }
+    }
+    val scopedServices = remember(services, effectiveTrades, includeGeneralEngineering, currentUserId) {
+        services.filter { svc ->
+            isServiceCategoryAllowed(
+                rawCategory = svc.tradeCategory,
+                enabledTrades = effectiveTrades,
+                includeGeneralEngineering = includeGeneralEngineering,
+                isUserCustomUnscoped = svc.isCustom && currentUserId.isNotBlank() && svc.ownerUserId == currentUserId
+            )
+        }
+    }
+
+    val categories = remember(scopedRates, scopedServices, activeTab) {
+        val list = if (activeTab == 0) {
+            scopedRates.map { normalizeCatalogCategory(it.category) }
+        } else {
+            scopedServices.map { normalizeCatalogCategory(it.tradeCategory) }
+        }
+        val distinct = list.distinct()
+        if (distinct.size <= 1) distinct else listOf("All") + distinct
+    }
+    LaunchedEffect(activeTab, categories) {
+        if (categories.size == 1) {
+            selectedCategory = categories.first()
+        } else if (selectedCategory !in categories) {
+            selectedCategory = "All"
+        }
         currentPage = 1
     }
     LaunchedEffect(selectedCategory, searchQuery) {
         currentPage = 1
     }
 
-    val filteredRates = remember(rates, selectedCategory, searchQuery) {
+    val filteredRates = remember(scopedRates, selectedCategory, searchQuery) {
         val q = searchQuery.trim()
-        rates.filter { rate ->
-            (selectedCategory == "All" || rate.category == selectedCategory) &&
-                (q.isEmpty() || rate.label.contains(q, ignoreCase = true) || rate.category.contains(q, ignoreCase = true))
+        scopedRates.filter { rate ->
+            val normCat = normalizeCatalogCategory(rate.category)
+            (selectedCategory == "All" || normCat.equals(selectedCategory, ignoreCase = true)) &&
+                (q.isEmpty() || rate.label.contains(q, ignoreCase = true) || normCat.contains(q, ignoreCase = true))
         }
     }
-    val filteredServices = remember(services, selectedCategory, searchQuery) {
+    val filteredServices = remember(scopedServices, selectedCategory, searchQuery) {
         val q = searchQuery.trim()
-        services.filter { svc ->
-            (selectedCategory == "All" || svc.tradeCategory == selectedCategory) &&
-                (q.isEmpty() || svc.name.contains(q, ignoreCase = true) || svc.tradeCategory.contains(q, ignoreCase = true))
+        scopedServices.filter { svc ->
+            val normCat = normalizeCatalogCategory(svc.tradeCategory)
+            (selectedCategory == "All" || normCat.equals(selectedCategory, ignoreCase = true)) &&
+                (q.isEmpty() || svc.name.contains(q, ignoreCase = true) || normCat.contains(q, ignoreCase = true))
         }
     }
     val ratesSlice = remember(filteredRates, currentPage) {
@@ -121,10 +173,17 @@ fun MarketRatesScreen(
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
+                        val scopeText = if (isRestrictedToVerticals) {
+                            val labels = effectiveTrades.joinToString(", ") { it.shortTitle }
+                            "Showing your allowed vertical(s) only (${effectiveTrades.size}/${TradeType.entries.size}): $labels"
+                        } else {
+                            "Saved on your phone for quick offline pricing. Tap any item to change price."
+                        }
                         Text(
-                            text = "Saved on your phone for quick offline pricing. Tap any item to change price.",
+                            text = scopeText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isRestrictedToVerticals) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("catalog_vertical_scope_text")
                         )
                     }
                     FilledTonalButton(
@@ -174,7 +233,7 @@ fun MarketRatesScreen(
                             onClick = { activeTab = 0 },
                             text = {
                                 Text(
-                                    text = "Materials (${rates.size})",
+                                    text = "Materials (${scopedRates.size})",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Medium
@@ -189,7 +248,7 @@ fun MarketRatesScreen(
                             onClick = { activeTab = 1 },
                             text = {
                                 Text(
-                                    text = "Extra Services (${services.size})",
+                                    text = "Extra Services (${scopedServices.size})",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (activeTab == 1) FontWeight.Bold else FontWeight.Medium
@@ -274,7 +333,13 @@ fun MarketRatesScreen(
                                     } else {
                                         "per ${rate.unit}"
                                     }
-                                    Text("${rate.category} • $unitScopeLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    val normRateCategory = normalizeCatalogCategory(rate.category)
+                                    val sourceBadge = if (rate.isCustom) "Custom" else "Preset"
+                                    Text(
+                                        text = "$normRateCategory • $unitScopeLabel • $sourceBadge",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                     Text(rate.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     if (rate.unitQuantity > 1.0) {
                                         Text(
@@ -385,8 +450,10 @@ fun MarketRatesScreen(
                                     } else {
                                         "per ${svc.unitLabel}"
                                     }
+                                    val normSvcCategory = normalizeCatalogCategory(svc.tradeCategory)
+                                    val svcSourceBadge = if (svc.isCustom) "Custom" else "Preset"
                                     Text(
-                                        text = "${svc.tradeCategory} • $svcScopeLabel • ${svc.estimatedDays}d",
+                                        text = "$normSvcCategory • $svcScopeLabel • ${svc.estimatedDays}d • $svcSourceBadge",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -479,10 +546,13 @@ fun MarketRatesScreen(
                                 .testTag("edit_rate_label_input")
                         )
                         Text("Category", style = MaterialTheme.typography.labelMedium)
+                        val editableRateCategories = remember(allowedMaterialCategories, categoryText) {
+                            (allowedMaterialCategories + normalizeCatalogCategory(categoryText)).distinct()
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(MATERIAL_CATALOG_CATEGORIES) { cat ->
+                            items(editableRateCategories) { cat ->
                                 FilterChip(
-                                    selected = categoryText == cat,
+                                    selected = normalizeCatalogCategory(categoryText).equals(cat, ignoreCase = true),
                                     onClick = { categoryText = cat },
                                     label = { Text(cat) }
                                 )
@@ -636,10 +706,13 @@ fun MarketRatesScreen(
                                 .testTag("edit_service_name_input")
                         )
                         Text("Trade Category", style = MaterialTheme.typography.labelMedium)
+                        val editableSvcCategories = remember(allowedServiceCategories, tradeCatText) {
+                            (allowedServiceCategories + normalizeCatalogCategory(tradeCatText)).distinct()
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(SERVICE_CATALOG_CATEGORIES) { cat ->
+                            items(editableSvcCategories) { cat ->
                                 FilterChip(
-                                    selected = tradeCatText == cat,
+                                    selected = normalizeCatalogCategory(tradeCatText).equals(cat, ignoreCase = true),
                                     onClick = { tradeCatText = cat },
                                     label = { Text(cat) }
                                 )
@@ -836,6 +909,7 @@ fun MarketRatesScreen(
 
     if (showAddMaterialDialog) {
         AddCustomMaterialDialog(
+            allowedCategories = allowedMaterialCategories,
             onDismiss = { showAddMaterialDialog = false },
             onAdd = { label, cat, unit, price, unitQuantity ->
                 onAddCustomMaterial(label, cat, unit, price, unitQuantity)
@@ -846,6 +920,7 @@ fun MarketRatesScreen(
 
     if (showAddServiceDialog) {
         AddCustomServiceDialog(
+            allowedCategories = allowedServiceCategories,
             onDismiss = { showAddServiceDialog = false },
             onAdd = { name, cat, desc, unit, price, unitQuantity, days ->
                 onAddCustomService(name, cat, desc, unit, price, unitQuantity, days)
@@ -855,43 +930,15 @@ fun MarketRatesScreen(
     }
 }
 
-private val MATERIAL_CATALOG_CATEGORIES = listOf(
-    "Aluminum",
-    "Welding",
-    "Blockwork & Masonry",
-    "Iron Bending",
-    "Woodwork & Roofing",
-    "Excavation & Concrete",
-    "Plastering & Rendering",
-    "Painting",
-    "Cabinetry & Joinery",
-    "Glass & Cubicles",
-    "Electrical",
-    "Plumbing",
-    "Borehole & Water",
-    "Solar & Power",
-    "Tiling",
-    "P.O.P. & Ceilings",
-    "Interlocking & Paving",
-    "Landscaping & Garden",
-    "HVAC & AC",
-    "CCTV & Security",
-    "Smart & Access",
-    "Scaffolding & Hire",
-    "Architecture",
-    "Site Engineering",
-    "Survey & Geotech"
-)
-
-private val SERVICE_CATALOG_CATEGORIES = MATERIAL_CATALOG_CATEGORIES + "General Engineering"
-
 @Composable
 private fun AddCustomMaterialDialog(
+    allowedCategories: List<String>,
     onDismiss: () -> Unit,
     onAdd: (String, String, String, Double, Double) -> Unit
 ) {
+    val defaultCat = allowedCategories.firstOrNull() ?: "Aluminum"
     var label by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Aluminum") }
+    var category by remember(allowedCategories) { mutableStateOf(defaultCat) }
     var unit by remember { mutableStateOf("unit") }
     var unitQtyText by remember { mutableStateOf("1") }
     var priceText by remember { mutableStateOf("") }
@@ -920,7 +967,7 @@ private fun AddCustomMaterialDialog(
                         .testTag("add_material_name_input")
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(MATERIAL_CATALOG_CATEGORIES) { cat ->
+                    items(allowedCategories) { cat ->
                         FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
                     }
                 }
@@ -983,11 +1030,13 @@ private fun AddCustomMaterialDialog(
 
 @Composable
 private fun AddCustomServiceDialog(
+    allowedCategories: List<String>,
     onDismiss: () -> Unit,
     onAdd: (String, String, String, String, Double, Double, Int) -> Unit
 ) {
+    val defaultCat = allowedCategories.firstOrNull() ?: "General Engineering"
     var name by remember { mutableStateOf("") }
-    var tradeCat by remember { mutableStateOf("General Engineering") }
+    var tradeCat by remember(allowedCategories) { mutableStateOf(defaultCat) }
     var desc by remember { mutableStateOf("") }
     var unitLabel by remember { mutableStateOf("service") }
     var unitQtyText by remember { mutableStateOf("1") }
@@ -1018,7 +1067,7 @@ private fun AddCustomServiceDialog(
                         .testTag("add_service_name_input")
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(SERVICE_CATALOG_CATEGORIES) { cat ->
+                    items(allowedCategories) { cat ->
                         FilterChip(selected = tradeCat == cat, onClick = { tradeCat = cat }, label = { Text(cat) })
                     }
                 }

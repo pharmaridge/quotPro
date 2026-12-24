@@ -173,7 +173,15 @@ interface QuotationDao {
                 WHEN :resetQuotesUsed THEN :newStartEpoch
                 WHEN :quoteWindowStartEpoch IS NOT NULL THEN :quoteWindowStartEpoch
                 ELSE quoteWindowStartEpoch
-            END
+            END,
+            attendantName = COALESCE(:attendantName, attendantName),
+            contactNumbers = COALESCE(:contactNumbers, contactNumbers),
+            contactEmail = COALESCE(:contactEmail, contactEmail),
+            shopNumber = COALESCE(:shopNumber, shopNumber),
+            state = COALESCE(:state, state),
+            lga = COALESCE(:lga, lga),
+            marketOrPlaza = COALESCE(:marketOrPlaza, marketOrPlaza),
+            productCategories = COALESCE(:productCategories, productCategories)
         WHERE id = :userId
           AND role <> 'ADMIN'
         """
@@ -198,7 +206,15 @@ interface QuotationDao {
         adminNotes: String? = null,
         quoteLimitPeriod: String? = null,
         quoteLimitCustomDays: Int? = null,
-        quoteWindowStartEpoch: Long? = null
+        quoteWindowStartEpoch: Long? = null,
+        attendantName: String? = null,
+        contactNumbers: String? = null,
+        contactEmail: String? = null,
+        shopNumber: String? = null,
+        state: String? = null,
+        lga: String? = null,
+        marketOrPlaza: String? = null,
+        productCategories: String? = null
     )
 
     @Query("SELECT * FROM platform_settings WHERE id = 1 LIMIT 1")
@@ -305,7 +321,15 @@ interface QuotationDao {
         SET fullName = :fullName,
             businessName = :businessName,
             businessPhone = :businessPhone,
-            businessAddress = :businessAddress
+            businessAddress = :businessAddress,
+            attendantName = :attendantName,
+            contactNumbers = :contactNumbers,
+            contactEmail = :contactEmail,
+            shopNumber = :shopNumber,
+            state = :state,
+            lga = :lga,
+            marketOrPlaza = :marketOrPlaza,
+            productCategories = :productCategories
         WHERE id = :userId
         """
     )
@@ -314,7 +338,15 @@ interface QuotationDao {
         fullName: String,
         businessName: String,
         businessPhone: String,
-        businessAddress: String
+        businessAddress: String,
+        attendantName: String = "",
+        contactNumbers: String = "",
+        contactEmail: String = "",
+        shopNumber: String = "",
+        state: String = "",
+        lga: String = "",
+        marketOrPlaza: String = "",
+        productCategories: String = ""
     )
 
     @Query(

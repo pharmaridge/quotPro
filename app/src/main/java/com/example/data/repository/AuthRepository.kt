@@ -18,6 +18,10 @@ import com.example.data.local.UserSession
 import com.example.data.local.parseAllowedVerticalsCsv
 import com.example.data.local.resolveEffectiveQuotesUsed
 import com.example.domain.model.TradeType
+import com.example.domain.model.formatLocationSummary
+import com.example.domain.model.normalizeRoleToken
+import com.example.domain.model.parseCsvList
+import com.example.domain.model.roleDisplayName
 import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminResetPasswordRpcRequest
@@ -65,7 +69,8 @@ enum class AdminAccountFilter(val label: String) {
     EXPIRING_OR_EXPIRED("Expiring/Exp."),
     SUSPENDED("Suspended"),
     ARTISANS("Artisans"),
-    ENGINEERS("Engineers")
+    ENGINEERS("Engineers"),
+    SELLERS("Sellers")
 }
 
 data class AdminDashboardStats(
@@ -74,7 +79,8 @@ data class AdminDashboardStats(
     val expiringOrExpiredCount: Int = 0,
     val suspendedCount: Int = 0,
     val artisanCount: Int = 0,
-    val engineerCount: Int = 0
+    val engineerCount: Int = 0,
+    val sellerCount: Int = 0
 )
 
 data class ManagedUserAccount(
@@ -97,16 +103,25 @@ data class ManagedUserAccount(
     val adminNotes: String = "",
     val quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
     val quoteLimitCustomDays: Int = 30,
-    val quoteWindowStartEpoch: Long = subscriptionStartEpoch
+    val quoteWindowStartEpoch: Long = subscriptionStartEpoch,
+    val attendantName: String = "",
+    val contactNumbers: String = "",
+    val contactEmail: String = "",
+    val shopNumber: String = "",
+    val state: String = "",
+    val lga: String = "",
+    val marketOrPlaza: String = "",
+    val productCategories: String = ""
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
+    val isSeller: Boolean get() = role.equals("SELLER", ignoreCase = true)
 
-    fun roleDisplayLabel(): String = when {
-        isAdmin -> "App Owner (Admin)"
-        isSiteEngineer -> "Engineer"
-        else -> "Artisan"
-    }
+    fun roleDisplayLabel(): String = roleDisplayName(role)
+
+    fun productCategoryList(): List<String> = parseCsvList(productCategories)
+
+    fun locationSummary(): String = formatLocationSummary(state, lga, marketOrPlaza)
 
     fun enabledTrades(): List<TradeType> {
         if (isAdmin) return TradeType.entries
@@ -129,12 +144,13 @@ data class ManagedUserAccount(
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = !isAdmin && subscriptionEndEpoch <= now
 
     fun isQuotaExhausted(now: Long = System.currentTimeMillis()): Boolean {
+        if (isAdmin || isSeller) return false
         val used = effectiveQuotesUsed(now)
-        return !isAdmin && (maxQuotes == 0 || (maxQuotes > 0 && used >= maxQuotes))
+        return maxQuotes == 0 || (maxQuotes > 0 && used >= maxQuotes)
     }
 
     fun remainingQuotes(now: Long = System.currentTimeMillis()): Int =
-        if (isAdmin || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - effectiveQuotesUsed(now)).coerceAtLeast(0)
+        if (isAdmin || isSeller || maxQuotes < 0) Int.MAX_VALUE else (maxQuotes - effectiveQuotesUsed(now)).coerceAtLeast(0)
 
     fun daysRemaining(now: Long = System.currentTimeMillis()): Long {
         if (isAdmin) return Long.MAX_VALUE
@@ -152,6 +168,7 @@ data class ManagedUserAccount(
     }
 
     fun quoteLimitSummary(now: Long = System.currentTimeMillis()): String {
+        if (isSeller) return "Shop Account (No Quote Cap)"
         val suffix = quoteLimitPeriod.displaySuffix(quoteLimitCustomDays)
         return if (maxQuotes < 0) {
             "Unlimited ($suffix)"
@@ -171,9 +188,14 @@ fun computeAdminDashboardStats(
     var suspended = 0
     var artisans = 0
     var engineers = 0
+    var sellers = 0
 
     registered.forEach { user ->
-        if (user.isSiteEngineer) engineers++ else artisans++
+        when {
+            user.isSeller -> sellers++
+            user.isSiteEngineer -> engineers++
+            else -> artisans++
+        }
         when (user.status(now)) {
             AdminAccountStatus.ACTIVE -> active++
             AdminAccountStatus.EXPIRING_SOON -> {
@@ -192,7 +214,8 @@ fun computeAdminDashboardStats(
         expiringOrExpiredCount = expiringOrExpired,
         suspendedCount = suspended,
         artisanCount = artisans,
-        engineerCount = engineers
+        engineerCount = engineers,
+        sellerCount = sellers
     )
 }
 
@@ -398,16 +421,25 @@ fun filterManagedAccounts(
                         st == AdminAccountStatus.QUOTA_REACHED
                 }
                 AdminAccountFilter.SUSPENDED -> !user.isActive
-                AdminAccountFilter.ARTISANS -> !user.isSiteEngineer
+                AdminAccountFilter.ARTISANS -> !user.isSiteEngineer && !user.isSeller
                 AdminAccountFilter.ENGINEERS -> user.isSiteEngineer
+                AdminAccountFilter.SELLERS -> user.isSeller
             }
         }
         .filter { user ->
             q.isEmpty() ||
                 user.fullName.contains(q, ignoreCase = true) ||
+                user.attendantName.contains(q, ignoreCase = true) ||
                 user.businessName.contains(q, ignoreCase = true) ||
+                user.shopNumber.contains(q, ignoreCase = true) ||
                 user.email.contains(q, ignoreCase = true) ||
-                user.businessPhone.contains(q, ignoreCase = true)
+                user.contactEmail.contains(q, ignoreCase = true) ||
+                user.businessPhone.contains(q, ignoreCase = true) ||
+                user.contactNumbers.contains(q, ignoreCase = true) ||
+                user.state.contains(q, ignoreCase = true) ||
+                user.lga.contains(q, ignoreCase = true) ||
+                user.marketOrPlaza.contains(q, ignoreCase = true) ||
+                user.productCategories.contains(q, ignoreCase = true)
         }
         .sortedWith(
             compareBy<ManagedUserAccount>(
@@ -516,7 +548,12 @@ class AuthRepository(
         fullName: String,
         businessName: String,
         businessPhone: String,
-        businessAddress: String
+        businessAddress: String,
+        contactNumbers: String = "",
+        contactEmail: String = "",
+        state: String = "",
+        lga: String = "",
+        marketOrPlaza: String = ""
     ): Result<UserSession> {
         val cleanEmail = email.trim().lowercase(Locale.US)
         val ownerOrg = businessName.trim().ifBlank { "Quote Ridge Administration" }
@@ -538,7 +575,12 @@ class AuthRepository(
                         businessPhone = businessPhone.trim(),
                         businessAddress = businessAddress.trim(),
                         deviceId = deviceId,
-                        deviceName = deviceName
+                        deviceName = deviceName,
+                        contactNumbers = contactNumbers.trim(),
+                        contactEmail = contactEmail.trim(),
+                        state = state.trim(),
+                        lga = lga.trim(),
+                        marketOrPlaza = marketOrPlaza.trim()
                     )
                 )
                 val primaryUser = primaryResp.body()?.firstOrNull()
@@ -660,7 +702,12 @@ class AuthRepository(
             subscriptionEndEpoch = tenYears,
             maxQuotes = -1,
             allowedVerticals = DEFAULT_VERTICALS_CSV,
-            isActive = true
+            isActive = true,
+            contactNumbers = contactNumbers.trim(),
+            contactEmail = contactEmail.trim(),
+            state = state.trim(),
+            lga = lga.trim(),
+            marketOrPlaza = marketOrPlaza.trim()
         )
         dao.upsertLocalAccount(local)
         val session = local.toSession("LOCAL_OFFLINE", UUID.randomUUID().toString())
@@ -973,31 +1020,85 @@ class AuthRepository(
         fullName: String,
         businessName: String,
         businessPhone: String,
-        businessAddress: String
+        businessAddress: String,
+        attendantName: String = currentSession.attendantName,
+        contactNumbers: String = currentSession.contactNumbers,
+        contactEmail: String = currentSession.contactEmail,
+        shopNumber: String = currentSession.shopNumber,
+        state: String = currentSession.state,
+        lga: String = currentSession.lga,
+        marketOrPlaza: String = currentSession.marketOrPlaza,
+        productCategories: String = currentSession.productCategories
     ): Result<UserSession> {
         val cleanName = fullName.trim()
         val cleanBiz = businessName.trim()
         if (cleanName.isBlank() || cleanBiz.isBlank()) {
-            return Result.failure(IllegalArgumentException("Full Name and Business Name are required for PDF branding."))
+            return Result.failure(IllegalArgumentException("Full Name and Business Name are required."))
         }
+        val cleanPhone = businessPhone.trim()
+        val cleanAddress = businessAddress.trim()
+        val cleanAttendant = attendantName.trim()
+        val cleanContacts = contactNumbers.trim()
+        val cleanContactEmail = contactEmail.trim()
+        val cleanShop = shopNumber.trim()
+        val cleanState = state.trim()
+        val cleanLga = lga.trim()
+        val cleanMarket = marketOrPlaza.trim()
+        val cleanCategories = productCategories.trim()
 
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
             try {
-                val resp = api.updateMyBranding(
+                var resp = api.updateMyBranding(
                     UpdateBrandingRpcRequest(
                         userId = currentSession.userId,
                         sessionToken = currentSession.sessionToken,
                         fullName = cleanName,
                         businessName = cleanBiz,
-                        businessPhone = businessPhone.trim(),
-                        businessAddress = businessAddress.trim()
+                        businessPhone = cleanPhone,
+                        businessAddress = cleanAddress,
+                        attendantName = cleanAttendant,
+                        contactNumbers = cleanContacts,
+                        contactEmail = cleanContactEmail,
+                        shopNumber = cleanShop,
+                        state = cleanState,
+                        lga = cleanLga,
+                        marketOrPlaza = cleanMarket,
+                        productCategories = cleanCategories
                     )
                 )
+                var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
+                var errCode = resp.code()
+
+                if (!resp.isSuccessful && isSchemaCacheFunctionMissing(errCode, rawErr)) {
+                    resp = api.updateMyBrandingWithParams(
+                        mapOf(
+                            "p_user_id" to currentSession.userId,
+                            "p_session_token" to currentSession.sessionToken,
+                            "p_full_name" to cleanName,
+                            "p_business_name" to cleanBiz,
+                            "p_business_phone" to cleanPhone,
+                            "p_business_address" to cleanAddress
+                        )
+                    )
+                    errCode = resp.code()
+                    rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
+                }
+
                 val dto = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && dto != null) {
                     syncServerClockFromDto(dto)
-                    val updated = dto.toSession("SUPABASE").copy(sessionToken = currentSession.sessionToken)
+                    val updated = dto.toSession("SUPABASE").copy(
+                        sessionToken = currentSession.sessionToken,
+                        attendantName = dto.attendantName?.ifBlank { cleanAttendant } ?: cleanAttendant,
+                        contactNumbers = dto.contactNumbers?.ifBlank { cleanContacts } ?: cleanContacts,
+                        contactEmail = dto.contactEmail?.ifBlank { cleanContactEmail } ?: cleanContactEmail,
+                        shopNumber = dto.shopNumber?.ifBlank { cleanShop } ?: cleanShop,
+                        state = dto.state?.ifBlank { cleanState } ?: cleanState,
+                        lga = dto.lga?.ifBlank { cleanLga } ?: cleanLga,
+                        marketOrPlaza = dto.marketOrPlaza?.ifBlank { cleanMarket } ?: cleanMarket,
+                        productCategories = dto.productCategories?.ifBlank { cleanCategories } ?: cleanCategories
+                    )
                     syncCachedAccountMetadata(updated)
                     sessionPrefs.saveCachedSupabaseAuth(updated.userId, updated.sessionToken, "SUPABASE")
                     rememberAccountHint(updated)
@@ -1010,13 +1111,12 @@ class AuthRepository(
                     sessionPrefs.setForcedLogoutReason(reason)
                     return Result.failure(IllegalStateException(reason))
                 }
-                val rawErr = resp.errorBody()?.string()
-                if (isSchemaCacheFunctionMissing(resp.code(), rawErr)) {
+                if (isSchemaCacheFunctionMissing(errCode, rawErr)) {
                     return Result.failure(
                         IllegalStateException("Supabase RPC update_my_branding not found. Run supabase/schema.sql in your Supabase SQL Editor.")
                     )
                 }
-                val errMsg = parseSupabaseError(rawErr) ?: "Branding update failed (${resp.code()})"
+                val errMsg = parseSupabaseError(rawErr) ?: "Branding update failed ($errCode)"
                 return Result.failure(IllegalStateException(errMsg))
             } catch (e: Exception) {
                 return Result.failure(IllegalStateException("Network error updating branding: ${e.message}"))
@@ -1027,14 +1127,30 @@ class AuthRepository(
             userId = currentSession.userId,
             fullName = cleanName,
             businessName = cleanBiz,
-            businessPhone = businessPhone.trim(),
-            businessAddress = businessAddress.trim()
+            businessPhone = cleanPhone,
+            businessAddress = cleanAddress,
+            attendantName = cleanAttendant,
+            contactNumbers = cleanContacts,
+            contactEmail = cleanContactEmail,
+            shopNumber = cleanShop,
+            state = cleanState,
+            lga = cleanLga,
+            marketOrPlaza = cleanMarket,
+            productCategories = cleanCategories
         )
         val updated = currentSession.copy(
             fullName = cleanName,
             businessName = cleanBiz,
-            businessPhone = businessPhone.trim(),
-            businessAddress = businessAddress.trim(),
+            businessPhone = cleanPhone,
+            businessAddress = cleanAddress,
+            attendantName = cleanAttendant,
+            contactNumbers = cleanContacts,
+            contactEmail = cleanContactEmail,
+            shopNumber = cleanShop,
+            state = cleanState,
+            lga = cleanLga,
+            marketOrPlaza = cleanMarket,
+            productCategories = cleanCategories,
             lastSyncedEpoch = System.currentTimeMillis()
         )
         rememberAccountHint(updated)
@@ -1154,21 +1270,37 @@ class AuthRepository(
         customPlanPriceNgn: Double? = null,
         adminNotes: String = "",
         quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
-        quoteLimitCustomDays: Int = 30
+        quoteLimitCustomDays: Int = 30,
+        attendantName: String = "",
+        contactNumbers: String = "",
+        contactEmail: String = "",
+        shopNumber: String = "",
+        state: String = "",
+        lga: String = "",
+        marketOrPlaza: String = "",
+        productCategories: String = ""
     ): Result<ManagedUserAccount> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can create accounts."))
         }
         val cleanEmail = email.trim().lowercase(Locale.US)
         if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 6 || fullName.isBlank() || businessName.isBlank()) {
-            return Result.failure(IllegalArgumentException("Provide full name, personal business name (for PDFs), valid email, and password (min 6 chars)."))
+            return Result.failure(IllegalArgumentException("Provide full name, business/shop name, valid email, and password (min 6 chars)."))
         }
-        val safeRole = if (role.equals("SITE_ENGINEER", ignoreCase = true)) "SITE_ENGINEER" else "ARTISAN"
+        val safeRole = normalizeRoleToken(role)
         val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
         val normalizedMaxDevices = if (maxDevices < 0) -1 else maxDevices.coerceAtLeast(1)
         val safeCustomPrice = customPlanPriceNgn?.takeIf { it >= 0.0 }
         val cleanNotes = adminNotes.trim()
         val safeCustomPeriodDays = quoteLimitCustomDays.coerceIn(1, 3650)
+        val cleanAttendant = attendantName.trim()
+        val cleanContacts = contactNumbers.trim()
+        val cleanContactEmail = contactEmail.trim()
+        val cleanShop = shopNumber.trim()
+        val cleanState = state.trim()
+        val cleanLga = lga.trim()
+        val cleanMarket = marketOrPlaza.trim()
+        val cleanCategories = productCategories.trim()
 
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
@@ -1191,7 +1323,15 @@ class AuthRepository(
                         customPlanPriceNgn = safeCustomPrice,
                         adminNotes = cleanNotes,
                         quoteLimitPeriod = quoteLimitPeriod.name,
-                        quoteLimitCustomDays = safeCustomPeriodDays
+                        quoteLimitCustomDays = safeCustomPeriodDays,
+                        attendantName = cleanAttendant,
+                        contactNumbers = cleanContacts,
+                        contactEmail = cleanContactEmail,
+                        shopNumber = cleanShop,
+                        state = cleanState,
+                        lga = cleanLga,
+                        marketOrPlaza = cleanMarket,
+                        productCategories = cleanCategories
                     )
                 )
                 var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
@@ -1225,7 +1365,15 @@ class AuthRepository(
                         customPlanPriceNgn = created.customPlanPriceNgn ?: safeCustomPrice,
                         adminNotes = created.adminNotes?.ifBlank { cleanNotes } ?: cleanNotes,
                         quoteLimitPeriod = if (!created.quoteLimitPeriod.isNullOrBlank()) LimitPeriodType.fromRaw(created.quoteLimitPeriod) else quoteLimitPeriod,
-                        quoteLimitCustomDays = if (created.quoteLimitCustomDays > 0) created.quoteLimitCustomDays else safeCustomPeriodDays
+                        quoteLimitCustomDays = if (created.quoteLimitCustomDays > 0) created.quoteLimitCustomDays else safeCustomPeriodDays,
+                        attendantName = created.attendantName?.ifBlank { cleanAttendant } ?: cleanAttendant,
+                        contactNumbers = created.contactNumbers?.ifBlank { cleanContacts } ?: cleanContacts,
+                        contactEmail = created.contactEmail?.ifBlank { cleanContactEmail } ?: cleanContactEmail,
+                        shopNumber = created.shopNumber?.ifBlank { cleanShop } ?: cleanShop,
+                        state = created.state?.ifBlank { cleanState } ?: cleanState,
+                        lga = created.lga?.ifBlank { cleanLga } ?: cleanLga,
+                        marketOrPlaza = created.marketOrPlaza?.ifBlank { cleanMarket } ?: cleanMarket,
+                        productCategories = created.productCategories?.ifBlank { cleanCategories } ?: cleanCategories
                     )
                     cacheLocalPasswordAccount(sessionSnap, password)
                     return Result.success(
@@ -1233,7 +1381,15 @@ class AuthRepository(
                             customPlanPriceNgn = created.customPlanPriceNgn ?: safeCustomPrice,
                             adminNotes = created.adminNotes?.ifBlank { cleanNotes } ?: cleanNotes,
                             quoteLimitPeriod = sessionSnap.quoteLimitPeriod,
-                            quoteLimitCustomDays = sessionSnap.quoteLimitCustomDays
+                            quoteLimitCustomDays = sessionSnap.quoteLimitCustomDays,
+                            attendantName = sessionSnap.attendantName,
+                            contactNumbers = sessionSnap.contactNumbers,
+                            contactEmail = sessionSnap.contactEmail,
+                            shopNumber = sessionSnap.shopNumber,
+                            state = sessionSnap.state,
+                            lga = sessionSnap.lga,
+                            marketOrPlaza = sessionSnap.marketOrPlaza,
+                            productCategories = sessionSnap.productCategories
                         )
                     )
                 }
@@ -1275,7 +1431,15 @@ class AuthRepository(
             adminNotes = cleanNotes,
             quoteLimitPeriod = quoteLimitPeriod.name,
             quoteLimitCustomDays = safeCustomPeriodDays,
-            quoteWindowStartEpoch = now
+            quoteWindowStartEpoch = now,
+            attendantName = cleanAttendant,
+            contactNumbers = cleanContacts,
+            contactEmail = cleanContactEmail,
+            shopNumber = cleanShop,
+            state = cleanState,
+            lga = cleanLga,
+            marketOrPlaza = cleanMarket,
+            productCategories = cleanCategories
         )
         dao.upsertLocalAccount(entity)
         return Result.success(entity.toManagedAccount())
@@ -1300,19 +1464,22 @@ class AuthRepository(
         clearCustomPlanPrice: Boolean = false,
         adminNotes: String? = null,
         quoteLimitPeriod: LimitPeriodType? = null,
-        quoteLimitCustomDays: Int? = null
+        quoteLimitCustomDays: Int? = null,
+        attendantName: String? = null,
+        contactNumbers: String? = null,
+        contactEmail: String? = null,
+        shopNumber: String? = null,
+        state: String? = null,
+        lga: String? = null,
+        marketOrPlaza: String? = null,
+        productCategories: String? = null
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
         }
         val cleanVerticalsCsv = (allowedVerticals.ifEmpty { TradeType.entries }).distinct().joinToString(",") { it.name }
         val normalizedMaxDevices = if (maxDevices < 0) -1 else maxDevices.coerceAtLeast(1)
-        val safeRole = when {
-            role.isNullOrBlank() -> null
-            role.equals("SITE_ENGINEER", ignoreCase = true) -> "SITE_ENGINEER"
-            role.equals("ARTISAN", ignoreCase = true) -> "ARTISAN"
-            else -> null
-        }
+        val safeRole = if (role.isNullOrBlank()) null else normalizeRoleToken(role)
         val cleanFullName = fullName?.trim()?.takeIf { it.isNotBlank() }
         val cleanBusinessName = businessName?.trim()?.takeIf { it.isNotBlank() }
         val cleanBusinessPhone = businessPhone?.trim()
@@ -1321,6 +1488,14 @@ class AuthRepository(
         val safeCustomPrice = customPlanPriceNgn?.takeIf { it >= 0.0 }
         val cleanAdminNotes = adminNotes?.trim()
         val safePeriodCustomDays = quoteLimitCustomDays?.coerceIn(1, 3650)
+        val cleanAttendant = attendantName?.trim()
+        val cleanContacts = contactNumbers?.trim()
+        val cleanContactEmail = contactEmail?.trim()
+        val cleanShop = shopNumber?.trim()
+        val cleanState = state?.trim()
+        val cleanLga = lga?.trim()
+        val cleanMarket = marketOrPlaza?.trim()
+        val cleanCategories = productCategories?.trim()
         val endIso = formatIsoUtc(newSubscriptionEndEpoch)
 
         val api = SupabaseClient.api
@@ -1347,7 +1522,15 @@ class AuthRepository(
                         clearCustomPlanPrice = clearCustomPlanPrice,
                         adminNotes = cleanAdminNotes,
                         quoteLimitPeriod = quoteLimitPeriod?.name,
-                        quoteLimitCustomDays = safePeriodCustomDays
+                        quoteLimitCustomDays = safePeriodCustomDays,
+                        attendantName = cleanAttendant,
+                        contactNumbers = cleanContacts,
+                        contactEmail = cleanContactEmail,
+                        shopNumber = cleanShop,
+                        state = cleanState,
+                        lga = cleanLga,
+                        marketOrPlaza = cleanMarket,
+                        productCategories = cleanCategories
                     )
                 )
                 var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
@@ -1409,7 +1592,15 @@ class AuthRepository(
             adminNotes = cleanAdminNotes,
             quoteLimitPeriod = quoteLimitPeriod?.name,
             quoteLimitCustomDays = safePeriodCustomDays,
-            quoteWindowStartEpoch = if (resetQuotesUsed) nowEpoch else null
+            quoteWindowStartEpoch = if (resetQuotesUsed) nowEpoch else null,
+            attendantName = cleanAttendant,
+            contactNumbers = cleanContacts,
+            contactEmail = cleanContactEmail,
+            shopNumber = cleanShop,
+            state = cleanState,
+            lga = cleanLga,
+            marketOrPlaza = cleanMarket,
+            productCategories = cleanCategories
         )
         if (!isActive) {
             sessionPrefs.clearCachedSupabaseAuth(targetUserId)
@@ -1679,7 +1870,15 @@ class AuthRepository(
                 adminNotes = session.adminNotes,
                 quoteLimitPeriod = session.quoteLimitPeriod.name,
                 quoteLimitCustomDays = session.quoteLimitCustomDays.coerceIn(1, 3650),
-                quoteWindowStartEpoch = session.quoteWindowStartEpoch
+                quoteWindowStartEpoch = session.quoteWindowStartEpoch,
+                attendantName = session.attendantName,
+                contactNumbers = session.contactNumbers,
+                contactEmail = session.contactEmail,
+                shopNumber = session.shopNumber,
+                state = session.state,
+                lga = session.lga,
+                marketOrPlaza = session.marketOrPlaza,
+                productCategories = session.productCategories
             )
         )
     }
@@ -1728,7 +1927,15 @@ class AuthRepository(
                 adminNotes = session.adminNotes,
                 quoteLimitPeriod = session.quoteLimitPeriod.name,
                 quoteLimitCustomDays = session.quoteLimitCustomDays.coerceIn(1, 3650),
-                quoteWindowStartEpoch = session.quoteWindowStartEpoch
+                quoteWindowStartEpoch = session.quoteWindowStartEpoch,
+                attendantName = session.attendantName,
+                contactNumbers = session.contactNumbers,
+                contactEmail = session.contactEmail,
+                shopNumber = session.shopNumber,
+                state = session.state,
+                lga = session.lga,
+                marketOrPlaza = session.marketOrPlaza,
+                productCategories = session.productCategories
             )
         )
     }
@@ -1806,7 +2013,15 @@ class AuthRepository(
             adminNotes = adminNotes.orEmpty(),
             quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
             quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
-            quoteWindowStartEpoch = parseIsoUtc(quoteWindowStartIso) ?: subStart
+            quoteWindowStartEpoch = parseIsoUtc(quoteWindowStartIso) ?: subStart,
+            attendantName = attendantName.orEmpty(),
+            contactNumbers = contactNumbers.orEmpty(),
+            contactEmail = contactEmail.orEmpty(),
+            shopNumber = shopNumber.orEmpty(),
+            state = state.orEmpty(),
+            lga = lga.orEmpty(),
+            marketOrPlaza = marketOrPlaza.orEmpty(),
+            productCategories = productCategories.orEmpty()
         )
     }
 
@@ -1833,7 +2048,15 @@ class AuthRepository(
             adminNotes = adminNotes.orEmpty(),
             quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
             quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
-            quoteWindowStartEpoch = parseIsoUtc(quoteWindowStartIso) ?: subStart
+            quoteWindowStartEpoch = parseIsoUtc(quoteWindowStartIso) ?: subStart,
+            attendantName = attendantName.orEmpty(),
+            contactNumbers = contactNumbers.orEmpty(),
+            contactEmail = contactEmail.orEmpty(),
+            shopNumber = shopNumber.orEmpty(),
+            state = state.orEmpty(),
+            lga = lga.orEmpty(),
+            marketOrPlaza = marketOrPlaza.orEmpty(),
+            productCategories = productCategories.orEmpty()
         )
     }
 
@@ -1861,7 +2084,15 @@ class AuthRepository(
             adminNotes = adminNotes,
             quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
             quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
-            quoteWindowStartEpoch = quoteWindowStartEpoch
+            quoteWindowStartEpoch = quoteWindowStartEpoch,
+            attendantName = attendantName,
+            contactNumbers = contactNumbers,
+            contactEmail = contactEmail,
+            shopNumber = shopNumber,
+            state = state,
+            lga = lga,
+            marketOrPlaza = marketOrPlaza,
+            productCategories = productCategories
         )
     }
 
@@ -1886,7 +2117,15 @@ class AuthRepository(
             adminNotes = adminNotes,
             quoteLimitPeriod = LimitPeriodType.fromRaw(quoteLimitPeriod),
             quoteLimitCustomDays = quoteLimitCustomDays.coerceIn(1, 3650),
-            quoteWindowStartEpoch = quoteWindowStartEpoch
+            quoteWindowStartEpoch = quoteWindowStartEpoch,
+            attendantName = attendantName,
+            contactNumbers = contactNumbers,
+            contactEmail = contactEmail,
+            shopNumber = shopNumber,
+            state = state,
+            lga = lga,
+            marketOrPlaza = marketOrPlaza,
+            productCategories = productCategories
         )
     }
 

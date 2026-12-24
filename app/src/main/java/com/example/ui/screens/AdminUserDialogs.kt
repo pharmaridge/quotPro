@@ -26,13 +26,45 @@ import com.example.data.local.computeLimitWindowBounds
 import com.example.data.repository.ManagedUserAccount
 import com.example.data.repository.calculateSubscriptionRateEstimate
 import com.example.data.repository.computeDurationDays
+import com.example.domain.model.ROLE_ARTISAN
+import com.example.domain.model.ROLE_SELLER
+import com.example.domain.model.ROLE_SITE_ENGINEER
 import com.example.domain.model.TradeType
+import com.example.domain.model.roleDisplayName
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.FlexibleDurationBuilderPanel
+import com.example.ui.components.NigeriaLocationSelector
 import com.example.ui.components.PasswordOutlinedTextField
+import com.example.ui.components.ProductCategoryMultiSelector
 import com.example.ui.components.StatusPill
 import com.example.util.Formatters
 import java.util.concurrent.TimeUnit
+
+data class CreateUserPayload(
+    val email: String,
+    val password: String,
+    val fullName: String,
+    val businessName: String,
+    val businessPhone: String,
+    val businessAddress: String,
+    val role: String,
+    val subscriptionEndEpoch: Long,
+    val maxQuotes: Int,
+    val maxDevices: Int,
+    val allowedVerticals: List<TradeType>,
+    val customPlanPriceNgn: Double?,
+    val adminNotes: String,
+    val quoteLimitPeriod: LimitPeriodType,
+    val quoteLimitCustomDays: Int,
+    val attendantName: String = "",
+    val contactNumbers: String = "",
+    val contactEmail: String = "",
+    val shopNumber: String = "",
+    val state: String = "",
+    val lga: String = "",
+    val marketOrPlaza: String = "",
+    val productCategories: String = ""
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -40,7 +72,7 @@ fun CreateUserDialog(
     paymentConfig: SubscriptionPaymentConfig = SubscriptionPaymentConfig(),
     nowEpoch: Long = System.currentTimeMillis(),
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String, String, String, String, Long, Int, Int, List<TradeType>, Double?, String, LimitPeriodType, Int) -> Unit
+    onCreate: (CreateUserPayload) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var businessName by remember { mutableStateOf("") }
@@ -48,7 +80,15 @@ fun CreateUserDialog(
     var address by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var role by remember { mutableStateOf("ARTISAN") }
+    var role by remember { mutableStateOf(ROLE_ARTISAN) }
+    var attendantName by remember { mutableStateOf("") }
+    var contactNumbers by remember { mutableStateOf("") }
+    var contactEmail by remember { mutableStateOf("") }
+    var shopNumber by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf("") }
+    var lga by remember { mutableStateOf("") }
+    var marketOrPlaza by remember { mutableStateOf("") }
+    var productCategories by remember { mutableStateOf("") }
     var selectedVerticals by remember { mutableStateOf(TradeType.entries.toList()) }
     var subEndEpoch by remember { mutableStateOf(nowEpoch + TimeUnit.DAYS.toMillis(30)) }
     var maxQuotes by remember { mutableStateOf(25) }
@@ -60,6 +100,7 @@ fun CreateUserDialog(
     var customFeeText by remember { mutableStateOf("") }
     var adminNotes by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+    val isSellerRole = role == ROLE_SELLER
 
     val quoteLimitCustomDays = quoteLimitCustomDaysText.toIntOrNull()?.coerceIn(1, 3650) ?: 14
     val durationDays = remember(nowEpoch, subEndEpoch) {
@@ -78,7 +119,7 @@ fun CreateUserDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Artisan / Engineer") },
+        title = { Text("Create Artisan / Engineer / Seller") },
         text = {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -115,7 +156,7 @@ fun CreateUserDialog(
                     OutlinedTextField(
                         value = businessName,
                         onValueChange = { businessName = it; validationError = null },
-                        label = { Text("Personal Business Name (on PDFs) *") },
+                        label = { Text(if (isSellerRole) "Business / Shop Name *" else "Personal Business Name (on PDFs) *") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -136,9 +177,43 @@ fun CreateUserDialog(
                     OutlinedTextField(
                         value = address,
                         onValueChange = { address = it },
-                        label = { Text("Workshop / Office Address (on PDFs)") },
+                        label = { Text(if (isSellerRole) "Business Shop Address" else "Workshop / Office Address (on PDFs)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = contactNumbers,
+                        onValueChange = { contactNumbers = it },
+                        label = { Text("Extra Contact / WhatsApp Numbers") },
+                        placeholder = { Text("e.g. 0801..., 0802...") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("new_user_contact_numbers")
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = contactEmail,
+                        onValueChange = { contactEmail = it },
+                        label = { Text("Public Contact Email (Directory)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("new_user_contact_email")
+                    )
+                }
+                item {
+                    NigeriaLocationSelector(
+                        state = state,
+                        lga = lga,
+                        marketOrPlaza = marketOrPlaza,
+                        onStateChange = { state = it },
+                        onLgaChange = { lga = it },
+                        onMarketOrPlazaChange = { marketOrPlaza = it }
                     )
                 }
                 item {
@@ -165,85 +240,142 @@ fun CreateUserDialog(
                     )
                 }
                 item {
-                    Text("Account Role", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Account Role", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         FilterChip(
-                            selected = role == "ARTISAN",
-                            onClick = { role = "ARTISAN" },
-                            label = { Text("Artisan") }
+                            selected = role == ROLE_ARTISAN,
+                            onClick = { role = ROLE_ARTISAN },
+                            label = { Text("Artisan") },
+                            modifier = Modifier.testTag("create_role_artisan")
                         )
                         FilterChip(
-                            selected = role == "SITE_ENGINEER",
-                            onClick = { role = "SITE_ENGINEER" },
-                            label = { Text("Engineer") }
+                            selected = role == ROLE_SITE_ENGINEER,
+                            onClick = { role = ROLE_SITE_ENGINEER },
+                            label = { Text("Engineer") },
+                            modifier = Modifier.testTag("create_role_engineer")
+                        )
+                        FilterChip(
+                            selected = role == ROLE_SELLER,
+                            onClick = { role = ROLE_SELLER },
+                            label = { Text("Seller / Shop") },
+                            modifier = Modifier.testTag("create_role_seller")
                         )
                     }
                 }
-                item {
-                    Text("Quick Vertical Stack Bundles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        com.example.data.repository.AdminVerticalPreset.entries.forEach { preset ->
-                            AssistChip(
-                                onClick = { selectedVerticals = preset.trades },
-                                label = { Text(preset.label) },
-                                modifier = Modifier.testTag("create_vertical_preset_${preset.name.lowercase()}")
+                if (isSellerRole) {
+                    item {
+                        OutlinedTextField(
+                            value = attendantName,
+                            onValueChange = { attendantName = it },
+                            label = { Text("Sales Attendant / Contact Person") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("new_user_attendant_name")
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = shopNumber,
+                            onValueChange = { shopNumber = it },
+                            label = { Text("Shop / Suite Number (Letters & Digits)") },
+                            placeholder = { Text("e.g. B12, Plaza A-04, Shop 19B") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("new_user_shop_number")
+                        )
+                    }
+                    item {
+                        ProductCategoryMultiSelector(
+                            selectedCsv = productCategories,
+                            onSelectedCsvChange = { productCategories = it }
+                        )
+                    }
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Seller accounts list shop products, prices, quantities, availability, and negotiable flags directly to the public web directory — no quote caps apply.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(10.dp)
                             )
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    VerticalStackSelector(
-                        selectedVerticals = selectedVerticals,
-                        onToggle = { trade ->
-                            selectedVerticals = toggleVerticalSelection(selectedVerticals, trade)
+                } else {
+                    item {
+                        Text("Quick Vertical Stack Bundles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            com.example.data.repository.AdminVerticalPreset.entries.forEach { preset ->
+                                AssistChip(
+                                    onClick = { selectedVerticals = preset.trades },
+                                    label = { Text(preset.label) },
+                                    modifier = Modifier.testTag("create_vertical_preset_${preset.name.lowercase()}")
+                                )
+                            }
                         }
-                    )
-                }
-                item {
-                    Text("Subscription Quote Limit", style = MaterialTheme.typography.labelMedium)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(0 to "Block (0)", 10 to "10", 25 to "25", 50 to "50", 100 to "100", -1 to "Unlimited").forEach { (limit, lbl) ->
-                            FilterChip(
-                                selected = maxQuotes == limit,
-                                onClick = {
-                                    maxQuotes = limit
-                                    customLimitText = if (limit >= 0) limit.toString() else ""
-                                },
-                                label = { Text(lbl) },
-                                modifier = Modifier.testTag("create_limit_${if (limit < 0) "unlimited" else limit}")
-                            )
-                        }
+                        Spacer(Modifier.height(4.dp))
+                        VerticalStackSelector(
+                            selectedVerticals = selectedVerticals,
+                            onToggle = { trade ->
+                                selectedVerticals = toggleVerticalSelection(selectedVerticals, trade)
+                            }
+                        )
                     }
-                    OutlinedTextField(
-                        value = customLimitText,
-                        onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }
-                            customLimitText = digits
-                            val parsed = digits.toIntOrNull()
-                            maxQuotes = if (digits.isEmpty() || parsed == null) -1 else parsed.coerceAtLeast(0)
-                        },
-                        label = { Text("Custom Max Quotes (0 = block, blank = Unlimited)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("create_custom_limit_input")
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    QuoteLimitPeriodSelector(
-                        selectedPeriod = quoteLimitPeriod,
-                        customDaysText = quoteLimitCustomDaysText,
-                        onPeriodSelected = { quoteLimitPeriod = it },
-                        onCustomDaysTextChange = { raw ->
-                            quoteLimitCustomDaysText = raw.filter { it.isDigit() }.take(4)
-                        },
-                        testTagPrefix = "create_quote_period"
-                    )
+                    item {
+                        Text("Subscription Quote Limit", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(0 to "Block (0)", 10 to "10", 25 to "25", 50 to "50", 100 to "100", -1 to "Unlimited").forEach { (limit, lbl) ->
+                                FilterChip(
+                                    selected = maxQuotes == limit,
+                                    onClick = {
+                                        maxQuotes = limit
+                                        customLimitText = if (limit >= 0) limit.toString() else ""
+                                    },
+                                    label = { Text(lbl) },
+                                    modifier = Modifier.testTag("create_limit_${if (limit < 0) "unlimited" else limit}")
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = customLimitText,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { it.isDigit() }
+                                customLimitText = digits
+                                val parsed = digits.toIntOrNull()
+                                maxQuotes = if (digits.isEmpty() || parsed == null) -1 else parsed.coerceAtLeast(0)
+                            },
+                            label = { Text("Custom Max Quotes (0 = block, blank = Unlimited)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("create_custom_limit_input")
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        QuoteLimitPeriodSelector(
+                            selectedPeriod = quoteLimitPeriod,
+                            customDaysText = quoteLimitCustomDaysText,
+                            onPeriodSelected = { quoteLimitPeriod = it },
+                            onCustomDaysTextChange = { raw ->
+                                quoteLimitCustomDaysText = raw.filter { it.isDigit() }.take(4)
+                            },
+                            testTagPrefix = "create_quote_period"
+                        )
+                    }
                 }
                 item {
                     val devLimitText = if (maxDevices < 0) "Unlimited" else "$maxDevices"
@@ -403,9 +535,31 @@ fun CreateUserDialog(
                         else -> {
                             val parsedFee = customFeeText.trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
                             onCreate(
-                                email, password, fullName, businessName, phone, address,
-                                role, subEndEpoch, maxQuotes, maxDevices, selectedVerticals,
-                                parsedFee, adminNotes.trim(), quoteLimitPeriod, quoteLimitCustomDays
+                                CreateUserPayload(
+                                    email = email.trim(),
+                                    password = password,
+                                    fullName = fullName.trim(),
+                                    businessName = businessName.trim(),
+                                    businessPhone = phone.trim(),
+                                    businessAddress = address.trim(),
+                                    role = role,
+                                    subscriptionEndEpoch = subEndEpoch,
+                                    maxQuotes = if (isSellerRole) -1 else maxQuotes,
+                                    maxDevices = maxDevices,
+                                    allowedVerticals = selectedVerticals,
+                                    customPlanPriceNgn = parsedFee,
+                                    adminNotes = adminNotes.trim(),
+                                    quoteLimitPeriod = quoteLimitPeriod,
+                                    quoteLimitCustomDays = quoteLimitCustomDays,
+                                    attendantName = attendantName.trim(),
+                                    contactNumbers = contactNumbers.trim(),
+                                    contactEmail = contactEmail.trim(),
+                                    shopNumber = shopNumber.trim(),
+                                    state = state.trim(),
+                                    lga = lga.trim(),
+                                    marketOrPlaza = marketOrPlaza.trim(),
+                                    productCategories = productCategories.trim()
+                                )
                             )
                         }
                     }
@@ -446,7 +600,15 @@ data class AdminSubscriptionUpdatePayload(
     val clearCustomPlanPrice: Boolean = false,
     val adminNotes: String? = null,
     val quoteLimitPeriod: LimitPeriodType = LimitPeriodType.ENTIRE_PLAN,
-    val quoteLimitCustomDays: Int = 30
+    val quoteLimitCustomDays: Int = 30,
+    val attendantName: String = "",
+    val contactNumbers: String = "",
+    val contactEmail: String = "",
+    val shopNumber: String = "",
+    val state: String = "",
+    val lga: String = "",
+    val marketOrPlaza: String = "",
+    val productCategories: String = ""
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -488,13 +650,28 @@ fun ManageSubscriptionDialog(
     var resetQuotesUsed by remember(user.id) { mutableStateOf(user.isExpired(nowEpoch) || user.isQuotaExhausted(nowEpoch)) }
     var selectedVerticals by remember(user.id) { mutableStateOf(initialVerticals) }
     var role by remember(user.id) {
-        mutableStateOf(if (user.isSiteEngineer) "SITE_ENGINEER" else "ARTISAN")
+        mutableStateOf(
+            when {
+                user.isSiteEngineer -> ROLE_SITE_ENGINEER
+                user.isSeller -> ROLE_SELLER
+                else -> ROLE_ARTISAN
+            }
+        )
     }
     var fullName by remember(user.id) { mutableStateOf(user.fullName) }
     var businessName by remember(user.id) { mutableStateOf(user.businessName) }
     var businessPhone by remember(user.id) { mutableStateOf(user.businessPhone) }
     var businessAddress by remember(user.id) { mutableStateOf(user.businessAddress) }
+    var attendantName by remember(user.id) { mutableStateOf(user.attendantName) }
+    var contactNumbers by remember(user.id) { mutableStateOf(user.contactNumbers) }
+    var contactEmail by remember(user.id) { mutableStateOf(user.contactEmail) }
+    var shopNumber by remember(user.id) { mutableStateOf(user.shopNumber) }
+    var state by remember(user.id) { mutableStateOf(user.state) }
+    var lga by remember(user.id) { mutableStateOf(user.lga) }
+    var marketOrPlaza by remember(user.id) { mutableStateOf(user.marketOrPlaza) }
+    var productCategories by remember(user.id) { mutableStateOf(user.productCategories) }
     var validationError by remember(user.id) { mutableStateOf<String?>(null) }
+    val isSellerRole = role == ROLE_SELLER
 
     val quoteLimitCustomDays = quoteLimitCustomDaysText.toIntOrNull()?.coerceIn(1, 3650) ?: user.quoteLimitCustomDays
     val durationDays = remember(nowEpoch, selectedEnd) {
@@ -517,7 +694,11 @@ fun ManageSubscriptionDialog(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Admin Subscriber Control")
                 Text(
-                    text = "${fullName.ifBlank { user.fullName }} • ${selectedVerticals.size} vertical(s) • ${if (role == "SITE_ENGINEER") "Engineer" else "Artisan"}",
+                    text = if (isSellerRole) {
+                        "${fullName.ifBlank { user.fullName }} • Shop Account • ${roleDisplayName(role)}"
+                    } else {
+                        "${fullName.ifBlank { user.fullName }} • ${selectedVerticals.size} vertical(s) • ${roleDisplayName(role)}"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -622,6 +803,20 @@ fun ManageSubscriptionDialog(
                                 }
                             }
 
+                            if (isSellerRole) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Seller accounts publish shop products, stock quantities, prices, and negotiable status without quotation caps.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
                             val currentPlanLabel = when {
                                 maxQuotes < 0 -> "Unlimited"
                                 maxQuotes == 0 -> "0 (Blocked)"
@@ -914,62 +1109,91 @@ fun ManageSubscriptionDialog(
 
                         1 -> {
                             Text("Account Role", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            Row(
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 FilterChip(
-                                    selected = role == "ARTISAN",
-                                    onClick = { role = "ARTISAN" },
+                                    selected = role == ROLE_ARTISAN,
+                                    onClick = { role = ROLE_ARTISAN },
                                     label = { Text("Artisan / Workshop") },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("manage_role_artisan")
+                                    modifier = Modifier.testTag("manage_role_artisan")
                                 )
                                 FilterChip(
-                                    selected = role == "SITE_ENGINEER",
-                                    onClick = { role = "SITE_ENGINEER" },
+                                    selected = role == ROLE_SITE_ENGINEER,
+                                    onClick = { role = ROLE_SITE_ENGINEER },
                                     label = { Text("Engineer / QS") },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("manage_role_engineer")
+                                    modifier = Modifier.testTag("manage_role_engineer")
+                                )
+                                FilterChip(
+                                    selected = role == ROLE_SELLER,
+                                    onClick = { role = ROLE_SELLER },
+                                    label = { Text("Seller / Shop") },
+                                    modifier = Modifier.testTag("manage_role_seller")
                                 )
                             }
 
                             HorizontalDivider()
 
-                            Text("Quick Vertical Stack Bundles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                com.example.data.repository.AdminVerticalPreset.entries.forEach { preset ->
-                                    AssistChip(
-                                        onClick = { selectedVerticals = preset.trades },
-                                        label = { Text(preset.label) },
-                                        modifier = Modifier.testTag("vertical_preset_${preset.name.lowercase()}")
+                            if (isSellerRole) {
+                                OutlinedTextField(
+                                    value = attendantName,
+                                    onValueChange = { attendantName = it },
+                                    label = { Text("Sales Attendant / Contact Person") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("manage_attendant_name_input")
+                                )
+                                OutlinedTextField(
+                                    value = shopNumber,
+                                    onValueChange = { shopNumber = it },
+                                    label = { Text("Shop / Suite Number (Letters & Digits)") },
+                                    placeholder = { Text("e.g. B12, Plaza A-04, Shop 19B") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("manage_shop_number_input")
+                                )
+                                ProductCategoryMultiSelector(
+                                    selectedCsv = productCategories,
+                                    onSelectedCsvChange = { productCategories = it }
+                                )
+                            } else {
+                                Text("Quick Vertical Stack Bundles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    com.example.data.repository.AdminVerticalPreset.entries.forEach { preset ->
+                                        AssistChip(
+                                            onClick = { selectedVerticals = preset.trades },
+                                            label = { Text(preset.label) },
+                                            modifier = Modifier.testTag("vertical_preset_${preset.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                VerticalStackSelector(
+                                    selectedVerticals = selectedVerticals,
+                                    onToggle = { trade ->
+                                        selectedVerticals = toggleVerticalSelection(selectedVerticals, trade)
+                                    }
+                                )
+
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = com.example.data.repository.summarizeVerticalDelta(initialVerticals, selectedVerticals),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(10.dp)
                                     )
                                 }
-                            }
-
-                            VerticalStackSelector(
-                                selectedVerticals = selectedVerticals,
-                                onToggle = { trade ->
-                                    selectedVerticals = toggleVerticalSelection(selectedVerticals, trade)
-                                }
-                            )
-
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = com.example.data.repository.summarizeVerticalDelta(initialVerticals, selectedVerticals),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(10.dp)
-                                )
                             }
                         }
 
@@ -1084,9 +1308,36 @@ fun ManageSubscriptionDialog(
                             OutlinedTextField(
                                 value = businessAddress,
                                 onValueChange = { businessAddress = it },
-                                label = { Text("Office / Workshop Address") },
+                                label = { Text(if (isSellerRole) "Business Shop Address" else "Office / Workshop Address") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = contactNumbers,
+                                onValueChange = { contactNumbers = it },
+                                label = { Text("Extra Contact / WhatsApp Numbers") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("manage_contact_numbers_input")
+                            )
+                            OutlinedTextField(
+                                value = contactEmail,
+                                onValueChange = { contactEmail = it },
+                                label = { Text("Public Contact Email (Directory)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("manage_contact_email_input")
+                            )
+                            NigeriaLocationSelector(
+                                state = state,
+                                lga = lga,
+                                marketOrPlaza = marketOrPlaza,
+                                onStateChange = { state = it },
+                                onLgaChange = { lga = it },
+                                onMarketOrPlazaChange = { marketOrPlaza = it }
                             )
 
                             OutlinedButton(
@@ -1136,7 +1387,15 @@ fun ManageSubscriptionDialog(
                                 clearCustomPlanPrice = shouldClearFee,
                                 adminNotes = adminNotes.trim(),
                                 quoteLimitPeriod = quoteLimitPeriod,
-                                quoteLimitCustomDays = quoteLimitCustomDays
+                                quoteLimitCustomDays = quoteLimitCustomDays,
+                                attendantName = attendantName.trim(),
+                                contactNumbers = contactNumbers.trim(),
+                                contactEmail = contactEmail.trim(),
+                                shopNumber = shopNumber.trim(),
+                                state = state.trim(),
+                                lga = lga.trim(),
+                                marketOrPlaza = marketOrPlaza.trim(),
+                                productCategories = productCategories.trim()
                             )
                         )
                     }

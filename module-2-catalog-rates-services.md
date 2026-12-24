@@ -6,6 +6,7 @@
   - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`ensureSeededCatalog`)
   - `app/src/main/java/com/example/data/local/QuotationDao.kt` (market rate queries/updates)
   - `app/src/main/java/com/example/data/local/ArtisanServiceDao.kt` (custom site & maintenance services)
+- **Domain Mapping**: `app/src/main/java/com/example/domain/model/TradeCatalogMapping.kt`
 - **Repository Bridge**: `app/src/main/java/com/example/data/repository/QuotationRepository.kt`
 
 ## 2. Invariants & Domain Rules
@@ -31,6 +32,7 @@
 | 2026-12-13 | Seeded steel truss (`roof_steel_*`) plus market rates, category unit mappings, and 8 default artisan services (`svc_excav_settingout`..`svc_scaff_safety_audit`) across all 8 new verticals (`MIGRATION_12_13`, Room v13) and expanded `MATERIAL_CATALOG_CATEGORIES` to 22 tabs | `AppDatabase.kt`, `QuotationCalculator.kt`, `MarketRatesScreen.kt` | Enable live Market Rates overrides and catalog services for all 22 Nigerian building ecosystem verticals without clobbering custom user edits | Worked |
 | 2026-12-15 | Seeded default market rates & artisan services for `ARCHITECTURE`, `SITE_ENGINEERING`, and `SURVEY_GEOTECH` (`MIGRATION_14_15`, Room v15) and expanded `MATERIAL_CATALOG_CATEGORIES` to 25 trade tabs | `AppDatabase.kt`, `QuotationCalculator.kt`, `MarketRatesScreen.kt` | Enable live unit-rate overrides and engineering/survey catalog services across all 25 verticals | Worked |
 | 2026-12-16 | Surfaced `MaterialRateEntity.updatedAt` and `ArtisanServiceEntity.updatedAt` timestamps on `MarketRatesScreen` rate & service cards | `MarketRatesScreen.kt` | Complete end-to-end Room v16 schema-to-UI display parity across catalog rate & service tables | Worked |
+| 2026-12-19 | Enforced strict subscriber vertical-limit filtering across catalog rates, artisan services, chips, header scope subtitle, source badges (`Custom`/`Preset`), and add/edit dialogs via canonical `TradeCatalogMapping` (`enabledTrades` + legacy enum-name normalization + hiding `General Engineering` for restricted subscribers) | `TradeCatalogMapping.kt`, `MarketRatesScreen.kt`, `MainActivity.kt`, `QuoteViewModel.kt`, `QuotationCalculatorTest.kt` | Prevent restricted subscribers (e.g., Plumbing-only) from seeing unrelated verticals or `General Engineering` items in Market Rates & dialogs while keeping Room rate lookup intact | Worked |
 
 ## 4. Protected Fixes
 - **Non-Destructive Catalog Seeding**: `ensureSeededCatalog()` preserves user-modified unit prices when seeding missing catalog keys after schema upgrades.

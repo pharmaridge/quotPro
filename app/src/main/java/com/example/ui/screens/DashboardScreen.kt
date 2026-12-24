@@ -994,6 +994,11 @@ fun DashboardScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Text(
+                                        text = "Created ${Formatters.formatDate(proj.createdAt)} • Updated ${Formatters.formatDate(proj.updatedAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     if (proj.description.isNotBlank()) {
                                         Text(
                                             text = proj.description,
@@ -1007,13 +1012,15 @@ fun DashboardScreen(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.clickable { onUpdateProjectStatus(proj.id, nextStatus) }
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clickable { onUpdateProjectStatus(proj.id, nextStatus) }
                                     ) {
                                         Text(
                                             text = "${proj.status.replace('_', ' ')} (tap to cycle status)",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                         )
                                     }
                                 }

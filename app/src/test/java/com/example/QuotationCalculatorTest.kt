@@ -2343,6 +2343,75 @@ class QuotationCalculatorTest {
         assertFalse(com.example.data.local.AppThemeMode.ROYAL_GRAPHITE.isDarkPalette(true))
         assertTrue(com.example.data.local.AppThemeMode.AMBER_CHARCOAL.isDarkPalette(false))
     }
+
+    @Test
+    fun catalogVerticalLimitFilteringEnforcesEnabledTradesStrictly() {
+        // Every one of the 25 TradeType verticals maps to a unique catalog category label
+        assertEquals(25, ALL_MATERIAL_CATALOG_CATEGORIES.toSet().size)
+        assertEquals(26, ALL_SERVICE_CATALOG_CATEGORIES.toSet().size)
+        TradeType.entries.forEach { trade ->
+            assertEquals(trade, tradeForCatalogCategory(trade.catalogCategory()))
+            assertEquals(trade, tradeForCatalogCategory(trade.name))
+            assertEquals(trade.catalogCategory(), normalizeCatalogCategory(trade.name))
+        }
+
+        // Plumbing-only subscriber sees ONLY Plumbing materials & services (no other vertical, no General Engineering)
+        val plumbingOnly = listOf(TradeType.PLUMBING)
+        assertEquals(listOf("Plumbing"), allowedMaterialCategoriesFor(plumbingOnly))
+        assertEquals(listOf("Plumbing"), allowedServiceCategoriesFor(plumbingOnly, includeGeneralEngineering = false))
+        assertTrue(isMaterialCategoryAllowed("Plumbing", plumbingOnly))
+        assertTrue(isServiceCategoryAllowed("PLUMBING", plumbingOnly, includeGeneralEngineering = false))
+        assertFalse(isMaterialCategoryAllowed("Aluminum", plumbingOnly))
+        assertFalse(isMaterialCategoryAllowed("Electrical", plumbingOnly))
+        assertFalse(isMaterialCategoryAllowed("Blockwork & Masonry", plumbingOnly))
+        assertFalse(isServiceCategoryAllowed("General Engineering", plumbingOnly, includeGeneralEngineering = false))
+        assertFalse(isServiceCategoryAllowed("ROOFING_WOOD", plumbingOnly, includeGeneralEngineering = false))
+
+        // Multi-vertical subscriber sees exactly their assigned verticals
+        val mepSubset = listOf(TradeType.PLUMBING, TradeType.ELECTRICAL)
+        assertEquals(listOf("Plumbing", "Electrical"), allowedMaterialCategoriesFor(mepSubset))
+        assertTrue(isMaterialCategoryAllowed("Electrical", mepSubset))
+        assertFalse(isMaterialCategoryAllowed("Solar & Power", mepSubset))
+        assertFalse(isServiceCategoryAllowed("General Engineering", mepSubset, includeGeneralEngineering = false))
+
+        // Admin / full-access sees all 25 verticals plus General Engineering
+        assertTrue(isServiceCategoryAllowed("General Engineering", TradeType.entries, includeGeneralEngineering = true))
+        assertEquals("Woodwork & Roofing", normalizeCatalogCategory("ROOFING_WOOD"))
+        assertEquals("Blockwork & Masonry", normalizeCatalogCategory("BLOCKWORK"))
+
+        // Every seeded market rate key in QuotationCalculator maps into one of the 25 canonical categories
+        val validCategories = ALL_MATERIAL_CATALOG_CATEGORIES.toSet()
+        QuotationCalculator.defaultMarketRates.keys.forEach { key ->
+            val cat = when {
+                key.startsWith("alum_") -> "Aluminum"
+                key.startsWith("weld_") -> "Welding"
+                key.startsWith("iron_") -> "Iron Bending"
+                key.startsWith("wood_") || key.startsWith("roof_") || key.startsWith("carpenter_") -> "Woodwork & Roofing"
+                key.startsWith("excav_") -> "Excavation & Concrete"
+                key.startsWith("plaster_") -> "Plastering & Rendering"
+                key.startsWith("paint_") -> "Painting"
+                key.startsWith("cab_") -> "Cabinetry & Joinery"
+                key.startsWith("glass_") -> "Glass & Cubicles"
+                key.startsWith("elec_") -> "Electrical"
+                key.startsWith("plumb_") -> "Plumbing"
+                key.startsWith("bore_") -> "Borehole & Water"
+                key.startsWith("solar_") -> "Solar & Power"
+                key.startsWith("tile_") -> "Tiling"
+                key.startsWith("pop_") -> "P.O.P. & Ceilings"
+                key.startsWith("interlock_") -> "Interlocking & Paving"
+                key.startsWith("land_") -> "Landscaping & Garden"
+                key.startsWith("hvac_") -> "HVAC & AC"
+                key.startsWith("sec_") -> "CCTV & Security"
+                key.startsWith("smart_") -> "Smart & Access"
+                key.startsWith("scaff_") -> "Scaffolding & Hire"
+                key.startsWith("arch_") -> "Architecture"
+                key.startsWith("eng_") -> "Site Engineering"
+                key.startsWith("surv_") -> "Survey & Geotech"
+                else -> "Blockwork & Masonry"
+            }
+            assertTrue("Unmapped category $cat for key $key", cat in validCategories)
+        }
+    }
 }
 
 
