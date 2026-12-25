@@ -2,6 +2,10 @@
 (function () {
     "use strict";
 
+    const MARKET_ALL = "ALL";
+    const MARKET_UNSPECIFIED = "__UNSPECIFIED__";
+    const CAT_ALL = "ALL";
+
     const cfg = window.QUOTE_RIDGE_CONFIG || {};
     const ref = window.QUOTE_RIDGE_DATA || {
         TRADE_VERTICALS: [],
@@ -10,48 +14,61 @@
         STATE_LGAS: {}
     };
 
-    const state = {
-        tab: "providers",
-        providerRole: "PROS",
-        search: "",
+    const route = {
+        view: "home", // home | service-verticals | service-providers | provider-detail | market-states | market-markets | market-categories | market-shops | shop-inventory
+        vertical: "",
+        providerId: "",
         stateName: "",
         lga: "",
-        market: "",
-        category: "",
-        availableOnly: false,
-        negotiableOnly: false,
-        dynamicMarkets: [],
-        lastResults: [],
+        market: MARKET_ALL,
+        category: CAT_ALL,
+        sellerId: ""
+    };
+
+    const filters = {
+        verticalSearch: "",
+        activeVerticalsOnly: false,
+        providerSearch: "",
+        providerRole: "PROS", // PROS | ARTISAN | SITE_ENGINEER
+        providerState: "",
+        providerLga: "",
+        providerMarket: "",
+        stateSearch: "",
+        activeStatesOnly: false,
+        marketSearch: "",
+        categorySearch: "",
+        activeCategoriesOnly: false,
+        shopSearch: "",
+        invSearch: "",
+        invCategory: "",
+        invAvailableOnly: false,
+        invNegotiableOnly: false
+    };
+
+    const data = {
+        loaded: false,
         loading: false,
-        debounceTimer: null
+        error: "",
+        providers: [],
+        pros: [],
+        sellers: [],
+        inventorySellerId: "",
+        inventoryLoading: false,
+        inventoryError: "",
+        inventoryProducts: []
     };
 
     const els = {
+        brandHomeBtn: document.getElementById("brandHomeBtn"),
+        connectionPill: document.getElementById("connectionPill"),
         setupBanner: document.getElementById("setupBanner"),
         errorBanner: document.getElementById("errorBanner"),
-        tabButtons: Array.from(document.querySelectorAll(".tab-btn")),
-        searchInput: document.getElementById("searchInput"),
-        stateSelect: document.getElementById("stateSelect"),
-        lgaSelect: document.getElementById("lgaSelect"),
-        marketInput: document.getElementById("marketInput"),
-        marketSuggestions: document.getElementById("marketSuggestions"),
-        categoryLabel: document.getElementById("categoryLabel"),
-        categorySelect: document.getElementById("categorySelect"),
-        productToggles: document.getElementById("productToggles"),
-        roleSubFilter: document.getElementById("roleSubFilter"),
-        providerRoleSelect: document.getElementById("providerRoleSelect"),
-        availableOnlyCheck: document.getElementById("availableOnlyCheck"),
-        negotiableOnlyCheck: document.getElementById("negotiableOnlyCheck"),
-        clearFiltersBtn: document.getElementById("clearFiltersBtn"),
-        applyFiltersBtn: document.getElementById("applyFiltersBtn"),
-        activeChips: document.getElementById("activeChips"),
-        resultsCount: document.getElementById("resultsCount"),
-        syncIndicator: document.getElementById("syncIndicator"),
-        resultsGrid: document.getElementById("resultsGrid"),
-        emptyState: document.getElementById("emptyState"),
-        emptyTitle: document.getElementById("emptyTitle"),
-        emptyDesc: document.getElementById("emptyDesc"),
-        emptyClearBtn: document.getElementById("emptyClearBtn"),
+        navBar: document.getElementById("navBar"),
+        backBtn: document.getElementById("backBtn"),
+        stepBadge: document.getElementById("stepBadge"),
+        refreshBtn: document.getElementById("refreshBtn"),
+        breadcrumbList: document.getElementById("breadcrumbList"),
+        viewRoot: document.getElementById("viewRoot"),
         detailModal: document.getElementById("detailModal"),
         modalTitle: document.getElementById("modalTitle"),
         modalSubtitle: document.getElementById("modalSubtitle"),
@@ -84,13 +101,18 @@
         });
         if (!res.ok) {
             let msg = "Request failed (" + res.status + ")";
+            let code = "";
             try {
                 const err = await res.json();
                 if (err && err.message) msg = err.message;
+                if (err && err.code) code = String(err.code);
             } catch (_e) {
-                // Keep generic HTTP error
+                // Keep generic error message
             }
-            throw new Error(msg);
+            const error = new Error(msg);
+            error.status = res.status;
+            error.code = code;
+            throw error;
         }
         return res.json();
     }
@@ -106,10 +128,34 @@
         while (node.firstChild) node.removeChild(node.firstChild);
     }
 
+    function makeInteractive(node, handler, ariaLabel) {
+        node.setAttribute("role", "button");
+        node.setAttribute("tabindex", "0");
+        if (ariaLabel) node.setAttribute("aria-label", ariaLabel);
+        node.addEventListener("click", (e) => {
+            if (e.target.closest("a, button, input, select")) return;
+            handler();
+        });
+        node.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handler();
+            }
+        });
+        return node;
+    }
+
     function formatNaira(amount) {
         const num = Number(amount);
         if (!Number.isFinite(num)) return "₦0";
         return "₦" + Math.round(num).toLocaleString("en-NG");
+    }
+
+    function formatDate(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return d.toLocaleDateString("en-NG", { day: "2-digit", month: "short", year: "numeric" });
     }
 
     function formatLocation(stateName, lga, market) {
@@ -126,10 +172,25 @@
             .filter(Boolean);
     }
 
+    function norm(s) {
+        return String(s || "").trim().toLowerCase();
+    }
+
     function tradeLabel(token) {
         const clean = String(token || "").trim().toUpperCase();
         const match = ref.TRADE_VERTICALS.find((t) => t.key === clean);
         return match ? match.label : String(token || "").trim();
+    }
+
+    function initials(text) {
+        const words = String(text || "")
+            .replace(/[^A-Za-z0-9\s]/g, " ")
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean);
+        if (words.length === 0) return "QR";
+        if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+        return (words[0][0] + words[1][0]).toUpperCase();
     }
 
     function roleLabel(role) {
@@ -167,185 +228,21 @@
         return "mailto:" + clean + q;
     }
 
-    function populateStates() {
-        const states = Object.keys(ref.STATE_LGAS || {});
-        clearNode(els.stateSelect);
-        els.stateSelect.appendChild(el("option", "", "All States")).value = "";
-        states.forEach((st) => {
-            const opt = el("option", "", st);
-            opt.value = st;
-            els.stateSelect.appendChild(opt);
-        });
-    }
-
-    function populateLgas(selectedState, keepLga) {
-        const lgas = selectedState ? (ref.STATE_LGAS[selectedState] || []) : [];
-        clearNode(els.lgaSelect);
-        els.lgaSelect.appendChild(el("option", "", selectedState ? "All LGAs in " + selectedState : "Select State or All LGAs")).value = "";
-        lgas.forEach((lgaName) => {
-            const opt = el("option", "", lgaName);
-            opt.value = lgaName;
-            els.lgaSelect.appendChild(opt);
-        });
-        if (keepLga && !lgas.includes(keepLga)) {
-            const extraOpt = el("option", "", keepLga);
-            extraOpt.value = keepLga;
-            els.lgaSelect.appendChild(extraOpt);
-        }
-        els.lgaSelect.value = keepLga || "";
-    }
-
-    function populateMarketSuggestions() {
-        clearNode(els.marketSuggestions);
-        const merged = [];
-        const seen = new Set();
-        state.dynamicMarkets.concat(ref.MARKET_SUGGESTIONS || []).forEach((name) => {
-            const clean = String(name || "").trim();
-            if (!clean) return;
-            const key = clean.toLowerCase();
-            if (seen.has(key)) return;
-            seen.add(key);
-            merged.push(clean);
-        });
-        merged.forEach((name) => {
-            const opt = document.createElement("option");
-            opt.value = name;
-            els.marketSuggestions.appendChild(opt);
-        });
-    }
-
-    function populateCategories() {
-        const prev = state.category;
-        clearNode(els.categorySelect);
-        if (state.tab === "providers") {
-            els.categoryLabel.textContent = "Trade / Vertical";
-            els.categorySelect.appendChild(el("option", "", "All Trades")).value = "";
-            ref.TRADE_VERTICALS.forEach((t) => {
-                const opt = el("option", "", t.label);
-                opt.value = t.key;
-                els.categorySelect.appendChild(opt);
-            });
-            const exists = ref.TRADE_VERTICALS.some((t) => t.key === prev);
-            state.category = exists ? prev : "";
-        } else {
-            els.categoryLabel.textContent = "Product Category";
-            els.categorySelect.appendChild(el("option", "", "All Categories")).value = "";
-            ref.PRODUCT_CATEGORIES.forEach((cat) => {
-                const opt = el("option", "", cat);
-                opt.value = cat;
-                els.categorySelect.appendChild(opt);
-            });
-            const exists = ref.PRODUCT_CATEGORIES.some((c) => c === prev);
-            state.category = exists ? prev : "";
-        }
-        els.categorySelect.value = state.category;
-    }
-
-    function syncTabChrome() {
-        els.tabButtons.forEach((btn) => {
-            const active = btn.dataset.tab === state.tab;
-            btn.classList.toggle("active", active);
-            btn.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        els.productToggles.classList.toggle("hidden", state.tab !== "products");
-        els.roleSubFilter.classList.toggle("hidden", state.tab !== "providers");
-        populateCategories();
-    }
-
-    function readUrlParams() {
-        const params = new URLSearchParams(window.location.search);
-        const tab = params.get("tab");
-        if (tab === "providers" || tab === "sellers" || tab === "products") state.tab = tab;
-        const role = params.get("role");
-        if (role === "PROS" || role === "ARTISAN" || role === "SITE_ENGINEER") state.providerRole = role;
-        state.search = params.get("q") || "";
-        state.stateName = params.get("state") || "";
-        state.lga = params.get("lga") || "";
-        state.market = params.get("market") || "";
-        state.category = params.get("cat") || "";
-        state.availableOnly = params.get("avail") === "1";
-        state.negotiableOnly = params.get("neg") === "1";
-
-        els.searchInput.value = state.search;
-        els.stateSelect.value = state.stateName;
-        populateLgas(state.stateName, state.lga);
-        els.marketInput.value = state.market;
-        els.providerRoleSelect.value = state.providerRole;
-        els.availableOnlyCheck.checked = state.availableOnly;
-        els.negotiableOnlyCheck.checked = state.negotiableOnly;
-        syncTabChrome();
-    }
-
-    function writeUrlParams() {
-        const params = new URLSearchParams();
-        if (state.tab !== "providers") params.set("tab", state.tab);
-        if (state.tab === "providers" && state.providerRole !== "PROS") params.set("role", state.providerRole);
-        if (state.search) params.set("q", state.search);
-        if (state.stateName) params.set("state", state.stateName);
-        if (state.lga) params.set("lga", state.lga);
-        if (state.market) params.set("market", state.market);
-        if (state.category) params.set("cat", state.category);
-        if (state.tab === "products" && state.availableOnly) params.set("avail", "1");
-        if (state.tab === "products" && state.negotiableOnly) params.set("neg", "1");
-        const qs = params.toString();
-        const nextUrl = qs ? window.location.pathname + "?" + qs : window.location.pathname;
-        window.history.replaceState(null, "", nextUrl);
-    }
-
-    function renderActiveChips() {
-        clearNode(els.activeChips);
-        const items = [];
-        if (state.stateName) items.push({ label: "State: " + state.stateName, clear: () => { state.stateName = ""; state.lga = ""; els.stateSelect.value = ""; populateLgas("", ""); } });
-        if (state.lga) items.push({ label: "LGA: " + state.lga, clear: () => { state.lga = ""; els.lgaSelect.value = ""; } });
-        if (state.market) items.push({ label: "Market/Plaza: " + state.market, clear: () => { state.market = ""; els.marketInput.value = ""; } });
-        if (state.category) items.push({ label: (state.tab === "providers" ? "Trade: " + tradeLabel(state.category) : "Category: " + state.category), clear: () => { state.category = ""; els.categorySelect.value = ""; } });
-        if (state.search) items.push({ label: "Search: \"" + state.search + "\"", clear: () => { state.search = ""; els.searchInput.value = ""; } });
-        if (state.tab === "products" && state.availableOnly) items.push({ label: "In Stock Only", clear: () => { state.availableOnly = false; els.availableOnlyCheck.checked = false; } });
-        if (state.tab === "products" && state.negotiableOnly) items.push({ label: "Negotiable Only", clear: () => { state.negotiableOnly = false; els.negotiableOnlyCheck.checked = false; } });
-
-        items.forEach((it) => {
-            const chip = el("span", "chip", it.label);
-            const btn = el("button", "", "×");
-            btn.type = "button";
-            btn.setAttribute("aria-label", "Remove filter " + it.label);
-            btn.addEventListener("click", () => {
-                it.clear();
-                loadDirectory();
-            });
-            chip.appendChild(btn);
-            els.activeChips.appendChild(chip);
-        });
-    }
-
-    async function refreshDynamicLocations() {
-        if (!isConfigured()) return;
-        try {
-            const rows = await callRpc("public_directory_locations", {
-                p_state: state.stateName || null,
-                p_lga: state.lga || null
-            });
-            if (Array.isArray(rows)) {
-                state.dynamicMarkets = rows
-                    .map((r) => r && r.market_or_plaza ? String(r.market_or_plaza).trim() : "")
-                    .filter(Boolean);
-                populateMarketSuggestions();
-            }
-        } catch (_e) {
-            // Non-blocking: static suggestions remain available
-        }
-    }
-
-    function appendActionButtons(container, primaryPhone, extraPhones, email, labelPrefix) {
+    function appendActionButtons(container, primaryPhone, extraPhones, email, labelPrefix, stopProp) {
+        const stop = (link) => {
+            if (stopProp) link.addEventListener("click", (e) => e.stopPropagation());
+            return link;
+        };
         const phone = extractFirstPhone(primaryPhone, extraPhones);
         const telHref = toTelHref(phone);
         if (telHref) {
-            const callLink = el("a", "btn btn-primary", "Call");
+            const callLink = stop(el("a", "btn btn-primary", "Call"));
             callLink.href = telHref;
             container.appendChild(callLink);
         }
         const waHref = toWhatsAppHref(phone, "Hello, I found " + labelPrefix + " on Quote Ridge Directory.");
         if (waHref) {
-            const waLink = el("a", "btn btn-whatsapp", "WhatsApp");
+            const waLink = stop(el("a", "btn btn-whatsapp", "WhatsApp"));
             waLink.href = waHref;
             waLink.target = "_blank";
             waLink.rel = "noopener noreferrer";
@@ -353,223 +250,1596 @@
         }
         const mailHref = toMailHref(email, "Inquiry via Quote Ridge Directory - " + labelPrefix);
         if (mailHref) {
-            const mailLink = el("a", "btn", "Email");
+            const mailLink = stop(el("a", "btn", "Email"));
             mailLink.href = mailHref;
             container.appendChild(mailLink);
         }
     }
 
-    function renderProviderCard(p) {
-        const card = el("article", "card");
-        const head = el("div", "card-head");
-        const titleWrap = el("div");
-        titleWrap.appendChild(el("h3", "card-title", p.business_name || p.full_name || "Listing"));
-        const subText = p.role === "SELLER"
-            ? (p.attendant_name ? "Attendant: " + p.attendant_name : (p.full_name || ""))
-            : (p.full_name || "");
-        if (subText) titleWrap.appendChild(el("p", "card-subtitle", subText));
-        head.appendChild(titleWrap);
-        head.appendChild(el("span", p.role === "SELLER" ? "chip brass" : "chip", roleLabel(p.role)));
-        card.appendChild(head);
-
-        if (p.shop_number) {
-            const line = el("p", "meta-line");
-            line.appendChild(el("strong", "", "Shop #: "));
-            line.appendChild(document.createTextNode(p.shop_number));
-            card.appendChild(line);
-        }
-
-        const loc = formatLocation(p.state, p.lga, p.market_or_plaza);
-        if (loc) {
-            const line = el("p", "meta-line");
-            line.appendChild(el("strong", "", "Location: "));
-            line.appendChild(document.createTextNode(loc));
-            card.appendChild(line);
-        }
-
-        if (p.business_address) {
-            card.appendChild(el("p", "meta-line", p.business_address));
-        }
-
-        if (p.role === "SELLER") {
-            const countLine = el("p", "meta-line");
-            countLine.appendChild(el("strong", "", "Products: "));
-            countLine.appendChild(document.createTextNode((p.available_product_count || 0) + " in stock / " + (p.product_count || 0) + " listed"));
-            card.appendChild(countLine);
-        }
-
-        const tagRow = el("div", "tag-row");
-        const tags = p.role === "SELLER"
-            ? parseCsv(p.product_categories)
-            : parseCsv(p.allowed_verticals).map(tradeLabel);
-        tags.slice(0, 5).forEach((t) => tagRow.appendChild(el("span", "chip neutral", t)));
-        if (tags.length > 5) tagRow.appendChild(el("span", "chip neutral", "+" + (tags.length - 5) + " more"));
-        if (tagRow.childNodes.length > 0) card.appendChild(tagRow);
-
-        const actions = el("div", "card-actions");
-        const detailBtn = el("button", "btn", "Details");
-        detailBtn.type = "button";
-        detailBtn.addEventListener("click", () => openProviderModal(p));
-        actions.appendChild(detailBtn);
-        appendActionButtons(actions, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your listing");
-        card.appendChild(actions);
-
-        return card;
+    function marketDisplayLabel(marketVal) {
+        if (!marketVal || marketVal === MARKET_ALL) return "All Markets & Plazas";
+        if (marketVal === MARKET_UNSPECIFIED) return "General / Unspecified Area";
+        return marketVal;
     }
 
-    function renderProductCard(prod) {
-        const card = el("article", "card");
-        const head = el("div", "card-head");
-        const titleWrap = el("div");
-        titleWrap.appendChild(el("h3", "card-title", prod.name || "Product"));
-        const shopBits = [prod.seller_business_name, prod.shop_number ? "Shop " + prod.shop_number : ""].filter(Boolean).join(" • ");
-        if (shopBits) titleWrap.appendChild(el("p", "card-subtitle", shopBits));
-        head.appendChild(titleWrap);
-        head.appendChild(el("span", prod.is_available ? "chip" : "chip danger", prod.is_available ? "In Stock (" + (prod.stock_quantity || 0) + ")" : "Out of Stock"));
-        card.appendChild(head);
+    function categoryDisplayLabel(catVal) {
+        if (!catVal || catVal === CAT_ALL) return "All Categories";
+        return catVal;
+    }
 
-        const priceRow = el("div", "tag-row");
-        priceRow.style.alignItems = "center";
-        priceRow.appendChild(el("span", "price-tag", formatNaira(prod.price_ngn) + " / " + (prod.unit_label || "unit")));
-        priceRow.appendChild(el("span", prod.is_negotiable ? "chip brass" : "chip neutral", prod.is_negotiable ? "Negotiable" : "Fixed Price"));
-        card.appendChild(priceRow);
+    function allNigeriaStates() {
+        const list = Object.keys(ref.STATE_LGAS || {});
+        const seen = new Set(list.map(norm));
+        data.sellers.forEach((s) => {
+            const st = String(s.state || "").trim();
+            if (st && !seen.has(norm(st))) {
+                seen.add(norm(st));
+                list.push(st);
+            }
+        });
+        return list;
+    }
 
-        const metaTags = el("div", "tag-row");
-        if (prod.category) metaTags.appendChild(el("span", "chip neutral", prod.category));
-        if (prod.brand_or_spec) metaTags.appendChild(el("span", "chip neutral", prod.brand_or_spec));
-        if ((prod.min_order_quantity || 1) > 1) metaTags.appendChild(el("span", "chip neutral", "Min Order: " + prod.min_order_quantity));
-        if (metaTags.childNodes.length > 0) card.appendChild(metaTags);
+    function lgasForState(stateName) {
+        const base = stateName ? (ref.STATE_LGAS[stateName] || []).slice() : [];
+        const seen = new Set(base.map(norm));
+        data.providers.forEach((p) => {
+            if (norm(p.state) === norm(stateName)) {
+                const l = String(p.lga || "").trim();
+                if (l && !seen.has(norm(l))) {
+                    seen.add(norm(l));
+                    base.push(l);
+                }
+            }
+        });
+        return base;
+    }
 
-        const loc = formatLocation(prod.state, prod.lga, prod.market_or_plaza);
-        if (loc) {
-            const line = el("p", "meta-line");
-            line.appendChild(el("strong", "", "Location: "));
-            line.appendChild(document.createTextNode(loc));
-            card.appendChild(line);
+    function sellerMatchesMarketScope(seller, stateName, lga, marketVal) {
+        if (stateName && norm(seller.state) !== norm(stateName)) return false;
+        if (lga && norm(seller.lga) !== norm(lga)) return false;
+        if (marketVal === MARKET_UNSPECIFIED) {
+            return !String(seller.market_or_plaza || "").trim();
+        }
+        if (marketVal && marketVal !== MARKET_ALL) {
+            return norm(seller.market_or_plaza) === norm(marketVal);
+        }
+        return true;
+    }
+
+    function sellerHasCategory(seller, category) {
+        if (!category || category === CAT_ALL) return true;
+        const cats = parseCsv(seller.product_categories);
+        return cats.some((c) => norm(c) === norm(category));
+    }
+
+    function proHasVertical(provider, verticalKey) {
+        if (!verticalKey) return true;
+        const list = parseCsv(provider.allowed_verticals).map((v) => v.toUpperCase());
+        return list.includes(verticalKey.toUpperCase());
+    }
+
+    function sellerCategoriesUniverse(scopedSellers) {
+        const list = (ref.PRODUCT_CATEGORIES || []).slice();
+        const seen = new Set(list.map(norm));
+        scopedSellers.forEach((s) => {
+            parseCsv(s.product_categories).forEach((cat) => {
+                if (cat && !seen.has(norm(cat))) {
+                    seen.add(norm(cat));
+                    list.push(cat);
+                }
+            });
+        });
+        return list;
+    }
+
+    function updateConnectionPill() {
+        els.connectionPill.classList.remove("live", "warn");
+        if (!isConfigured()) {
+            els.connectionPill.textContent = "Setup Required";
+            els.connectionPill.classList.add("warn");
+            els.setupBanner.hidden = false;
+            return;
+        }
+        els.setupBanner.hidden = true;
+        if (data.loading) {
+            els.connectionPill.textContent = "Syncing…";
+        } else if (data.error) {
+            els.connectionPill.textContent = "Connection Error";
+            els.connectionPill.classList.add("warn");
+        } else {
+            els.connectionPill.textContent = "Live Directory";
+            els.connectionPill.classList.add("live");
+        }
+    }
+
+    async function loadAllProviders() {
+        if (!isConfigured()) {
+            data.loaded = true;
+            data.error = "";
+            data.providers = [];
+            data.pros = [];
+            data.sellers = [];
+            updateConnectionPill();
+            render();
+            return;
+        }
+        data.loading = true;
+        data.error = "";
+        els.errorBanner.hidden = true;
+        updateConnectionPill();
+        try {
+            const rows = await callRpc("public_directory_providers", {
+                p_role: null,
+                p_state: null,
+                p_lga: null,
+                p_market_or_plaza: null,
+                p_category: null,
+                p_search: null
+            });
+            const list = Array.isArray(rows) ? rows : [];
+            data.providers = list;
+            data.pros = list.filter((r) => r.role !== "SELLER");
+            data.sellers = list.filter((r) => r.role === "SELLER");
+            data.loaded = true;
+        } catch (err) {
+            data.error = err && err.message ? err.message : "Unable to load live directory.";
+            els.errorBanner.textContent = "Could not load live directory: " + data.error;
+            els.errorBanner.hidden = false;
+        } finally {
+            data.loading = false;
+            updateConnectionPill();
+            render();
+        }
+    }
+
+    async function loadShopInventory(sellerId) {
+        if (!sellerId) return;
+        data.inventorySellerId = sellerId;
+        data.inventoryError = "";
+        if (!isConfigured()) {
+            data.inventoryProducts = [];
+            data.inventoryLoading = false;
+            if (route.view === "shop-inventory") render();
+            return;
+        }
+        data.inventoryLoading = true;
+        data.inventoryProducts = [];
+        if (route.view === "shop-inventory") render();
+        try {
+            let rows;
+            try {
+                rows = await callRpc("public_directory_products", {
+                    p_state: null,
+                    p_lga: null,
+                    p_market_or_plaza: null,
+                    p_category: null,
+                    p_available_only: false,
+                    p_negotiable_only: false,
+                    p_search: null,
+                    p_seller_user_id: sellerId
+                });
+            } catch (err) {
+                const msg = String((err && err.message) || "").toLowerCase();
+                if ((err && err.status === 404) || (err && err.code === "PGRST202") || msg.includes("could not find the function")) {
+                    // Fallback for older 7-param Supabase schema deployments
+                    const allRows = await callRpc("public_directory_products", {
+                        p_state: null,
+                        p_lga: null,
+                        p_market_or_plaza: null,
+                        p_category: null,
+                        p_available_only: false,
+                        p_negotiable_only: false,
+                        p_search: null
+                    });
+                    rows = Array.isArray(allRows)
+                        ? allRows.filter((item) => String(item.seller_user_id) === String(sellerId))
+                        : [];
+                } else {
+                    throw err;
+                }
+            }
+            if (data.inventorySellerId === sellerId) {
+                data.inventoryProducts = Array.isArray(rows) ? rows : [];
+            }
+        } catch (err) {
+            if (data.inventorySellerId === sellerId) {
+                data.inventoryError = err && err.message ? err.message : "Could not load shop inventory.";
+            }
+        } finally {
+            if (data.inventorySellerId === sellerId) {
+                data.inventoryLoading = false;
+                if (route.view === "shop-inventory") render();
+            }
+        }
+    }
+
+    function navigate(nextPatch, options) {
+        const opts = options || {};
+        Object.assign(route, nextPatch);
+        if (opts.clearModal !== false) closeModal();
+        syncUrl(opts.replace ? "replace" : "push");
+        if (route.view === "shop-inventory" && route.sellerId) {
+            loadShopInventory(route.sellerId);
+        }
+        render();
+        if (opts.scrollTop !== false) {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }
+
+    function goBack() {
+        switch (route.view) {
+            case "provider-detail":
+                if (route.vertical) {
+                    navigate({ view: "service-providers", providerId: "" });
+                } else {
+                    navigate({ view: "service-verticals", providerId: "" });
+                }
+                break;
+            case "service-providers":
+                navigate({ view: "service-verticals", vertical: "", providerId: "" });
+                break;
+            case "service-verticals":
+                navigate({ view: "home", vertical: "", providerId: "" });
+                break;
+            case "shop-inventory":
+                navigate({ view: "market-shops", sellerId: "" });
+                break;
+            case "market-shops":
+                navigate({ view: "market-categories", sellerId: "" });
+                break;
+            case "market-categories":
+                navigate({ view: "market-markets", category: CAT_ALL, sellerId: "" });
+                break;
+            case "market-markets":
+                navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
+                break;
+            case "market-states":
+            default:
+                navigate({ view: "home", stateName: "", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
+                break;
+        }
+    }
+
+    function syncUrl(mode) {
+        const params = new URLSearchParams();
+        if (route.view !== "home") params.set("view", route.view);
+        if (route.vertical) params.set("vertical", route.vertical);
+        if (route.providerId) params.set("provider", route.providerId);
+        if (route.stateName) params.set("state", route.stateName);
+        if (route.lga) params.set("lga", route.lga);
+        if (route.market && route.market !== MARKET_ALL) params.set("market", route.market);
+        if (route.category && route.category !== CAT_ALL) params.set("cat", route.category);
+        if (route.sellerId) params.set("seller", route.sellerId);
+        const qs = params.toString();
+        const url = qs ? window.location.pathname + "?" + qs : window.location.pathname;
+        if (mode === "replace") {
+            window.history.replaceState(null, "", url);
+        } else {
+            window.history.pushState(null, "", url);
+        }
+    }
+
+    function readUrlState() {
+        const params = new URLSearchParams(window.location.search);
+        const validViews = new Set([
+            "home", "service-verticals", "service-providers", "provider-detail",
+            "market-states", "market-markets", "market-categories", "market-shops", "shop-inventory"
+        ]);
+        const v = params.get("view") || "home";
+        route.view = validViews.has(v) ? v : "home";
+        route.vertical = params.get("vertical") || "";
+        route.providerId = params.get("provider") || "";
+        route.stateName = params.get("state") || "";
+        route.lga = params.get("lga") || "";
+        route.market = params.get("market") || MARKET_ALL;
+        route.category = params.get("cat") || CAT_ALL;
+        route.sellerId = params.get("seller") || "";
+
+        // Keep legacy URL params working seamlessly
+        if (route.view === "home") {
+            const legacyTab = params.get("tab");
+            if (legacyTab === "providers") route.view = "service-verticals";
+            if (legacyTab === "sellers" || legacyTab === "products") {
+                route.view = route.stateName ? "market-markets" : "market-states";
+            }
+        }
+    }
+
+    function renderNavChrome() {
+        if (route.view === "home") {
+            els.navBar.hidden = true;
+            return;
+        }
+        els.navBar.hidden = false;
+        clearNode(els.breadcrumbList);
+
+        const crumbs = [{ label: "Home", action: () => navigate({ view: "home" }) }];
+        let stepLabel = "";
+
+        if (route.view === "service-verticals") {
+            stepLabel = "Service Place • Step 1 of 3";
+            crumbs.push({ label: "Service Place" });
+        } else if (route.view === "service-providers") {
+            stepLabel = "Service Place • Step 2 of 3";
+            crumbs.push({ label: "Service Place", action: () => navigate({ view: "service-verticals", vertical: "" }) });
+            crumbs.push({ label: tradeLabel(route.vertical) });
+        } else if (route.view === "provider-detail") {
+            stepLabel = "Service Place • Step 3 of 3";
+            const pro = data.pros.find((p) => String(p.id) === String(route.providerId));
+            crumbs.push({ label: "Service Place", action: () => navigate({ view: "service-verticals", vertical: "", providerId: "" }) });
+            if (route.vertical) {
+                crumbs.push({ label: tradeLabel(route.vertical), action: () => navigate({ view: "service-providers", providerId: "" }) });
+            }
+            crumbs.push({ label: pro ? (pro.business_name || pro.full_name) : "Provider Details" });
+        } else if (route.view === "market-states") {
+            stepLabel = "Market Place • Step 1 of 5";
+            crumbs.push({ label: "Market Place" });
+        } else if (route.view === "market-markets") {
+            stepLabel = "Market Place • Step 2 of 5";
+            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
+            crumbs.push({ label: route.stateName || "State" });
+        } else if (route.view === "market-categories") {
+            stepLabel = "Market Place • Step 3 of 5";
+            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
+            crumbs.push({ label: route.stateName || "State", action: () => navigate({ view: "market-markets", category: CAT_ALL }) });
+            crumbs.push({ label: marketDisplayLabel(route.market) });
+        } else if (route.view === "market-shops") {
+            stepLabel = "Market Place • Step 4 of 5";
+            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
+            crumbs.push({ label: route.stateName || "State", action: () => navigate({ view: "market-markets", category: CAT_ALL }) });
+            crumbs.push({ label: marketDisplayLabel(route.market), action: () => navigate({ view: "market-categories" }) });
+            crumbs.push({ label: categoryDisplayLabel(route.category) });
+        } else if (route.view === "shop-inventory") {
+            stepLabel = "Market Place • Step 5 of 5";
+            const seller = data.sellers.find((s) => String(s.id) === String(route.sellerId));
+            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }) });
+            if (route.stateName) {
+                crumbs.push({ label: route.stateName, action: () => navigate({ view: "market-markets", category: CAT_ALL, sellerId: "" }) });
+                crumbs.push({ label: marketDisplayLabel(route.market), action: () => navigate({ view: "market-categories", sellerId: "" }) });
+                crumbs.push({ label: categoryDisplayLabel(route.category), action: () => navigate({ view: "market-shops", sellerId: "" }) });
+            }
+            crumbs.push({ label: seller ? (seller.business_name || seller.full_name) : "Shop Inventory" });
         }
 
-        if (prod.description) {
-            card.appendChild(el("p", "meta-line", prod.description));
-        }
+        els.stepBadge.textContent = stepLabel;
+        crumbs.forEach((c, idx) => {
+            const li = el("li");
+            if (idx === crumbs.length - 1 || !c.action) {
+                li.appendChild(el("span", "crumb-current", c.label));
+            } else {
+                const btn = el("button", "crumb-btn", c.label);
+                btn.type = "button";
+                btn.addEventListener("click", c.action);
+                li.appendChild(btn);
+            }
+            els.breadcrumbList.appendChild(li);
+        });
+    }
 
-        const actions = el("div", "card-actions");
-        const detailBtn = el("button", "btn", "Shop & Details");
-        detailBtn.type = "button";
-        detailBtn.addEventListener("click", () => openProductModal(prod));
-        actions.appendChild(detailBtn);
-        appendActionButtons(
-            actions,
-            prod.business_phone,
-            prod.contact_numbers,
-            prod.contact_email,
-            (prod.name || "product") + " at " + (prod.seller_business_name || "your shop")
+    function viewHeader(title, subtitle) {
+        const wrap = el("div", "view-header");
+        wrap.appendChild(el("h1", "view-title", title));
+        if (subtitle) wrap.appendChild(el("p", "view-subtitle", subtitle));
+        return wrap;
+    }
+
+    // ------------------------------------------------------------------
+    // VIEW: HOME (Two Entry Cards — Service Place & Market Place)
+    // ------------------------------------------------------------------
+    function renderHome() {
+        const intro = el("div", "landing-intro");
+        intro.appendChild(el("span", "landing-eyebrow", "Nigeria Construction & Materials Directory"));
+        intro.appendChild(el("h1", "landing-title", "Where would you like to go?"));
+        intro.appendChild(el("p", "landing-desc", "Pick Service Place to hire Artisans and Site Engineers by trade, or Market Place to locate shops and check live building material prices step by step."));
+        els.viewRoot.appendChild(intro);
+
+        const grid = el("div", "portal-grid");
+
+        const activeVerticalCount = ref.TRADE_VERTICALS.filter((t) =>
+            data.pros.some((p) => proHasVertical(p, t.key))
+        ).length;
+        const activeStateSet = new Set(data.sellers.map((s) => norm(s.state)).filter(Boolean));
+        const totalListedProducts = data.sellers.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
+
+        // Card 1: Service Place
+        const serviceCard = el("article", "portal-card service");
+        serviceCard.appendChild(el("div", "portal-icon", "SP"));
+        serviceCard.appendChild(el("h2", "", "Service Place"));
+        serviceCard.appendChild(el("p", "", "Find skilled Artisans and Site Engineers organized by trade vertical. Pick a vertical card to see every provider, then tap any provider for full contact & location details."));
+        const sSteps = el("div", "portal-steps");
+        ["1. Vertical Card", "2. Providers", "3. Full Details"].forEach((lbl) => sSteps.appendChild(el("span", "chip", lbl)));
+        serviceCard.appendChild(sSteps);
+        const sMeta = el("div", "portal-meta");
+        sMeta.appendChild(
+            el("span", "chip neutral", isConfigured()
+                ? data.pros.length + " provider" + (data.pros.length === 1 ? "" : "s") + " • " + activeVerticalCount + " active vertical" + (activeVerticalCount === 1 ? "" : "s")
+                : ref.TRADE_VERTICALS.length + " trade verticals")
         );
-        card.appendChild(actions);
+        sMeta.appendChild(el("span", "portal-cta", "Explore Service Place →"));
+        serviceCard.appendChild(sMeta);
+        makeInteractive(serviceCard, () => navigate({ view: "service-verticals", vertical: "", providerId: "" }), "Open Service Place");
+        grid.appendChild(serviceCard);
 
-        return card;
+        // Card 2: Market Place
+        const marketCard = el("article", "portal-card market");
+        marketCard.appendChild(el("div", "portal-icon", "MP"));
+        marketCard.appendChild(el("h2", "", "Market Place"));
+        marketCard.appendChild(el("p", "", "Browse building material sellers across Nigeria. Choose your State, filter by LGA and Market or Plaza, select a category, open a shop card, and view its full inventory & negotiable prices."));
+        const mSteps = el("div", "portal-steps");
+        ["1. State", "2. LGA & Market", "3. Category", "4. Shops", "5. Inventory"].forEach((lbl) => mSteps.appendChild(el("span", "chip brass", lbl)));
+        marketCard.appendChild(mSteps);
+        const mMeta = el("div", "portal-meta");
+        mMeta.appendChild(
+            el("span", "chip neutral", isConfigured()
+                ? data.sellers.length + " shop" + (data.sellers.length === 1 ? "" : "s") + " • " + totalListedProducts + " items • " + activeStateSet.size + " state" + (activeStateSet.size === 1 ? "" : "s")
+                : allNigeriaStates().length + " States & FCT")
+        );
+        mMeta.appendChild(el("span", "portal-cta", "Explore Market Place →"));
+        marketCard.appendChild(mMeta);
+        makeInteractive(marketCard, () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }), "Open Market Place");
+        grid.appendChild(marketCard);
+
+        els.viewRoot.appendChild(grid);
     }
 
-    function openModal(title, subtitle, sections) {
-        els.modalTitle.textContent = title || "";
-        els.modalSubtitle.textContent = subtitle || "";
-        clearNode(els.modalBody);
-        sections.forEach((sec) => els.modalBody.appendChild(sec));
-        els.detailModal.hidden = false;
+    // ------------------------------------------------------------------
+    // SERVICE PLACE — STEP 1: VERTICAL CARDS
+    // ------------------------------------------------------------------
+    function renderServiceVerticals() {
+        els.viewRoot.appendChild(
+            viewHeader(
+                "Service Place — Choose a Vertical",
+                "Tap any trade vertical card below to see all registered Artisans and Site Engineers offering that service."
+            )
+        );
+
+        const panel = el("section", "filter-panel");
+        const row = el("div", "filter-bar-row");
+        const searchField = el("div", "field");
+        searchField.style.flex = "1";
+        searchField.style.minWidth = "220px";
+        searchField.appendChild(el("label", "", "Find Vertical"));
+        const searchInput = el("input");
+        searchInput.type = "search";
+        searchInput.placeholder = "e.g. Plumbing, Electrical, Solar, Architecture…";
+        searchInput.value = filters.verticalSearch;
+        searchField.appendChild(searchInput);
+        row.appendChild(searchField);
+
+        const checkWrap = el("label", "check-label");
+        checkWrap.style.marginTop = "18px";
+        const activeCheck = el("input");
+        activeCheck.type = "checkbox";
+        activeCheck.checked = filters.activeVerticalsOnly;
+        checkWrap.appendChild(activeCheck);
+        checkWrap.appendChild(el("span", "", "Active verticals only"));
+        row.appendChild(checkWrap);
+        panel.appendChild(row);
+        els.viewRoot.appendChild(panel);
+
+        const gridContainer = el("div", "choice-grid dense");
+        const statusBar = el("div", "status-bar");
+        const countSpan = el("span");
+        statusBar.appendChild(countSpan);
+        els.viewRoot.appendChild(statusBar);
+        els.viewRoot.appendChild(gridContainer);
+
+        function paintVerticals() {
+            clearNode(gridContainer);
+            const q = norm(filters.verticalSearch);
+            const items = ref.TRADE_VERTICALS.map((t) => {
+                const matched = data.pros.filter((p) => proHasVertical(p, t.key));
+                const artisanCount = matched.filter((p) => p.role !== "SITE_ENGINEER").length;
+                const engineerCount = matched.filter((p) => p.role === "SITE_ENGINEER").length;
+                return { ...t, total: matched.length, artisanCount, engineerCount };
+            })
+                .filter((t) => !q || norm(t.label).includes(q) || norm(t.key).includes(q))
+                .filter((t) => !filters.activeVerticalsOnly || t.total > 0)
+                .sort((a, b) => (b.total - a.total) || a.label.localeCompare(b.label));
+
+            countSpan.textContent = items.length + " vertical" + (items.length === 1 ? "" : "s") + " shown";
+            if (items.length === 0) {
+                const empty = el("div", "empty-state");
+                empty.style.gridColumn = "1 / -1";
+                empty.appendChild(el("h3", "", "No matching verticals"));
+                empty.appendChild(el("p", "", "Try clearing your vertical search or turn off 'Active verticals only'."));
+                gridContainer.appendChild(empty);
+                return;
+            }
+
+            items.forEach((v) => {
+                const card = el("article", "choice-card" + (v.total === 0 && isConfigured() ? " muted-card" : ""));
+                const top = el("div", "choice-top");
+                top.appendChild(el("div", "choice-icon", initials(v.label)));
+                top.appendChild(el("span", v.total > 0 ? "chip" : "chip neutral", v.total + (v.total === 1 ? " provider" : " providers")));
+                card.appendChild(top);
+                card.appendChild(el("h3", "choice-title", v.label));
+                const sub = v.total > 0
+                    ? v.artisanCount + " Artisan" + (v.artisanCount === 1 ? "" : "s") + " • " + v.engineerCount + " Engineer" + (v.engineerCount === 1 ? "" : "s")
+                    : (isConfigured() ? "No active providers yet" : "Connect Supabase to view counts");
+                card.appendChild(el("p", "choice-subtitle", sub));
+                const foot = el("div", "choice-foot");
+                foot.appendChild(el("span", "choice-arrow", "View providers →"));
+                card.appendChild(foot);
+                makeInteractive(card, () => {
+                    filters.providerSearch = "";
+                    navigate({ view: "service-providers", vertical: v.key, providerId: "" });
+                }, "Browse " + v.label + " providers");
+                gridContainer.appendChild(card);
+            });
+        }
+
+        searchInput.addEventListener("input", () => {
+            filters.verticalSearch = searchInput.value;
+            paintVerticals();
+        });
+        activeCheck.addEventListener("change", () => {
+            filters.activeVerticalsOnly = activeCheck.checked;
+            paintVerticals();
+        });
+        paintVerticals();
     }
 
-    function closeModal() {
-        els.detailModal.hidden = true;
-    }
+    // ------------------------------------------------------------------
+    // SERVICE PLACE — STEP 2: PROVIDERS IN SELECTED VERTICAL
+    // ------------------------------------------------------------------
+    function renderServiceProviders() {
+        const vLabel = tradeLabel(route.vertical);
+        els.viewRoot.appendChild(
+            viewHeader(
+                vLabel + " — Service Providers",
+                "Compare Artisans and Site Engineers in " + vLabel + ". Tap any card to open their full details and contact info."
+            )
+        );
 
-    function openProviderModal(p) {
-        const infoSec = el("div", "modal-section");
-        const pairs = [
-            ["Role", roleLabel(p.role)],
-            ["Owner / Full Name", p.full_name],
-            ["Sales Attendant", p.attendant_name],
-            ["Shop / Suite #", p.shop_number],
-            ["Location", formatLocation(p.state, p.lga, p.market_or_plaza)],
-            ["Address", p.business_address],
-            ["Primary Phone", p.business_phone],
-            ["Extra Numbers", p.contact_numbers],
-            ["Email", p.contact_email]
-        ];
-        pairs.forEach(([k, v]) => {
-            if (!v) return;
-            const row = el("p", "meta-line");
-            row.appendChild(el("strong", "", k + ": "));
-            row.appendChild(document.createTextNode(v));
-            infoSec.appendChild(row);
+        const panel = el("section", "filter-panel");
+        const grid = el("div", "filter-grid cols-4");
+
+        const sField = el("div", "field");
+        sField.appendChild(el("label", "", "Search Provider"));
+        const sInput = el("input");
+        sInput.type = "search";
+        sInput.placeholder = "Business, name, phone, address…";
+        sInput.value = filters.providerSearch;
+        sField.appendChild(sInput);
+        grid.appendChild(sField);
+
+        const rField = el("div", "field");
+        rField.appendChild(el("label", "", "Role"));
+        const rSelect = el("select");
+        [
+            ["PROS", "All (Artisans & Engineers)"],
+            ["ARTISAN", "Artisans Only"],
+            ["SITE_ENGINEER", "Site Engineers Only"]
+        ].forEach(([val, lbl]) => {
+            const opt = el("option", "", lbl);
+            opt.value = val;
+            rSelect.appendChild(opt);
+        });
+        rSelect.value = filters.providerRole;
+        rField.appendChild(rSelect);
+        grid.appendChild(rField);
+
+        const stField = el("div", "field");
+        stField.appendChild(el("label", "", "State"));
+        const stSelect = el("select");
+        stSelect.appendChild(el("option", "", "All States")).value = "";
+        allNigeriaStates().forEach((st) => {
+            const opt = el("option", "", st);
+            opt.value = st;
+            stSelect.appendChild(opt);
+        });
+        stSelect.value = filters.providerState;
+        stField.appendChild(stSelect);
+        grid.appendChild(stField);
+
+        const lgaField = el("div", "field");
+        lgaField.appendChild(el("label", "", "LGA / Area Council"));
+        const lgaSelect = el("select");
+        lgaField.appendChild(lgaSelect);
+        grid.appendChild(lgaField);
+        panel.appendChild(grid);
+
+        function refillProviderLgas() {
+            clearNode(lgaSelect);
+            lgaSelect.appendChild(el("option", "", filters.providerState ? "All LGAs in " + filters.providerState : "All LGAs")).value = "";
+            if (filters.providerState) {
+                lgasForState(filters.providerState).forEach((l) => {
+                    const opt = el("option", "", l);
+                    opt.value = l;
+                    lgaSelect.appendChild(opt);
+                });
+            }
+            lgaSelect.value = filters.providerLga;
+        }
+        refillProviderLgas();
+
+        const bar = el("div", "filter-bar-row");
+        const mktField = el("div", "field");
+        mktField.style.minWidth = "220px";
+        mktField.style.flex = "1";
+        mktField.appendChild(el("label", "", "Area / Market / Plaza"));
+        const mktInput = el("input");
+        mktInput.type = "text";
+        mktInput.placeholder = "Optional area, junction, or plaza filter";
+        mktInput.value = filters.providerMarket;
+        mktField.appendChild(mktInput);
+        bar.appendChild(mktField);
+
+        const clearBtn = el("button", "btn", "Clear Filters");
+        clearBtn.type = "button";
+        clearBtn.style.marginTop = "18px";
+        bar.appendChild(clearBtn);
+        panel.appendChild(bar);
+        els.viewRoot.appendChild(panel);
+
+        const statusBar = el("div", "status-bar");
+        const countSpan = el("span");
+        statusBar.appendChild(countSpan);
+        els.viewRoot.appendChild(statusBar);
+
+        const results = el("div", "results-grid");
+        els.viewRoot.appendChild(results);
+
+        function paintProviders() {
+            clearNode(results);
+            const q = norm(filters.providerSearch);
+            const mQ = norm(filters.providerMarket);
+            const list = data.pros
+                .filter((p) => proHasVertical(p, route.vertical))
+                .filter((p) => filters.providerRole === "PROS" || p.role === filters.providerRole)
+                .filter((p) => !filters.providerState || norm(p.state) === norm(filters.providerState))
+                .filter((p) => !filters.providerLga || norm(p.lga) === norm(filters.providerLga))
+                .filter((p) => !mQ || norm(p.market_or_plaza).includes(mQ) || norm(p.business_address).includes(mQ))
+                .filter((p) => {
+                    if (!q) return true;
+                    const blob = [p.business_name, p.full_name, p.business_phone, p.contact_numbers, p.contact_email, p.business_address, p.state, p.lga, p.market_or_plaza].join(" ").toLowerCase();
+                    return blob.includes(q);
+                });
+
+            countSpan.textContent = list.length + " service provider" + (list.length === 1 ? "" : "s") + " in " + vLabel;
+
+            if (list.length === 0) {
+                const empty = el("div", "empty-state");
+                empty.style.gridColumn = "1 / -1";
+                empty.appendChild(el("h3", "", isConfigured() ? "No matching providers in " + vLabel : "Connect Supabase to view providers"));
+                empty.appendChild(el("p", "", isConfigured() ? "Try clearing your state/LGA/search filters or choose another vertical." : "Configure website/config.js with your Supabase URL and public anon key."));
+                results.appendChild(empty);
+                return;
+            }
+
+            list.forEach((p) => {
+                const card = el("article", "card clickable");
+                const head = el("div", "card-head");
+                const titleWrap = el("div");
+                titleWrap.appendChild(el("h3", "card-title", p.business_name || p.full_name || "Service Provider"));
+                if (p.full_name) titleWrap.appendChild(el("p", "card-subtitle", p.full_name));
+                head.appendChild(titleWrap);
+                head.appendChild(el("span", "chip", roleLabel(p.role)));
+                card.appendChild(head);
+
+                const loc = formatLocation(p.state, p.lga, p.market_or_plaza);
+                if (loc) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Location: "));
+                    line.appendChild(document.createTextNode(loc));
+                    card.appendChild(line);
+                }
+                if (p.business_address) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Address: "));
+                    line.appendChild(document.createTextNode(p.business_address));
+                    card.appendChild(line);
+                }
+                const phones = [p.business_phone, p.contact_numbers].filter(Boolean).join(" • ");
+                if (phones) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Phone: "));
+                    line.appendChild(document.createTextNode(phones));
+                    card.appendChild(line);
+                }
+                if (p.contact_email) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Email: "));
+                    line.appendChild(document.createTextNode(p.contact_email));
+                    card.appendChild(line);
+                }
+
+                const tags = el("div", "tag-row");
+                const verticals = parseCsv(p.allowed_verticals).map(tradeLabel);
+                verticals.slice(0, 4).forEach((t) => tags.appendChild(el("span", "chip neutral", t)));
+                if (verticals.length > 4) tags.appendChild(el("span", "chip neutral", "+" + (verticals.length - 4) + " more"));
+                if (tags.childNodes.length > 0) card.appendChild(tags);
+
+                const actions = el("div", "card-actions");
+                const openBtn = el("button", "btn", "Full Details →");
+                openBtn.type = "button";
+                openBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    navigate({ view: "provider-detail", providerId: p.id });
+                });
+                actions.appendChild(openBtn);
+                appendActionButtons(actions, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", true);
+                card.appendChild(actions);
+
+                makeInteractive(card, () => navigate({ view: "provider-detail", providerId: p.id }), "View details for " + (p.business_name || p.full_name));
+                results.appendChild(card);
+            });
+        }
+
+        sInput.addEventListener("input", () => { filters.providerSearch = sInput.value; paintProviders(); });
+        rSelect.addEventListener("change", () => { filters.providerRole = rSelect.value; paintProviders(); });
+        stSelect.addEventListener("change", () => {
+            filters.providerState = stSelect.value;
+            filters.providerLga = "";
+            refillProviderLgas();
+            paintProviders();
+        });
+        lgaSelect.addEventListener("change", () => { filters.providerLga = lgaSelect.value; paintProviders(); });
+        mktInput.addEventListener("input", () => { filters.providerMarket = mktInput.value; paintProviders(); });
+        clearBtn.addEventListener("click", () => {
+            filters.providerSearch = "";
+            filters.providerRole = "PROS";
+            filters.providerState = "";
+            filters.providerLga = "";
+            filters.providerMarket = "";
+            sInput.value = "";
+            rSelect.value = "PROS";
+            stSelect.value = "";
+            mktInput.value = "";
+            refillProviderLgas();
+            paintProviders();
         });
 
-        const tagSec = el("div", "modal-section");
-        tagSec.appendChild(el("strong", "", p.role === "SELLER" ? "Product Categories" : "Assigned Trade Verticals"));
-        const tagRow = el("div", "tag-row");
-        const tags = p.role === "SELLER"
-            ? parseCsv(p.product_categories)
-            : parseCsv(p.allowed_verticals).map(tradeLabel);
-        if (tags.length === 0) {
-            tagRow.appendChild(el("span", "chip neutral", "Not specified"));
-        } else {
-            tags.forEach((t) => tagRow.appendChild(el("span", "chip neutral", t)));
-        }
-        tagSec.appendChild(tagRow);
-
-        const actionsSec = el("div", "modal-section");
-        const btnRow = el("div", "card-actions");
-        btnRow.style.borderTop = "none";
-        btnRow.style.paddingTop = "0";
-        if (p.role === "SELLER") {
-            const viewItemsBtn = el("button", "btn", "Browse Shop Products");
-            viewItemsBtn.type = "button";
-            viewItemsBtn.addEventListener("click", () => {
-                closeModal();
-                state.tab = "products";
-                state.search = p.business_name || "";
-                els.searchInput.value = state.search;
-                syncTabChrome();
-                loadDirectory();
-            });
-            btnRow.appendChild(viewItemsBtn);
-        }
-        appendActionButtons(btnRow, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your listing");
-        actionsSec.appendChild(btnRow);
-
-        openModal(p.business_name || p.full_name, formatLocation(p.state, p.lga, p.market_or_plaza), [infoSec, tagSec, actionsSec]);
+        paintProviders();
     }
 
-    function openProductModal(prod) {
+    // ------------------------------------------------------------------
+    // SERVICE PLACE — STEP 3: FULL PROVIDER DETAILS
+    // ------------------------------------------------------------------
+    function renderProviderDetail() {
+        const p = data.pros.find((item) => String(item.id) === String(route.providerId));
+        if (!p) {
+            const empty = el("div", "empty-state");
+            empty.appendChild(el("h3", "", data.loading ? "Loading provider details…" : "Service provider not found"));
+            empty.appendChild(el("p", "", "This listing may have expired or been removed. Use Back to pick another provider."));
+            els.viewRoot.appendChild(empty);
+            return;
+        }
+
+        const hero = el("section", "detail-hero");
+        const topRow = el("div", "tag-row");
+        topRow.appendChild(el("span", "chip on-dark", roleLabel(p.role)));
+        const updatedStr = formatDate(p.updated_at);
+        if (updatedStr) topRow.appendChild(el("span", "chip on-dark", "Updated " + updatedStr));
+        hero.appendChild(topRow);
+        hero.appendChild(el("h2", "", p.business_name || p.full_name));
+        if (p.full_name) hero.appendChild(el("p", "", "Lead / Owner: " + p.full_name));
+        const locSummary = formatLocation(p.state, p.lga, p.market_or_plaza);
+        if (locSummary) hero.appendChild(el("p", "", "Location: " + locSummary));
+        const heroBtns = el("div", "tag-row");
+        heroBtns.style.marginTop = "4px";
+        appendActionButtons(heroBtns, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", false);
+        hero.appendChild(heroBtns);
+        els.viewRoot.appendChild(hero);
+
+        const grid = el("div", "detail-grid");
+
+        const contactPanel = el("section", "detail-panel");
+        contactPanel.appendChild(el("h3", "", "Contact & Location Details"));
+        const infoList = el("div", "info-list");
+        [
+            ["Business / Practice Name", p.business_name],
+            ["Full Name", p.full_name],
+            ["Primary Phone", p.business_phone],
+            ["Extra Contact / WhatsApp", p.contact_numbers],
+            ["Public Email", p.contact_email],
+            ["Street / Workshop Address", p.business_address],
+            ["Market / Plaza / Area", p.market_or_plaza],
+            ["LGA / Area Council", p.lga],
+            ["State", p.state],
+            ["Last Updated", updatedStr]
+        ].forEach(([lbl, val]) => {
+            if (!val) return;
+            const row = el("div", "info-row");
+            row.appendChild(el("span", "info-label", lbl));
+            row.appendChild(el("span", "info-value", val));
+            infoList.appendChild(row);
+        });
+        contactPanel.appendChild(infoList);
+        grid.appendChild(contactPanel);
+
+        const vertPanel = el("section", "detail-panel");
+        vertPanel.appendChild(el("h3", "", "Services & Verticals Covered"));
+        vertPanel.appendChild(el("p", "meta-line", "Tap any trade vertical below to browse other providers offering that service."));
+        const chipRow = el("div", "tag-row");
+        const verts = parseCsv(p.allowed_verticals);
+        if (verts.length === 0) {
+            chipRow.appendChild(el("span", "chip neutral", "Not specified"));
+        } else {
+            verts.forEach((key) => {
+                const chip = el("button", "chip clickable-chip", tradeLabel(key));
+                chip.type = "button";
+                chip.addEventListener("click", () => navigate({ view: "service-providers", vertical: key, providerId: "" }));
+                chipRow.appendChild(chip);
+            });
+        }
+        vertPanel.appendChild(chipRow);
+        grid.appendChild(vertPanel);
+
+        els.viewRoot.appendChild(grid);
+    }
+
+    // ------------------------------------------------------------------
+    // MARKET PLACE — STEP 1: STATE CARDS
+    // ------------------------------------------------------------------
+    function renderMarketStates() {
+        els.viewRoot.appendChild(
+            viewHeader(
+                "Market Place — Select a State",
+                "Choose a Nigerian state (or FCT) to filter its LGAs, browse Markets & Plazas, pick product categories, and explore sellers."
+            )
+        );
+
+        const panel = el("section", "filter-panel");
+        const row = el("div", "filter-bar-row");
+        const searchField = el("div", "field");
+        searchField.style.flex = "1";
+        searchField.style.minWidth = "220px";
+        searchField.appendChild(el("label", "", "Find State"));
+        const searchInput = el("input");
+        searchInput.type = "search";
+        searchInput.placeholder = "e.g. Lagos, FCT, Rivers, Kano, Enugu…";
+        searchInput.value = filters.stateSearch;
+        searchField.appendChild(searchInput);
+        row.appendChild(searchField);
+
+        const checkWrap = el("label", "check-label");
+        checkWrap.style.marginTop = "18px";
+        const activeCheck = el("input");
+        activeCheck.type = "checkbox";
+        activeCheck.checked = filters.activeStatesOnly;
+        checkWrap.appendChild(activeCheck);
+        checkWrap.appendChild(el("span", "", "States with active shops only"));
+        row.appendChild(checkWrap);
+        panel.appendChild(row);
+        els.viewRoot.appendChild(panel);
+
+        const statusBar = el("div", "status-bar");
+        const countSpan = el("span");
+        statusBar.appendChild(countSpan);
+        els.viewRoot.appendChild(statusBar);
+
+        const grid = el("div", "choice-grid dense");
+        els.viewRoot.appendChild(grid);
+
+        function paintStates() {
+            clearNode(grid);
+            const q = norm(filters.stateSearch);
+            const items = allNigeriaStates()
+                .map((st) => {
+                    const shops = data.sellers.filter((s) => norm(s.state) === norm(st));
+                    const prodCount = shops.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
+                    const marketSet = new Set(shops.map((s) => norm(s.market_or_plaza)).filter(Boolean));
+                    return { name: st, shopCount: shops.length, productCount: prodCount, marketCount: marketSet.size };
+                })
+                .filter((st) => !q || norm(st.name).includes(q))
+                .filter((st) => !filters.activeStatesOnly || st.shopCount > 0)
+                .sort((a, b) => (b.shopCount - a.shopCount) || a.name.localeCompare(b.name));
+
+            countSpan.textContent = items.length + " state" + (items.length === 1 ? "" : "s") + " shown";
+            if (items.length === 0) {
+                const empty = el("div", "empty-state");
+                empty.style.gridColumn = "1 / -1";
+                empty.appendChild(el("h3", "", "No matching states"));
+                empty.appendChild(el("p", "", "Clear your search or turn off 'States with active shops only'."));
+                grid.appendChild(empty);
+                return;
+            }
+
+            items.forEach((st) => {
+                const card = el("article", "choice-card" + (st.shopCount === 0 && isConfigured() ? " muted-card" : ""));
+                const top = el("div", "choice-top");
+                top.appendChild(el("div", "choice-icon brass", initials(st.name)));
+                top.appendChild(el("span", st.shopCount > 0 ? "chip brass" : "chip neutral", st.shopCount + (st.shopCount === 1 ? " shop" : " shops")));
+                card.appendChild(top);
+                card.appendChild(el("h3", "choice-title", st.name));
+                const sub = st.shopCount > 0
+                    ? st.marketCount + " market" + (st.marketCount === 1 ? "" : "s") + " • " + st.productCount + " items"
+                    : (isConfigured() ? "No active shops yet" : "Open to browse LGAs");
+                card.appendChild(el("p", "choice-subtitle", sub));
+                const foot = el("div", "choice-foot");
+                foot.appendChild(el("span", "choice-arrow", "Select LGA & Markets →"));
+                card.appendChild(foot);
+                makeInteractive(card, () => {
+                    filters.marketSearch = "";
+                    navigate({ view: "market-markets", stateName: st.name, lga: "", market: MARKET_ALL, category: CAT_ALL });
+                }, "Browse Market Place in " + st.name);
+                grid.appendChild(card);
+            });
+        }
+
+        searchInput.addEventListener("input", () => { filters.stateSearch = searchInput.value; paintStates(); });
+        activeCheck.addEventListener("change", () => { filters.activeStatesOnly = activeCheck.checked; paintStates(); });
+        paintStates();
+    }
+
+    // ------------------------------------------------------------------
+    // MARKET PLACE — STEP 2: LGA DROPDOWN + MARKET / PLAZA CARDS
+    // ------------------------------------------------------------------
+    function renderMarketMarkets() {
+        els.viewRoot.appendChild(
+            viewHeader(
+                route.stateName + " — Markets & Plazas",
+                "Filter by LGA using the dropdown below, then choose a specific Market/Plaza card or tap 'View All Markets & Shops'."
+            )
+        );
+
+        const panel = el("section", "filter-panel");
+        const grid = el("div", "filter-grid cols-2");
+
+        const lgaField = el("div", "field");
+        lgaField.appendChild(el("label", "", "Filter by LGA / Area Council"));
+        const lgaSelect = el("select");
+        lgaSelect.appendChild(el("option", "", "All LGAs in " + route.stateName)).value = "";
+        lgasForState(route.stateName).forEach((l) => {
+            const opt = el("option", "", l);
+            opt.value = l;
+            lgaSelect.appendChild(opt);
+        });
+        lgaSelect.value = route.lga;
+        lgaField.appendChild(lgaSelect);
+        grid.appendChild(lgaField);
+
+        const searchField = el("div", "field");
+        searchField.appendChild(el("label", "", "Find Market / Plaza"));
+        const searchInput = el("input");
+        searchInput.type = "search";
+        searchInput.placeholder = "e.g. Dei-Dei, Alaba, Utako, Wuse…";
+        searchInput.value = filters.marketSearch;
+        searchField.appendChild(searchInput);
+        grid.appendChild(searchField);
+        panel.appendChild(grid);
+        els.viewRoot.appendChild(panel);
+
+        const statusBar = el("div", "status-bar");
+        const countSpan = el("span");
+        statusBar.appendChild(countSpan);
+        els.viewRoot.appendChild(statusBar);
+
+        const cardsGrid = el("div", "choice-grid");
+        els.viewRoot.appendChild(cardsGrid);
+
+        function paintMarkets() {
+            clearNode(cardsGrid);
+            const scopedSellers = data.sellers.filter((s) =>
+                norm(s.state) === norm(route.stateName) &&
+                (!route.lga || norm(s.lga) === norm(route.lga))
+            );
+            const totalProducts = scopedSellers.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
+
+            // Group sellers by market_or_plaza
+            const byMarket = new Map();
+            let unspecifiedCount = 0;
+            let unspecifiedProducts = 0;
+            scopedSellers.forEach((s) => {
+                const mName = String(s.market_or_plaza || "").trim();
+                if (!mName) {
+                    unspecifiedCount += 1;
+                    unspecifiedProducts += Number(s.product_count) || 0;
+                    return;
+                }
+                const key = norm(mName);
+                const cur = byMarket.get(key) || { name: mName, lgas: new Set(), shopCount: 0, productCount: 0 };
+                if (s.lga) cur.lgas.add(s.lga);
+                cur.shopCount += 1;
+                cur.productCount += Number(s.product_count) || 0;
+                byMarket.set(key, cur);
+            });
+
+            const q = norm(filters.marketSearch);
+            const marketCards = Array.from(byMarket.values())
+                .filter((m) => !q || norm(m.name).includes(q))
+                .sort((a, b) => (b.shopCount - a.shopCount) || a.name.localeCompare(b.name));
+
+            countSpan.textContent = marketCards.length + " market" + (marketCards.length === 1 ? "" : "s") + " • " + scopedSellers.length + " shop" + (scopedSellers.length === 1 ? "" : "s") + " in " + (route.lga ? route.lga + ", " : "") + route.stateName;
+
+            // Featured "View All Markets & Shops" card (always shown first)
+            const allCard = el("article", "choice-card featured brass");
+            const allTop = el("div", "choice-top");
+            allTop.appendChild(el("div", "choice-icon", "ALL"));
+            allTop.appendChild(el("span", "chip on-dark", scopedSellers.length + (scopedSellers.length === 1 ? " shop" : " shops")));
+            allCard.appendChild(allTop);
+            allCard.appendChild(el("h3", "choice-title", "View All Markets & Shops"));
+            allCard.appendChild(el("p", "choice-subtitle", "Browse every category and shop across " + (route.lga ? route.lga : "all LGAs in " + route.stateName) + " (" + totalProducts + " listed products)."));
+            const allFoot = el("div", "choice-foot");
+            allFoot.appendChild(el("span", "choice-arrow", "Browse Categories →"));
+            allCard.appendChild(allFoot);
+            makeInteractive(allCard, () => {
+                filters.categorySearch = "";
+                navigate({ view: "market-categories", market: MARKET_ALL, category: CAT_ALL });
+            }, "View all markets in " + route.stateName);
+            cardsGrid.appendChild(allCard);
+
+            marketCards.forEach((m) => {
+                const card = el("article", "choice-card");
+                const top = el("div", "choice-top");
+                top.appendChild(el("div", "choice-icon brass", initials(m.name)));
+                top.appendChild(el("span", "chip brass", m.shopCount + (m.shopCount === 1 ? " shop" : " shops")));
+                card.appendChild(top);
+                card.appendChild(el("h3", "choice-title", m.name));
+                const lgaList = Array.from(m.lgas).join(", ");
+                card.appendChild(el("p", "choice-subtitle", (lgaList ? lgaList + " • " : "") + m.productCount + " items listed"));
+                const foot = el("div", "choice-foot");
+                foot.appendChild(el("span", "choice-arrow", "Choose Category →"));
+                card.appendChild(foot);
+                makeInteractive(card, () => {
+                    filters.categorySearch = "";
+                    navigate({ view: "market-categories", market: m.name, category: CAT_ALL });
+                }, "Browse " + m.name);
+                cardsGrid.appendChild(card);
+            });
+
+            if (unspecifiedCount > 0 && (!q || "general unspecified other area".includes(q))) {
+                const uCard = el("article", "choice-card");
+                const top = el("div", "choice-top");
+                top.appendChild(el("div", "choice-icon", "GEN"));
+                top.appendChild(el("span", "chip neutral", unspecifiedCount + (unspecifiedCount === 1 ? " shop" : " shops")));
+                uCard.appendChild(top);
+                uCard.appendChild(el("h3", "choice-title", "General / Unspecified Area"));
+                uCard.appendChild(el("p", "choice-subtitle", "Registered shops in this area without a market/plaza name • " + unspecifiedProducts + " items"));
+                const foot = el("div", "choice-foot");
+                foot.appendChild(el("span", "choice-arrow", "Choose Category →"));
+                uCard.appendChild(foot);
+                makeInteractive(uCard, () => {
+                    filters.categorySearch = "";
+                    navigate({ view: "market-categories", market: MARKET_UNSPECIFIED, category: CAT_ALL });
+                }, "Browse general area shops");
+                cardsGrid.appendChild(uCard);
+            }
+
+            if (marketCards.length === 0 && unspecifiedCount === 0) {
+                const note = el("div", "empty-state");
+                note.style.gridColumn = "1 / -1";
+                note.appendChild(el("h3", "", isConfigured() ? "No active shops listed in this LGA yet" : "Connect Supabase to view markets"));
+                note.appendChild(el("p", "", isConfigured() ? "Select 'All LGAs' above or choose another state to explore registered shops." : "Once sellers add their State, LGA, and Market/Plaza in the app, each market card appears here automatically."));
+                cardsGrid.appendChild(note);
+            }
+        }
+
+        lgaSelect.addEventListener("change", () => {
+            route.lga = lgaSelect.value;
+            syncUrl("replace");
+            renderNavChrome();
+            paintMarkets();
+        });
+        searchInput.addEventListener("input", () => {
+            filters.marketSearch = searchInput.value;
+            paintMarkets();
+        });
+        paintMarkets();
+    }
+
+    // ------------------------------------------------------------------
+    // MARKET PLACE — STEP 3: CATEGORY / VERTICAL CARDS
+    // ------------------------------------------------------------------
+    function renderMarketCategories() {
+        const scopeLabel = marketDisplayLabel(route.market) + " • " + (route.lga ? route.lga + ", " : "") + route.stateName;
+        els.viewRoot.appendChild(
+            viewHeader(
+                "Choose Product Category / Vertical",
+                "Showing categories available in " + scopeLabel + ". Tap a category card (or View All Categories) to browse seller shops."
+            )
+        );
+
+        const panel = el("section", "filter-panel");
+        const row = el("div", "filter-bar-row");
+        const searchField = el("div", "field");
+        searchField.style.flex = "1";
+        searchField.style.minWidth = "220px";
+        searchField.appendChild(el("label", "", "Find Category / Vertical"));
+        const searchInput = el("input");
+        searchInput.type = "search";
+        searchInput.placeholder = "e.g. Plumbing, Cement, Solar, Electrical, Tiles…";
+        searchInput.value = filters.categorySearch;
+        searchField.appendChild(searchInput);
+        row.appendChild(searchField);
+
+        const checkWrap = el("label", "check-label");
+        checkWrap.style.marginTop = "18px";
+        const activeCheck = el("input");
+        activeCheck.type = "checkbox";
+        activeCheck.checked = filters.activeCategoriesOnly;
+        checkWrap.appendChild(activeCheck);
+        checkWrap.appendChild(el("span", "", "Categories with shops only"));
+        row.appendChild(checkWrap);
+        panel.appendChild(row);
+        els.viewRoot.appendChild(panel);
+
+        const statusBar = el("div", "status-bar");
+        const countSpan = el("span");
+        statusBar.appendChild(countSpan);
+        els.viewRoot.appendChild(statusBar);
+
+        const grid = el("div", "choice-grid dense");
+        els.viewRoot.appendChild(grid);
+
+        function paintCategories() {
+            clearNode(grid);
+            const scopedSellers = data.sellers.filter((s) => sellerMatchesMarketScope(s, route.stateName, route.lga, route.market));
+            const totalItems = scopedSellers.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
+            const q = norm(filters.categorySearch);
+
+            // Featured "View All Categories" card
+            const allCard = el("article", "choice-card featured");
+            const top = el("div", "choice-top");
+            top.appendChild(el("div", "choice-icon", "ALL"));
+            top.appendChild(el("span", "chip on-dark", scopedSellers.length + (scopedSellers.length === 1 ? " shop" : " shops")));
+            allCard.appendChild(top);
+            allCard.appendChild(el("h3", "choice-title", "View All Categories"));
+            allCard.appendChild(el("p", "choice-subtitle", "See all " + scopedSellers.length + " shop" + (scopedSellers.length === 1 ? "" : "s") + " and " + totalItems + " products in this market area."));
+            const foot = el("div", "choice-foot");
+            foot.appendChild(el("span", "choice-arrow", "View Shops →"));
+            allCard.appendChild(foot);
+            makeInteractive(allCard, () => {
+                filters.shopSearch = "";
+                navigate({ view: "market-shops", category: CAT_ALL });
+            }, "View all categories and shops");
+            grid.appendChild(allCard);
+
+            const categories = sellerCategoriesUniverse(scopedSellers)
+                .map((cat) => {
+                    const matched = scopedSellers.filter((s) => sellerHasCategory(s, cat));
+                    const items = matched.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
+                    return { name: cat, shopCount: matched.length, productCount: items };
+                })
+                .filter((c) => !q || norm(c.name).includes(q))
+                .filter((c) => !filters.activeCategoriesOnly || c.shopCount > 0)
+                .sort((a, b) => (b.shopCount - a.shopCount) || a.name.localeCompare(b.name));
+
+            countSpan.textContent = categories.length + " categor" + (categories.length === 1 ? "y" : "ies") + " shown • " + scopedSellers.length + " shop" + (scopedSellers.length === 1 ? "" : "s") + " in scope";
+
+            categories.forEach((cat) => {
+                const card = el("article", "choice-card" + (cat.shopCount === 0 && isConfigured() ? " muted-card" : ""));
+                const cTop = el("div", "choice-top");
+                cTop.appendChild(el("div", "choice-icon", initials(cat.name)));
+                cTop.appendChild(el("span", cat.shopCount > 0 ? "chip" : "chip neutral", cat.shopCount + (cat.shopCount === 1 ? " shop" : " shops")));
+                card.appendChild(cTop);
+                card.appendChild(el("h3", "choice-title", cat.name));
+                card.appendChild(el("p", "choice-subtitle", cat.shopCount > 0 ? cat.productCount + " products listed across shops" : (isConfigured() ? "No shops in this category yet" : "Open to view shops")));
+                const cFoot = el("div", "choice-foot");
+                cFoot.appendChild(el("span", "choice-arrow", "View Shops →"));
+                card.appendChild(cFoot);
+                makeInteractive(card, () => {
+                    filters.shopSearch = "";
+                    navigate({ view: "market-shops", category: cat.name });
+                }, "View " + cat.name + " shops");
+                grid.appendChild(card);
+            });
+        }
+
+        searchInput.addEventListener("input", () => { filters.categorySearch = searchInput.value; paintCategories(); });
+        activeCheck.addEventListener("change", () => { filters.activeCategoriesOnly = activeCheck.checked; paintCategories(); });
+        paintCategories();
+    }
+
+    // ------------------------------------------------------------------
+    // MARKET PLACE — STEP 4: SELLER SHOP CARDS
+    // ------------------------------------------------------------------
+    function renderMarketShops() {
+        const title = categoryDisplayLabel(route.category) + " — Shops";
+        const subtitle = marketDisplayLabel(route.market) + " • " + (route.lga ? route.lga + ", " : "") + route.stateName + ". Tap any shop card to open its full inventory, prices & stock quantities.";
+        els.viewRoot.appendChild(viewHeader(title, subtitle));
+
+        const panel = el("section", "filter-panel");
+        const searchField = el("div", "field");
+        searchField.appendChild(el("label", "", "Search Shops"));
+        const searchInput = el("input");
+        searchInput.type = "search";
+        searchInput.placeholder = "Shop name, shop #, attendant, owner, phone, address…";
+        searchInput.value = filters.shopSearch;
+        searchField.appendChild(searchInput);
+        panel.appendChild(searchField);
+        els.viewRoot.appendChild(panel);
+
+        const statusBar = el("div", "status-bar");
+        const countSpan = el("span");
+        statusBar.appendChild(countSpan);
+        els.viewRoot.appendChild(statusBar);
+
+        const results = el("div", "results-grid");
+        els.viewRoot.appendChild(results);
+
+        function paintShops() {
+            clearNode(results);
+            const q = norm(filters.shopSearch);
+            const list = data.sellers
+                .filter((s) => sellerMatchesMarketScope(s, route.stateName, route.lga, route.market))
+                .filter((s) => sellerHasCategory(s, route.category))
+                .filter((s) => {
+                    if (!q) return true;
+                    const blob = [s.business_name, s.full_name, s.attendant_name, s.shop_number, s.business_phone, s.contact_numbers, s.contact_email, s.business_address, s.market_or_plaza, s.lga, s.state, s.product_categories].join(" ").toLowerCase();
+                    return blob.includes(q);
+                });
+
+            countSpan.textContent = list.length + " seller shop" + (list.length === 1 ? "" : "s") + " found";
+
+            if (list.length === 0) {
+                const empty = el("div", "empty-state");
+                empty.style.gridColumn = "1 / -1";
+                empty.appendChild(el("h3", "", isConfigured() ? "No matching shops found" : "Connect Supabase to view shops"));
+                empty.appendChild(el("p", "", isConfigured() ? "Try another category or clear your search query." : "Configure website/config.js with your Supabase URL and public anon key."));
+                results.appendChild(empty);
+                return;
+            }
+
+            list.forEach((s) => {
+                const card = el("article", "card clickable");
+                const head = el("div", "card-head");
+                const titleWrap = el("div");
+                titleWrap.appendChild(el("h3", "card-title", s.business_name || s.full_name || "Shop"));
+                const subParts = [];
+                if (s.full_name) subParts.push("Owner: " + s.full_name);
+                if (s.attendant_name && norm(s.attendant_name) !== norm(s.full_name)) {
+                    subParts.push("Attendant: " + s.attendant_name);
+                }
+                if (subParts.length > 0) titleWrap.appendChild(el("p", "card-subtitle", subParts.join(" • ")));
+                head.appendChild(titleWrap);
+                if (s.shop_number) {
+                    head.appendChild(el("span", "chip brass", "Shop " + s.shop_number));
+                } else {
+                    head.appendChild(el("span", "chip brass", "Seller"));
+                }
+                card.appendChild(head);
+
+                const loc = formatLocation(s.state, s.lga, s.market_or_plaza);
+                if (loc) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Location: "));
+                    line.appendChild(document.createTextNode(loc));
+                    card.appendChild(line);
+                }
+                if (s.business_address) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Address: "));
+                    line.appendChild(document.createTextNode(s.business_address));
+                    card.appendChild(line);
+                }
+                const phones = [s.business_phone, s.contact_numbers].filter(Boolean).join(" • ");
+                if (phones) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Phone: "));
+                    line.appendChild(document.createTextNode(phones));
+                    card.appendChild(line);
+                }
+                if (s.contact_email) {
+                    const line = el("p", "meta-line");
+                    line.appendChild(el("strong", "", "Email: "));
+                    line.appendChild(document.createTextNode(s.contact_email));
+                    card.appendChild(line);
+                }
+
+                const invRow = el("div", "tag-row");
+                invRow.appendChild(el("span", "chip", (s.available_product_count || 0) + " in stock / " + (s.product_count || 0) + " listed"));
+                const updated = formatDate(s.updated_at);
+                if (updated) invRow.appendChild(el("span", "chip neutral", "Updated " + updated));
+                card.appendChild(invRow);
+
+                const cats = parseCsv(s.product_categories);
+                if (cats.length > 0) {
+                    const catRow = el("div", "tag-row");
+                    cats.slice(0, 4).forEach((c) => catRow.appendChild(el("span", "chip neutral", c)));
+                    if (cats.length > 4) catRow.appendChild(el("span", "chip neutral", "+" + (cats.length - 4) + " more"));
+                    card.appendChild(catRow);
+                }
+
+                const actions = el("div", "card-actions");
+                const invBtn = el("button", "btn btn-brass", "Open Full Inventory →");
+                invBtn.type = "button";
+                invBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    openShopInventory(s);
+                });
+                actions.appendChild(invBtn);
+                appendActionButtons(actions, s.business_phone, s.contact_numbers, s.contact_email, s.business_name || s.full_name || "your shop", true);
+                card.appendChild(actions);
+
+                makeInteractive(card, () => openShopInventory(s), "Open inventory for " + (s.business_name || s.full_name));
+                results.appendChild(card);
+            });
+        }
+
+        function openShopInventory(seller) {
+            filters.invSearch = "";
+            filters.invCategory = route.category && route.category !== CAT_ALL ? route.category : "";
+            filters.invAvailableOnly = false;
+            filters.invNegotiableOnly = false;
+            navigate({
+                view: "shop-inventory",
+                sellerId: seller.id,
+                stateName: route.stateName || seller.state || "",
+                lga: route.lga || seller.lga || ""
+            });
+        }
+
+        searchInput.addEventListener("input", () => { filters.shopSearch = searchInput.value; paintShops(); });
+        paintShops();
+    }
+
+    // ------------------------------------------------------------------
+    // MARKET PLACE — STEP 5: FULL SHOP INVENTORY
+    // ------------------------------------------------------------------
+    function renderShopInventory() {
+        const seller = data.sellers.find((s) => String(s.id) === String(route.sellerId));
+        if (route.sellerId && data.inventorySellerId !== route.sellerId && !data.inventoryLoading && isConfigured()) {
+            loadShopInventory(route.sellerId);
+        }
+
+        // Hero shop profile card
+        const hero = el("section", "detail-hero");
+        const topBadges = el("div", "tag-row");
+        if (seller && seller.shop_number) topBadges.appendChild(el("span", "chip on-dark", "Shop " + seller.shop_number));
+        topBadges.appendChild(el("span", "chip on-dark", "Seller / Shop"));
+        const updated = seller ? formatDate(seller.updated_at) : "";
+        if (updated) topBadges.appendChild(el("span", "chip on-dark", "Updated " + updated));
+        hero.appendChild(topBadges);
+
+        hero.appendChild(el("h2", "", seller ? (seller.business_name || seller.full_name) : "Shop Inventory"));
+        if (seller) {
+            const people = [];
+            if (seller.full_name) people.push("Owner: " + seller.full_name);
+            if (seller.attendant_name) people.push("Attendant: " + seller.attendant_name);
+            if (people.length) hero.appendChild(el("p", "", people.join(" • ")));
+            const loc = formatLocation(seller.state, seller.lga, seller.market_or_plaza);
+            if (loc || seller.business_address) {
+                hero.appendChild(el("p", "", [loc, seller.business_address].filter(Boolean).join(" — ")));
+            }
+            const contactLine = [seller.business_phone, seller.contact_numbers, seller.contact_email].filter(Boolean).join(" • ");
+            if (contactLine) hero.appendChild(el("p", "", contactLine));
+            const heroBtns = el("div", "tag-row");
+            heroBtns.style.marginTop = "4px";
+            appendActionButtons(heroBtns, seller.business_phone, seller.contact_numbers, seller.contact_email, seller.business_name || seller.full_name || "your shop", false);
+            hero.appendChild(heroBtns);
+        }
+        els.viewRoot.appendChild(hero);
+
+        if (data.inventoryError) {
+            const err = el("div", "notice-banner error", "Could not load inventory: " + data.inventoryError);
+            els.viewRoot.appendChild(err);
+        }
+
+        if (data.inventoryLoading) {
+            const loading = el("div", "loading-card", "Loading live shop inventory…");
+            els.viewRoot.appendChild(loading);
+            return;
+        }
+
+        const products = Array.isArray(data.inventoryProducts) ? data.inventoryProducts : [];
+        const inStockCount = products.filter((p) => p.is_available && (Number(p.stock_quantity) || 0) > 0).length;
+        const outCount = products.length - inStockCount;
+        const negCount = products.filter((p) => p.is_negotiable).length;
+
+        const kpiStrip = el("div", "kpi-strip");
+        [
+            ["Total Listed", products.length],
+            ["In Stock", inStockCount],
+            ["Out of Stock", outCount],
+            ["Negotiable", negCount]
+        ].forEach(([lbl, val]) => {
+            const tile = el("div", "kpi-tile");
+            tile.appendChild(el("div", "kpi-value", String(val)));
+            tile.appendChild(el("div", "kpi-label", lbl));
+            kpiStrip.appendChild(tile);
+        });
+        els.viewRoot.appendChild(kpiStrip);
+
+        // Inventory filter bar
+        const panel = el("section", "filter-panel");
+        const fGrid = el("div", "filter-grid cols-2");
+
+        const sField = el("div", "field");
+        sField.appendChild(el("label", "", "Search Inventory"));
+        const sInput = el("input");
+        sInput.type = "search";
+        sInput.placeholder = "Product name, brand, spec, SKU, description…";
+        sInput.value = filters.invSearch;
+        sField.appendChild(sInput);
+        fGrid.appendChild(sField);
+
+        const cField = el("div", "field");
+        cField.appendChild(el("label", "", "Category Inside Shop"));
+        const cSelect = el("select");
+        cSelect.appendChild(el("option", "", "All Shop Categories")).value = "";
+        const shopCats = Array.from(new Set(products.map((p) => String(p.category || "").trim()).filter(Boolean))).sort();
+        shopCats.forEach((cat) => {
+            const opt = el("option", "", cat);
+            opt.value = cat;
+            cSelect.appendChild(opt);
+        });
+        if (filters.invCategory && !shopCats.some((c) => norm(c) === norm(filters.invCategory))) {
+            filters.invCategory = "";
+        }
+        cSelect.value = filters.invCategory;
+        cField.appendChild(cSelect);
+        fGrid.appendChild(cField);
+        panel.appendChild(fGrid);
+
+        const toggles = el("div", "filter-bar-row");
+        const tGroup = el("div", "toggle-group");
+        const availLbl = el("label", "check-label");
+        const availChk = el("input");
+        availChk.type = "checkbox";
+        availChk.checked = filters.invAvailableOnly;
+        availLbl.appendChild(availChk);
+        availLbl.appendChild(el("span", "", "In Stock Only"));
+        tGroup.appendChild(availLbl);
+
+        const negLbl = el("label", "check-label");
+        const negChk = el("input");
+        negChk.type = "checkbox";
+        negChk.checked = filters.invNegotiableOnly;
+        negLbl.appendChild(negChk);
+        negLbl.appendChild(el("span", "", "Negotiable Only"));
+        tGroup.appendChild(negLbl);
+        toggles.appendChild(tGroup);
+
+        const resetBtn = el("button", "btn", "Clear Filters");
+        resetBtn.type = "button";
+        toggles.appendChild(resetBtn);
+        panel.appendChild(toggles);
+        els.viewRoot.appendChild(panel);
+
+        const statusBar = el("div", "status-bar");
+        const countSpan = el("span");
+        statusBar.appendChild(countSpan);
+        els.viewRoot.appendChild(statusBar);
+
+        const results = el("div", "results-grid");
+        els.viewRoot.appendChild(results);
+
+        function paintInventory() {
+            clearNode(results);
+            const q = norm(filters.invSearch);
+            const filtered = products.filter((prod) => {
+                if (filters.invCategory && norm(prod.category) !== norm(filters.invCategory)) return false;
+                const reallyInStock = prod.is_available && (Number(prod.stock_quantity) || 0) > 0;
+                if (filters.invAvailableOnly && !reallyInStock) return false;
+                if (filters.invNegotiableOnly && !prod.is_negotiable) return false;
+                if (!q) return true;
+                const blob = [prod.name, prod.category, prod.brand_or_spec, prod.sku_code, prod.description, prod.unit_label].join(" ").toLowerCase();
+                return blob.includes(q);
+            });
+
+            countSpan.textContent = filtered.length + " of " + products.length + " product" + (products.length === 1 ? "" : "s") + " shown";
+
+            if (filtered.length === 0) {
+                const empty = el("div", "empty-state");
+                empty.style.gridColumn = "1 / -1";
+                empty.appendChild(el("h3", "", products.length === 0 ? "No products listed in this shop yet" : "No matching products"));
+                empty.appendChild(el("p", "", products.length === 0 ? "This seller has not synced any products yet. You can still call or message them directly above." : "Try clearing your search or stock/negotiable toggles."));
+                results.appendChild(empty);
+                return;
+            }
+
+            filtered.forEach((prod) => {
+                const reallyInStock = prod.is_available && (Number(prod.stock_quantity) || 0) > 0;
+                const card = el("article", "card clickable");
+                const head = el("div", "card-head");
+                const titleWrap = el("div");
+                titleWrap.appendChild(el("h3", "card-title", prod.name || "Product"));
+                if (prod.category) titleWrap.appendChild(el("p", "card-subtitle", prod.category));
+                head.appendChild(titleWrap);
+                head.appendChild(el("span", reallyInStock ? "chip" : "chip danger", reallyInStock ? "In Stock (" + (prod.stock_quantity || 0) + ")" : "Out of Stock"));
+                card.appendChild(head);
+
+                const priceRow = el("div", "tag-row");
+                priceRow.appendChild(el("span", "price-tag", formatNaira(prod.price_ngn) + " / " + (prod.unit_label || "unit")));
+                priceRow.appendChild(el("span", prod.is_negotiable ? "chip brass" : "chip neutral", prod.is_negotiable ? "Negotiable" : "Fixed Price"));
+                card.appendChild(priceRow);
+
+                const metaTags = el("div", "tag-row");
+                if (prod.brand_or_spec) metaTags.appendChild(el("span", "chip neutral", prod.brand_or_spec));
+                if (prod.sku_code) metaTags.appendChild(el("span", "chip neutral", "SKU: " + prod.sku_code));
+                if ((prod.min_order_quantity || 1) > 1) metaTags.appendChild(el("span", "chip neutral", "MOQ: " + prod.min_order_quantity));
+                if (metaTags.childNodes.length > 0) card.appendChild(metaTags);
+
+                if (prod.description) {
+                    card.appendChild(el("p", "meta-line", prod.description));
+                }
+
+                const upd = formatDate(prod.updated_at);
+                if (upd) card.appendChild(el("p", "meta-line", "Updated: " + upd));
+
+                const actions = el("div", "card-actions");
+                const detailsBtn = el("button", "btn", "Product Details");
+                detailsBtn.type = "button";
+                detailsBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    openProductModal(prod, seller);
+                });
+                actions.appendChild(detailsBtn);
+                const phone = extractFirstPhone(prod.business_phone || (seller && seller.business_phone), prod.contact_numbers || (seller && seller.contact_numbers));
+                const waHref = toWhatsAppHref(
+                    phone,
+                    "Hello, I'm interested in " + prod.name + " (" + formatNaira(prod.price_ngn) + "/" + (prod.unit_label || "unit") + ") at " + (prod.seller_business_name || (seller && seller.business_name) || "your shop") + (prod.shop_number ? ", Shop " + prod.shop_number : "") + "."
+                );
+                if (waHref) {
+                    const wa = el("a", "btn btn-whatsapp", "Order / Ask");
+                    wa.href = waHref;
+                    wa.target = "_blank";
+                    wa.rel = "noopener noreferrer";
+                    wa.addEventListener("click", (e) => e.stopPropagation());
+                    actions.appendChild(wa);
+                }
+                card.appendChild(actions);
+
+                makeInteractive(card, () => openProductModal(prod, seller), "View details for " + prod.name);
+                results.appendChild(card);
+            });
+        }
+
+        sInput.addEventListener("input", () => { filters.invSearch = sInput.value; paintInventory(); });
+        cSelect.addEventListener("change", () => { filters.invCategory = cSelect.value; paintInventory(); });
+        availChk.addEventListener("change", () => { filters.invAvailableOnly = availChk.checked; paintInventory(); });
+        negChk.addEventListener("change", () => { filters.invNegotiableOnly = negChk.checked; paintInventory(); });
+        resetBtn.addEventListener("click", () => {
+            filters.invSearch = "";
+            filters.invCategory = "";
+            filters.invAvailableOnly = false;
+            filters.invNegotiableOnly = false;
+            sInput.value = "";
+            cSelect.value = "";
+            availChk.checked = false;
+            negChk.checked = false;
+            paintInventory();
+        });
+        paintInventory();
+    }
+
+    // ------------------------------------------------------------------
+    // MODAL: PRODUCT DETAIL & INQUIRY
+    // ------------------------------------------------------------------
+    function openProductModal(prod, seller) {
+        const reallyInStock = prod.is_available && (Number(prod.stock_quantity) || 0) > 0;
+        els.modalTitle.textContent = prod.name || "Product";
+        els.modalSubtitle.textContent = [prod.seller_business_name || (seller && seller.business_name), prod.shop_number ? "Shop " + prod.shop_number : ""].filter(Boolean).join(" • ");
+        clearNode(els.modalBody);
+
         const priceSec = el("div", "modal-section");
         priceSec.appendChild(el("div", "price-tag", formatNaira(prod.price_ngn) + " / " + (prod.unit_label || "unit")));
         const badges = el("div", "tag-row");
-        badges.appendChild(el("span", prod.is_available ? "chip" : "chip danger", prod.is_available ? "In Stock • Qty: " + (prod.stock_quantity || 0) : "Out of Stock"));
+        badges.appendChild(el("span", reallyInStock ? "chip" : "chip danger", reallyInStock ? "In Stock • Qty: " + (prod.stock_quantity || 0) : "Out of Stock"));
         badges.appendChild(el("span", prod.is_negotiable ? "chip brass" : "chip neutral", prod.is_negotiable ? "Negotiable Price" : "Fixed Price"));
         if ((prod.min_order_quantity || 1) > 1) badges.appendChild(el("span", "chip neutral", "Min Order: " + prod.min_order_quantity));
         priceSec.appendChild(badges);
         if (prod.description) priceSec.appendChild(el("p", "meta-line", prod.description));
+        els.modalBody.appendChild(priceSec);
 
-        const shopSec = el("div", "modal-section");
-        shopSec.appendChild(el("strong", "", "Seller & Shop Details"));
-        const pairs = [
-            ["Shop / Business", prod.seller_business_name],
-            ["Shop / Suite #", prod.shop_number],
-            ["Attendant", prod.attendant_name],
+        const detailsSec = el("div", "modal-section");
+        detailsSec.appendChild(el("strong", "", "Product & Shop Details"));
+        [
             ["Category", prod.category],
             ["Brand / Spec", prod.brand_or_spec],
-            ["SKU / Code", prod.sku_code],
-            ["Location", formatLocation(prod.state, prod.lga, prod.market_or_plaza)],
-            ["Address", prod.business_address],
-            ["Primary Phone", prod.business_phone],
-            ["Extra Numbers", prod.contact_numbers],
-            ["Email", prod.contact_email]
-        ];
-        pairs.forEach(([k, v]) => {
+            ["SKU / Shelf Code", prod.sku_code],
+            ["Shop / Business", prod.seller_business_name || (seller && seller.business_name)],
+            ["Shop / Suite #", prod.shop_number || (seller && seller.shop_number)],
+            ["Attendant", prod.attendant_name || (seller && seller.attendant_name)],
+            ["Location", formatLocation(prod.state || (seller && seller.state), prod.lga || (seller && seller.lga), prod.market_or_plaza || (seller && seller.market_or_plaza))],
+            ["Address", prod.business_address || (seller && seller.business_address)],
+            ["Primary Phone", prod.business_phone || (seller && seller.business_phone)],
+            ["Extra Numbers", prod.contact_numbers || (seller && seller.contact_numbers)],
+            ["Email", prod.contact_email || (seller && seller.contact_email)],
+            ["Last Updated", formatDate(prod.updated_at)]
+        ].forEach(([k, v]) => {
             if (!v) return;
             const row = el("p", "meta-line");
             row.appendChild(el("strong", "", k + ": "));
             row.appendChild(document.createTextNode(v));
-            shopSec.appendChild(row);
+            detailsSec.appendChild(row);
         });
+        els.modalBody.appendChild(detailsSec);
 
         const actionsSec = el("div", "modal-section");
         const btnRow = el("div", "card-actions");
@@ -577,184 +1847,56 @@
         btnRow.style.paddingTop = "0";
         appendActionButtons(
             btnRow,
-            prod.business_phone,
-            prod.contact_numbers,
-            prod.contact_email,
-            (prod.name || "product") + " at " + (prod.seller_business_name || "your shop")
+            prod.business_phone || (seller && seller.business_phone),
+            prod.contact_numbers || (seller && seller.contact_numbers),
+            prod.contact_email || (seller && seller.contact_email),
+            prod.name + " (" + formatNaira(prod.price_ngn) + "/" + (prod.unit_label || "unit") + ") at " + (prod.seller_business_name || (seller && seller.business_name) || "your shop"),
+            false
         );
         actionsSec.appendChild(btnRow);
+        els.modalBody.appendChild(actionsSec);
 
-        openModal(prod.name, prod.seller_business_name || "", [priceSec, shopSec, actionsSec]);
+        els.detailModal.hidden = false;
     }
 
-    function renderResults(rows) {
-        clearNode(els.resultsGrid);
-        const list = Array.isArray(rows) ? rows : [];
-        state.lastResults = list;
-
-        if (list.length === 0) {
-            els.resultsCount.textContent = "0 listings found";
-            els.emptyState.hidden = false;
-            return;
-        }
-        els.emptyState.hidden = true;
-        const unitLabel = state.tab === "products" ? "product" : (state.tab === "sellers" ? "seller" : "provider");
-        els.resultsCount.textContent = list.length + " " + unitLabel + (list.length === 1 ? "" : "s") + " found";
-
-        list.forEach((row) => {
-            els.resultsGrid.appendChild(state.tab === "products" ? renderProductCard(row) : renderProviderCard(row));
-        });
+    function closeModal() {
+        els.detailModal.hidden = true;
     }
 
-    async function loadDirectory() {
-        writeUrlParams();
-        renderActiveChips();
-        els.errorBanner.hidden = true;
+    function render() {
+        renderNavChrome();
+        clearNode(els.viewRoot);
 
-        if (!isConfigured()) {
-            els.setupBanner.hidden = false;
-            els.emptyState.hidden = false;
-            els.emptyTitle.textContent = "Connect your Supabase database";
-            els.emptyDesc.textContent = "Update website/config.js with your SUPABASE_URL and SUPABASE_ANON_KEY to load live Artisans, Engineers, Sellers, and Products.";
-            els.resultsCount.textContent = "Directory not connected";
-            clearNode(els.resultsGrid);
+        if (data.loading && route.view !== "home" && route.view !== "service-verticals" && route.view !== "market-states") {
+            els.viewRoot.appendChild(el("div", "loading-card", "Loading directory listings…"));
             return;
         }
 
-        els.setupBanner.hidden = true;
-        els.syncIndicator.textContent = "Loading…";
-        state.loading = true;
-
-        try {
-            let rows = [];
-            if (state.tab === "products") {
-                rows = await callRpc("public_directory_products", {
-                    p_state: state.stateName || null,
-                    p_lga: state.lga || null,
-                    p_market_or_plaza: state.market || null,
-                    p_category: state.category || null,
-                    p_available_only: Boolean(state.availableOnly),
-                    p_negotiable_only: Boolean(state.negotiableOnly),
-                    p_search: state.search || null
-                });
-            } else {
-                const rpcRole = state.tab === "sellers"
-                    ? "SELLER"
-                    : (state.providerRole === "PROS" ? null : state.providerRole);
-                const rawRows = await callRpc("public_directory_providers", {
-                    p_role: rpcRole,
-                    p_state: state.stateName || null,
-                    p_lga: state.lga || null,
-                    p_market_or_plaza: state.market || null,
-                    p_category: state.category || null,
-                    p_search: state.search || null
-                });
-                rows = Array.isArray(rawRows) ? rawRows : [];
-                if (state.tab === "providers" && state.providerRole === "PROS") {
-                    rows = rows.filter((r) => r.role !== "SELLER");
-                }
-            }
-            renderResults(rows);
-            els.syncIndicator.textContent = "Live directory";
-        } catch (err) {
-            els.errorBanner.hidden = false;
-            els.errorBanner.textContent = "Could not load directory: " + (err && err.message ? err.message : "Network error");
-            els.syncIndicator.textContent = "Offline / Error";
-            renderResults([]);
-        } finally {
-            state.loading = false;
+        switch (route.view) {
+            case "service-verticals": renderServiceVerticals(); break;
+            case "service-providers": renderServiceProviders(); break;
+            case "provider-detail": renderProviderDetail(); break;
+            case "market-states": renderMarketStates(); break;
+            case "market-markets": renderMarketMarkets(); break;
+            case "market-categories": renderMarketCategories(); break;
+            case "market-shops": renderMarketShops(); break;
+            case "shop-inventory": renderShopInventory(); break;
+            case "home":
+            default: renderHome(); break;
         }
-    }
-
-    function scheduleLoad() {
-        window.clearTimeout(state.debounceTimer);
-        state.debounceTimer = window.setTimeout(loadDirectory, 280);
-    }
-
-    function clearAllFilters() {
-        state.search = "";
-        state.stateName = "";
-        state.lga = "";
-        state.market = "";
-        state.category = "";
-        state.availableOnly = false;
-        state.negotiableOnly = false;
-        if (state.tab === "providers") state.providerRole = "PROS";
-
-        els.searchInput.value = "";
-        els.stateSelect.value = "";
-        populateLgas("", "");
-        els.marketInput.value = "";
-        els.categorySelect.value = "";
-        els.providerRoleSelect.value = state.providerRole;
-        els.availableOnlyCheck.checked = false;
-        els.negotiableOnlyCheck.checked = false;
-        refreshDynamicLocations();
-        loadDirectory();
     }
 
     function wireEvents() {
-        els.tabButtons.forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const next = btn.dataset.tab;
-                if (next === state.tab) return;
-                state.tab = next;
-                syncTabChrome();
-                loadDirectory();
-            });
+        els.brandHomeBtn.addEventListener("click", () => {
+            navigate({ view: "home", vertical: "", providerId: "", stateName: "", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
         });
-
-        els.stateSelect.addEventListener("change", () => {
-            state.stateName = els.stateSelect.value;
-            state.lga = "";
-            populateLgas(state.stateName, "");
-            refreshDynamicLocations();
-            loadDirectory();
+        els.backBtn.addEventListener("click", goBack);
+        els.refreshBtn.addEventListener("click", async () => {
+            await loadAllProviders();
+            if (route.view === "shop-inventory" && route.sellerId) {
+                await loadShopInventory(route.sellerId);
+            }
         });
-
-        els.lgaSelect.addEventListener("change", () => {
-            state.lga = els.lgaSelect.value;
-            refreshDynamicLocations();
-            loadDirectory();
-        });
-
-        els.marketInput.addEventListener("input", () => {
-            state.market = els.marketInput.value.trim();
-            scheduleLoad();
-        });
-
-        els.searchInput.addEventListener("input", () => {
-            state.search = els.searchInput.value.trim();
-            scheduleLoad();
-        });
-
-        els.categorySelect.addEventListener("change", () => {
-            state.category = els.categorySelect.value;
-            loadDirectory();
-        });
-
-        els.providerRoleSelect.addEventListener("change", () => {
-            state.providerRole = els.providerRoleSelect.value;
-            loadDirectory();
-        });
-
-        els.availableOnlyCheck.addEventListener("change", () => {
-            state.availableOnly = els.availableOnlyCheck.checked;
-            loadDirectory();
-        });
-
-        els.negotiableOnlyCheck.addEventListener("change", () => {
-            state.negotiableOnly = els.negotiableOnlyCheck.checked;
-            loadDirectory();
-        });
-
-        els.clearFiltersBtn.addEventListener("click", clearAllFilters);
-        els.emptyClearBtn.addEventListener("click", clearAllFilters);
-        els.applyFiltersBtn.addEventListener("click", () => {
-            refreshDynamicLocations();
-            loadDirectory();
-        });
-
         els.closeModalBtn.addEventListener("click", closeModal);
         els.detailModal.addEventListener("click", (e) => {
             if (e.target === els.detailModal) closeModal();
@@ -762,18 +1904,27 @@
         document.addEventListener("keydown", (e) => {
             if (e.key === "Escape" && !els.detailModal.hidden) closeModal();
         });
+        window.addEventListener("popstate", () => {
+            readUrlState();
+            if (route.view === "shop-inventory" && route.sellerId) {
+                loadShopInventory(route.sellerId);
+            }
+            render();
+        });
     }
 
     function init() {
         if (cfg.APP_DOWNLOAD_NOTE) {
             els.footerNote.textContent = String(cfg.APP_DOWNLOAD_NOTE);
         }
-        populateStates();
-        populateMarketSuggestions();
-        readUrlParams();
+        readUrlState();
         wireEvents();
-        refreshDynamicLocations();
-        loadDirectory();
+        render();
+        loadAllProviders().then(() => {
+            if (route.view === "shop-inventory" && route.sellerId) {
+                loadShopInventory(route.sellerId);
+            }
+        });
     }
 
     init();

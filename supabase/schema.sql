@@ -2147,6 +2147,8 @@ as $$
 $$;
 
 -- 19. Public Directory RPC: Active Seller Products with shop & location details
+drop function if exists public.public_directory_products(text, text, text, text, boolean, boolean, text);
+drop function if exists public.public_directory_products(text, text, text, text, boolean, boolean, text, uuid);
 create or replace function public.public_directory_products(
     p_state text default null,
     p_lga text default null,
@@ -2154,7 +2156,8 @@ create or replace function public.public_directory_products(
     p_category text default null,
     p_available_only boolean default false,
     p_negotiable_only boolean default false,
-    p_search text default null
+    p_search text default null,
+    p_seller_user_id uuid default null
 )
 returns table (
     product_uid text,
@@ -2215,6 +2218,7 @@ as $$
     where a.role = 'SELLER'
       and a.is_active = true
       and a.subscription_end > now()
+      and (p_seller_user_id is null or sp.seller_user_id = p_seller_user_id)
       and (p_state is null or trim(p_state) = '' or lower(a.state) = lower(trim(p_state)))
       and (p_lga is null or trim(p_lga) = '' or lower(a.lga) = lower(trim(p_lga)))
       and (p_market_or_plaza is null or trim(p_market_or_plaza) = '' or a.market_or_plaza ilike '%' || trim(p_market_or_plaza) || '%')
@@ -2282,7 +2286,7 @@ grant execute on function public.list_my_seller_products(uuid, text) to anon, au
 grant execute on function public.upsert_my_seller_product(uuid, text, text, text, text, text, text, text, text, double precision, integer, boolean, boolean, integer) to anon, authenticated;
 grant execute on function public.delete_my_seller_product(uuid, text, text) to anon, authenticated;
 grant execute on function public.public_directory_providers(text, text, text, text, text, text) to anon, authenticated;
-grant execute on function public.public_directory_products(text, text, text, text, boolean, boolean, text) to anon, authenticated;
+grant execute on function public.public_directory_products(text, text, text, text, boolean, boolean, text, uuid) to anon, authenticated;
 grant execute on function public.public_directory_locations(text, text) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache

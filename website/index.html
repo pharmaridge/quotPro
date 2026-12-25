@@ -4,127 +4,48 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Quote Ridge Directory — Find Artisans, Engineers, Sellers &amp; Building Materials</title>
-    <meta name="description" content="Find verified artisans, site engineers, building material sellers, and live shop prices filtered by State, LGA, Market, or Plaza." />
+    <title>Quote Ridge Directory — Service Place &amp; Market Place</title>
+    <meta name="description" content="Explore Service Place (Artisans & Site Engineers by trade vertical) and Market Place (Building Material Shops & live inventory by State, LGA, Market/Plaza, and category)." />
     <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
     <header class="site-header">
         <div class="container header-inner">
             <div class="brand-row">
-                <div class="brand-mark">
-                    <div class="brand-badge" aria-hidden="true">QR</div>
-                    <div>
-                        <h1 class="brand-title">Quote Ridge Directory</h1>
-                        <p class="brand-subtitle">Artisans • Site Engineers • Building Material Shops</p>
-                    </div>
-                </div>
+                <button id="brandHomeBtn" type="button" class="brand-mark brand-home-btn" aria-label="Return to Quote Ridge Directory Home">
+                    <span class="brand-badge" aria-hidden="true">QR</span>
+                    <span class="brand-text">
+                        <span class="brand-title">Quote Ridge Directory</span>
+                        <span class="brand-subtitle">Service Place • Market Place</span>
+                    </span>
+                </button>
+                <span id="connectionPill" class="conn-pill">Connecting…</span>
             </div>
-            <p class="hero-summary">
-                Discover active professionals and material sellers down to their exact State, LGA, Market or Plaza, and shop number — with live availability, quantities, and negotiable pricing.
-            </p>
         </div>
     </header>
 
     <main class="container main-content">
         <div id="setupBanner" class="notice-banner" hidden>
             <strong>Directory connection not configured yet.</strong>
-            Add your Supabase Project URL and public <code>anon</code> key to <code>website/config.js</code> after running <code>supabase/schema.sql</code> in your Supabase SQL Editor.
+            You can preview the full Service Place &amp; Market Place navigation cards now. To load live listings, run <code>supabase/schema.sql</code> in your Supabase SQL Editor and add your Project URL and public <code>anon</code> key to <code>website/config.js</code>.
         </div>
 
         <div id="errorBanner" class="notice-banner error" hidden></div>
 
-        <nav class="tabs" role="tablist" aria-label="Directory sections">
-            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="providers">
-                Artisans &amp; Engineers
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="sellers">
-                Sellers &amp; Shops
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="products">
-                Products &amp; Prices
-            </button>
+        <nav id="navBar" class="nav-bar" aria-label="Directory navigation" hidden>
+            <div class="nav-bar-top">
+                <button id="backBtn" type="button" class="btn btn-back" aria-label="Go back">
+                    ← Back
+                </button>
+                <span id="stepBadge" class="step-pill"></span>
+                <button id="refreshBtn" type="button" class="btn btn-ghost nav-refresh" aria-label="Refresh directory">
+                    ↻ Refresh
+                </button>
+            </div>
+            <ol id="breadcrumbList" class="breadcrumbs" aria-label="Breadcrumb"></ol>
         </nav>
 
-        <section class="filter-panel" aria-label="Directory filters">
-            <div class="filter-grid">
-                <div class="field">
-                    <label for="searchInput">Search</label>
-                    <input id="searchInput" type="search" placeholder="Name, shop #, product, brand, or area" autocomplete="off" />
-                </div>
-
-                <div class="field">
-                    <label for="stateSelect">State</label>
-                    <select id="stateSelect">
-                        <option value="">All States</option>
-                    </select>
-                </div>
-
-                <div class="field">
-                    <label for="lgaSelect">LGA / Area Council</label>
-                    <select id="lgaSelect">
-                        <option value="">All LGAs</option>
-                    </select>
-                </div>
-
-                <div class="field">
-                    <label for="marketInput">Market / Plaza / Area</label>
-                    <input id="marketInput" type="text" list="marketSuggestions" placeholder="Any market or plaza" autocomplete="off" />
-                    <datalist id="marketSuggestions"></datalist>
-                </div>
-
-                <div class="field">
-                    <label id="categoryLabel" for="categorySelect">Trade / Vertical</label>
-                    <select id="categorySelect">
-                        <option value="">All Trades</option>
-                    </select>
-                </div>
-            </div>
-
-            <div class="filter-footer">
-                <div id="productToggles" class="toggle-group hidden">
-                    <label class="check-label">
-                        <input id="availableOnlyCheck" type="checkbox" />
-                        <span>In Stock Only</span>
-                    </label>
-                    <label class="check-label">
-                        <input id="negotiableOnlyCheck" type="checkbox" />
-                        <span>Negotiable Only</span>
-                    </label>
-                </div>
-
-                <div id="roleSubFilter" class="toggle-group">
-                    <div class="field" style="flex-direction: row; align-items: center; gap: 8px;">
-                        <label for="providerRoleSelect" style="margin:0;">Role</label>
-                        <select id="providerRoleSelect" style="min-height: 36px; width: auto;">
-                            <option value="PROS">All (Artisans &amp; Engineers)</option>
-                            <option value="ARTISAN">Artisans Only</option>
-                            <option value="SITE_ENGINEER">Site Engineers Only</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div style="display:flex; gap:8px; margin-left:auto;">
-                    <button id="clearFiltersBtn" type="button" class="btn">Clear Filters</button>
-                    <button id="applyFiltersBtn" type="button" class="btn btn-primary">Refresh</button>
-                </div>
-            </div>
-
-            <div id="activeChips" class="active-chips" aria-live="polite"></div>
-        </section>
-
-        <div class="status-bar">
-            <span id="resultsCount">Loading directory…</span>
-            <span id="syncIndicator"></span>
-        </div>
-
-        <section id="resultsGrid" class="results-grid" aria-live="polite"></section>
-
-        <div id="emptyState" class="empty-state" hidden>
-            <h3 id="emptyTitle">No matching listings found</h3>
-            <p id="emptyDesc">Try clearing one of your location or category filters to broaden your search.</p>
-            <button id="emptyClearBtn" type="button" class="btn btn-primary">Reset All Filters</button>
-        </div>
+        <section id="viewRoot" class="view-root" aria-live="polite"></section>
     </main>
 
     <div id="detailModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>

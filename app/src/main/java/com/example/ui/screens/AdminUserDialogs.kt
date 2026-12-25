@@ -1293,7 +1293,7 @@ fun ManageSubscriptionDialog(
                             OutlinedTextField(
                                 value = businessName,
                                 onValueChange = { businessName = it; validationError = null },
-                                label = { Text("PDF Business Name *") },
+                                label = { Text(if (isSellerRole) "Business / Shop Name *" else "PDF Business Name *") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("manage_business_name_input")
                             )
