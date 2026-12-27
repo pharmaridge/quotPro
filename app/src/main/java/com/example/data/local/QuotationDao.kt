@@ -181,7 +181,22 @@ interface QuotationDao {
             state = COALESCE(:state, state),
             lga = COALESCE(:lga, lga),
             marketOrPlaza = COALESCE(:marketOrPlaza, marketOrPlaza),
-            productCategories = COALESCE(:productCategories, productCategories)
+            productCategories = COALESCE(:productCategories, productCategories),
+            latitude = CASE
+                WHEN :clearLocationCoordinates THEN NULL
+                WHEN :latitude IS NOT NULL AND :longitude IS NOT NULL THEN :latitude
+                ELSE latitude
+            END,
+            longitude = CASE
+                WHEN :clearLocationCoordinates THEN NULL
+                WHEN :latitude IS NOT NULL AND :longitude IS NOT NULL THEN :longitude
+                ELSE longitude
+            END,
+            locationUpdatedAt = CASE
+                WHEN :clearLocationCoordinates THEN 0
+                WHEN :locationUpdatedAt IS NOT NULL THEN :locationUpdatedAt
+                ELSE locationUpdatedAt
+            END
         WHERE id = :userId
           AND role <> 'ADMIN'
         """
@@ -214,7 +229,11 @@ interface QuotationDao {
         state: String? = null,
         lga: String? = null,
         marketOrPlaza: String? = null,
-        productCategories: String? = null
+        productCategories: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        locationUpdatedAt: Long? = null,
+        clearLocationCoordinates: Boolean = false
     )
 
     @Query("SELECT * FROM platform_settings WHERE id = 1 LIMIT 1")
@@ -329,7 +348,22 @@ interface QuotationDao {
             state = :state,
             lga = :lga,
             marketOrPlaza = :marketOrPlaza,
-            productCategories = :productCategories
+            productCategories = :productCategories,
+            latitude = CASE
+                WHEN :clearLocationCoordinates THEN NULL
+                WHEN :latitude IS NOT NULL AND :longitude IS NOT NULL THEN :latitude
+                ELSE latitude
+            END,
+            longitude = CASE
+                WHEN :clearLocationCoordinates THEN NULL
+                WHEN :latitude IS NOT NULL AND :longitude IS NOT NULL THEN :longitude
+                ELSE longitude
+            END,
+            locationUpdatedAt = CASE
+                WHEN :clearLocationCoordinates THEN 0
+                WHEN :locationUpdatedAt IS NOT NULL THEN :locationUpdatedAt
+                ELSE locationUpdatedAt
+            END
         WHERE id = :userId
         """
     )
@@ -346,7 +380,11 @@ interface QuotationDao {
         state: String = "",
         lga: String = "",
         marketOrPlaza: String = "",
-        productCategories: String = ""
+        productCategories: String = "",
+        latitude: Double? = null,
+        longitude: Double? = null,
+        locationUpdatedAt: Long? = null,
+        clearLocationCoordinates: Boolean = false
     )
 
     @Query(

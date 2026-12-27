@@ -33,17 +33,21 @@
         providerState: "",
         providerLga: "",
         providerMarket: "",
+        showProvidersMap: false,
         stateSearch: "",
         activeStatesOnly: false,
         marketSearch: "",
         categorySearch: "",
         activeCategoriesOnly: false,
         shopSearch: "",
+        showShopsMap: false,
         invSearch: "",
         invCategory: "",
         invAvailableOnly: false,
         invNegotiableOnly: false
     };
+
+    const activeMaps = [];
 
     const data = {
         loaded: false,
@@ -163,6 +167,219 @@
             .map((v) => String(v || "").trim())
             .filter(Boolean)
             .join(", ");
+    }
+
+    function parseCoord(val) {
+        if (val === null || val === undefined || String(val).trim() === "") return null;
+        const num = Number(val);
+        return Number.isFinite(num) ? num : null;
+    }
+
+    function hasValidCoords(row) {
+        if (!row) return false;
+        const lat = parseCoord(row.latitude);
+        const lng = parseCoord(row.longitude);
+        return lat !== null && lng !== null && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    }
+
+    function formatCoords(lat, lng) {
+        const a = parseCoord(lat);
+        const b = parseCoord(lng);
+        if (a === null || b === null) return "";
+        return a.toFixed(6) + ", " + b.toFixed(6);
+    }
+
+    function osmUrl(lat, lng) {
+        const a = parseCoord(lat);
+        const b = parseCoord(lng);
+        if (a === null || b === null) return "";
+        return "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(a.toFixed(6)) +
+            "&mlon=" + encodeURIComponent(b.toFixed(6)) +
+            "#map=16/" + encodeURIComponent(a.toFixed(6)) + "/" + encodeURIComponent(b.toFixed(6));
+    }
+
+    function gmapsDirectionsUrl(lat, lng) {
+        const a = parseCoord(lat);
+        const b = parseCoord(lng);
+        if (a === null || b === null) return "";
+        return "https://www.google.com/maps/dir/?api=1&destination=" +
+            encodeURIComponent(a.toFixed(6) + "," + b.toFixed(6));
+    }
+
+    function destroyActiveMaps() {
+        while (activeMaps.length > 0) {
+            const m = activeMaps.pop();
+            try {
+                if (m && typeof m.remove === "function") m.remove();
+            } catch (_e) {
+                // Ignore already-detached Leaflet instances
+            }
+        }
+    }
+
+    function appendExternalMapLinks(container, lat, lng, stopProp) {
+        const stop = (link) => {
+            if (stopProp) link.addEventListener("click", (e) => e.stopPropagation());
+            return link;
+        };
+        const osm = osmUrl(lat, lng);
+        if (osm) {
+            const osmLink = stop(el("a", "btn", "Open in OpenStreetMap"));
+            osmLink.href = osm;
+            osmLink.target = "_blank";
+            osmLink.rel = "noopener noreferrer";
+            container.appendChild(osmLink);
+        }
+        const gmaps = gmapsDirectionsUrl(lat, lng);
+        if (gmaps) {
+            const dirLink = stop(el("a", "btn btn-primary", "Directions"));
+            dirLink.href = gmaps;
+            dirLink.target = "_blank";
+            dirLink.rel = "noopener noreferrer";
+            container.appendChild(dirLink);
+        }
+    }
+
+    function createPopupNode(item, options) {
+        const box = el("div", "map-popup");
+        const title = item.business_name || item.full_name || "Location";
+        box.appendChild(el("p", "map-popup-title", title));
+        const subParts = [];
+        if (item.shop_number) subParts.push("Shop " + item.shop_number);
+        else if (item.role) subParts.push(roleLabel(item.role));
+        const loc = formatLocation(item.state, item.lga, item.market_or_plaza);
+        if (loc) subParts.push(loc);
+        if (subParts.length > 0) box.appendChild(el("p", "map-popup-meta", subParts.join(" • ")));
+        if (item.business_address) box.appendChild(el("p", "map-popup-meta", item.business_address));
+        box.appendChild(el("p", "map-popup-meta", "GPS: " + formatCoords(item.latitude, item.longitude)));
+
+        const actions = el("div", "map-popup-actions");
+        if (options && typeof options.onOpenItem === "function") {
+            const openBtn = el("button", "btn btn-brass", options.openLabel || "View Details →");
+            openBtn.type = "button";
+            openBtn.addEventListener("click", () => options.onOpenItem(item));
+            actions.appendChild(openBtn);
+        }
+        const phone = extractFirstPhone(item.business_phone, item.contact_numbers);
+        const telHref = toTelHref(phone);
+        if (telHref) {
+            const call = el("a", "btn btn-primary", "Call");
+            call.href = telHref;
+            actions.appendChild(call);
+        }
+        const dirHref = gmapsDirectionsUrl(item.latitude, item.longitude);
+        if (dirHref) {
+            const dir = el("a", "btn", "Directions");
+            dir.href = dirHref;
+            dir.target = "_blank";
+            dir.rel = "noopener noreferrer";
+            actions.appendChild(dir);
+        }
+        box.appendChild(actions);
+        return box;
+    }
+
+    function mountDirectoryMap(panelContainer, items, options) {
+        const opts = options || {};
+        clearNode(panelContainer);
+        const pinned = (Array.isArray(items) ? items : []).filter(hasValidCoords);
+
+        if (!opts.hideHeader) {
+            const header = el("div", "map-header");
+            header.appendChild(el("h3", "", opts.title || "Map View (OpenStreetMap)"));
+            header.appendChild(el("span", "coord-chip", pinned.length + " pinned location" + (pinned.length === 1 ? "" : "s")));
+            panelContainer.appendChild(header);
+        }
+
+        if (pinned.length === 0) {
+            const fallback = el("div", "map-fallback", opts.emptyText || "None of the listed entries have GPS coordinates saved yet.");
+            panelContainer.appendChild(fallback);
+            return;
+        }
+
+        if (typeof window.L === "undefined") {
+            const fallback = el("div", "map-fallback");
+            fallback.appendChild(el("p", "meta-line", "Interactive OpenStreetMap tiles could not load offline. Use the coordinate links below:"));
+            const linkRow = el("div", "coord-actions");
+            linkRow.style.justifyContent = "center";
+            linkRow.style.marginTop = "8px";
+            pinned.slice(0, 5).forEach((item) => {
+                const osm = osmUrl(item.latitude, item.longitude);
+                if (!osm) return;
+                const link = el("a", "btn", (item.business_name || item.full_name) + " (" + formatCoords(item.latitude, item.longitude) + ")");
+                link.href = osm;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                linkRow.appendChild(link);
+            });
+            fallback.appendChild(linkRow);
+            panelContainer.appendChild(fallback);
+            return;
+        }
+
+        const canvas = el("div", opts.compact ? "map-canvas compact" : "map-canvas");
+        panelContainer.appendChild(canvas);
+
+        const firstLat = parseCoord(pinned[0].latitude);
+        const firstLng = parseCoord(pinned[0].longitude);
+        const map = window.L.map(canvas, { scrollWheelZoom: false }).setView([firstLat, firstLng], pinned.length === 1 ? 15 : 6);
+        activeMaps.push(map);
+
+        window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(map);
+
+        const bounds = [];
+        pinned.forEach((item) => {
+            const lat = parseCoord(item.latitude);
+            const lng = parseCoord(item.longitude);
+            bounds.push([lat, lng]);
+            const marker = window.L.marker([lat, lng]).addTo(map);
+            marker.bindPopup(createPopupNode(item, opts));
+        });
+
+        if (bounds.length === 1) {
+            map.setView(bounds[0], 15);
+        } else {
+            map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
+        }
+
+        window.setTimeout(() => {
+            try { map.invalidateSize(); } catch (_e) { /* ignore */ }
+        }, 120);
+    }
+
+    function buildSinglePinCard(row, headingText) {
+        const panel = el("section", "map-panel");
+        const header = el("div", "map-header");
+        header.appendChild(el("h3", "", headingText || "Location Pin & Directions (OpenStreetMap)"));
+        if (hasValidCoords(row)) {
+            header.appendChild(el("span", "coord-chip", formatCoords(row.latitude, row.longitude)));
+        }
+        panel.appendChild(header);
+
+        if (!hasValidCoords(row)) {
+            panel.appendChild(el("div", "map-fallback", "No GPS coordinates have been pinned for this listing yet. Use the street address and phone actions above."));
+            return panel;
+        }
+
+        const updatedLoc = formatDate(row.location_updated_at);
+        if (updatedLoc) {
+            panel.appendChild(el("p", "meta-line", "Pin updated: " + updatedLoc));
+        }
+
+        const mapHolder = el("div");
+        panel.appendChild(mapHolder);
+        mountDirectoryMap(mapHolder, [row], {
+            hideHeader: true,
+            compact: true
+        });
+
+        const btnRow = el("div", "coord-actions");
+        appendExternalMapLinks(btnRow, row.latitude, row.longitude, false);
+        panel.appendChild(btnRow);
+        return panel;
     }
 
     function parseCsv(raw) {
@@ -878,7 +1095,16 @@
         const statusBar = el("div", "status-bar");
         const countSpan = el("span");
         statusBar.appendChild(countSpan);
+        const statusActions = el("div", "status-bar-actions");
+        const mapToggleBtn = el("button", "btn", filters.showProvidersMap ? "Hide Map" : "Map View");
+        mapToggleBtn.type = "button";
+        statusActions.appendChild(mapToggleBtn);
+        statusBar.appendChild(statusActions);
         els.viewRoot.appendChild(statusBar);
+
+        const mapPanel = el("section", "map-panel");
+        mapPanel.hidden = !filters.showProvidersMap;
+        els.viewRoot.appendChild(mapPanel);
 
         const results = el("div", "results-grid");
         els.viewRoot.appendChild(results);
@@ -899,7 +1125,19 @@
                     return blob.includes(q);
                 });
 
+            const pinnedCount = list.filter(hasValidCoords).length;
             countSpan.textContent = list.length + " service provider" + (list.length === 1 ? "" : "s") + " in " + vLabel;
+            mapToggleBtn.textContent = (filters.showProvidersMap ? "Hide Map" : "Map View") + " (" + pinnedCount + " pin" + (pinnedCount === 1 ? "" : "s") + ")";
+            mapPanel.hidden = !filters.showProvidersMap;
+            if (filters.showProvidersMap) {
+                destroyActiveMaps();
+                mountDirectoryMap(mapPanel, list, {
+                    title: vLabel + " Providers Map (OpenStreetMap)",
+                    emptyText: "None of the filtered providers have GPS coordinates pinned yet.",
+                    openLabel: "Full Details →",
+                    onOpenItem: (item) => navigate({ view: "provider-detail", providerId: item.id })
+                });
+            }
 
             if (list.length === 0) {
                 const empty = el("div", "empty-state");
@@ -932,6 +1170,11 @@
                     line.appendChild(el("strong", "", "Address: "));
                     line.appendChild(document.createTextNode(p.business_address));
                     card.appendChild(line);
+                }
+                if (hasValidCoords(p)) {
+                    const coordRow = el("div", "tag-row");
+                    coordRow.appendChild(el("span", "coord-chip", "GPS: " + formatCoords(p.latitude, p.longitude)));
+                    card.appendChild(coordRow);
                 }
                 const phones = [p.business_phone, p.contact_numbers].filter(Boolean).join(" • ");
                 if (phones) {
@@ -968,6 +1211,12 @@
                 results.appendChild(card);
             });
         }
+
+        mapToggleBtn.addEventListener("click", () => {
+            filters.showProvidersMap = !filters.showProvidersMap;
+            if (!filters.showProvidersMap) destroyActiveMaps();
+            paintProviders();
+        });
 
         sInput.addEventListener("input", () => { filters.providerSearch = sInput.value; paintProviders(); });
         rSelect.addEventListener("change", () => { filters.providerRole = rSelect.value; paintProviders(); });
@@ -1040,6 +1289,8 @@
             ["Market / Plaza / Area", p.market_or_plaza],
             ["LGA / Area Council", p.lga],
             ["State", p.state],
+            ["GPS Coordinates", hasValidCoords(p) ? formatCoords(p.latitude, p.longitude) : ""],
+            ["Location Pin Updated", formatDate(p.location_updated_at)],
             ["Last Updated", updatedStr]
         ].forEach(([lbl, val]) => {
             if (!val) return;
@@ -1070,6 +1321,7 @@
         grid.appendChild(vertPanel);
 
         els.viewRoot.appendChild(grid);
+        els.viewRoot.appendChild(buildSinglePinCard(p, "Workshop / Service Location Pin (OpenStreetMap)"));
     }
 
     // ------------------------------------------------------------------
@@ -1447,7 +1699,16 @@
         const statusBar = el("div", "status-bar");
         const countSpan = el("span");
         statusBar.appendChild(countSpan);
+        const statusActions = el("div", "status-bar-actions");
+        const mapToggleBtn = el("button", "btn", filters.showShopsMap ? "Hide Map" : "Map View");
+        mapToggleBtn.type = "button";
+        statusActions.appendChild(mapToggleBtn);
+        statusBar.appendChild(statusActions);
         els.viewRoot.appendChild(statusBar);
+
+        const mapPanel = el("section", "map-panel");
+        mapPanel.hidden = !filters.showShopsMap;
+        els.viewRoot.appendChild(mapPanel);
 
         const results = el("div", "results-grid");
         els.viewRoot.appendChild(results);
@@ -1464,7 +1725,19 @@
                     return blob.includes(q);
                 });
 
+            const pinnedCount = list.filter(hasValidCoords).length;
             countSpan.textContent = list.length + " seller shop" + (list.length === 1 ? "" : "s") + " found";
+            mapToggleBtn.textContent = (filters.showShopsMap ? "Hide Map" : "Map View") + " (" + pinnedCount + " pin" + (pinnedCount === 1 ? "" : "s") + ")";
+            mapPanel.hidden = !filters.showShopsMap;
+            if (filters.showShopsMap) {
+                destroyActiveMaps();
+                mountDirectoryMap(mapPanel, list, {
+                    title: categoryDisplayLabel(route.category) + " Shops Map (OpenStreetMap)",
+                    emptyText: "None of the filtered shops have GPS coordinates pinned yet.",
+                    openLabel: "Open Full Inventory →",
+                    onOpenItem: (item) => openShopInventory(item)
+                });
+            }
 
             if (list.length === 0) {
                 const empty = el("div", "empty-state");
@@ -1506,6 +1779,11 @@
                     line.appendChild(el("strong", "", "Address: "));
                     line.appendChild(document.createTextNode(s.business_address));
                     card.appendChild(line);
+                }
+                if (hasValidCoords(s)) {
+                    const coordRow = el("div", "tag-row");
+                    coordRow.appendChild(el("span", "coord-chip", "GPS: " + formatCoords(s.latitude, s.longitude)));
+                    card.appendChild(coordRow);
                 }
                 const phones = [s.business_phone, s.contact_numbers].filter(Boolean).join(" • ");
                 if (phones) {
@@ -1564,6 +1842,11 @@
             });
         }
 
+        mapToggleBtn.addEventListener("click", () => {
+            filters.showShopsMap = !filters.showShopsMap;
+            if (!filters.showShopsMap) destroyActiveMaps();
+            paintShops();
+        });
         searchInput.addEventListener("input", () => { filters.shopSearch = searchInput.value; paintShops(); });
         paintShops();
     }
@@ -1604,6 +1887,9 @@
             hero.appendChild(heroBtns);
         }
         els.viewRoot.appendChild(hero);
+        if (seller) {
+            els.viewRoot.appendChild(buildSinglePinCard(seller, "Shop Location Pin & Directions (OpenStreetMap)"));
+        }
 
         if (data.inventoryError) {
             const err = el("div", "notice-banner error", "Could not load inventory: " + data.inventoryError);
@@ -1819,6 +2105,7 @@
 
         const detailsSec = el("div", "modal-section");
         detailsSec.appendChild(el("strong", "", "Product & Shop Details"));
+        const locSource = hasValidCoords(prod) ? prod : (hasValidCoords(seller) ? seller : null);
         [
             ["Category", prod.category],
             ["Brand / Spec", prod.brand_or_spec],
@@ -1828,6 +2115,7 @@
             ["Attendant", prod.attendant_name || (seller && seller.attendant_name)],
             ["Location", formatLocation(prod.state || (seller && seller.state), prod.lga || (seller && seller.lga), prod.market_or_plaza || (seller && seller.market_or_plaza))],
             ["Address", prod.business_address || (seller && seller.business_address)],
+            ["GPS Coordinates", locSource ? formatCoords(locSource.latitude, locSource.longitude) : ""],
             ["Primary Phone", prod.business_phone || (seller && seller.business_phone)],
             ["Extra Numbers", prod.contact_numbers || (seller && seller.contact_numbers)],
             ["Email", prod.contact_email || (seller && seller.contact_email)],
@@ -1853,6 +2141,9 @@
             prod.name + " (" + formatNaira(prod.price_ngn) + "/" + (prod.unit_label || "unit") + ") at " + (prod.seller_business_name || (seller && seller.business_name) || "your shop"),
             false
         );
+        if (locSource) {
+            appendExternalMapLinks(btnRow, locSource.latitude, locSource.longitude, false);
+        }
         actionsSec.appendChild(btnRow);
         els.modalBody.appendChild(actionsSec);
 
@@ -1864,6 +2155,7 @@
     }
 
     function render() {
+        destroyActiveMaps();
         renderNavChrome();
         clearNode(els.viewRoot);
 

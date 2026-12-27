@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
+import com.example.ui.components.LocationPinSummaryCard
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -472,6 +473,14 @@ private fun SellerShopHeaderCard(
                     )
                 }
             }
+
+            LocationPinSummaryCard(
+                latitude = session.latitude,
+                longitude = session.longitude,
+                label = session.businessName.ifBlank { "Shop Location" },
+                locationUpdatedAtEpoch = session.locationUpdatedAtEpoch,
+                emptyHint = "No shop GPS pin set yet — tap Edit Shop Profile to pin on map."
+            )
 
             if (sellerCategories.isNotEmpty()) {
                 FlowRow(

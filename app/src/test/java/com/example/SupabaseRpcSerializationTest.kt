@@ -641,6 +641,102 @@ class SupabaseRpcSerializationTest {
         )!!
         assertEquals("prod-1", delMap["p_product_uid"])
     }
+
+    @Test
+    fun locationCoordinatesAndClearFlagSerializeAndDeserializeAcrossRpcs() {
+        val bootstrapMap = mapAdapter.fromJson(
+            moshi.adapter(BootstrapAdminRpcRequest::class.java).toJson(
+                BootstrapAdminRpcRequest(
+                    email = "owner@quoteridge.app",
+                    password = "pw123456",
+                    fullName = "Ada",
+                    businessName = "Quote Ridge",
+                    businessPhone = "0801",
+                    businessAddress = "Abuja",
+                    latitude = 9.076479,
+                    longitude = 7.398574
+                )
+            )
+        )!!
+        assertEquals(9.076479, bootstrapMap["p_latitude"] as Double, 0.000001)
+        assertEquals(7.398574, bootstrapMap["p_longitude"] as Double, 0.000001)
+
+        val brandingMap = mapAdapter.fromJson(
+            moshi.adapter(UpdateBrandingRpcRequest::class.java).toJson(
+                UpdateBrandingRpcRequest(
+                    userId = "u-1",
+                    sessionToken = "tok-1",
+                    fullName = "Bala",
+                    businessName = "Bala Supplies",
+                    businessPhone = "0803",
+                    businessAddress = "Line C",
+                    latitude = 6.524379,
+                    longitude = 3.379206,
+                    clearLocationCoordinates = true
+                )
+            )
+        )!!
+        assertEquals(6.524379, brandingMap["p_latitude"] as Double, 0.000001)
+        assertEquals(3.379206, brandingMap["p_longitude"] as Double, 0.000001)
+        assertEquals(true, brandingMap["p_clear_location_coordinates"])
+
+        val createMap = mapAdapter.fromJson(
+            moshi.adapter(AdminCreateUserRpcRequest::class.java).toJson(
+                AdminCreateUserRpcRequest(
+                    adminId = "admin-1",
+                    sessionToken = "tok-1",
+                    email = "seller@quoteridge.app",
+                    password = "pw123456",
+                    fullName = "Bala",
+                    businessName = "Bala Plaza",
+                    businessPhone = "0803",
+                    businessAddress = "Dei-Dei",
+                    role = "SELLER",
+                    subscriptionEndIso = "2027-01-01T00:00:00Z",
+                    latitude = 9.1045,
+                    longitude = 7.2842
+                )
+            )
+        )!!
+        assertEquals(9.1045, createMap["p_latitude"] as Double, 0.0001)
+        assertEquals(7.2842, createMap["p_longitude"] as Double, 0.0001)
+
+        val updateMap = mapAdapter.fromJson(
+            moshi.adapter(AdminUpdateSubscriptionRpcRequest::class.java).toJson(
+                AdminUpdateSubscriptionRpcRequest(
+                    adminId = "admin-1",
+                    sessionToken = "tok-1",
+                    targetUserId = "u-2",
+                    subscriptionEndIso = "2027-06-01T00:00:00Z",
+                    maxQuotes = 20,
+                    isActive = true,
+                    latitude = 4.8156,
+                    longitude = 7.0498,
+                    clearLocationCoordinates = false
+                )
+            )
+        )!!
+        assertEquals(4.8156, updateMap["p_latitude"] as Double, 0.0001)
+        assertEquals(7.0498, updateMap["p_longitude"] as Double, 0.0001)
+        assertEquals(false, updateMap["p_clear_location_coordinates"])
+
+        val userRaw = """
+            {
+              "id": "sel-50",
+              "email": "pin@shop.ng",
+              "full_name": "Pinned Seller",
+              "business_name": "Pinned Shop",
+              "role": "SELLER",
+              "latitude": 9.076479,
+              "longitude": 7.398574,
+              "location_updated_at": "2026-12-25T09:00:00Z"
+            }
+        """.trimIndent()
+        val userDto = moshi.adapter(SupabaseUserDto::class.java).fromJson(userRaw)!!
+        assertEquals(9.076479, userDto.latitude!!, 0.000001)
+        assertEquals(7.398574, userDto.longitude!!, 0.000001)
+        assertEquals("2026-12-25T09:00:00Z", userDto.locationUpdatedAtIso)
+    }
 }
 
 

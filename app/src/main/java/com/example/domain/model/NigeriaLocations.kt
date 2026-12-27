@@ -135,3 +135,94 @@ fun roleDisplayName(role: String?): String = when (normalizeRoleToken(role)) {
     ROLE_SELLER -> "Seller"
     else -> "Artisan"
 }
+
+fun isValidCoordinates(latitude: Double?, longitude: Double?): Boolean {
+    if (latitude == null || longitude == null) return false
+    if (!latitude.isFinite() || !longitude.isFinite()) return false
+    return latitude in -90.0..90.0 && longitude in -180.0..180.0
+}
+
+fun formatCoordinates(latitude: Double?, longitude: Double?, decimals: Int = 5): String {
+    if (!isValidCoordinates(latitude, longitude)) return ""
+    val fmt = "%.${decimals.coerceIn(2, 6)}f"
+    return "${String.format(java.util.Locale.US, fmt, latitude)}, ${String.format(java.util.Locale.US, fmt, longitude)}"
+}
+
+fun parseCoordinatePair(latText: String, lngText: String): Pair<Double?, Double?>? {
+    val cleanLat = latText.trim()
+    val cleanLng = lngText.trim()
+    if (cleanLat.isEmpty() && cleanLng.isEmpty()) return Pair(null, null)
+    val lat = cleanLat.toDoubleOrNull() ?: return null
+    val lng = cleanLng.toDoubleOrNull() ?: return null
+    return if (isValidCoordinates(lat, lng)) Pair(lat, lng) else null
+}
+
+fun buildGeoIntentUri(latitude: Double, longitude: Double, label: String = ""): String {
+    val latStr = String.format(java.util.Locale.US, "%.6f", latitude)
+    val lngStr = String.format(java.util.Locale.US, "%.6f", longitude)
+    val cleanLabel = label.trim()
+    return if (cleanLabel.isNotEmpty()) {
+        val encodedLabel = java.net.URLEncoder.encode(cleanLabel, "UTF-8").replace("+", "%20")
+        "geo:$latStr,$lngStr?q=$latStr,$lngStr($encodedLabel)"
+    } else {
+        "geo:$latStr,$lngStr?q=$latStr,$lngStr"
+    }
+}
+
+fun buildOpenStreetMapUrl(latitude: Double, longitude: Double, zoom: Int = 16): String {
+    val latStr = String.format(java.util.Locale.US, "%.6f", latitude)
+    val lngStr = String.format(java.util.Locale.US, "%.6f", longitude)
+    val z = zoom.coerceIn(4, 19)
+    return "https://www.openstreetmap.org/?mlat=$latStr&mlon=$lngStr#map=$z/$latStr/$lngStr"
+}
+
+fun buildGoogleMapsDirectionsUrl(latitude: Double, longitude: Double): String {
+    val latStr = String.format(java.util.Locale.US, "%.6f", latitude)
+    val lngStr = String.format(java.util.Locale.US, "%.6f", longitude)
+    return "https://www.google.com/maps/dir/?api=1&destination=$latStr,$lngStr"
+}
+
+fun defaultNigeriaMapCenter(state: String?): Pair<Double, Double> {
+    val key = state?.trim()?.lowercase().orEmpty()
+    return when (key) {
+        "fct (abuja)", "abuja", "fct" -> 9.0765 to 7.3986
+        "lagos" -> 6.5244 to 3.3792
+        "rivers" -> 4.8156 to 7.0498
+        "kano" -> 12.0022 to 8.5920
+        "oyo" -> 7.3775 to 3.9470
+        "enugu" -> 6.4584 to 7.5464
+        "anambra" -> 6.2209 to 7.0722
+        "abia" -> 5.1066 to 7.3667
+        "edo" -> 6.3350 to 5.6037
+        "delta" -> 5.5160 to 5.7500
+        "kaduna" -> 10.5105 to 7.4165
+        "ogun" -> 7.1475 to 3.3619
+        "kwara" -> 8.4799 to 4.5418
+        "plateau" -> 9.8965 to 8.8583
+        "imo" -> 5.4840 to 7.0351
+        "akwa ibom" -> 5.0377 to 7.9128
+        "cross river" -> 4.9757 to 8.3417
+        "ondo" -> 7.2571 to 5.2058
+        "osun" -> 7.7827 to 4.5418
+        "ekiti" -> 7.6211 to 5.2214
+        "benue" -> 7.7337 to 8.5214
+        "nasarawa" -> 8.4966 to 8.5153
+        "niger" -> 9.6139 to 6.5569
+        "kogi" -> 7.7969 to 6.7405
+        "bauchi" -> 10.3158 to 9.8442
+        "borno" -> 11.8311 to 13.1510
+        "adamawa" -> 9.2035 to 12.4954
+        "taraba" -> 8.8937 to 11.3596
+        "gombe" -> 10.2897 to 11.1673
+        "yobe" -> 11.7470 to 11.9608
+        "katsina" -> 12.9908 to 7.6018
+        "sokoto" -> 13.0059 to 5.2476
+        "kebbi" -> 12.4539 to 4.1975
+        "zamfara" -> 12.1628 to 6.6641
+        "jigawa" -> 11.7562 to 9.3389
+        "bayelsa" -> 4.9267 to 6.2676
+        "ebonyi" -> 6.3249 to 8.1137
+        else -> 9.0820 to 8.6753 // Geographic center of Nigeria
+    }
+}
+

@@ -12,7 +12,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.TradeType
+import com.example.domain.model.formatCoordinates
 import com.example.domain.model.formatLocationSummary
+import com.example.domain.model.isValidCoordinates
 import com.example.domain.model.parseCsvList
 import com.example.domain.model.roleDisplayName
 import com.example.pdf.PdfStylePreset
@@ -370,7 +372,10 @@ data class UserSession(
     val state: String = "",
     val lga: String = "",
     val marketOrPlaza: String = "",
-    val productCategories: String = ""
+    val productCategories: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationUpdatedAtEpoch: Long = 0L
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
@@ -381,6 +386,10 @@ data class UserSession(
     fun productCategoryList(): List<String> = parseCsvList(productCategories)
 
     fun locationSummary(): String = formatLocationSummary(state, lga, marketOrPlaza)
+
+    fun hasLocationCoordinates(): Boolean = isValidCoordinates(latitude, longitude)
+
+    fun coordinatesSummary(): String = formatCoordinates(latitude, longitude)
 
     fun enabledTrades(): List<TradeType> {
         if (isAdmin) return TradeType.entries
@@ -531,6 +540,11 @@ class SessionPreferences(private val context: Context) {
         val LGA = stringPreferencesKey("profile_lga")
         val MARKET_OR_PLAZA = stringPreferencesKey("profile_market_or_plaza")
         val PRODUCT_CATEGORIES = stringPreferencesKey("product_categories")
+        val HAS_LATITUDE = booleanPreferencesKey("profile_has_latitude")
+        val LATITUDE = doublePreferencesKey("profile_latitude")
+        val HAS_LONGITUDE = booleanPreferencesKey("profile_has_longitude")
+        val LONGITUDE = doublePreferencesKey("profile_longitude")
+        val LOCATION_UPDATED_AT = longPreferencesKey("profile_location_updated_at")
     }
 
     private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
@@ -677,7 +691,10 @@ class SessionPreferences(private val context: Context) {
             state = prefs[Keys.STATE].orEmpty(),
             lga = prefs[Keys.LGA].orEmpty(),
             marketOrPlaza = prefs[Keys.MARKET_OR_PLAZA].orEmpty(),
-            productCategories = prefs[Keys.PRODUCT_CATEGORIES].orEmpty()
+            productCategories = prefs[Keys.PRODUCT_CATEGORIES].orEmpty(),
+            latitude = if (prefs[Keys.HAS_LATITUDE] == true) prefs[Keys.LATITUDE] else null,
+            longitude = if (prefs[Keys.HAS_LONGITUDE] == true) prefs[Keys.LONGITUDE] else null,
+            locationUpdatedAtEpoch = prefs[Keys.LOCATION_UPDATED_AT] ?: 0L
         )
     }
 
@@ -789,6 +806,19 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.LGA] = session.lga
             prefs[Keys.MARKET_OR_PLAZA] = session.marketOrPlaza
             prefs[Keys.PRODUCT_CATEGORIES] = session.productCategories
+            if (isValidCoordinates(session.latitude, session.longitude)) {
+                prefs[Keys.HAS_LATITUDE] = true
+                prefs[Keys.LATITUDE] = session.latitude!!
+                prefs[Keys.HAS_LONGITUDE] = true
+                prefs[Keys.LONGITUDE] = session.longitude!!
+                prefs[Keys.LOCATION_UPDATED_AT] = session.locationUpdatedAtEpoch
+            } else {
+                prefs[Keys.HAS_LATITUDE] = false
+                prefs.remove(Keys.LATITUDE)
+                prefs[Keys.HAS_LONGITUDE] = false
+                prefs.remove(Keys.LONGITUDE)
+                prefs.remove(Keys.LOCATION_UPDATED_AT)
+            }
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
             prefs.remove(Keys.FORCED_LOGOUT_REASON)
         }
@@ -873,6 +903,11 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.LGA)
             prefs.remove(Keys.MARKET_OR_PLAZA)
             prefs.remove(Keys.PRODUCT_CATEGORIES)
+            prefs.remove(Keys.HAS_LATITUDE)
+            prefs.remove(Keys.LATITUDE)
+            prefs.remove(Keys.HAS_LONGITUDE)
+            prefs.remove(Keys.LONGITUDE)
+            prefs.remove(Keys.LOCATION_UPDATED_AT)
         }
     }
 }

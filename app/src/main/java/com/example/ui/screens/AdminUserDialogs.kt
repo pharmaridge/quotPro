@@ -30,9 +30,11 @@ import com.example.domain.model.ROLE_ARTISAN
 import com.example.domain.model.ROLE_SELLER
 import com.example.domain.model.ROLE_SITE_ENGINEER
 import com.example.domain.model.TradeType
+import com.example.domain.model.parseCoordinatePair
 import com.example.domain.model.roleDisplayName
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.FlexibleDurationBuilderPanel
+import com.example.ui.components.LocationCoordinatePickerSection
 import com.example.ui.components.NigeriaLocationSelector
 import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.ProductCategoryMultiSelector
@@ -63,7 +65,9 @@ data class CreateUserPayload(
     val state: String = "",
     val lga: String = "",
     val marketOrPlaza: String = "",
-    val productCategories: String = ""
+    val productCategories: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,6 +93,8 @@ fun CreateUserDialog(
     var lga by remember { mutableStateOf("") }
     var marketOrPlaza by remember { mutableStateOf("") }
     var productCategories by remember { mutableStateOf("") }
+    var latitudeText by remember { mutableStateOf("") }
+    var longitudeText by remember { mutableStateOf("") }
     var selectedVerticals by remember { mutableStateOf(TradeType.entries.toList()) }
     var subEndEpoch by remember { mutableStateOf(nowEpoch + TimeUnit.DAYS.toMillis(30)) }
     var maxQuotes by remember { mutableStateOf(25) }
@@ -214,6 +220,24 @@ fun CreateUserDialog(
                         onStateChange = { state = it },
                         onLgaChange = { lga = it },
                         onMarketOrPlazaChange = { marketOrPlaza = it }
+                    )
+                }
+                item {
+                    LocationCoordinatePickerSection(
+                        latitudeText = latitudeText,
+                        longitudeText = longitudeText,
+                        onCoordinatesChanged = { lat, lng ->
+                            latitudeText = lat
+                            longitudeText = lng
+                            validationError = null
+                        },
+                        onClearCoordinates = {
+                            latitudeText = ""
+                            longitudeText = ""
+                            validationError = null
+                        },
+                        stateHint = state,
+                        labelHint = businessName.ifBlank { fullName.ifBlank { "Location" } }
                     )
                 }
                 item {
@@ -522,15 +546,23 @@ fun CreateUserDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val parsedCoords = parseCoordinatePair(latitudeText, longitudeText)
                     when {
                         fullName.isBlank() || businessName.isBlank() -> {
-                            validationError = "Full Name and Personal Business Name are required."
+                            validationError = if (isSellerRole) {
+                                "Seller Name and Business / Shop Name are required."
+                            } else {
+                                "Full Name and Personal Business Name are required."
+                            }
                         }
                         !email.contains("@") || email.isBlank() -> {
                             validationError = "Enter a valid login email address."
                         }
                         password.length < 6 -> {
                             validationError = "Password must be at least 6 characters."
+                        }
+                        parsedCoords == null -> {
+                            validationError = "Enter valid Latitude and Longitude, or clear both fields."
                         }
                         else -> {
                             val parsedFee = customFeeText.trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
@@ -558,7 +590,9 @@ fun CreateUserDialog(
                                     state = state.trim(),
                                     lga = lga.trim(),
                                     marketOrPlaza = marketOrPlaza.trim(),
-                                    productCategories = productCategories.trim()
+                                    productCategories = productCategories.trim(),
+                                    latitude = parsedCoords.first,
+                                    longitude = parsedCoords.second
                                 )
                             )
                         }
@@ -608,7 +642,10 @@ data class AdminSubscriptionUpdatePayload(
     val state: String = "",
     val lga: String = "",
     val marketOrPlaza: String = "",
-    val productCategories: String = ""
+    val productCategories: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val clearLocationCoordinates: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -670,6 +707,12 @@ fun ManageSubscriptionDialog(
     var lga by remember(user.id) { mutableStateOf(user.lga) }
     var marketOrPlaza by remember(user.id) { mutableStateOf(user.marketOrPlaza) }
     var productCategories by remember(user.id) { mutableStateOf(user.productCategories) }
+    var latitudeText by remember(user.id) {
+        mutableStateOf(user.latitude?.let { String.format(java.util.Locale.US, "%.6f", it) }.orEmpty())
+    }
+    var longitudeText by remember(user.id) {
+        mutableStateOf(user.longitude?.let { String.format(java.util.Locale.US, "%.6f", it) }.orEmpty())
+    }
     var validationError by remember(user.id) { mutableStateOf<String?>(null) }
     val isSellerRole = role == ROLE_SELLER
 
@@ -1339,6 +1382,23 @@ fun ManageSubscriptionDialog(
                                 onLgaChange = { lga = it },
                                 onMarketOrPlazaChange = { marketOrPlaza = it }
                             )
+                            LocationCoordinatePickerSection(
+                                latitudeText = latitudeText,
+                                longitudeText = longitudeText,
+                                onCoordinatesChanged = { lat, lng ->
+                                    latitudeText = lat
+                                    longitudeText = lng
+                                    validationError = null
+                                },
+                                onClearCoordinates = {
+                                    latitudeText = ""
+                                    longitudeText = ""
+                                    validationError = null
+                                },
+                                stateHint = state,
+                                labelHint = businessName.ifBlank { fullName },
+                                locationUpdatedAtEpoch = user.locationUpdatedAtEpoch
+                            )
 
                             OutlinedButton(
                                 onClick = onOpenResetPassword,
@@ -1359,8 +1419,16 @@ fun ManageSubscriptionDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val parsedCoords = parseCoordinatePair(latitudeText, longitudeText)
                     if (fullName.isBlank() || businessName.isBlank()) {
-                        validationError = "Full Name and PDF Business Name are required."
+                        validationError = if (isSellerRole) {
+                            "Seller Name and Business / Shop Name are required."
+                        } else {
+                            "Full Name and PDF Business Name are required."
+                        }
+                        dialogTab = 2
+                    } else if (parsedCoords == null) {
+                        validationError = "Enter valid Latitude and Longitude, or clear both fields."
                         dialogTab = 2
                     } else {
                         val usageOverride = if (!resetQuotesUsed && editedQuotesUsed != user.quotesUsed) {
@@ -1368,6 +1436,9 @@ fun ManageSubscriptionDialog(
                         } else null
                         val parsedCustomFee = customFeeText.trim().toDoubleOrNull()?.takeIf { it >= 0.0 }
                         val shouldClearFee = user.customPlanPriceNgn != null && customFeeText.trim().isEmpty()
+                        val shouldClearCoords = user.hasLocationCoordinates() &&
+                            parsedCoords.first == null &&
+                            parsedCoords.second == null
                         onSave(
                             AdminSubscriptionUpdatePayload(
                                 targetUserId = user.id,
@@ -1395,7 +1466,10 @@ fun ManageSubscriptionDialog(
                                 state = state.trim(),
                                 lga = lga.trim(),
                                 marketOrPlaza = marketOrPlaza.trim(),
-                                productCategories = productCategories.trim()
+                                productCategories = productCategories.trim(),
+                                latitude = parsedCoords.first,
+                                longitude = parsedCoords.second,
+                                clearLocationCoordinates = shouldClearCoords
                             )
                         )
                     }

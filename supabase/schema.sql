@@ -45,6 +45,9 @@ create table if not exists public.artisan_accounts (
     lga text not null default '',
     market_or_plaza text not null default '',
     product_categories text not null default '',
+    latitude double precision default null,
+    longitude double precision default null,
+    location_updated_at timestamptz default null,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
@@ -67,6 +70,9 @@ alter table public.artisan_accounts add column if not exists state text not null
 alter table public.artisan_accounts add column if not exists lga text not null default '';
 alter table public.artisan_accounts add column if not exists market_or_plaza text not null default '';
 alter table public.artisan_accounts add column if not exists product_categories text not null default '';
+alter table public.artisan_accounts add column if not exists latitude double precision default null;
+alter table public.artisan_accounts add column if not exists longitude double precision default null;
+alter table public.artisan_accounts add column if not exists location_updated_at timestamptz default null;
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER', 'SELLER'));
 
@@ -273,6 +279,8 @@ as $$
 $$;
 
 -- 2. Bootstrap the App Owner (ADMIN) account (locks itself once an admin exists)
+drop function if exists public.bootstrap_first_admin(text, text, text, text, text, text, text, text, text, text, text, text, text);
+drop function if exists public.bootstrap_first_admin(text, text, text, text, text, text, text, text, text, text, text, text, text, double precision, double precision);
 create or replace function public.bootstrap_first_admin(
     p_email text,
     p_password text,
@@ -286,7 +294,9 @@ create or replace function public.bootstrap_first_admin(
     p_contact_email text default '',
     p_state text default '',
     p_lga text default '',
-    p_market_or_plaza text default ''
+    p_market_or_plaza text default '',
+    p_latitude double precision default null,
+    p_longitude double precision default null
 )
 returns table (
     id uuid,
@@ -318,7 +328,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -331,6 +344,7 @@ declare
     v_clean_email text;
     v_clean_name text;
     v_clean_device_id text;
+    v_valid_coords boolean;
 begin
     if exists(select 1 from public.artisan_accounts a where a.role = 'ADMIN') then
         raise exception 'An administrator account already exists.';
@@ -353,6 +367,7 @@ begin
         raise exception 'An account with this email already exists.';
     end if;
 
+    v_valid_coords := (p_latitude is not null and p_longitude is not null and p_latitude between -90 and 90 and p_longitude between -180 and 180);
     v_token := encode(gen_random_bytes(32), 'hex');
 
     insert into public.artisan_accounts as a (
@@ -360,7 +375,8 @@ begin
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, quotes_used, max_devices,
         allowed_verticals, is_active, session_token, quote_limit_period, quote_limit_custom_days, quote_window_start,
-        contact_numbers, contact_email, state, lga, market_or_plaza
+        contact_numbers, contact_email, state, lga, market_or_plaza,
+        latitude, longitude, location_updated_at
     )
     values (
         v_clean_email,
@@ -385,7 +401,10 @@ begin
         coalesce(trim(p_contact_email), ''),
         coalesce(trim(p_state), ''),
         coalesce(trim(p_lga), ''),
-        coalesce(trim(p_market_or_plaza), '')
+        coalesce(trim(p_market_or_plaza), ''),
+        case when v_valid_coords then p_latitude else null end,
+        case when v_valid_coords then p_longitude else null end,
+        case when v_valid_coords then now() else null end
     )
     returning a.id into v_id;
 
@@ -406,13 +425,15 @@ begin
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     where a.id = v_id;
 end;
 $$;
 
 -- 3. User Login (verifies bcrypt hash on server, binds device, enforces max_devices & returns server_now)
+drop function if exists public.login_user(text, text, text, text);
 create or replace function public.login_user(
     p_email text,
     p_password text,
@@ -449,7 +470,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -529,13 +553,15 @@ begin
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
 $$;
 
 -- 4. Refresh active user's subscription, active device count, & server timestamp
+drop function if exists public.refresh_my_profile(uuid, text);
 create or replace function public.refresh_my_profile(
     p_user_id uuid,
     p_session_token text
@@ -570,7 +596,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -627,13 +656,16 @@ begin
            a.quote_limit_period, a.quote_limit_custom_days,
            public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
 $$;
 
 -- 5. Artisan / Site Engineer / Seller: Update personal PDF business branding & shop location
+drop function if exists public.update_my_branding(uuid, text, text, text, text, text, text, text, text, text, text, text, text, text);
+drop function if exists public.update_my_branding(uuid, text, text, text, text, text, text, text, text, text, text, text, text, text, double precision, double precision, boolean);
 create or replace function public.update_my_branding(
     p_user_id uuid,
     p_session_token text,
@@ -648,7 +680,10 @@ create or replace function public.update_my_branding(
     p_state text default '',
     p_lga text default '',
     p_market_or_plaza text default '',
-    p_product_categories text default ''
+    p_product_categories text default '',
+    p_latitude double precision default null,
+    p_longitude double precision default null,
+    p_clear_location_coordinates boolean default false
 )
 returns table (
     id uuid,
@@ -680,7 +715,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -690,6 +728,7 @@ as $$
 declare
     v_has_devices boolean := false;
     v_authorized boolean := false;
+    v_valid_coords boolean := false;
 begin
     select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
     into v_has_devices;
@@ -717,6 +756,8 @@ begin
         raise exception 'Unauthorized session.';
     end if;
 
+    v_valid_coords := (p_latitude is not null and p_longitude is not null and p_latitude between -90 and 90 and p_longitude between -180 and 180);
+
     update public.artisan_accounts as a
     set full_name = coalesce(nullif(trim(p_full_name), ''), a.full_name),
         business_name = coalesce(nullif(trim(p_business_name), ''), a.business_name),
@@ -730,6 +771,21 @@ begin
         lga = coalesce(trim(p_lga), ''),
         market_or_plaza = coalesce(trim(p_market_or_plaza), ''),
         product_categories = coalesce(trim(p_product_categories), ''),
+        latitude = case
+            when coalesce(p_clear_location_coordinates, false) then null
+            when v_valid_coords then p_latitude
+            else a.latitude
+        end,
+        longitude = case
+            when coalesce(p_clear_location_coordinates, false) then null
+            when v_valid_coords then p_longitude
+            else a.longitude
+        end,
+        location_updated_at = case
+            when coalesce(p_clear_location_coordinates, false) then null
+            when v_valid_coords and (a.latitude is distinct from p_latitude or a.longitude is distinct from p_longitude) then now()
+            else a.location_updated_at
+        end,
         updated_at = now()
     where a.id = p_user_id;
 
@@ -750,7 +806,8 @@ begin
            a.quote_limit_period, a.quote_limit_custom_days,
            public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -825,6 +882,7 @@ end;
 $$;
 
 -- 7. Admin: List all users (never exposes password_hash or session_token)
+drop function if exists public.admin_list_users(uuid, text);
 create or replace function public.admin_list_users(
     p_admin_id uuid,
     p_session_token text
@@ -858,7 +916,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -901,13 +962,16 @@ begin
            a.quote_limit_period, a.quote_limit_custom_days,
            public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     order by a.created_at desc;
 end;
 $$;
 
 -- 8. Admin: Create new Artisan, Site Engineer or Seller user with verticals, PDF/Shop branding, location, quote & device limits
+drop function if exists public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text, text, integer, text, text, text, text, text, text, text, text);
+drop function if exists public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text, text, integer, text, text, text, text, text, text, text, text, double precision, double precision);
 create or replace function public.admin_create_user(
     p_admin_id uuid,
     p_session_token text,
@@ -933,7 +997,9 @@ create or replace function public.admin_create_user(
     p_state text default '',
     p_lga text default '',
     p_market_or_plaza text default '',
-    p_product_categories text default ''
+    p_product_categories text default '',
+    p_latitude double precision default null,
+    p_longitude double precision default null
 )
 returns table (
     id uuid,
@@ -964,7 +1030,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -981,6 +1050,7 @@ declare
     v_safe_max_devices integer;
     v_clean_period text;
     v_safe_custom_days integer;
+    v_valid_coords boolean;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
@@ -1033,13 +1103,15 @@ begin
         else 'ENTIRE_PLAN'
     end;
     v_safe_custom_days := greatest(1, least(3650, coalesce(p_quote_limit_custom_days, 30)));
+    v_valid_coords := (p_latitude is not null and p_longitude is not null and p_latitude between -90 and 90 and p_longitude between -180 and 180);
 
     insert into public.artisan_accounts as a (
         email, password_hash, full_name, business_name,
         business_phone, business_address, role,
         subscription_start, subscription_end, max_quotes, quotes_used, max_devices, allowed_verticals, is_active,
         custom_plan_price_ngn, admin_notes, quote_limit_period, quote_limit_custom_days, quote_window_start,
-        attendant_name, contact_numbers, contact_email, shop_number, state, lga, market_or_plaza, product_categories
+        attendant_name, contact_numbers, contact_email, shop_number, state, lga, market_or_plaza, product_categories,
+        latitude, longitude, location_updated_at
     )
     values (
         v_clean_email,
@@ -1068,7 +1140,10 @@ begin
         coalesce(trim(p_state), ''),
         coalesce(trim(p_lga), ''),
         coalesce(trim(p_market_or_plaza), ''),
-        coalesce(trim(p_product_categories), '')
+        coalesce(trim(p_product_categories), ''),
+        case when v_valid_coords then p_latitude else null end,
+        case when v_valid_coords then p_longitude else null end,
+        case when v_valid_coords then now() else null end
     )
     returning a.id into v_new_id;
 
@@ -1079,13 +1154,16 @@ begin
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     where a.id = v_new_id;
 end;
 $$;
 
 -- 9. Admin: Update / re-subscribe Artisan, Site Engineer or Seller limits, dates, devices, verticals, location & cycle reset
+drop function if exists public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text, text, integer, text, text, text, text, text, text, text, text);
+drop function if exists public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text, text, integer, text, text, text, text, text, text, text, text, double precision, double precision, boolean);
 create or replace function public.admin_update_subscription(
     p_admin_id uuid,
     p_session_token text,
@@ -1114,7 +1192,10 @@ create or replace function public.admin_update_subscription(
     p_state text default null,
     p_lga text default null,
     p_market_or_plaza text default null,
-    p_product_categories text default null
+    p_product_categories text default null,
+    p_latitude double precision default null,
+    p_longitude double precision default null,
+    p_clear_location_coordinates boolean default false
 )
 returns table (
     id uuid,
@@ -1145,7 +1226,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -1159,6 +1243,7 @@ declare
     v_safe_quotes_used integer;
     v_safe_period text;
     v_safe_custom_days integer;
+    v_valid_coords boolean;
 begin
     if not exists(
         select 1 from public.artisan_accounts a
@@ -1208,6 +1293,7 @@ begin
         when p_quote_limit_custom_days is null then null
         else greatest(1, least(3650, p_quote_limit_custom_days))
     end;
+    v_valid_coords := (p_latitude is not null and p_longitude is not null and p_latitude between -90 and 90 and p_longitude between -180 and 180);
 
     update public.artisan_accounts as a
     set subscription_start = case when coalesce(p_reset_quotes_used, false) then now() else a.subscription_start end,
@@ -1246,6 +1332,21 @@ begin
         lga = coalesce(p_lga, a.lga),
         market_or_plaza = coalesce(p_market_or_plaza, a.market_or_plaza),
         product_categories = coalesce(p_product_categories, a.product_categories),
+        latitude = case
+            when coalesce(p_clear_location_coordinates, false) then null
+            when v_valid_coords then p_latitude
+            else a.latitude
+        end,
+        longitude = case
+            when coalesce(p_clear_location_coordinates, false) then null
+            when v_valid_coords then p_longitude
+            else a.longitude
+        end,
+        location_updated_at = case
+            when coalesce(p_clear_location_coordinates, false) then null
+            when v_valid_coords and (a.latitude is distinct from p_latitude or a.longitude is distinct from p_longitude) then now()
+            else a.location_updated_at
+        end,
         updated_at = now()
     where a.id = p_target_user_id
       and a.role <> 'ADMIN';
@@ -1288,7 +1389,8 @@ begin
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     where a.id = p_target_user_id;
 end;
@@ -1398,6 +1500,7 @@ end;
 $$;
 
 -- 12. Subscriber: Idempotent, row-locked server-side quotation usage consumption across devices
+drop function if exists public.increment_my_quote_usage(uuid, text, integer, text, text);
 create or replace function public.increment_my_quote_usage(
     p_user_id uuid,
     p_session_token text,
@@ -1435,7 +1538,10 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
-    product_categories text
+    product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz
 )
 language plpgsql
 security definer
@@ -1520,7 +1626,8 @@ begin
                        a.custom_plan_price_ngn, a.admin_notes,
                        a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
                        a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-                       a.state, a.lga, a.market_or_plaza, a.product_categories
+                       a.state, a.lga, a.market_or_plaza, a.product_categories,
+                       a.latitude, a.longitude, a.location_updated_at
                 from public.artisan_accounts a
                 where a.id = p_user_id;
                 return;
@@ -1566,7 +1673,8 @@ begin
            a.custom_plan_price_ngn, a.admin_notes,
            a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
-           a.state, a.lga, a.market_or_plaza, a.product_categories
+           a.state, a.lga, a.market_or_plaza, a.product_categories,
+           a.latitude, a.longitude, a.location_updated_at
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -2063,6 +2171,7 @@ $$;
 
 -- 18. Public Directory RPC: Active Artisans, Site Engineers & Sellers
 -- NEVER exposes password_hash, session_token, admin_notes, or custom_plan_price_ngn.
+drop function if exists public.public_directory_providers(text, text, text, text, text, text);
 create or replace function public.public_directory_providers(
     p_role text default null,
     p_state text default null,
@@ -2087,6 +2196,9 @@ returns table (
     market_or_plaza text,
     allowed_verticals text,
     product_categories text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz,
     product_count integer,
     available_product_count integer,
     updated_at timestamptz
@@ -2110,6 +2222,9 @@ as $$
            a.market_or_plaza,
            case when a.role = 'SELLER' then '' else a.allowed_verticals end as allowed_verticals,
            a.product_categories,
+           a.latitude,
+           a.longitude,
+           a.location_updated_at,
            (select count(*)::integer from public.seller_products sp where sp.seller_user_id = a.id) as product_count,
            (select count(*)::integer from public.seller_products sp where sp.seller_user_id = a.id and sp.is_available = true and sp.stock_quantity > 0) as available_product_count,
            a.updated_at
@@ -2172,6 +2287,9 @@ returns table (
     state text,
     lga text,
     market_or_plaza text,
+    latitude double precision,
+    longitude double precision,
+    location_updated_at timestamptz,
     name text,
     category text,
     brand_or_spec text,
@@ -2201,6 +2319,9 @@ as $$
            a.state,
            a.lga,
            a.market_or_plaza,
+           a.latitude,
+           a.longitude,
+           a.location_updated_at,
            sp.name,
            sp.category,
            sp.brand_or_spec,
@@ -2269,14 +2390,14 @@ as $$
 $$;
 
 grant execute on function public.has_any_admin() to anon, authenticated;
-grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text, text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.bootstrap_first_admin(text, text, text, text, text, text, text, text, text, text, text, text, text, double precision, double precision) to anon, authenticated;
 grant execute on function public.login_user(text, text, text, text) to anon, authenticated;
 grant execute on function public.refresh_my_profile(uuid, text) to anon, authenticated;
-grant execute on function public.update_my_branding(uuid, text, text, text, text, text, text, text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.update_my_branding(uuid, text, text, text, text, text, text, text, text, text, text, text, text, text, double precision, double precision, boolean) to anon, authenticated;
 grant execute on function public.change_my_password(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.admin_list_users(uuid, text) to anon, authenticated;
-grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text, text, integer, text, text, text, text, text, text, text, text) to anon, authenticated;
-grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text, text, integer, text, text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_create_user(uuid, text, text, text, text, text, text, text, text, timestamptz, integer, text, integer, double precision, text, text, integer, text, text, text, text, text, text, text, text, double precision, double precision) to anon, authenticated;
+grant execute on function public.admin_update_subscription(uuid, text, uuid, timestamptz, integer, boolean, text, boolean, integer, text, text, text, text, text, integer, double precision, boolean, text, text, integer, text, text, text, text, text, text, text, text, double precision, double precision, boolean) to anon, authenticated;
 grant execute on function public.admin_reset_user_password(uuid, text, uuid, text) to anon, authenticated;
 grant execute on function public.admin_revoke_user_devices(uuid, text, uuid) to anon, authenticated;
 grant execute on function public.increment_my_quote_usage(uuid, text, integer, text, text) to anon, authenticated;

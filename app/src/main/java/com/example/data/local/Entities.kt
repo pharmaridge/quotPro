@@ -256,7 +256,10 @@ data class LocalAccountEntity(
     val state: String = "",
     val lga: String = "",
     val marketOrPlaza: String = "",
-    val productCategories: String = ""
+    val productCategories: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationUpdatedAt: Long = 0L
 )
 
 @Entity(tableName = "platform_settings")

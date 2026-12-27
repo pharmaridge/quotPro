@@ -37,10 +37,17 @@ import com.example.data.repository.filterAndSortSellerProducts
 import com.example.domain.model.NIGERIA_STATES
 import com.example.domain.model.ROLE_SELLER
 import com.example.domain.model.TradeType
+import com.example.domain.model.buildGeoIntentUri
+import com.example.domain.model.buildGoogleMapsDirectionsUrl
+import com.example.domain.model.buildOpenStreetMapUrl
+import com.example.domain.model.defaultNigeriaMapCenter
 import com.example.domain.model.encodeCsvList
+import com.example.domain.model.formatCoordinates
 import com.example.domain.model.formatLocationSummary
+import com.example.domain.model.isValidCoordinates
 import com.example.domain.model.lgasForState
 import com.example.domain.model.normalizeRoleToken
+import com.example.domain.model.parseCoordinatePair
 import com.example.domain.model.parseCsvList
 import com.example.domain.model.roleDisplayName
 import com.example.ui.screens.TradeCategoryGroup
@@ -755,6 +762,65 @@ class AdminDashboardLogicTest {
         assertEquals(listOf("p-2"), filterAndSortSellerProducts(listOf(p1, p2), "", SellerProductFilter.NEGOTIABLE, "").map { it.productUid })
         assertEquals(listOf("p-1"), filterAndSortSellerProducts(listOf(p1, p2), "CEM-50", SellerProductFilter.ALL, "").map { it.productUid })
         assertEquals(listOf("p-2"), filterAndSortSellerProducts(listOf(p1, p2), "", SellerProductFilter.ALL, "Electrical").map { it.productUid })
+    }
+
+    @Test
+    fun locationCoordinateHelpersValidateFormatParseAndBuildFreeTierMapUrls() {
+        assertTrue(isValidCoordinates(9.076479, 7.398574))
+        assertTrue(isValidCoordinates(-90.0, -180.0))
+        assertTrue(isValidCoordinates(90.0, 180.0))
+        assertFalse(isValidCoordinates(null, 7.398574))
+        assertFalse(isValidCoordinates(91.0, 7.398574))
+        assertFalse(isValidCoordinates(9.0, 181.0))
+        assertFalse(isValidCoordinates(Double.NaN, 7.3))
+
+        assertEquals("9.07648, 7.39857", formatCoordinates(9.076479, 7.398574))
+        assertEquals("9.076479, 7.398574", formatCoordinates(9.076479, 7.398574, decimals = 6))
+        assertEquals("", formatCoordinates(95.0, 7.0))
+
+        assertEquals(Pair(null, null), parseCoordinatePair("  ", ""))
+        assertEquals(Pair(9.0765, 7.3986), parseCoordinatePair("9.0765", "7.3986"))
+        assertEquals(null, parseCoordinatePair("9.0765", ""))
+        assertEquals(null, parseCoordinatePair("95.0", "7.3986"))
+        assertEquals(null, parseCoordinatePair("abc", "7.3986"))
+
+        val geo = buildGeoIntentUri(9.076479, 7.398574, "Dei-Dei Plaza")
+        assertTrue(geo.startsWith("geo:9.076479,7.398574?q=9.076479,7.398574("))
+        assertTrue(geo.contains("Dei-Dei%20Plaza"))
+
+        val osm = buildOpenStreetMapUrl(9.076479, 7.398574, zoom = 16)
+        assertEquals("https://www.openstreetmap.org/?mlat=9.076479&mlon=7.398574#map=16/9.076479/7.398574", osm)
+
+        val gmaps = buildGoogleMapsDirectionsUrl(9.076479, 7.398574)
+        assertEquals("https://www.google.com/maps/dir/?api=1&destination=9.076479,7.398574", gmaps)
+
+        assertEquals(9.0765 to 7.3986, defaultNigeriaMapCenter("FCT (Abuja)"))
+        assertEquals(6.5244 to 3.3792, defaultNigeriaMapCenter("Lagos"))
+        assertEquals(9.0820 to 8.6753, defaultNigeriaMapCenter(""))
+
+        val session = UserSession(
+            userId = "u-gps",
+            email = "gps@quoteridge.test",
+            fullName = "Ada",
+            businessName = "Ada Works",
+            businessPhone = "0801",
+            businessAddress = "Abuja",
+            role = "ARTISAN",
+            subscriptionStartEpoch = now,
+            subscriptionEndEpoch = now + 86_400_000L,
+            maxQuotes = 10,
+            quotesUsed = 0,
+            isActive = true,
+            sessionToken = "tok",
+            authSource = "SUPABASE",
+            lastSyncedEpoch = now,
+            latitude = 9.076479,
+            longitude = 7.398574,
+            locationUpdatedAtEpoch = now
+        )
+        assertTrue(session.hasLocationCoordinates())
+        assertEquals("9.07648, 7.39857", session.coordinatesSummary())
+        assertFalse(session.copy(latitude = null).hasLocationCoordinates())
     }
 }
 

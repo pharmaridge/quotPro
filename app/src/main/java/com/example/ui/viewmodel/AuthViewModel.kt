@@ -177,7 +177,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         contactEmail: String = "",
         state: String = "",
         lga: String = "",
-        marketOrPlaza: String = ""
+        marketOrPlaza: String = "",
+        latitude: Double? = null,
+        longitude: Double? = null
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
@@ -192,7 +194,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 contactEmail = contactEmail,
                 state = state,
                 lga = lga,
-                marketOrPlaza = marketOrPlaza
+                marketOrPlaza = marketOrPlaza,
+                latitude = latitude,
+                longitude = longitude
             )
             result.fold(
                 onSuccess = {
@@ -303,7 +307,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         state: String = sessionState.value?.state.orEmpty(),
         lga: String = sessionState.value?.lga.orEmpty(),
         marketOrPlaza: String = sessionState.value?.marketOrPlaza.orEmpty(),
-        productCategories: String = sessionState.value?.productCategories.orEmpty()
+        productCategories: String = sessionState.value?.productCategories.orEmpty(),
+        latitude: Double? = sessionState.value?.latitude,
+        longitude: Double? = sessionState.value?.longitude,
+        clearLocationCoordinates: Boolean = false
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -321,7 +328,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 state = state,
                 lga = lga,
                 marketOrPlaza = marketOrPlaza,
-                productCategories = productCategories
+                productCategories = productCategories,
+                latitude = latitude,
+                longitude = longitude,
+                clearLocationCoordinates = clearLocationCoordinates
             ).fold(
                 onSuccess = {
                     _uiState.update {
@@ -411,7 +421,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         state: String = "",
         lga: String = "",
         marketOrPlaza: String = "",
-        productCategories: String = ""
+        productCategories: String = "",
+        latitude: Double? = null,
+        longitude: Double? = null
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -440,7 +452,9 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 state = state,
                 lga = lga,
                 marketOrPlaza = marketOrPlaza,
-                productCategories = productCategories
+                productCategories = productCategories,
+                latitude = latitude,
+                longitude = longitude
             ).fold(
                 onSuccess = { created ->
                     _uiState.update {
@@ -486,7 +500,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         state: String? = null,
         lga: String? = null,
         marketOrPlaza: String? = null,
-        productCategories: String? = null
+        productCategories: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        clearLocationCoordinates: Boolean = false
     ) {
         val current = sessionState.value ?: return
         viewModelScope.launch {
@@ -518,7 +535,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 state = state,
                 lga = lga,
                 marketOrPlaza = marketOrPlaza,
-                productCategories = productCategories
+                productCategories = productCategories,
+                latitude = latitude,
+                longitude = longitude,
+                clearLocationCoordinates = clearLocationCoordinates
             ).fold(
                 onSuccess = {
                     val periodSuffix = quoteLimitPeriod?.let { " (${it.displaySuffix(quoteLimitCustomDays ?: 30)})" }.orEmpty()

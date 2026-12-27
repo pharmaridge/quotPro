@@ -240,7 +240,9 @@ fun AdminUsersScreen(
                                         state = user.state,
                                         lga = user.lga,
                                         marketOrPlaza = user.marketOrPlaza,
-                                        productCategories = user.productCategories
+                                        productCategories = user.productCategories,
+                                        latitude = user.latitude,
+                                        longitude = user.longitude
                                     )
                                 )
                             },
@@ -273,7 +275,9 @@ fun AdminUsersScreen(
                                         state = user.state,
                                         lga = user.lga,
                                         marketOrPlaza = user.marketOrPlaza,
-                                        productCategories = user.productCategories
+                                        productCategories = user.productCategories,
+                                        latitude = user.latitude,
+                                        longitude = user.longitude
                                     )
                                 )
                             },

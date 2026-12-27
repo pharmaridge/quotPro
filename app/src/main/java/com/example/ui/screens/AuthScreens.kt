@@ -34,6 +34,8 @@ import com.example.data.local.RememberedAccountHint
 import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
+import com.example.domain.model.parseCoordinatePair
+import com.example.ui.components.LocationCoordinatePickerSection
 import com.example.ui.components.NigeriaLocationSelector
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
@@ -59,7 +61,9 @@ fun AuthGateScreen(
         contactEmail: String,
         state: String,
         lga: String,
-        marketOrPlaza: String
+        marketOrPlaza: String,
+        latitude: Double?,
+        longitude: Double?
     ) -> Unit,
     onClearMessages: () -> Unit,
     onDismissForcedLogout: () -> Unit = {},
@@ -79,6 +83,8 @@ fun AuthGateScreen(
     var state by remember { mutableStateOf("") }
     var lga by remember { mutableStateOf("") }
     var marketOrPlaza by remember { mutableStateOf("") }
+    var latitudeText by remember { mutableStateOf("") }
+    var longitudeText by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -386,6 +392,21 @@ fun AuthGateScreen(
                                 title = "Owner Location (Optional)",
                                 showMarketSuggestions = false
                             )
+                            LocationCoordinatePickerSection(
+                                latitudeText = latitudeText,
+                                longitudeText = longitudeText,
+                                onCoordinatesChanged = { lat, lng ->
+                                    latitudeText = lat
+                                    longitudeText = lng
+                                },
+                                onClearCoordinates = {
+                                    latitudeText = ""
+                                    longitudeText = ""
+                                },
+                                stateHint = state,
+                                labelHint = businessName.ifBlank { "Owner Office" },
+                                title = "Office GPS Coordinates & Map Pin (Optional)"
+                            )
                             OutlinedTextField(
                                 value = email,
                                 onValueChange = { email = it },
@@ -408,6 +429,9 @@ fun AuthGateScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
+                            val parsedCoords = parseCoordinatePair(latitudeText, longitudeText)
+                            val coordsInvalid = parsedCoords == null
+
                             Button(
                                 onClick = {
                                     onBootstrapAdmin(
@@ -421,10 +445,12 @@ fun AuthGateScreen(
                                         contactEmail,
                                         state,
                                         lga,
-                                        marketOrPlaza
+                                        marketOrPlaza,
+                                        parsedCoords?.first,
+                                        parsedCoords?.second
                                     )
                                 },
-                                enabled = !uiState.isLoading,
+                                enabled = !uiState.isLoading && !coordsInvalid,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp)

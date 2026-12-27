@@ -24,6 +24,7 @@ import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.AdminDashboardStats
 import com.example.data.repository.ManagedUserAccount
+import com.example.ui.components.LocationPinSummaryCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.ui.theme.BrassGold
@@ -343,6 +344,15 @@ fun RegisteredAccountCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (user.hasLocationCoordinates()) {
+                        Spacer(Modifier.height(4.dp))
+                        LocationPinSummaryCard(
+                            latitude = user.latitude,
+                            longitude = user.longitude,
+                            label = user.businessName.ifBlank { user.fullName },
+                            locationUpdatedAtEpoch = user.locationUpdatedAtEpoch
                         )
                     }
                 }

@@ -27,7 +27,9 @@ data class BootstrapAdminRpcRequest(
     @Json(name = "p_contact_email") val contactEmail: String = "",
     @Json(name = "p_state") val state: String = "",
     @Json(name = "p_lga") val lga: String = "",
-    @Json(name = "p_market_or_plaza") val marketOrPlaza: String = ""
+    @Json(name = "p_market_or_plaza") val marketOrPlaza: String = "",
+    @Json(name = "p_latitude") val latitude: Double? = null,
+    @Json(name = "p_longitude") val longitude: Double? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -51,7 +53,10 @@ data class UpdateBrandingRpcRequest(
     @Json(name = "p_state") val state: String = "",
     @Json(name = "p_lga") val lga: String = "",
     @Json(name = "p_market_or_plaza") val marketOrPlaza: String = "",
-    @Json(name = "p_product_categories") val productCategories: String = ""
+    @Json(name = "p_product_categories") val productCategories: String = "",
+    @Json(name = "p_latitude") val latitude: Double? = null,
+    @Json(name = "p_longitude") val longitude: Double? = null,
+    @Json(name = "p_clear_location_coordinates") val clearLocationCoordinates: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -94,7 +99,9 @@ data class AdminCreateUserRpcRequest(
     @Json(name = "p_state") val state: String = "",
     @Json(name = "p_lga") val lga: String = "",
     @Json(name = "p_market_or_plaza") val marketOrPlaza: String = "",
-    @Json(name = "p_product_categories") val productCategories: String = ""
+    @Json(name = "p_product_categories") val productCategories: String = "",
+    @Json(name = "p_latitude") val latitude: Double? = null,
+    @Json(name = "p_longitude") val longitude: Double? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -126,7 +133,10 @@ data class AdminUpdateSubscriptionRpcRequest(
     @Json(name = "p_state") val state: String? = null,
     @Json(name = "p_lga") val lga: String? = null,
     @Json(name = "p_market_or_plaza") val marketOrPlaza: String? = null,
-    @Json(name = "p_product_categories") val productCategories: String? = null
+    @Json(name = "p_product_categories") val productCategories: String? = null,
+    @Json(name = "p_latitude") val latitude: Double? = null,
+    @Json(name = "p_longitude") val longitude: Double? = null,
+    @Json(name = "p_clear_location_coordinates") val clearLocationCoordinates: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -225,7 +235,10 @@ data class SupabaseUserDto(
     @Json(name = "state") val state: String? = "",
     @Json(name = "lga") val lga: String? = "",
     @Json(name = "market_or_plaza") val marketOrPlaza: String? = "",
-    @Json(name = "product_categories") val productCategories: String? = ""
+    @Json(name = "product_categories") val productCategories: String? = "",
+    @Json(name = "latitude") val latitude: Double? = null,
+    @Json(name = "longitude") val longitude: Double? = null,
+    @Json(name = "location_updated_at") val locationUpdatedAtIso: String? = null
 )
 
 @JsonClass(generateAdapter = true)

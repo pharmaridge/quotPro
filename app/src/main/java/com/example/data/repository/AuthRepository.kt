@@ -18,7 +18,9 @@ import com.example.data.local.UserSession
 import com.example.data.local.parseAllowedVerticalsCsv
 import com.example.data.local.resolveEffectiveQuotesUsed
 import com.example.domain.model.TradeType
+import com.example.domain.model.formatCoordinates
 import com.example.domain.model.formatLocationSummary
+import com.example.domain.model.isValidCoordinates
 import com.example.domain.model.normalizeRoleToken
 import com.example.domain.model.parseCsvList
 import com.example.domain.model.roleDisplayName
@@ -111,7 +113,10 @@ data class ManagedUserAccount(
     val state: String = "",
     val lga: String = "",
     val marketOrPlaza: String = "",
-    val productCategories: String = ""
+    val productCategories: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationUpdatedAtEpoch: Long = 0L
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
@@ -122,6 +127,10 @@ data class ManagedUserAccount(
     fun productCategoryList(): List<String> = parseCsvList(productCategories)
 
     fun locationSummary(): String = formatLocationSummary(state, lga, marketOrPlaza)
+
+    fun hasLocationCoordinates(): Boolean = isValidCoordinates(latitude, longitude)
+
+    fun coordinatesSummary(): String = formatCoordinates(latitude, longitude)
 
     fun enabledTrades(): List<TradeType> {
         if (isAdmin) return TradeType.entries
@@ -553,13 +562,18 @@ class AuthRepository(
         contactEmail: String = "",
         state: String = "",
         lga: String = "",
-        marketOrPlaza: String = ""
+        marketOrPlaza: String = "",
+        latitude: Double? = null,
+        longitude: Double? = null
     ): Result<UserSession> {
         val cleanEmail = email.trim().lowercase(Locale.US)
         val ownerOrg = businessName.trim().ifBlank { "Quote Ridge Administration" }
         if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 6 || fullName.isBlank()) {
             return Result.failure(IllegalArgumentException("Provide a valid email, owner name, and password (min 6 chars)."))
         }
+        val validCoords = isValidCoordinates(latitude, longitude)
+        val cleanLat = if (validCoords) latitude else null
+        val cleanLng = if (validCoords) longitude else null
 
         val api = SupabaseClient.api
         if (api != null) {
@@ -580,7 +594,9 @@ class AuthRepository(
                         contactEmail = contactEmail.trim(),
                         state = state.trim(),
                         lga = lga.trim(),
-                        marketOrPlaza = marketOrPlaza.trim()
+                        marketOrPlaza = marketOrPlaza.trim(),
+                        latitude = cleanLat,
+                        longitude = cleanLng
                     )
                 )
                 val primaryUser = primaryResp.body()?.firstOrNull()
@@ -707,7 +723,10 @@ class AuthRepository(
             contactEmail = contactEmail.trim(),
             state = state.trim(),
             lga = lga.trim(),
-            marketOrPlaza = marketOrPlaza.trim()
+            marketOrPlaza = marketOrPlaza.trim(),
+            latitude = cleanLat,
+            longitude = cleanLng,
+            locationUpdatedAt = if (validCoords) now else 0L
         )
         dao.upsertLocalAccount(local)
         val session = local.toSession("LOCAL_OFFLINE", UUID.randomUUID().toString())
@@ -1028,7 +1047,10 @@ class AuthRepository(
         state: String = currentSession.state,
         lga: String = currentSession.lga,
         marketOrPlaza: String = currentSession.marketOrPlaza,
-        productCategories: String = currentSession.productCategories
+        productCategories: String = currentSession.productCategories,
+        latitude: Double? = currentSession.latitude,
+        longitude: Double? = currentSession.longitude,
+        clearLocationCoordinates: Boolean = false
     ): Result<UserSession> {
         val cleanName = fullName.trim()
         val cleanBiz = businessName.trim()
@@ -1045,6 +1067,16 @@ class AuthRepository(
         val cleanLga = lga.trim()
         val cleanMarket = marketOrPlaza.trim()
         val cleanCategories = productCategories.trim()
+        val validCoords = !clearLocationCoordinates && isValidCoordinates(latitude, longitude)
+        val cleanLat = if (validCoords) latitude else null
+        val cleanLng = if (validCoords) longitude else null
+        val coordsChanged = cleanLat != currentSession.latitude || cleanLng != currentSession.longitude
+        val resolvedLocalUpdatedAt = when {
+            clearLocationCoordinates -> 0L
+            validCoords && coordsChanged -> System.currentTimeMillis()
+            validCoords -> if (currentSession.locationUpdatedAtEpoch > 0L) currentSession.locationUpdatedAtEpoch else System.currentTimeMillis()
+            else -> currentSession.locationUpdatedAtEpoch
+        }
 
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
@@ -1064,7 +1096,10 @@ class AuthRepository(
                         state = cleanState,
                         lga = cleanLga,
                         marketOrPlaza = cleanMarket,
-                        productCategories = cleanCategories
+                        productCategories = cleanCategories,
+                        latitude = cleanLat,
+                        longitude = cleanLng,
+                        clearLocationCoordinates = clearLocationCoordinates
                     )
                 )
                 var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
@@ -1088,6 +1123,7 @@ class AuthRepository(
                 val dto = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && dto != null) {
                     syncServerClockFromDto(dto)
+                    val dtoHasCoords = isValidCoordinates(dto.latitude, dto.longitude)
                     val updated = dto.toSession("SUPABASE").copy(
                         sessionToken = currentSession.sessionToken,
                         attendantName = dto.attendantName?.ifBlank { cleanAttendant } ?: cleanAttendant,
@@ -1097,7 +1133,22 @@ class AuthRepository(
                         state = dto.state?.ifBlank { cleanState } ?: cleanState,
                         lga = dto.lga?.ifBlank { cleanLga } ?: cleanLga,
                         marketOrPlaza = dto.marketOrPlaza?.ifBlank { cleanMarket } ?: cleanMarket,
-                        productCategories = dto.productCategories?.ifBlank { cleanCategories } ?: cleanCategories
+                        productCategories = dto.productCategories?.ifBlank { cleanCategories } ?: cleanCategories,
+                        latitude = when {
+                            clearLocationCoordinates -> null
+                            dtoHasCoords -> dto.latitude
+                            else -> cleanLat
+                        },
+                        longitude = when {
+                            clearLocationCoordinates -> null
+                            dtoHasCoords -> dto.longitude
+                            else -> cleanLng
+                        },
+                        locationUpdatedAtEpoch = when {
+                            clearLocationCoordinates -> 0L
+                            dtoHasCoords -> parseIsoUtc(dto.locationUpdatedAtIso) ?: resolvedLocalUpdatedAt
+                            else -> resolvedLocalUpdatedAt
+                        }
                     )
                     syncCachedAccountMetadata(updated)
                     sessionPrefs.saveCachedSupabaseAuth(updated.userId, updated.sessionToken, "SUPABASE")
@@ -1136,7 +1187,11 @@ class AuthRepository(
             state = cleanState,
             lga = cleanLga,
             marketOrPlaza = cleanMarket,
-            productCategories = cleanCategories
+            productCategories = cleanCategories,
+            latitude = cleanLat,
+            longitude = cleanLng,
+            locationUpdatedAt = if (validCoords) resolvedLocalUpdatedAt else null,
+            clearLocationCoordinates = clearLocationCoordinates
         )
         val updated = currentSession.copy(
             fullName = cleanName,
@@ -1151,6 +1206,9 @@ class AuthRepository(
             lga = cleanLga,
             marketOrPlaza = cleanMarket,
             productCategories = cleanCategories,
+            latitude = if (clearLocationCoordinates) null else cleanLat ?: currentSession.latitude,
+            longitude = if (clearLocationCoordinates) null else cleanLng ?: currentSession.longitude,
+            locationUpdatedAtEpoch = resolvedLocalUpdatedAt,
             lastSyncedEpoch = System.currentTimeMillis()
         )
         rememberAccountHint(updated)
@@ -1278,7 +1336,9 @@ class AuthRepository(
         state: String = "",
         lga: String = "",
         marketOrPlaza: String = "",
-        productCategories: String = ""
+        productCategories: String = "",
+        latitude: Double? = null,
+        longitude: Double? = null
     ): Result<ManagedUserAccount> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can create accounts."))
@@ -1301,6 +1361,9 @@ class AuthRepository(
         val cleanLga = lga.trim()
         val cleanMarket = marketOrPlaza.trim()
         val cleanCategories = productCategories.trim()
+        val validCoords = isValidCoordinates(latitude, longitude)
+        val cleanLat = if (validCoords) latitude else null
+        val cleanLng = if (validCoords) longitude else null
 
         val api = SupabaseClient.api
         if (api != null && currentSession.authSource == "SUPABASE" && currentSession.sessionToken.isNotBlank()) {
@@ -1331,7 +1394,9 @@ class AuthRepository(
                         state = cleanState,
                         lga = cleanLga,
                         marketOrPlaza = cleanMarket,
-                        productCategories = cleanCategories
+                        productCategories = cleanCategories,
+                        latitude = cleanLat,
+                        longitude = cleanLng
                     )
                 )
                 var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
@@ -1361,6 +1426,16 @@ class AuthRepository(
 
                 val created = resp.body()?.firstOrNull()
                 if (resp.isSuccessful && created != null) {
+                    val createdHasCoords = isValidCoordinates(created.latitude, created.longitude)
+                    val resolvedLat = if (createdHasCoords) created.latitude else cleanLat
+                    val resolvedLng = if (createdHasCoords) created.longitude else cleanLng
+                    val resolvedLocAt = if (createdHasCoords) {
+                        parseIsoUtc(created.locationUpdatedAtIso) ?: System.currentTimeMillis()
+                    } else if (validCoords) {
+                        System.currentTimeMillis()
+                    } else {
+                        0L
+                    }
                     val sessionSnap = created.toSession("SUPABASE").copy(
                         customPlanPriceNgn = created.customPlanPriceNgn ?: safeCustomPrice,
                         adminNotes = created.adminNotes?.ifBlank { cleanNotes } ?: cleanNotes,
@@ -1373,7 +1448,10 @@ class AuthRepository(
                         state = created.state?.ifBlank { cleanState } ?: cleanState,
                         lga = created.lga?.ifBlank { cleanLga } ?: cleanLga,
                         marketOrPlaza = created.marketOrPlaza?.ifBlank { cleanMarket } ?: cleanMarket,
-                        productCategories = created.productCategories?.ifBlank { cleanCategories } ?: cleanCategories
+                        productCategories = created.productCategories?.ifBlank { cleanCategories } ?: cleanCategories,
+                        latitude = resolvedLat,
+                        longitude = resolvedLng,
+                        locationUpdatedAtEpoch = resolvedLocAt
                     )
                     cacheLocalPasswordAccount(sessionSnap, password)
                     return Result.success(
@@ -1389,7 +1467,10 @@ class AuthRepository(
                             state = sessionSnap.state,
                             lga = sessionSnap.lga,
                             marketOrPlaza = sessionSnap.marketOrPlaza,
-                            productCategories = sessionSnap.productCategories
+                            productCategories = sessionSnap.productCategories,
+                            latitude = resolvedLat,
+                            longitude = resolvedLng,
+                            locationUpdatedAtEpoch = resolvedLocAt
                         )
                     )
                 }
@@ -1439,7 +1520,10 @@ class AuthRepository(
             state = cleanState,
             lga = cleanLga,
             marketOrPlaza = cleanMarket,
-            productCategories = cleanCategories
+            productCategories = cleanCategories,
+            latitude = cleanLat,
+            longitude = cleanLng,
+            locationUpdatedAt = if (validCoords) now else 0L
         )
         dao.upsertLocalAccount(entity)
         return Result.success(entity.toManagedAccount())
@@ -1472,7 +1556,10 @@ class AuthRepository(
         state: String? = null,
         lga: String? = null,
         marketOrPlaza: String? = null,
-        productCategories: String? = null
+        productCategories: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        clearLocationCoordinates: Boolean = false
     ): Result<Unit> {
         if (!currentSession.isAdmin) {
             return Result.failure(SecurityException("Only the App Owner (Admin) can update subscriptions."))
@@ -1496,6 +1583,9 @@ class AuthRepository(
         val cleanLga = lga?.trim()
         val cleanMarket = marketOrPlaza?.trim()
         val cleanCategories = productCategories?.trim()
+        val validCoords = !clearLocationCoordinates && isValidCoordinates(latitude, longitude)
+        val cleanLat = if (validCoords) latitude else null
+        val cleanLng = if (validCoords) longitude else null
         val endIso = formatIsoUtc(newSubscriptionEndEpoch)
 
         val api = SupabaseClient.api
@@ -1530,7 +1620,10 @@ class AuthRepository(
                         state = cleanState,
                         lga = cleanLga,
                         marketOrPlaza = cleanMarket,
-                        productCategories = cleanCategories
+                        productCategories = cleanCategories,
+                        latitude = cleanLat,
+                        longitude = cleanLng,
+                        clearLocationCoordinates = clearLocationCoordinates
                     )
                 )
                 var rawErr = if (!resp.isSuccessful) resp.errorBody()?.string() else null
@@ -1600,7 +1693,11 @@ class AuthRepository(
             state = cleanState,
             lga = cleanLga,
             marketOrPlaza = cleanMarket,
-            productCategories = cleanCategories
+            productCategories = cleanCategories,
+            latitude = cleanLat,
+            longitude = cleanLng,
+            locationUpdatedAt = if (validCoords) nowEpoch else null,
+            clearLocationCoordinates = clearLocationCoordinates
         )
         if (!isActive) {
             sessionPrefs.clearCachedSupabaseAuth(targetUserId)
@@ -1878,7 +1975,10 @@ class AuthRepository(
                 state = session.state,
                 lga = session.lga,
                 marketOrPlaza = session.marketOrPlaza,
-                productCategories = session.productCategories
+                productCategories = session.productCategories,
+                latitude = session.latitude,
+                longitude = session.longitude,
+                locationUpdatedAt = session.locationUpdatedAtEpoch
             )
         )
     }
@@ -1935,7 +2035,10 @@ class AuthRepository(
                 state = session.state,
                 lga = session.lga,
                 marketOrPlaza = session.marketOrPlaza,
-                productCategories = session.productCategories
+                productCategories = session.productCategories,
+                latitude = session.latitude,
+                longitude = session.longitude,
+                locationUpdatedAt = session.locationUpdatedAtEpoch
             )
         )
     }
@@ -2021,7 +2124,10 @@ class AuthRepository(
             state = state.orEmpty(),
             lga = lga.orEmpty(),
             marketOrPlaza = marketOrPlaza.orEmpty(),
-            productCategories = productCategories.orEmpty()
+            productCategories = productCategories.orEmpty(),
+            latitude = latitude,
+            longitude = longitude,
+            locationUpdatedAtEpoch = parseIsoUtc(locationUpdatedAtIso) ?: 0L
         )
     }
 
@@ -2056,7 +2162,10 @@ class AuthRepository(
             state = state.orEmpty(),
             lga = lga.orEmpty(),
             marketOrPlaza = marketOrPlaza.orEmpty(),
-            productCategories = productCategories.orEmpty()
+            productCategories = productCategories.orEmpty(),
+            latitude = latitude,
+            longitude = longitude,
+            locationUpdatedAtEpoch = parseIsoUtc(locationUpdatedAtIso) ?: 0L
         )
     }
 
@@ -2092,7 +2201,10 @@ class AuthRepository(
             state = state,
             lga = lga,
             marketOrPlaza = marketOrPlaza,
-            productCategories = productCategories
+            productCategories = productCategories,
+            latitude = latitude,
+            longitude = longitude,
+            locationUpdatedAtEpoch = locationUpdatedAt
         )
     }
 
@@ -2125,7 +2237,10 @@ class AuthRepository(
             state = state,
             lga = lga,
             marketOrPlaza = marketOrPlaza,
-            productCategories = productCategories
+            productCategories = productCategories,
+            latitude = latitude,
+            longitude = longitude,
+            locationUpdatedAtEpoch = locationUpdatedAt
         )
     }
 

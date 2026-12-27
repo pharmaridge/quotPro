@@ -47,7 +47,10 @@ import com.example.data.local.AppThemeMode
 import com.example.data.local.LimitPeriodType
 import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
+import com.example.domain.model.parseCoordinatePair
 import com.example.pdf.PdfStylePreset
+import com.example.ui.components.LocationCoordinatePickerSection
+import com.example.ui.components.LocationPinSummaryCard
 import com.example.ui.components.NigeriaLocationSelector
 import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
@@ -70,7 +73,10 @@ data class ProfileBrandingPayload(
     val state: String = "",
     val lga: String = "",
     val marketOrPlaza: String = "",
-    val productCategories: String = ""
+    val productCategories: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val clearLocationCoordinates: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -256,6 +262,13 @@ fun ProfileSettingsScreen(
                             if (session.businessAddress.isNotBlank()) {
                                 Text("Address: ${session.businessAddress}", style = MaterialTheme.typography.bodySmall)
                             }
+                            LocationPinSummaryCard(
+                                latitude = session.latitude,
+                                longitude = session.longitude,
+                                label = session.businessName.ifBlank { session.fullName },
+                                locationUpdatedAtEpoch = session.locationUpdatedAtEpoch,
+                                emptyHint = "No GPS map pin saved yet — tap Edit to pin your location."
+                            )
                             Spacer(Modifier.height(4.dp))
                             if (session.isSeller) {
                                 Text(
@@ -724,6 +737,12 @@ private fun EditBrandingDialog(
     var lga by remember(session.userId) { mutableStateOf(session.lga) }
     var marketOrPlaza by remember(session.userId) { mutableStateOf(session.marketOrPlaza) }
     var productCategories by remember(session.userId) { mutableStateOf(session.productCategories) }
+    var latitudeText by remember(session.userId) {
+        mutableStateOf(session.latitude?.let { String.format(java.util.Locale.US, "%.6f", it) }.orEmpty())
+    }
+    var longitudeText by remember(session.userId) {
+        mutableStateOf(session.longitude?.let { String.format(java.util.Locale.US, "%.6f", it) }.orEmpty())
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -832,6 +851,23 @@ private fun EditBrandingDialog(
                     onLgaChange = { lga = it },
                     onMarketOrPlazaChange = { marketOrPlaza = it }
                 )
+                LocationCoordinatePickerSection(
+                    latitudeText = latitudeText,
+                    longitudeText = longitudeText,
+                    onCoordinatesChanged = { lat, lng ->
+                        latitudeText = lat
+                        longitudeText = lng
+                        validationError = null
+                    },
+                    onClearCoordinates = {
+                        latitudeText = ""
+                        longitudeText = ""
+                        validationError = null
+                    },
+                    stateHint = state,
+                    labelHint = businessName.ifBlank { session.fullName },
+                    locationUpdatedAtEpoch = session.locationUpdatedAtEpoch
+                )
                 if (session.isSeller) {
                     ProductCategoryMultiSelector(
                         selectedCsv = productCategories,
@@ -843,25 +879,38 @@ private fun EditBrandingDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (fullName.isBlank() || businessName.isBlank()) {
-                        validationError = "Full Name and Business / Shop Name are required."
-                    } else {
-                        onSave(
-                            ProfileBrandingPayload(
-                                fullName = fullName.trim(),
-                                businessName = businessName.trim(),
-                                businessPhone = businessPhone.trim(),
-                                businessAddress = businessAddress.trim(),
-                                attendantName = attendantName.trim(),
-                                contactNumbers = contactNumbers.trim(),
-                                contactEmail = contactEmail.trim(),
-                                shopNumber = shopNumber.trim(),
-                                state = state.trim(),
-                                lga = lga.trim(),
-                                marketOrPlaza = marketOrPlaza.trim(),
-                                productCategories = productCategories.trim()
+                    val parsedCoords = parseCoordinatePair(latitudeText, longitudeText)
+                    when {
+                        fullName.isBlank() || businessName.isBlank() -> {
+                            validationError = "Full Name and Business / Shop Name are required."
+                        }
+                        parsedCoords == null -> {
+                            validationError = "Enter valid Latitude and Longitude, or clear both fields."
+                        }
+                        else -> {
+                            val clearCoords = session.hasLocationCoordinates() &&
+                                parsedCoords.first == null &&
+                                parsedCoords.second == null
+                            onSave(
+                                ProfileBrandingPayload(
+                                    fullName = fullName.trim(),
+                                    businessName = businessName.trim(),
+                                    businessPhone = businessPhone.trim(),
+                                    businessAddress = businessAddress.trim(),
+                                    attendantName = attendantName.trim(),
+                                    contactNumbers = contactNumbers.trim(),
+                                    contactEmail = contactEmail.trim(),
+                                    shopNumber = shopNumber.trim(),
+                                    state = state.trim(),
+                                    lga = lga.trim(),
+                                    marketOrPlaza = marketOrPlaza.trim(),
+                                    productCategories = productCategories.trim(),
+                                    latitude = parsedCoords.first,
+                                    longitude = parsedCoords.second,
+                                    clearLocationCoordinates = clearCoords
+                                )
                             )
-                        )
+                        }
                     }
                 },
                 modifier = Modifier

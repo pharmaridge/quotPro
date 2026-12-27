@@ -543,7 +543,9 @@ private fun AuthenticatedAppShell(
                                         state = payload.state,
                                         lga = payload.lga,
                                         marketOrPlaza = payload.marketOrPlaza,
-                                        productCategories = payload.productCategories
+                                        productCategories = payload.productCategories,
+                                        latitude = payload.latitude,
+                                        longitude = payload.longitude
                                     )
                                 },
                                 onUpdateSubscription = { payload ->
@@ -573,7 +575,10 @@ private fun AuthenticatedAppShell(
                                         state = payload.state,
                                         lga = payload.lga,
                                         marketOrPlaza = payload.marketOrPlaza,
-                                        productCategories = payload.productCategories
+                                        productCategories = payload.productCategories,
+                                        latitude = payload.latitude,
+                                        longitude = payload.longitude,
+                                        clearLocationCoordinates = payload.clearLocationCoordinates
                                     )
                                 },
                                 onUpdatePaymentSettings = authViewModel::updateSubscriptionSettings,
@@ -620,7 +625,10 @@ private fun AuthenticatedAppShell(
                                     state = payload.state,
                                     lga = payload.lga,
                                     marketOrPlaza = payload.marketOrPlaza,
-                                    productCategories = payload.productCategories
+                                    productCategories = payload.productCategories,
+                                    latitude = payload.latitude,
+                                    longitude = payload.longitude,
+                                    clearLocationCoordinates = payload.clearLocationCoordinates
                                 )
                             },
                             onChangePassword = authViewModel::changeMyPassword,
