@@ -23,9 +23,10 @@ import kotlinx.coroutines.launch
         ArtisanServiceEntity::class,
         LocalAccountEntity::class,
         PlatformSettingsEntity::class,
-        SellerProductEntity::class
+        SellerProductEntity::class,
+        DirectoryRatingEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
     abstract fun artisanServiceDao(): ArtisanServiceDao
     abstract fun sellerProductDao(): SellerProductDao
+    abstract fun directoryRatingDao(): DirectoryRatingDao
 
     companion object {
         @Volatile
@@ -355,6 +357,38 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `sellerUserId` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `sellerName` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `sellerShopNumber` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `sellerProductUid` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `isPriceNegotiable` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `quotation_items` ADD COLUMN `sellerRating` REAL DEFAULT NULL")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `directory_ratings_cache` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `targetType` TEXT NOT NULL,
+                        `targetId` TEXT NOT NULL,
+                        `targetLabel` TEXT NOT NULL,
+                        `raterDeviceId` TEXT NOT NULL,
+                        `raterName` TEXT NOT NULL,
+                        `raterRole` TEXT NOT NULL,
+                        `rating` INTEGER NOT NULL,
+                        `comment` TEXT NOT NULL,
+                        `avgRating` REAL NOT NULL,
+                        `ratingCount` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isSynced` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_directory_ratings_cache_targetType_targetId` ON `directory_ratings_cache` (`targetType`, `targetId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_directory_ratings_cache_raterDeviceId` ON `directory_ratings_cache` (`raterDeviceId`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -379,7 +413,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_14_15,
                         MIGRATION_15_16,
                         MIGRATION_16_17,
-                        MIGRATION_17_18
+                        MIGRATION_17_18,
+                        MIGRATION_18_19
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

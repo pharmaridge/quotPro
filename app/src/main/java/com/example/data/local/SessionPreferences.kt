@@ -545,6 +545,7 @@ class SessionPreferences(private val context: Context) {
         val HAS_LONGITUDE = booleanPreferencesKey("profile_has_longitude")
         val LONGITUDE = doublePreferencesKey("profile_longitude")
         val LOCATION_UPDATED_AT = longPreferencesKey("profile_location_updated_at")
+        val RATER_DISPLAY_NAME = stringPreferencesKey("rater_display_name")
     }
 
     private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
@@ -594,6 +595,23 @@ class SessionPreferences(private val context: Context) {
             prefs[Keys.INSTALL_DEVICE_ID] = created
         }
         return created
+    }
+
+    val raterDisplayNameFlow: Flow<String> = context.sessionDataStore.data.map { prefs ->
+        prefs[Keys.RATER_DISPLAY_NAME].orEmpty()
+    }
+
+    suspend fun getRaterDisplayName(): String = raterDisplayNameFlow.first()
+
+    suspend fun saveRaterDisplayName(displayName: String) {
+        val clean = displayName.trim().take(80)
+        context.sessionDataStore.edit { prefs ->
+            if (clean.isBlank()) {
+                prefs.remove(Keys.RATER_DISPLAY_NAME)
+            } else {
+                prefs[Keys.RATER_DISPLAY_NAME] = clean
+            }
+        }
     }
 
     val clockAnchorFlow: Flow<ClockAnchorState> = context.sessionDataStore.data.map { prefs ->

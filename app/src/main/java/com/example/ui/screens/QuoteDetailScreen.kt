@@ -87,7 +87,8 @@ fun QuoteDetailScreen(
     onSavePdf: () -> Unit = {},
     onSharePdf: () -> Unit = {},
     pdfStylePreset: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE,
-    onChangePdfStylePreset: (PdfStylePreset) -> Unit = {}
+    onChangePdfStylePreset: (PdfStylePreset) -> Unit = {},
+    onOpenMarketPicker: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showPdfPreview by remember { mutableStateOf(false) }
@@ -619,15 +620,29 @@ fun QuoteDetailScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            FilledTonalButton(
-                                                onClick = { showAddSavedItemDialog = true },
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .testTag("detail_add_item_btn")
-                                            ) {
-                                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Add Item")
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                if (onOpenMarketPicker != null) {
+                                                    OutlinedButton(
+                                                        onClick = onOpenMarketPicker,
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("detail_pick_market_btn")
+                                                    ) {
+                                                        Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Market")
+                                                    }
+                                                }
+                                                FilledTonalButton(
+                                                    onClick = { showAddSavedItemDialog = true },
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("detail_add_item_btn")
+                                                ) {
+                                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Add Item")
+                                                }
                                             }
                                         }
                                         if (groupedStageItems.size > 1) {
@@ -758,6 +773,20 @@ fun QuoteDetailScreen(
                                                     }
                                                     if (item.specification.isNotBlank()) {
                                                         Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    val sellerBadge = com.example.domain.model.formatLineItemSellerBadge(
+                                                        sellerName = item.sellerName,
+                                                        sellerShopNumber = item.sellerShopNumber,
+                                                        isPriceNegotiable = item.isPriceNegotiable,
+                                                        sellerRating = item.sellerRating
+                                                    )
+                                                    if (sellerBadge != null) {
+                                                        Text(
+                                                            text = sellerBadge,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = if (item.isPriceNegotiable == true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+                                                        )
                                                     }
                                                     Text(
                                                         text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",

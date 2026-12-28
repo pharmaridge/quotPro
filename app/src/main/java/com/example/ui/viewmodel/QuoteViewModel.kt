@@ -389,7 +389,13 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                         unit = item.unit,
                         unitPrice = item.unitPrice,
                         stageOrder = item.stageOrder,
-                        stageName = item.stageName
+                        stageName = item.stageName,
+                        sellerUserId = item.sellerUserId,
+                        sellerName = item.sellerName,
+                        sellerShopNumber = item.sellerShopNumber,
+                        sellerProductUid = item.sellerProductUid,
+                        isPriceNegotiable = item.isPriceNegotiable,
+                        sellerRating = item.sellerRating
                     )
                 }
             } else if (prev.manualRows.isEmpty()) {
@@ -516,6 +522,82 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
         _builderState.update { it.copy(manualRows = it.manualRows + newRow) }
         recalculateDraft()
         _toastMessage.value = "Added service: ${service.name}"
+    }
+
+    fun addMarketProductToManual(product: com.example.domain.model.DirectoryMarketProduct, stageOrder: Int = 1) {
+        val state = _builderState.value
+        val stages = manualStageNamesFor(state.selectedTrade, state.workCategory)
+        val resolvedStageOrder = stageOrder.coerceIn(1, 3)
+        val resolvedStageName = when (resolvedStageOrder) {
+            1 -> stages.first
+            2 -> stages.second
+            else -> stages.third
+        }
+        val spec = listOf(product.category, product.brandOrSpec, product.description)
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+            .take(160)
+        val newRow = ManualDraftRow(
+            id = UUID.randomUUID().toString(),
+            category = LineItemCategory.MATERIAL,
+            name = product.name,
+            specification = spec,
+            quantity = product.minOrderQuantity.coerceAtLeast(1).toDouble(),
+            unit = product.unitLabel.ifBlank { "unit" },
+            unitPrice = product.priceNgn,
+            stageOrder = resolvedStageOrder,
+            stageName = resolvedStageName,
+            sellerUserId = product.sellerUserId,
+            sellerName = product.sellerBusinessName.ifBlank { "Verified Seller" },
+            sellerShopNumber = product.shopNumber.takeIf { it.isNotBlank() },
+            sellerProductUid = product.productUid,
+            isPriceNegotiable = product.isNegotiable,
+            sellerRating = product.effectiveRating.takeIf { it > 0.0 }
+        )
+        _builderState.update { it.copy(manualRows = it.manualRows + newRow) }
+        recalculateDraft()
+        val negTag = if (product.isNegotiable) "Negotiable" else "Fixed Price"
+        _toastMessage.value = "Added ${product.name} from ${product.sellerDisplayWithShop} ($negTag)"
+    }
+
+    fun addMarketProductToDraft(product: com.example.domain.model.DirectoryMarketProduct, stageOrder: Int = 1) {
+        val state = _builderState.value
+        val stages = manualStageNamesFor(state.selectedTrade, state.workCategory)
+        val resolvedStageOrder = stageOrder.coerceIn(1, 3)
+        val resolvedStageName = state.editableDraft?.stages
+            ?.find { it.stageOrder == resolvedStageOrder }
+            ?.stageName
+            ?.takeIf { it.isNotBlank() }
+            ?: when (resolvedStageOrder) {
+                1 -> stages.first
+                2 -> stages.second
+                else -> stages.third
+            }
+        val spec = listOf(product.category, product.brandOrSpec, product.description)
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+            .take(160)
+        val newItem = LineItemDraft(
+            id = "market_${UUID.randomUUID()}",
+            category = LineItemCategory.MATERIAL,
+            name = product.name,
+            specification = spec,
+            quantity = product.minOrderQuantity.coerceAtLeast(1).toDouble(),
+            unit = product.unitLabel.ifBlank { "unit" },
+            unitPrice = product.priceNgn,
+            stageOrder = resolvedStageOrder,
+            stageName = resolvedStageName,
+            sellerUserId = product.sellerUserId,
+            sellerName = product.sellerBusinessName.ifBlank { "Verified Seller" },
+            sellerShopNumber = product.shopNumber.takeIf { it.isNotBlank() },
+            sellerProductUid = product.productUid,
+            isPriceNegotiable = product.isNegotiable,
+            sellerRating = product.effectiveRating.takeIf { it > 0.0 }
+        )
+        _builderState.update { it.copy(customAddedItems = it.customAddedItems + newItem) }
+        recalculateDraft()
+        val negTag = if (product.isNegotiable) "Negotiable" else "Fixed Price"
+        _toastMessage.value = "Added ${product.name} from ${product.sellerDisplayWithShop} ($negTag)"
     }
 
     fun updateBuilder(transform: (QuoteBuilderState) -> QuoteBuilderState) {
@@ -1223,7 +1305,13 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 unit = item.unit,
                 unitPrice = item.unitPrice,
                 stageOrder = item.stageOrder,
-                stageName = item.stageName
+                stageName = item.stageName,
+                sellerUserId = item.sellerUserId,
+                sellerName = item.sellerName,
+                sellerShopNumber = item.sellerShopNumber,
+                sellerProductUid = item.sellerProductUid,
+                isPriceNegotiable = item.isPriceNegotiable,
+                sellerRating = item.sellerRating
             )
         }
         var cumulativeDays = 0
@@ -1251,7 +1339,13 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     unit = item.unit,
                     unitPrice = item.unitPrice,
                     stageOrder = item.stageOrder,
-                    stageName = item.stageName
+                    stageName = item.stageName,
+                    sellerUserId = item.sellerUserId,
+                    sellerName = item.sellerName,
+                    sellerShopNumber = item.sellerShopNumber,
+                    sellerProductUid = item.sellerProductUid,
+                    isPriceNegotiable = item.isPriceNegotiable,
+                    sellerRating = item.sellerRating
                 )
             }.ifEmpty { defaultManualRowsFor(trade, parsedMode, parsedCategory) }
         } else {
@@ -2178,6 +2272,39 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 stageName = stageName
             )
             _toastMessage.value = "Added line item: ${name.trim()}"
+        }
+    }
+
+    fun addSavedLineItemFromMarket(
+        quotationId: Long,
+        product: com.example.domain.model.DirectoryMarketProduct,
+        stageOrder: Int = 1,
+        stageName: String = "Materials & Supply"
+    ) {
+        val spec = listOf(product.category, product.brandOrSpec, product.description)
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+            .take(160)
+        viewModelScope.launch {
+            repository.addSavedLineItem(
+                quotationId = quotationId,
+                category = LineItemCategory.MATERIAL,
+                name = product.name,
+                specification = spec,
+                quantity = product.minOrderQuantity.coerceAtLeast(1).toDouble(),
+                unit = product.unitLabel.ifBlank { "unit" },
+                unitPrice = product.priceNgn,
+                stageOrder = stageOrder,
+                stageName = stageName,
+                sellerUserId = product.sellerUserId,
+                sellerName = product.sellerBusinessName.ifBlank { "Verified Seller" },
+                sellerShopNumber = product.shopNumber.takeIf { it.isNotBlank() },
+                sellerProductUid = product.productUid,
+                isPriceNegotiable = product.isNegotiable,
+                sellerRating = product.effectiveRating.takeIf { it > 0.0 }
+            )
+            val negTag = if (product.isNegotiable) "Negotiable" else "Fixed Price"
+            _toastMessage.value = "Added ${product.name} from ${product.sellerDisplayWithShop} ($negTag)"
         }
     }
 

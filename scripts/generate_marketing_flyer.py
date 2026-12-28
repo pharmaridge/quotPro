@@ -252,63 +252,63 @@ def build_front_face() -> list[str]:
     hero_y = 18.0
     hero_h = 92.0
     c.rounded_rect(MARGIN_X, hero_y, CONTENT_W, hero_h, r=5.5, fill=C_NAVY_SLATE)
-    c.rounded_rect(MARGIN_X + 12.0, hero_y + 10.0, 148.0, 13.5, r=2.5, fill=(0.18, 0.27, 0.37))
-    c.text(MARGIN_X + 18.0, hero_y + 19.0, "QUOTE RIDGE * ANDROID APP", size=6.0, bold=True, color=C_WHITE)
+    c.rounded_rect(MARGIN_X + 12.0, hero_y + 10.0, 162.0, 13.5, r=2.5, fill=(0.18, 0.27, 0.37))
+    c.text(MARGIN_X + 18.0, hero_y + 19.0, "QUOTE RIDGE * APP + WEB DIRECTORY", size=5.7, bold=True, color=C_WHITE)
     c.text(PAGE_W - MARGIN_X - 12.0, hero_y + 19.0, "FRONT / FACE 1 (A5)", size=6.0, bold=True, color=(0.76, 0.83, 0.90), align="right")
 
-    c.text(MARGIN_X + 12.0, hero_y + 39.0, "Quote Faster. Price Right.", size=15.0, bold=True, color=C_WHITE)
-    c.text(MARGIN_X + 12.0, hero_y + 55.0, "Win More Construction Contracts.", size=12.0, bold=True, color=(0.86, 0.91, 0.96))
+    c.text(MARGIN_X + 12.0, hero_y + 39.0, "Quote Faster. Buy Smarter.", size=15.0, bold=True, color=C_WHITE)
+    c.text(MARGIN_X + 12.0, hero_y + 55.0, "Win More Projects & Customers.", size=11.6, bold=True, color=(0.86, 0.91, 0.96))
     c.wrapped_text(
         MARGIN_X + 12.0,
         hero_y + 69.0,
-        "Stop losing profits to guesswork and handwritten bills. Subscribe to turn your phone into an offline-ready 25-trade quoting and PDF studio.",
+        "Built for Artisans, Site Engineers & Material Sellers. Quote offline in 25 trades, pick top-rated cheapest materials, and get discovered on a free GPS map directory.",
         max_w=CONTENT_W - 26.0,
-        size=6.8,
-        leading=9.2,
+        size=6.5,
+        leading=9.0,
         color=(0.82, 0.87, 0.93),
         max_lines=2,
     )
 
     # 2. Persuasive Marketing Pitch: WHY SUBSCRIBE
-    y = c.section_heading("WHY ARTISANS & ENGINEERS SUBSCRIBE", 119.0, badge="BUILT FOR PROFIT")
+    y = c.section_heading("WHY PROS & SELLERS SUBSCRIBE", 118.0, badge="BEST MARKET ENTRY")
 
     reasons = [
         (
             "01",
-            "END UNDERPRICING & LOSS",
-            "Accurate Nigerian BOQ counts for blocks, cement, Y8-Y20 rebar, sheets, cable, PPR, tiles & solar.",
+            "SIMPLE AUTO & MANUAL BOQs",
+            "Add combined lengths in Auto Calculate or build custom Manual quotes in guided step-by-step cards.",
         ),
         (
             "02",
-            "YOUR OWN BRANDED PDFs",
-            "Print YOUR business name, phone & address on crisp client BOQs - never generic plain sheets.",
+            "SMART MATERIAL PICKER",
+            "Search Market Place ranked BEST (highest rating + cheapest price). Shows Seller & Negotiable on quote & PDF.",
         ),
         (
             "03",
-            "100% OFFLINE ON ANY SITE",
-            "Draft and export full quotes in basements or rural sites with zero signal; sync later online.",
+            "7 PDF STYLES & 9 APP THEMES",
+            "Export branded A4 PDFs in 7 crisp layouts with your logo details and 9 selectable app color themes.",
         ),
         (
             "04",
-            "AUTO, MANUAL & LABOR-ONLY",
-            "Switch easily between Auto Calculate, Manual BOQ, Supply + Work, or Labor-Only checklists.",
+            "MERGE QUOTES INTO ONE BILL",
+            "Select saved trade quotes in order (1, 2, 3...) and combine them into one Consolidated Final Bill PDF.",
         ),
         (
             "05",
-            "MERGE QUOTES INTO ONE BILL",
-            "Order multiple saved trade quotes (1, 2, 3...) and export a single Consolidated Final Bill PDF.",
+            "LIVE WEB DIRECTORY & GPS MAP",
+            "Clients filter Service Place & Market Place by State, LGA & Plaza with free OpenStreetMap pins & directions.",
         ),
         (
             "06",
-            "LIVE RATES & WORKDAYS",
-            "Update local Naira prices once to keep materials, workmanship, transport & schedules accurate.",
+            "DEVICE-ID & PEER RATINGS",
+            "Guests rate pros, shops & materials with no account. Artisans & Engineers also rate each other fairly.",
         ),
     ]
 
     gap_x = 8.0
     gap_y = 6.5
     card_w = (CONTENT_W - gap_x) / 2.0
-    card_h = 56.0
+    card_h = 56.5
     for idx, (num, title, body) in enumerate(reasons):
         col = idx % 2
         row = idx // 2
@@ -317,20 +317,20 @@ def build_front_face() -> list[str]:
         c.rounded_rect(cx, cy, card_w, card_h, r=4.0, fill=C_BG_TINT, stroke=C_BORDER, line_w=0.65)
         c.rounded_rect(cx + 7.0, cy + 7.0, 17.0, 12.0, r=2.0, fill=C_NAVY_SLATE)
         c.text(cx + 15.5, cy + 15.4, num, size=6.2, bold=True, color=C_WHITE, align="center")
-        c.wrapped_text(cx + 28.0, cy + 12.5, title, max_w=card_w - 36.0, size=6.1, leading=7.8, bold=True, color=C_NAVY_SLATE, max_lines=2)
-        c.wrapped_text(cx + 7.0, cy + 28.5, body, max_w=card_w - 15.0, size=6.1, leading=8.0, bold=False, color=C_SLATE, max_lines=3)
+        c.wrapped_text(cx + 28.0, cy + 12.5, title, max_w=card_w - 36.0, size=5.9, leading=7.6, bold=True, color=C_NAVY_SLATE, max_lines=2)
+        c.wrapped_text(cx + 7.0, cy + 28.5, body, max_w=card_w - 15.0, size=5.9, leading=7.9, bold=False, color=C_SLATE, max_lines=3)
 
     # 3. 6-Step Quick Usage Guide
     y_guide = y + 3 * (card_h + gap_y) + 6.0
     y_steps = c.section_heading("HOW TO USE QUOTE RIDGE IN 6 STEPS", y_guide, badge="SIMPLE WORKFLOW")
 
     steps = [
-        ("1. SIGN IN ONCE", "Log in online once. Work offline anytime; your brand stamps every PDF cleanly."),
-        ("2. PICK DRAFT MODE", "Tap Draft Quotation, then pick Auto Calculate or custom Manual Entry."),
-        ("3. SET WORK SCOPE", "Pick Materials + Labor or Labor-Only, then Fresh Work or Maintenance."),
-        ("4. CLIENT & SIZES", "Select a saved client or add new details, then enter widths or counts."),
-        ("5. CREW & STAGES", "Set crew days, workmanship, transport & stages using Next/Back buttons."),
-        ("6. EXPORT OR MERGE", "Save, Preview/Print/Share A4 PDF, or combine bills in Merge Quotations."),
+        ("1. SET UP & PIN GPS", "Sign in once, add State/LGA/Plaza, shop # & free GPS map pin. Works offline anytime."),
+        ("2. PICK TRADE OR SHOP", "Pros draft quotes in their subscribed verticals; Sellers list stock, price & negotiable status."),
+        ("3. AUTO OR MANUAL QUOTE", "Enter combined lengths (Auto) or add custom items step-by-step with labor-only options."),
+        ("4. PICK TOP MATERIALS", "Search Market Place sorted by highest rating & cheapest price; seller badge attaches automatically."),
+        ("5. EXPORT 7 PDF STYLES", "Choose from 7 branded A4 PDF formats or combine saved bills inside Merge Quotations."),
+        ("6. GET RATED & HIRED", "Clients browse Service/Market Place on the web, navigate by map & post device-ID reviews."),
     ]
 
     step_gap_x = 6.5
@@ -344,24 +344,24 @@ def build_front_face() -> list[str]:
         sy = y_steps + row * (step_h + step_gap_y)
         c.rounded_rect(sx, sy, step_w, step_h, r=3.5, fill=C_WHITE, stroke=C_BORDER_DK, line_w=0.6)
         c.rounded_rect(sx, sy, step_w, 15.0, r=3.5, fill=C_BG_SUBTLE)
-        c.text(sx + 6.0, sy + 10.2, st_title, size=5.9, bold=True, color=C_NAVY_SLATE)
-        c.wrapped_text(sx + 6.0, sy + 24.0, st_body, max_w=step_w - 13.0, size=5.9, leading=7.8, color=C_SLATE, max_lines=4)
+        c.text(sx + 5.5, sy + 10.2, st_title, size=5.55, bold=True, color=C_NAVY_SLATE)
+        c.wrapped_text(sx + 5.5, sy + 24.0, st_body, max_w=step_w - 11.5, size=5.75, leading=7.7, color=C_SLATE, max_lines=4)
 
     # 4. Proof Strip
-    y_proof = y_steps + 2 * (step_h + gap_y) + 2.5
+    y_proof = y_steps + 2 * (step_h + step_gap_y) + 4.5
     c.rounded_rect(MARGIN_X, y_proof, CONTENT_W, 18.0, r=3.0, fill=C_BG_TINT, stroke=C_BORDER, line_w=0.55)
     c.text(
         PAGE_W / 2.0,
         y_proof + 11.4,
-        "Client Directory & Project History  |  Stage Milestones & Payment Terms  |  Fast Approval Tracking",
-        size=5.6,
+        "100% Offline Quoting  |  Free OpenStreetMap Pins  |  Verified Guest & Peer Reviews  |  Live Naira Rates",
+        size=5.45,
         bold=True,
         color=C_INK,
         align="center",
     )
 
     # 5. Footer CTA Banner
-    c.contact_footer(521.0, right_caption="TURN OVER: ALL 25 VERTICALS ->")
+    c.contact_footer(521.0, right_caption="TURN OVER: 25 VERTICALS & PLANS ->")
     return c.cmds
 
 
@@ -373,55 +373,55 @@ def build_back_face() -> list[str]:
 
     # 1. Back Header Strip
     hero_y = 18.0
-    hero_h = 46.0
+    hero_h = 44.0
     c.rounded_rect(MARGIN_X, hero_y, CONTENT_W, hero_h, r=5.5, fill=C_NAVY_SLATE)
-    c.text(MARGIN_X + 12.0, hero_y + 14.5, "QUOTE RIDGE * 25 VERTICALS & FLEXIBLE PLANS", size=6.0, bold=True, color=(0.76, 0.83, 0.90))
-    c.text(PAGE_W - MARGIN_X - 12.0, hero_y + 14.5, "BACK / FACE 2 (A5)", size=6.0, bold=True, color=(0.76, 0.83, 0.90), align="right")
-    c.text(MARGIN_X + 12.0, hero_y + 30.0, "Every Trade & Engineering Vertical Under One Plan", size=10.2, bold=True, color=C_WHITE)
-    c.text(MARGIN_X + 12.0, hero_y + 40.5, "Subscribe to only your trade(s) or unlock multi-discipline project supervision.", size=6.2, color=(0.84, 0.89, 0.94))
+    c.text(MARGIN_X + 12.0, hero_y + 13.5, "QUOTE RIDGE * 25 VERTICALS, SELLERS & PLANS", size=5.9, bold=True, color=(0.76, 0.83, 0.90))
+    c.text(PAGE_W - MARGIN_X - 12.0, hero_y + 13.5, "BACK / FACE 2 (A5)", size=5.9, bold=True, color=(0.76, 0.83, 0.90), align="right")
+    c.text(MARGIN_X + 12.0, hero_y + 28.5, "Every Trade, Engineering Discipline & Material Shop", size=9.9, bold=True, color=C_WHITE)
+    c.text(MARGIN_X + 12.0, hero_y + 39.0, "Subscribe to your exact vertical(s) or list your building-material shop in Market Place.", size=6.0, color=(0.84, 0.89, 0.94))
 
     # 2. All 25 Verticals in 5 grouped cards
-    y = c.section_heading("ALL 25 SUPPORTED TRADE & ENGINEERING VERTICALS", 72.0, badge="100% COVERAGE")
+    y = c.section_heading("ALL 25 SUPPORTED TRADE & ENGINEERING VERTICALS", 69.0, badge="100% COVERAGE")
 
-    top_row_h = 74.0
+    top_row_h = 68.0
     half_w = (CONTENT_W - 8.0) / 2.0
 
     # Card A: Design, Engineering & Survey (3)
     c.rounded_rect(MARGIN_X, y, half_w, top_row_h, r=4.0, fill=C_BG_TINT, stroke=C_BORDER, line_w=0.65)
-    c.text(MARGIN_X + 8.0, y + 12.0, "A. DESIGN & ENGINEERING (3)", size=6.2, bold=True, color=C_NAVY_SLATE)
-    c.hline(MARGIN_X + 8.0, MARGIN_X + half_w - 8.0, y + 16.0, color=C_BORDER, line_w=0.5)
+    c.text(MARGIN_X + 8.0, y + 11.5, "A. DESIGN & ENGINEERING (3)", size=6.0, bold=True, color=C_NAVY_SLATE)
+    c.hline(MARGIN_X + 8.0, MARGIN_X + half_w - 8.0, y + 15.0, color=C_BORDER, line_w=0.5)
     group_a = [
         "1. Architecture & Building Design",
         "2. Site Engineer & Supervision",
         "3. Land Survey & Soil Testing",
     ]
-    ay = y + 27.5
+    ay = y + 26.5
     for item in group_a:
-        c.text(MARGIN_X + 8.0, ay, item, size=5.9, color=C_INK)
-        ay += 13.5
+        c.text(MARGIN_X + 8.0, ay, item, size=5.8, color=C_INK)
+        ay += 12.8
 
     # Card B: Structural, Concrete & Framing (4)
     bx = MARGIN_X + half_w + 8.0
     c.rounded_rect(bx, y, half_w, top_row_h, r=4.0, fill=C_BG_TINT, stroke=C_BORDER, line_w=0.65)
-    c.text(bx + 8.0, y + 12.0, "B. STRUCTURAL & ROOFING (4)", size=6.2, bold=True, color=C_NAVY_SLATE)
-    c.hline(bx + 8.0, bx + half_w - 8.0, y + 16.0, color=C_BORDER, line_w=0.5)
+    c.text(bx + 8.0, y + 11.5, "B. STRUCTURAL & ROOFING (4)", size=6.0, bold=True, color=C_NAVY_SLATE)
+    c.hline(bx + 8.0, bx + half_w - 8.0, y + 15.0, color=C_BORDER, line_w=0.5)
     group_b = [
         "4. Excavation & Concrete Casting",
         "5. Blockwork, Digging & Plaster Prep",
         "6. Iron Bending & Rebar (Y8-Y20)",
         "7. Roofing, Carcass & Formwork",
     ]
-    by = y + 26.5
+    by = y + 25.0
     for item in group_b:
-        c.text(bx + 8.0, by, item, size=5.9, color=C_INK)
-        by += 11.8
+        c.text(bx + 8.0, by, item, size=5.8, color=C_INK)
+        by += 11.0
 
     # Card C: Finishes, Fabrication & Joinery (8) full width 2-column grid
-    cy = y + top_row_h + 6.0
-    card_c_h = 74.0
+    cy = y + top_row_h + 5.5
+    card_c_h = 68.0
     c.rounded_rect(MARGIN_X, cy, CONTENT_W, card_c_h, r=4.0, fill=C_WHITE, stroke=C_BORDER_DK, line_w=0.65)
-    c.text(MARGIN_X + 8.0, cy + 12.0, "C. BUILDING FINISHES, FABRICATION & JOINERY (8)", size=6.2, bold=True, color=C_NAVY_SLATE)
-    c.hline(MARGIN_X + 8.0, PAGE_W - MARGIN_X - 8.0, cy + 16.0, color=C_BORDER, line_w=0.5)
+    c.text(MARGIN_X + 8.0, cy + 11.5, "C. BUILDING FINISHES, FABRICATION & JOINERY (8)", size=6.0, bold=True, color=C_NAVY_SLATE)
+    c.hline(MARGIN_X + 8.0, PAGE_W - MARGIN_X - 8.0, cy + 15.0, color=C_BORDER, line_w=0.5)
     group_c_left = [
         "8. Aluminum Windows & Doors",
         "9. Welding, Gates & Steel Works",
@@ -436,17 +436,17 @@ def build_back_face() -> list[str]:
     ]
     col2_x = MARGIN_X + (CONTENT_W / 2.0) + 4.0
     for row_idx in range(4):
-        ry = cy + 27.0 + row_idx * 11.5
-        c.text(MARGIN_X + 8.0, ry, group_c_left[row_idx], size=5.9, color=C_INK)
-        c.text(col2_x, ry, group_c_right[row_idx], size=5.9, color=C_INK)
+        ry = cy + 25.5 + row_idx * 11.0
+        c.text(MARGIN_X + 8.0, ry, group_c_left[row_idx], size=5.8, color=C_INK)
+        c.text(col2_x, ry, group_c_right[row_idx], size=5.8, color=C_INK)
 
     # Card D (MEP & Power 5) & Card E (Exterior, Security & Equipment 5)
-    dy = cy + card_c_h + 6.0
-    bot_row_h = 88.0
+    dy = cy + card_c_h + 5.5
+    bot_row_h = 80.0
 
     c.rounded_rect(MARGIN_X, dy, half_w, bot_row_h, r=4.0, fill=C_BG_TINT, stroke=C_BORDER, line_w=0.65)
-    c.text(MARGIN_X + 8.0, dy + 12.0, "D. MEP, WATER & SOLAR (5)", size=6.2, bold=True, color=C_NAVY_SLATE)
-    c.hline(MARGIN_X + 8.0, MARGIN_X + half_w - 8.0, dy + 16.0, color=C_BORDER, line_w=0.5)
+    c.text(MARGIN_X + 8.0, dy + 11.5, "D. MEP, WATER & SOLAR (5)", size=6.0, bold=True, color=C_NAVY_SLATE)
+    c.hline(MARGIN_X + 8.0, MARGIN_X + half_w - 8.0, dy + 15.0, color=C_BORDER, line_w=0.5)
     group_d = [
         "16. House Wiring & Electrical",
         "17. Plumbing & Water Systems",
@@ -454,15 +454,15 @@ def build_back_face() -> list[str]:
         "19. Solar & Inverter Power",
         "20. Air Conditioning & HVAC",
     ]
-    ddy = dy + 26.5
+    ddy = dy + 25.0
     for item in group_d:
-        c.text(MARGIN_X + 8.0, ddy, item, size=5.9, color=C_INK)
-        ddy += 12.5
+        c.text(MARGIN_X + 8.0, ddy, item, size=5.8, color=C_INK)
+        ddy += 11.4
 
     ex = MARGIN_X + half_w + 8.0
     c.rounded_rect(ex, dy, half_w, bot_row_h, r=4.0, fill=C_BG_TINT, stroke=C_BORDER, line_w=0.65)
-    c.text(ex + 8.0, dy + 12.0, "E. EXTERIOR, SECURITY & HIRE (5)", size=6.2, bold=True, color=C_NAVY_SLATE)
-    c.hline(ex + 8.0, ex + half_w - 8.0, dy + 16.0, color=C_BORDER, line_w=0.5)
+    c.text(ex + 8.0, dy + 11.5, "E. EXTERIOR, SECURITY & HIRE (5)", size=6.0, bold=True, color=C_NAVY_SLATE)
+    c.hline(ex + 8.0, ex + half_w - 8.0, dy + 15.0, color=C_BORDER, line_w=0.5)
     group_e = [
         "21. Interlocking & Precast Kerbs",
         "22. Landscaping & Horticulture",
@@ -470,13 +470,29 @@ def build_back_face() -> list[str]:
         "24. Smart Home & Access Fence",
         "25. Scaffolding & Equipment Hire",
     ]
-    eey = dy + 26.5
+    eey = dy + 25.0
     for item in group_e:
-        c.text(ex + 8.0, eey, item, size=5.9, color=C_INK)
-        eey += 12.5
+        c.text(ex + 8.0, eey, item, size=5.8, color=C_INK)
+        eey += 11.4
 
-    # 3. Flexible Subscription Plans & Controls Section
-    y_flex_start = dy + bot_row_h + 9.0
+    # 3. Seller Shops & Public Directory Spotlight Strip
+    sy = dy + bot_row_h + 6.5
+    s_h = 44.0
+    c.rounded_rect(MARGIN_X, sy, CONTENT_W, s_h, r=4.0, fill=C_BG_SUBTLE, stroke=C_BORDER_DK, line_w=0.65)
+    c.text(MARGIN_X + 8.0, sy + 12.0, "FOR BUILDING-MATERIAL SELLERS & PUBLIC BUYERS (MARKET PLACE + SERVICE PLACE)", size=5.65, bold=True, color=C_NAVY_SLATE)
+    c.wrapped_text(
+        MARGIN_X + 8.0,
+        sy + 23.0,
+        "Sellers list shop name, alphanumeric shop #, attendant, phones, email, GPS map pin, categories, live stock qty & negotiable price status. Top-rated cheapest items surface first in pros' quotations with Seller & Negotiable tags printed right on the PDF.",
+        max_w=CONTENT_W - 16.0,
+        size=5.65,
+        leading=7.8,
+        color=C_SLATE,
+        max_lines=3,
+    )
+
+    # 4. Flexible Subscription Plans & Controls Section
+    y_flex_start = sy + s_h + 7.5
     y_flex = c.section_heading("FLEXIBLE SUBSCRIPTIONS FOR YOUR BUDGET", y_flex_start, badge="PAY FOR WHAT YOU USE")
 
     flex_items = [
@@ -489,31 +505,31 @@ def build_back_face() -> list[str]:
             "Set quote caps Per Week, Per Month, Per Year, Custom Days, or Unlimited volume.",
         ),
         (
-            "YOUR TRADE STACK",
-            "Activate 1 vertical, a discipline bundle, or all 25 trades under one workshop profile.",
+            "PRO, ENGINEER OR SELLER",
+            "Activate 1 trade, a bundle, all 25 verticals, or a full Seller shop & inventory storefront.",
         ),
         (
-            "TEAM DEVICES & RATES",
-            "Seat 1 phone or multi-device engineering teams. Check live Naira rates right in the app.",
+            "TRUST & TEAM ACCESS",
+            "Seat 1 phone or multi-device teams. Build trust via verified device-ID & peer ratings.",
         ),
     ]
 
     fx_gap_x = 8.0
-    fx_gap_y = 6.0
+    fx_gap_y = 5.5
     fx_w = (CONTENT_W - fx_gap_x) / 2.0
-    fx_h = 54.0
+    fx_h = 46.5
     for idx, (ftitle, fbody) in enumerate(flex_items):
         col = idx % 2
         row = idx // 2
         fx = MARGIN_X + col * (fx_w + fx_gap_x)
         fy = y_flex + row * (fx_h + fx_gap_y)
         c.rounded_rect(fx, fy, fx_w, fx_h, r=3.5, fill=C_WHITE, stroke=C_BORDER, line_w=0.65)
-        c.rounded_rect(fx + 6.0, fy + 6.0, 4.5, 9.5, r=1.0, fill=C_NAVY_SLATE)
-        c.text(fx + 14.0, fy + 13.0, ftitle, size=6.1, bold=True, color=C_NAVY_SLATE)
-        c.wrapped_text(fx + 7.0, fy + 24.0, fbody, max_w=fx_w - 15.0, size=5.9, leading=8.0, color=C_SLATE, max_lines=3)
+        c.rounded_rect(fx + 6.0, fy + 6.0, 4.5, 9.0, r=1.0, fill=C_NAVY_SLATE)
+        c.text(fx + 14.0, fy + 12.6, ftitle, size=5.95, bold=True, color=C_NAVY_SLATE)
+        c.wrapped_text(fx + 7.0, fy + 22.8, fbody, max_w=fx_w - 15.0, size=5.7, leading=7.7, color=C_SLATE, max_lines=3)
 
-    # 4. Bottom Marketing CTA Footer
-    c.contact_footer(521.0, right_caption="1 TO ALL-25 ACCESS PLANS")
+    # 5. Bottom Marketing CTA Footer
+    c.contact_footer(521.0, right_caption="ARTISANS * ENGINEERS * SELLERS")
     return c.cmds
 
 

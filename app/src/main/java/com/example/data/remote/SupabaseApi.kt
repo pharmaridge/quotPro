@@ -87,4 +87,34 @@ interface SupabaseApi {
     suspend fun deleteMySellerProduct(
         @Body request: DeleteSellerProductRpcRequest
     ): Response<Boolean>
+
+    @POST("rest/v1/rpc/public_directory_providers")
+    suspend fun publicDirectoryProviders(
+        @Body request: PublicDirectoryProvidersRpcRequest
+    ): Response<List<PublicDirectoryProviderDto>>
+
+    @POST("rest/v1/rpc/public_directory_products")
+    suspend fun publicDirectoryProducts(
+        @Body request: PublicDirectoryProductsRpcRequest
+    ): Response<List<PublicDirectoryProductDto>>
+
+    @POST("rest/v1/rpc/public_directory_products")
+    suspend fun publicDirectoryProductsWithParams(
+        @Body params: Map<String, @JvmSuppressWildcards Any?>
+    ): Response<List<PublicDirectoryProductDto>>
+
+    @POST("rest/v1/rpc/get_device_rater_profile")
+    suspend fun getDeviceRaterProfile(
+        @Body request: GetDeviceRaterProfileRpcRequest
+    ): Response<List<DeviceRaterProfileDto>>
+
+    @POST("rest/v1/rpc/submit_directory_rating")
+    suspend fun submitDirectoryRating(
+        @Body request: SubmitDirectoryRatingRpcRequest
+    ): Response<List<SubmitDirectoryRatingResponseDto>>
+
+    @POST("rest/v1/rpc/list_directory_ratings")
+    suspend fun listDirectoryRatings(
+        @Body request: ListDirectoryRatingsRpcRequest
+    ): Response<List<DirectoryRatingDto>>
 }

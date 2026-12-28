@@ -1295,7 +1295,13 @@ data class LineItemDraft(
     val unit: String,
     val unitPrice: Double,
     val stageOrder: Int = 1,
-    val stageName: String = ""
+    val stageName: String = "",
+    val sellerUserId: String? = null,
+    val sellerName: String? = null,
+    val sellerShopNumber: String? = null,
+    val sellerProductUid: String? = null,
+    val isPriceNegotiable: Boolean? = null,
+    val sellerRating: Double? = null
 ) {
     val totalPrice: Double get() = quantity * unitPrice
 }
@@ -1345,7 +1351,13 @@ data class ManualDraftRow(
     val unit: String = "unit",
     val unitPrice: Double = 0.0,
     val stageOrder: Int = 1,
-    val stageName: String = ""
+    val stageName: String = "",
+    val sellerUserId: String? = null,
+    val sellerName: String? = null,
+    val sellerShopNumber: String? = null,
+    val sellerProductUid: String? = null,
+    val isPriceNegotiable: Boolean? = null,
+    val sellerRating: Double? = null
 ) {
     val totalPrice: Double get() = quantity.coerceAtLeast(0.0) * unitPrice.coerceAtLeast(0.0)
 }

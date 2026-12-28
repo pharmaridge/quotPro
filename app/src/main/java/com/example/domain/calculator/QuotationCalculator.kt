@@ -6985,7 +6985,13 @@ object QuotationCalculator {
                 unit = row.unit.trim().ifBlank { "unit" },
                 unitPrice = row.unitPrice.coerceAtLeast(0.0),
                 stageOrder = stageOrder,
-                stageName = stageName
+                stageName = stageName,
+                sellerUserId = row.sellerUserId,
+                sellerName = row.sellerName,
+                sellerShopNumber = row.sellerShopNumber,
+                sellerProductUid = row.sellerProductUid,
+                isPriceNegotiable = row.isPriceNegotiable,
+                sellerRating = row.sellerRating
             )
         }
 

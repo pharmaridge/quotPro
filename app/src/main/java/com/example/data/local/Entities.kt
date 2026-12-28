@@ -130,7 +130,13 @@ data class QuotationItemEntity(
     val unitPrice: Double,
     val totalPrice: Double,
     val stageOrder: Int = 1,
-    val stageName: String = ""
+    val stageName: String = "",
+    val sellerUserId: String? = null,
+    val sellerName: String? = null,
+    val sellerShopNumber: String? = null,
+    val sellerProductUid: String? = null,
+    val isPriceNegotiable: Boolean? = null,
+    val sellerRating: Double? = null
 )
 
 @Entity(
@@ -220,6 +226,29 @@ data class SellerProductEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val isSynced: Boolean = false
+)
+
+@Entity(
+    tableName = "directory_ratings_cache",
+    indices = [
+        Index(value = ["targetType", "targetId"]),
+        Index(value = ["raterDeviceId"])
+    ]
+)
+data class DirectoryRatingEntity(
+    @PrimaryKey val id: String,
+    val targetType: String, // PROVIDER, SELLER, PRODUCT
+    val targetId: String,
+    val targetLabel: String = "",
+    val raterDeviceId: String = "",
+    val raterName: String,
+    val raterRole: String = "GUEST",
+    val rating: Int,
+    val comment: String = "",
+    val avgRating: Double = 0.0,
+    val ratingCount: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isSynced: Boolean = true
 )
 
 @Entity(tableName = "local_accounts", indices = [Index(value = ["email"], unique = true)])

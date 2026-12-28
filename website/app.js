@@ -5,6 +5,8 @@
     const MARKET_ALL = "ALL";
     const MARKET_UNSPECIFIED = "__UNSPECIFIED__";
     const CAT_ALL = "ALL";
+    const DEVICE_ID_KEY = "qr_device_id";
+    const RATER_NAME_KEY = "qr_rater_name";
 
     const cfg = window.QUOTE_RIDGE_CONFIG || {};
     const ref = window.QUOTE_RIDGE_DATA || {
@@ -43,6 +45,7 @@
         showShopsMap: false,
         invSearch: "",
         invCategory: "",
+        invSort: "BEST", // BEST | CHEAPEST | HIGHEST_RATED | NEWEST
         invAvailableOnly: false,
         invNegotiableOnly: false
     };
@@ -59,11 +62,16 @@
         inventorySellerId: "",
         inventoryLoading: false,
         inventoryError: "",
-        inventoryProducts: []
+        inventoryProducts: [],
+        deviceId: "",
+        raterName: "",
+        raterCount: 0
     };
 
     const els = {
         brandHomeBtn: document.getElementById("brandHomeBtn"),
+        ratingProfileBtn: document.getElementById("ratingProfileBtn"),
+        ratingProfileLabel: document.getElementById("ratingProfileLabel"),
         connectionPill: document.getElementById("connectionPill"),
         setupBanner: document.getElementById("setupBanner"),
         errorBanner: document.getElementById("errorBanner"),
@@ -78,8 +86,449 @@
         modalSubtitle: document.getElementById("modalSubtitle"),
         modalBody: document.getElementById("modalBody"),
         closeModalBtn: document.getElementById("closeModalBtn"),
+        ratingModal: document.getElementById("ratingModal"),
+        ratingModalTitle: document.getElementById("ratingModalTitle"),
+        ratingModalSubtitle: document.getElementById("ratingModalSubtitle"),
+        ratingModalBody: document.getElementById("ratingModalBody"),
+        closeRatingModalBtn: document.getElementById("closeRatingModalBtn"),
         footerNote: document.getElementById("footerNote")
     };
+
+    function getOrCreateDeviceId() {
+        try {
+            const existing = String(window.localStorage.getItem(DEVICE_ID_KEY) || "").trim();
+            if (existing.length >= 6) return existing;
+            let generated = "";
+            if (window.crypto && typeof window.crypto.randomUUID === "function") {
+                generated = window.crypto.randomUUID();
+            } else {
+                const rand = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+                generated = "qr-" + rand() + rand() + "-" + rand() + "-" + rand() + "-" + Date.now().toString(16);
+            }
+            window.localStorage.setItem(DEVICE_ID_KEY, generated);
+            return generated;
+        } catch (_e) {
+            if (!data.deviceId) {
+                data.deviceId = "qr-mem-" + Math.random().toString(16).slice(2, 14);
+            }
+            return data.deviceId;
+        }
+    }
+
+    function getSavedRaterName() {
+        try {
+            return String(window.localStorage.getItem(RATER_NAME_KEY) || "").trim();
+        } catch (_e) {
+            return data.raterName || "";
+        }
+    }
+
+    function saveRaterName(name) {
+        const clean = String(name || "").trim().slice(0, 80);
+        data.raterName = clean;
+        try {
+            window.localStorage.setItem(RATER_NAME_KEY, clean);
+        } catch (_e) {
+            // Storage unavailable; keep in memory
+        }
+        updateRatingProfilePill();
+    }
+
+    function shortDeviceId(deviceId) {
+        const clean = String(deviceId || "");
+        if (clean.length <= 10) return clean || "browser";
+        return clean.slice(0, 6) + "…" + clean.slice(-4);
+    }
+
+    function updateRatingProfilePill() {
+        if (!els.ratingProfileLabel) return;
+        const name = data.raterName || getSavedRaterName();
+        els.ratingProfileLabel.textContent = name ? name : "Set Rating Name";
+    }
+
+    function formatRatingNumber(avg) {
+        const num = Number(avg);
+        if (!Number.isFinite(num) || num <= 0) return "0.0";
+        return num.toFixed(1);
+    }
+
+    function buildRatingChip(avg, count, opts) {
+        const o = opts || {};
+        const c = Number(count) || 0;
+        const a = Number(avg) || 0;
+        const classes = ["rating-chip"];
+        if (o.onDark) classes.push("on-dark");
+        if (c <= 0 && !o.onDark) classes.push("muted");
+        const label = c > 0
+            ? "★ " + formatRatingNumber(a) + " (" + c + ")" + (o.suffix ? " " + o.suffix : "")
+            : (o.emptyText || "☆ No ratings yet");
+        return el("span", classes.join(" "), label);
+    }
+
+    function effectiveProductRating(prod) {
+        const pCount = Number(prod.product_rating_count) || 0;
+        const pAvg = Number(prod.product_avg_rating) || 0;
+        if (pCount > 0 && pAvg > 0) return { avg: pAvg, count: pCount, isSellerFallback: false };
+        const sCount = Number(prod.seller_rating_count) || 0;
+        const sAvg = Number(prod.seller_avg_rating) || 0;
+        if (sCount > 0 && sAvg > 0) return { avg: sAvg, count: sCount, isSellerFallback: true };
+        return { avg: 0, count: 0, isSellerFallback: false };
+    }
+
+    function sortMarketProducts(list, sortMode) {
+        const copy = Array.isArray(list) ? list.slice() : [];
+        const mode = String(sortMode || "BEST").toUpperCase();
+        copy.sort((a, b) => {
+            const aInStock = a.is_available && (Number(a.stock_quantity) || 0) > 0 ? 1 : 0;
+            const bInStock = b.is_available && (Number(b.stock_quantity) || 0) > 0 ? 1 : 0;
+            if (aInStock !== bInStock) return bInStock - aInStock;
+
+            const aPrice = Number(a.price_ngn) || 0;
+            const bPrice = Number(b.price_ngn) || 0;
+            const aRate = effectiveProductRating(a);
+            const bRate = effectiveProductRating(b);
+
+            if (mode === "CHEAPEST") {
+                if (aPrice !== bPrice) return aPrice - bPrice;
+                if (aRate.avg !== bRate.avg) return bRate.avg - aRate.avg;
+                return String(a.name || "").localeCompare(String(b.name || ""));
+            }
+            if (mode === "HIGHEST_RATED") {
+                if (aRate.avg !== bRate.avg) return bRate.avg - aRate.avg;
+                if (aRate.count !== bRate.count) return bRate.count - aRate.count;
+                if (aPrice !== bPrice) return aPrice - bPrice;
+                return String(a.name || "").localeCompare(String(b.name || ""));
+            }
+            if (mode === "NEWEST") {
+                const aTime = Date.parse(a.updated_at || "") || 0;
+                const bTime = Date.parse(b.updated_at || "") || 0;
+                if (aTime !== bTime) return bTime - aTime;
+                return String(a.name || "").localeCompare(String(b.name || ""));
+            }
+            // Default: BEST (highest rating, then cheapest price)
+            if (Math.abs(aRate.avg - bRate.avg) > 0.001) return bRate.avg - aRate.avg;
+            if (aPrice !== bPrice) return aPrice - bPrice;
+            if (aRate.count !== bRate.count) return bRate.count - aRate.count;
+            return String(a.name || "").localeCompare(String(b.name || ""));
+        });
+        return copy;
+    }
+
+    function updateLocalRatingCache(targetType, targetId, avg, count) {
+        const type = String(targetType || "").toUpperCase();
+        const id = String(targetId || "");
+        const nextAvg = Number(avg) || 0;
+        const nextCount = Number(count) || 0;
+
+        if (type === "PROVIDER" || type === "SELLER") {
+            [data.providers, data.pros, data.sellers].forEach((arr) => {
+                arr.forEach((row) => {
+                    if (String(row.id) === id) {
+                        row.avg_rating = nextAvg;
+                        row.rating_count = nextCount;
+                    }
+                });
+            });
+            if (type === "SELLER") {
+                data.inventoryProducts.forEach((prod) => {
+                    if (String(prod.seller_user_id) === id) {
+                        prod.seller_avg_rating = nextAvg;
+                        prod.seller_rating_count = nextCount;
+                    }
+                });
+            }
+        } else if (type === "PRODUCT") {
+            data.inventoryProducts.forEach((prod) => {
+                if (String(prod.product_uid) === id) {
+                    prod.product_avg_rating = nextAvg;
+                    prod.product_rating_count = nextCount;
+                }
+            });
+        }
+    }
+
+    function renderStarText(count) {
+        const n = Math.max(0, Math.min(5, Math.round(Number(count) || 0)));
+        return "★".repeat(n) + "☆".repeat(5 - n);
+    }
+
+    async function syncDeviceRaterProfile() {
+        if (!isConfigured()) return;
+        const deviceId = data.deviceId || getOrCreateDeviceId();
+        try {
+            const rows = await callRpc("get_device_rater_profile", { p_device_id: deviceId });
+            const profile = Array.isArray(rows) ? rows[0] : rows;
+            if (profile && profile.display_name) {
+                if (!getSavedRaterName()) {
+                    saveRaterName(profile.display_name);
+                }
+                data.raterCount = Number(profile.ratings_count) || 0;
+            }
+        } catch (_e) {
+            // Schema may not yet have ratings RPCs deployed; fail silently on startup
+        }
+    }
+
+    function appendReviewList(container, reviews) {
+        clearNode(container);
+        if (!Array.isArray(reviews) || reviews.length === 0) {
+            container.appendChild(el("p", "meta-line", "No ratings yet. Be the first to rate!"));
+            return;
+        }
+        reviews.forEach((rev) => {
+            const card = el("div", "review-card");
+            const head = el("div", "review-head");
+            const who = el("div");
+            who.appendChild(el("span", "review-author", rev.rater_name || "Guest"));
+            const roleBadge = rev.rater_role && rev.rater_role !== "GUEST" ? roleLabel(rev.rater_role) : "Guest Visitor";
+            who.appendChild(document.createTextNode(" • " + roleBadge));
+            head.appendChild(who);
+            head.appendChild(el("span", "rating-chip", renderStarText(rev.rating) + " " + (rev.rating || 0) + "/5"));
+            card.appendChild(head);
+            if (rev.comment) {
+                card.appendChild(el("p", "review-comment", rev.comment));
+            }
+            const metaParts = [];
+            if (rev.rater_device_hint) metaParts.push("Device " + rev.rater_device_hint);
+            const dt = formatDate(rev.updated_at);
+            if (dt) metaParts.push(dt);
+            if (metaParts.length > 0) {
+                card.appendChild(el("span", "review-meta", metaParts.join(" • ")));
+            }
+            container.appendChild(card);
+        });
+    }
+
+    function closeRatingModal() {
+        if (els.ratingModal) els.ratingModal.hidden = true;
+    }
+
+    function openRatingProfileModal() {
+        const deviceId = data.deviceId || getOrCreateDeviceId();
+        els.ratingModalTitle.textContent = "Guest Rating Profile";
+        els.ratingModalSubtitle.textContent = "Rate artisans, engineers, shops & materials without creating an account.";
+        clearNode(els.ratingModalBody);
+
+        const sec = el("div", "modal-section rating-form");
+        const hint = el(
+            "div",
+            "device-hint",
+            "Browser Device ID: " + shortDeviceId(deviceId) + (data.raterCount > 0 ? " • " + data.raterCount + " rating" + (data.raterCount === 1 ? "" : "s") + " submitted" : " • Tied to your display name when you rate")
+        );
+        sec.appendChild(hint);
+
+        const nameField = el("div", "field");
+        nameField.appendChild(el("label", "", "Your Display Name (required to rate)"));
+        const nameInput = el("input");
+        nameInput.type = "text";
+        nameInput.maxLength = 80;
+        nameInput.placeholder = "e.g. Chinedu O., Amina K., Engr. Musa";
+        nameInput.value = data.raterName || getSavedRaterName();
+        nameField.appendChild(nameInput);
+        sec.appendChild(nameField);
+
+        const feedback = el("div", "rating-feedback");
+        feedback.hidden = true;
+        sec.appendChild(feedback);
+
+        const actions = el("div", "card-actions");
+        actions.style.borderTop = "none";
+        actions.style.paddingTop = "0";
+        const saveBtn = el("button", "btn btn-primary", "Save Rating Name");
+        saveBtn.type = "button";
+        saveBtn.addEventListener("click", () => {
+            const cleaned = nameInput.value.trim();
+            if (cleaned.length < 2) {
+                feedback.className = "rating-feedback error";
+                feedback.textContent = "Please enter at least 2 characters for your display name.";
+                feedback.hidden = false;
+                return;
+            }
+            saveRaterName(cleaned);
+            feedback.className = "rating-feedback success";
+            feedback.textContent = "Saved! Ratings from this browser will display as \"" + cleaned + "\".";
+            feedback.hidden = false;
+        });
+        actions.appendChild(saveBtn);
+        sec.appendChild(actions);
+
+        els.ratingModalBody.appendChild(sec);
+        els.ratingModal.hidden = false;
+    }
+
+    function openRatingModal(opts) {
+        const targetType = String(opts.targetType || "PROVIDER").toUpperCase();
+        const targetId = String(opts.targetId || "");
+        const targetLabel = String(opts.title || "").trim();
+        const deviceId = data.deviceId || getOrCreateDeviceId();
+
+        els.ratingModalTitle.textContent = "Rate: " + (targetLabel || "Listing");
+        els.ratingModalSubtitle.textContent = opts.subtitle || targetType;
+        clearNode(els.ratingModalBody);
+
+        const summarySec = el("div", "modal-section");
+        const summaryRow = el("div", "tag-row");
+        const avgChip = buildRatingChip(opts.avg, opts.count);
+        summaryRow.appendChild(avgChip);
+        summaryRow.appendChild(el("span", "chip neutral", "Device " + shortDeviceId(deviceId)));
+        summarySec.appendChild(summaryRow);
+        els.ratingModalBody.appendChild(summarySec);
+
+        const formSec = el("div", "modal-section rating-form");
+        if (!isConfigured()) {
+            formSec.appendChild(el("div", "rating-feedback error", "Connect Supabase in website/config.js (and run supabase/schema.sql) to submit and view live ratings."));
+        }
+
+        const nameField = el("div", "field");
+        nameField.appendChild(el("label", "", "Your Name (Required — linked to this device)"));
+        const nameInput = el("input");
+        nameInput.type = "text";
+        nameInput.maxLength = 80;
+        nameInput.placeholder = "Enter your name (e.g. Tunde A.)";
+        nameInput.value = data.raterName || getSavedRaterName();
+        nameField.appendChild(nameInput);
+        formSec.appendChild(nameField);
+
+        const starWrap = el("div", "field");
+        starWrap.appendChild(el("label", "", "Your Star Rating"));
+        const starPicker = el("div", "star-picker");
+        let selectedStars = 0;
+        const starBtns = [];
+        const starStatus = el("span", "star-label", "Select 1 to 5 stars");
+        const starWords = ["", "Poor", "Fair", "Good", "Very Good", "Excellent"];
+
+        function paintStars(val) {
+            selectedStars = val;
+            starBtns.forEach((btn, idx) => {
+                const active = idx < val;
+                btn.className = active ? "star-btn active" : "star-btn";
+                btn.setAttribute("aria-pressed", active ? "true" : "false");
+            });
+            starStatus.textContent = val > 0 ? val + "/5 — " + starWords[val] : "Select 1 to 5 stars";
+        }
+
+        for (let i = 1; i <= 5; i += 1) {
+            const sb = el("button", "star-btn", "★");
+            sb.type = "button";
+            sb.setAttribute("aria-label", "Rate " + i + " star" + (i === 1 ? "" : "s"));
+            sb.setAttribute("aria-pressed", "false");
+            sb.addEventListener("click", () => paintStars(i));
+            starBtns.push(sb);
+            starPicker.appendChild(sb);
+        }
+        starPicker.appendChild(starStatus);
+        starWrap.appendChild(starPicker);
+        formSec.appendChild(starWrap);
+
+        const commentField = el("div", "field");
+        commentField.appendChild(el("label", "", "Short Review (Optional)"));
+        const commentInput = el("textarea");
+        commentInput.maxLength = 500;
+        commentInput.placeholder = "Share experience, pricing fairness, quality, or punctuality…";
+        commentField.appendChild(commentInput);
+        formSec.appendChild(commentField);
+
+        const feedback = el("div", "rating-feedback");
+        feedback.hidden = true;
+        formSec.appendChild(feedback);
+
+        const submitBtn = el("button", "btn btn-primary", "Submit Rating");
+        submitBtn.type = "button";
+        if (!isConfigured()) submitBtn.disabled = true;
+        formSec.appendChild(submitBtn);
+        els.ratingModalBody.appendChild(formSec);
+
+        const reviewsSec = el("div", "modal-section");
+        reviewsSec.appendChild(el("strong", "", "Recent Ratings & Reviews"));
+        const reviewsList = el("div", "review-list");
+        reviewsList.appendChild(el("p", "meta-line", isConfigured() ? "Loading reviews…" : "Connect Supabase to load reviews."));
+        reviewsSec.appendChild(reviewsList);
+        els.ratingModalBody.appendChild(reviewsSec);
+
+        async function refreshReviews() {
+            if (!isConfigured()) return;
+            try {
+                const rows = await callRpc("list_directory_ratings", {
+                    p_target_type: targetType,
+                    p_target_id: targetId,
+                    p_limit: 30
+                });
+                const list = Array.isArray(rows) ? rows : [];
+                appendReviewList(reviewsList, list);
+                if (list.length > 0) {
+                    const top = list[0];
+                    const nextAvg = Number(top.avg_rating) || 0;
+                    const nextCount = Number(top.rating_count) || list.length;
+                    avgChip.className = "rating-chip";
+                    avgChip.textContent = "★ " + formatRatingNumber(nextAvg) + " (" + nextCount + ")";
+                    updateLocalRatingCache(targetType, targetId, nextAvg, nextCount);
+                }
+            } catch (err) {
+                clearNode(reviewsList);
+                reviewsList.appendChild(el("p", "meta-line", err && err.message ? err.message : "Could not load reviews yet."));
+            }
+        }
+
+        submitBtn.addEventListener("click", async () => {
+            const cleanName = nameInput.value.trim();
+            if (cleanName.length < 2) {
+                feedback.className = "rating-feedback error";
+                feedback.textContent = "Please enter your name (at least 2 characters) to link with this device ID.";
+                feedback.hidden = false;
+                nameInput.focus();
+                return;
+            }
+            if (selectedStars < 1 || selectedStars > 5) {
+                feedback.className = "rating-feedback error";
+                feedback.textContent = "Please select between 1 and 5 stars.";
+                feedback.hidden = false;
+                return;
+            }
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Submitting…";
+            feedback.hidden = true;
+            try {
+                const res = await callRpc("submit_directory_rating", {
+                    p_device_id: deviceId,
+                    p_rater_name: cleanName,
+                    p_target_type: targetType,
+                    p_target_id: targetId,
+                    p_rating: selectedStars,
+                    p_comment: commentInput.value.trim(),
+                    p_user_id: null,
+                    p_session_token: null,
+                    p_target_label: targetLabel
+                });
+                const row = Array.isArray(res) ? res[0] : res;
+                saveRaterName(cleanName);
+                data.raterCount = (data.raterCount || 0) + 1;
+                if (row) {
+                    const nextAvg = Number(row.avg_rating) || selectedStars;
+                    const nextCount = Number(row.rating_count) || 1;
+                    avgChip.className = "rating-chip";
+                    avgChip.textContent = "★ " + formatRatingNumber(nextAvg) + " (" + nextCount + ")";
+                    updateLocalRatingCache(targetType, targetId, nextAvg, nextCount);
+                    if (typeof opts.onSaved === "function") opts.onSaved(nextAvg, nextCount);
+                }
+                feedback.className = "rating-feedback success";
+                feedback.textContent = "Thank you, " + cleanName + "! Your rating was saved to this device ID.";
+                feedback.hidden = false;
+                commentInput.value = "";
+                await refreshReviews();
+                render();
+            } catch (err) {
+                feedback.className = "rating-feedback error";
+                feedback.textContent = err && err.message ? err.message : "Could not submit rating. Ensure supabase/schema.sql is updated.";
+                feedback.hidden = false;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = "Submit Rating";
+            }
+        });
+
+        els.ratingModal.hidden = false;
+        refreshReviews();
+    }
 
     function isConfigured() {
         const url = String(cfg.SUPABASE_URL || "").trim();
@@ -625,6 +1074,7 @@
         if (route.view === "shop-inventory") render();
         try {
             let rows;
+            const sortBy = String(filters.invSort || "BEST").toUpperCase();
             try {
                 rows = await callRpc("public_directory_products", {
                     p_state: null,
@@ -634,30 +1084,50 @@
                     p_available_only: false,
                     p_negotiable_only: false,
                     p_search: null,
-                    p_seller_user_id: sellerId
+                    p_seller_user_id: sellerId,
+                    p_sort_by: sortBy
                 });
-            } catch (err) {
-                const msg = String((err && err.message) || "").toLowerCase();
-                if ((err && err.status === 404) || (err && err.code === "PGRST202") || msg.includes("could not find the function")) {
-                    // Fallback for older 7-param Supabase schema deployments
-                    const allRows = await callRpc("public_directory_products", {
-                        p_state: null,
-                        p_lga: null,
-                        p_market_or_plaza: null,
-                        p_category: null,
-                        p_available_only: false,
-                        p_negotiable_only: false,
-                        p_search: null
-                    });
-                    rows = Array.isArray(allRows)
-                        ? allRows.filter((item) => String(item.seller_user_id) === String(sellerId))
-                        : [];
+            } catch (err9) {
+                const msg9 = String((err9 && err9.message) || "").toLowerCase();
+                if ((err9 && err9.status === 404) || (err9 && err9.code === "PGRST202") || msg9.includes("could not find the function")) {
+                    try {
+                        // Fallback for 8-param Supabase schema deployments
+                        rows = await callRpc("public_directory_products", {
+                            p_state: null,
+                            p_lga: null,
+                            p_market_or_plaza: null,
+                            p_category: null,
+                            p_available_only: false,
+                            p_negotiable_only: false,
+                            p_search: null,
+                            p_seller_user_id: sellerId
+                        });
+                    } catch (err8) {
+                        const msg8 = String((err8 && err8.message) || "").toLowerCase();
+                        if ((err8 && err8.status === 404) || (err8 && err8.code === "PGRST202") || msg8.includes("could not find the function")) {
+                            // Fallback for older 7-param Supabase schema deployments
+                            const allRows = await callRpc("public_directory_products", {
+                                p_state: null,
+                                p_lga: null,
+                                p_market_or_plaza: null,
+                                p_category: null,
+                                p_available_only: false,
+                                p_negotiable_only: false,
+                                p_search: null
+                            });
+                            rows = Array.isArray(allRows)
+                                ? allRows.filter((item) => String(item.seller_user_id) === String(sellerId))
+                                : [];
+                        } else {
+                            throw err8;
+                        }
+                    }
                 } else {
-                    throw err;
+                    throw err9;
                 }
             }
             if (data.inventorySellerId === sellerId) {
-                data.inventoryProducts = Array.isArray(rows) ? rows : [];
+                data.inventoryProducts = sortMarketProducts(Array.isArray(rows) ? rows : [], sortBy);
             }
         } catch (err) {
             if (data.inventorySellerId === sellerId) {
@@ -1190,6 +1660,10 @@
                     card.appendChild(line);
                 }
 
+                const rateRow = el("div", "tag-row");
+                rateRow.appendChild(buildRatingChip(p.avg_rating, p.rating_count));
+                card.appendChild(rateRow);
+
                 const tags = el("div", "tag-row");
                 const verticals = parseCsv(p.allowed_verticals).map(tradeLabel);
                 verticals.slice(0, 4).forEach((t) => tags.appendChild(el("span", "chip neutral", t)));
@@ -1204,6 +1678,20 @@
                     navigate({ view: "provider-detail", providerId: p.id });
                 });
                 actions.appendChild(openBtn);
+                const rateBtn = el("button", "btn btn-rate", "★ Rate");
+                rateBtn.type = "button";
+                rateBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    openRatingModal({
+                        targetType: "PROVIDER",
+                        targetId: p.id,
+                        title: p.business_name || p.full_name || "Service Provider",
+                        subtitle: roleLabel(p.role) + " • " + (formatLocation(p.state, p.lga, p.market_or_plaza) || "Service Place"),
+                        avg: p.avg_rating,
+                        count: p.rating_count
+                    });
+                });
+                actions.appendChild(rateBtn);
                 appendActionButtons(actions, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", true);
                 card.appendChild(actions);
 
@@ -1261,6 +1749,7 @@
         const hero = el("section", "detail-hero");
         const topRow = el("div", "tag-row");
         topRow.appendChild(el("span", "chip on-dark", roleLabel(p.role)));
+        topRow.appendChild(buildRatingChip(p.avg_rating, p.rating_count, { onDark: true, emptyText: "☆ No ratings yet" }));
         const updatedStr = formatDate(p.updated_at);
         if (updatedStr) topRow.appendChild(el("span", "chip on-dark", "Updated " + updatedStr));
         hero.appendChild(topRow);
@@ -1270,6 +1759,19 @@
         if (locSummary) hero.appendChild(el("p", "", "Location: " + locSummary));
         const heroBtns = el("div", "tag-row");
         heroBtns.style.marginTop = "4px";
+        const heroRateBtn = el("button", "btn btn-rate", "★ Rate This Provider");
+        heroRateBtn.type = "button";
+        heroRateBtn.addEventListener("click", () => {
+            openRatingModal({
+                targetType: "PROVIDER",
+                targetId: p.id,
+                title: p.business_name || p.full_name || "Service Provider",
+                subtitle: roleLabel(p.role) + " • " + (locSummary || "Service Place"),
+                avg: p.avg_rating,
+                count: p.rating_count
+            });
+        });
+        heroBtns.appendChild(heroRateBtn);
         appendActionButtons(heroBtns, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", false);
         hero.appendChild(heroBtns);
         els.viewRoot.appendChild(hero);
@@ -1322,6 +1824,37 @@
 
         els.viewRoot.appendChild(grid);
         els.viewRoot.appendChild(buildSinglePinCard(p, "Workshop / Service Location Pin (OpenStreetMap)"));
+
+        // Dedicated Ratings & Reviews panel
+        const revPanel = el("section", "detail-panel");
+        const revHead = el("div", "map-header");
+        revHead.appendChild(el("h3", "", "Ratings & Reviews"));
+        const addRevBtn = el("button", "btn btn-rate", "★ Write / Update Rating");
+        addRevBtn.type = "button";
+        addRevBtn.addEventListener("click", () => {
+            openRatingModal({
+                targetType: "PROVIDER",
+                targetId: p.id,
+                title: p.business_name || p.full_name || "Service Provider",
+                subtitle: roleLabel(p.role) + " • " + (locSummary || "Service Place"),
+                avg: p.avg_rating,
+                count: p.rating_count
+            });
+        });
+        revHead.appendChild(addRevBtn);
+        revPanel.appendChild(revHead);
+        const revList = el("div", "review-list");
+        revList.appendChild(el("p", "meta-line", isConfigured() ? "Loading reviews…" : "Connect Supabase to load and post guest device-ID reviews."));
+        revPanel.appendChild(revList);
+        els.viewRoot.appendChild(revPanel);
+        if (isConfigured()) {
+            callRpc("list_directory_ratings", { p_target_type: "PROVIDER", p_target_id: String(p.id), p_limit: 20 })
+                .then((rows) => appendReviewList(revList, Array.isArray(rows) ? rows : []))
+                .catch(() => {
+                    clearNode(revList);
+                    revList.appendChild(el("p", "meta-line", "Reviews will appear here once supabase/schema.sql is updated."));
+                });
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1800,6 +2333,7 @@
                 }
 
                 const invRow = el("div", "tag-row");
+                invRow.appendChild(buildRatingChip(s.avg_rating, s.rating_count));
                 invRow.appendChild(el("span", "chip", (s.available_product_count || 0) + " in stock / " + (s.product_count || 0) + " listed"));
                 const updated = formatDate(s.updated_at);
                 if (updated) invRow.appendChild(el("span", "chip neutral", "Updated " + updated));
@@ -1821,6 +2355,20 @@
                     openShopInventory(s);
                 });
                 actions.appendChild(invBtn);
+                const rateShopBtn = el("button", "btn btn-rate", "★ Rate Shop");
+                rateShopBtn.type = "button";
+                rateShopBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    openRatingModal({
+                        targetType: "SELLER",
+                        targetId: s.id,
+                        title: s.business_name || s.full_name || "Shop",
+                        subtitle: [s.shop_number ? "Shop " + s.shop_number : "", formatLocation(s.state, s.lga, s.market_or_plaza)].filter(Boolean).join(" • "),
+                        avg: s.avg_rating,
+                        count: s.rating_count
+                    });
+                });
+                actions.appendChild(rateShopBtn);
                 appendActionButtons(actions, s.business_phone, s.contact_numbers, s.contact_email, s.business_name || s.full_name || "your shop", true);
                 card.appendChild(actions);
 
@@ -1865,6 +2413,7 @@
         const topBadges = el("div", "tag-row");
         if (seller && seller.shop_number) topBadges.appendChild(el("span", "chip on-dark", "Shop " + seller.shop_number));
         topBadges.appendChild(el("span", "chip on-dark", "Seller / Shop"));
+        if (seller) topBadges.appendChild(buildRatingChip(seller.avg_rating, seller.rating_count, { onDark: true, emptyText: "☆ No shop ratings yet" }));
         const updated = seller ? formatDate(seller.updated_at) : "";
         if (updated) topBadges.appendChild(el("span", "chip on-dark", "Updated " + updated));
         hero.appendChild(topBadges);
@@ -1883,6 +2432,19 @@
             if (contactLine) hero.appendChild(el("p", "", contactLine));
             const heroBtns = el("div", "tag-row");
             heroBtns.style.marginTop = "4px";
+            const rateHeroShopBtn = el("button", "btn btn-rate", "★ Rate This Shop");
+            rateHeroShopBtn.type = "button";
+            rateHeroShopBtn.addEventListener("click", () => {
+                openRatingModal({
+                    targetType: "SELLER",
+                    targetId: seller.id,
+                    title: seller.business_name || seller.full_name || "Shop",
+                    subtitle: [seller.shop_number ? "Shop " + seller.shop_number : "", loc].filter(Boolean).join(" • "),
+                    avg: seller.avg_rating,
+                    count: seller.rating_count
+                });
+            });
+            heroBtns.appendChild(rateHeroShopBtn);
             appendActionButtons(heroBtns, seller.business_phone, seller.contact_numbers, seller.contact_email, seller.business_name || seller.full_name || "your shop", false);
             hero.appendChild(heroBtns);
         }
@@ -1923,7 +2485,7 @@
 
         // Inventory filter bar
         const panel = el("section", "filter-panel");
-        const fGrid = el("div", "filter-grid cols-2");
+        const fGrid = el("div", "filter-grid cols-3");
 
         const sField = el("div", "field");
         sField.appendChild(el("label", "", "Search Inventory"));
@@ -1950,6 +2512,23 @@
         cSelect.value = filters.invCategory;
         cField.appendChild(cSelect);
         fGrid.appendChild(cField);
+
+        const sortField = el("div", "field");
+        sortField.appendChild(el("label", "", "Sort Products"));
+        const sortSelect = el("select");
+        [
+            ["BEST", "Best (Highest Rated + Cheapest)"],
+            ["CHEAPEST", "Cheapest Price First"],
+            ["HIGHEST_RATED", "Highest Rated First"],
+            ["NEWEST", "Recently Updated"]
+        ].forEach(([val, lbl]) => {
+            const opt = el("option", "", lbl);
+            opt.value = val;
+            sortSelect.appendChild(opt);
+        });
+        sortSelect.value = filters.invSort || "BEST";
+        sortField.appendChild(sortSelect);
+        fGrid.appendChild(sortField);
         panel.appendChild(fGrid);
 
         const toggles = el("div", "filter-bar-row");
@@ -1988,7 +2567,7 @@
         function paintInventory() {
             clearNode(results);
             const q = norm(filters.invSearch);
-            const filtered = products.filter((prod) => {
+            const filtered = sortMarketProducts(products.filter((prod) => {
                 if (filters.invCategory && norm(prod.category) !== norm(filters.invCategory)) return false;
                 const reallyInStock = prod.is_available && (Number(prod.stock_quantity) || 0) > 0;
                 if (filters.invAvailableOnly && !reallyInStock) return false;
@@ -1996,7 +2575,7 @@
                 if (!q) return true;
                 const blob = [prod.name, prod.category, prod.brand_or_spec, prod.sku_code, prod.description, prod.unit_label].join(" ").toLowerCase();
                 return blob.includes(q);
-            });
+            }), filters.invSort);
 
             countSpan.textContent = filtered.length + " of " + products.length + " product" + (products.length === 1 ? "" : "s") + " shown";
 
@@ -2011,6 +2590,7 @@
 
             filtered.forEach((prod) => {
                 const reallyInStock = prod.is_available && (Number(prod.stock_quantity) || 0) > 0;
+                const eff = effectiveProductRating(prod);
                 const card = el("article", "card clickable");
                 const head = el("div", "card-head");
                 const titleWrap = el("div");
@@ -2023,6 +2603,7 @@
                 const priceRow = el("div", "tag-row");
                 priceRow.appendChild(el("span", "price-tag", formatNaira(prod.price_ngn) + " / " + (prod.unit_label || "unit")));
                 priceRow.appendChild(el("span", prod.is_negotiable ? "chip brass" : "chip neutral", prod.is_negotiable ? "Negotiable" : "Fixed Price"));
+                priceRow.appendChild(buildRatingChip(eff.avg, eff.count, eff.isSellerFallback ? { suffix: "(Shop)" } : {}));
                 card.appendChild(priceRow);
 
                 const metaTags = el("div", "tag-row");
@@ -2046,6 +2627,20 @@
                     openProductModal(prod, seller);
                 });
                 actions.appendChild(detailsBtn);
+                const rateProdBtn = el("button", "btn btn-rate", "★ Rate");
+                rateProdBtn.type = "button";
+                rateProdBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    openRatingModal({
+                        targetType: "PRODUCT",
+                        targetId: prod.product_uid,
+                        title: prod.name || "Product",
+                        subtitle: [prod.seller_business_name || (seller && seller.business_name), formatNaira(prod.price_ngn) + " / " + (prod.unit_label || "unit")].filter(Boolean).join(" • "),
+                        avg: prod.product_avg_rating,
+                        count: prod.product_rating_count
+                    });
+                });
+                actions.appendChild(rateProdBtn);
                 const phone = extractFirstPhone(prod.business_phone || (seller && seller.business_phone), prod.contact_numbers || (seller && seller.contact_numbers));
                 const waHref = toWhatsAppHref(
                     phone,
@@ -2068,15 +2663,18 @@
 
         sInput.addEventListener("input", () => { filters.invSearch = sInput.value; paintInventory(); });
         cSelect.addEventListener("change", () => { filters.invCategory = cSelect.value; paintInventory(); });
+        sortSelect.addEventListener("change", () => { filters.invSort = sortSelect.value; paintInventory(); });
         availChk.addEventListener("change", () => { filters.invAvailableOnly = availChk.checked; paintInventory(); });
         negChk.addEventListener("change", () => { filters.invNegotiableOnly = negChk.checked; paintInventory(); });
         resetBtn.addEventListener("click", () => {
             filters.invSearch = "";
             filters.invCategory = "";
+            filters.invSort = "BEST";
             filters.invAvailableOnly = false;
             filters.invNegotiableOnly = false;
             sInput.value = "";
             cSelect.value = "";
+            sortSelect.value = "BEST";
             availChk.checked = false;
             negChk.checked = false;
             paintInventory();
@@ -2130,9 +2728,42 @@
         els.modalBody.appendChild(detailsSec);
 
         const actionsSec = el("div", "modal-section");
+        const rateRow = el("div", "tag-row");
+        rateRow.appendChild(buildRatingChip(prod.product_avg_rating, prod.product_rating_count, { emptyText: "☆ No material ratings yet" }));
+        rateRow.appendChild(buildRatingChip(prod.seller_avg_rating || (seller && seller.avg_rating), prod.seller_rating_count || (seller && seller.rating_count), { suffix: "(Shop)", emptyText: "☆ No shop ratings yet" }));
+        actionsSec.appendChild(rateRow);
+
         const btnRow = el("div", "card-actions");
         btnRow.style.borderTop = "none";
-        btnRow.style.paddingTop = "0";
+        btnRow.style.paddingTop = "4px";
+        const rateMatBtn = el("button", "btn btn-rate", "★ Rate Material");
+        rateMatBtn.type = "button";
+        rateMatBtn.addEventListener("click", () => {
+            openRatingModal({
+                targetType: "PRODUCT",
+                targetId: prod.product_uid,
+                title: prod.name || "Product",
+                subtitle: [prod.seller_business_name || (seller && seller.business_name), formatNaira(prod.price_ngn) + " / " + (prod.unit_label || "unit")].filter(Boolean).join(" • "),
+                avg: prod.product_avg_rating,
+                count: prod.product_rating_count
+            });
+        });
+        btnRow.appendChild(rateMatBtn);
+        if (prod.seller_user_id || (seller && seller.id)) {
+            const rateSellerBtn = el("button", "btn btn-rate", "★ Rate Shop");
+            rateSellerBtn.type = "button";
+            rateSellerBtn.addEventListener("click", () => {
+                openRatingModal({
+                    targetType: "SELLER",
+                    targetId: prod.seller_user_id || seller.id,
+                    title: prod.seller_business_name || (seller && seller.business_name) || "Shop",
+                    subtitle: [prod.shop_number ? "Shop " + prod.shop_number : "", formatLocation(prod.state || (seller && seller.state), prod.lga || (seller && seller.lga), prod.market_or_plaza || (seller && seller.market_or_plaza))].filter(Boolean).join(" • "),
+                    avg: prod.seller_avg_rating || (seller && seller.avg_rating),
+                    count: prod.seller_rating_count || (seller && seller.rating_count)
+                });
+            });
+            btnRow.appendChild(rateSellerBtn);
+        }
         appendActionButtons(
             btnRow,
             prod.business_phone || (seller && seller.business_phone),
@@ -2182,6 +2813,9 @@
         els.brandHomeBtn.addEventListener("click", () => {
             navigate({ view: "home", vertical: "", providerId: "", stateName: "", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
         });
+        if (els.ratingProfileBtn) {
+            els.ratingProfileBtn.addEventListener("click", openRatingProfileModal);
+        }
         els.backBtn.addEventListener("click", goBack);
         els.refreshBtn.addEventListener("click", async () => {
             await loadAllProviders();
@@ -2193,8 +2827,21 @@
         els.detailModal.addEventListener("click", (e) => {
             if (e.target === els.detailModal) closeModal();
         });
+        if (els.closeRatingModalBtn) {
+            els.closeRatingModalBtn.addEventListener("click", closeRatingModal);
+        }
+        if (els.ratingModal) {
+            els.ratingModal.addEventListener("click", (e) => {
+                if (e.target === els.ratingModal) closeRatingModal();
+            });
+        }
         document.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" && !els.detailModal.hidden) closeModal();
+            if (e.key !== "Escape") return;
+            if (els.ratingModal && !els.ratingModal.hidden) {
+                closeRatingModal();
+            } else if (!els.detailModal.hidden) {
+                closeModal();
+            }
         });
         window.addEventListener("popstate", () => {
             readUrlState();
@@ -2209,9 +2856,13 @@
         if (cfg.APP_DOWNLOAD_NOTE) {
             els.footerNote.textContent = String(cfg.APP_DOWNLOAD_NOTE);
         }
+        data.deviceId = getOrCreateDeviceId();
+        data.raterName = getSavedRaterName();
+        updateRatingProfilePill();
         readUrlState();
         wireEvents();
         render();
+        syncDeviceRaterProfile();
         loadAllProviders().then(() => {
             if (route.view === "shop-inventory" && route.sellerId) {
                 loadShopInventory(route.sellerId);

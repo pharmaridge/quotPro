@@ -2169,7 +2169,307 @@ begin
 end;
 $$;
 
--- 18. Public Directory RPC: Active Artisans, Site Engineers & Sellers
+-- 17b. Device-ID Rater Profiles (binds an app/browser device UUID to a required display name)
+create table if not exists public.device_rater_profiles (
+    device_id text primary key,
+    display_name text not null check (length(trim(display_name)) >= 2),
+    user_id uuid references public.artisan_accounts(id) on delete set null,
+    last_role text not null default 'GUEST' check (last_role in ('GUEST', 'ARTISAN', 'SITE_ENGINEER', 'SELLER', 'ADMIN')),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+alter table public.device_rater_profiles enable row level security;
+
+-- 17c. Directory Ratings (Providers, Sellers/Shops, and Materials/Products)
+create table if not exists public.directory_ratings (
+    id uuid primary key default gen_random_uuid(),
+    rater_device_id text not null references public.device_rater_profiles(device_id) on delete cascade,
+    rater_user_id uuid references public.artisan_accounts(id) on delete set null,
+    rater_name text not null check (length(trim(rater_name)) >= 2),
+    rater_role text not null default 'GUEST' check (rater_role in ('GUEST', 'ARTISAN', 'SITE_ENGINEER', 'SELLER', 'ADMIN')),
+    target_type text not null check (target_type in ('PROVIDER', 'SELLER', 'PRODUCT')),
+    target_id text not null check (length(trim(target_id)) > 0),
+    target_label text not null default '',
+    rating integer not null check (rating between 1 and 5),
+    comment text not null default '',
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (rater_device_id, target_type, target_id)
+);
+
+create index if not exists idx_directory_ratings_target on public.directory_ratings (target_type, target_id, updated_at desc);
+create index if not exists idx_directory_ratings_device on public.directory_ratings (rater_device_id, updated_at desc);
+create index if not exists idx_directory_ratings_user on public.directory_ratings (rater_user_id);
+
+alter table public.directory_ratings enable row level security;
+
+-- 17d. Device Rater Profile Lookup RPC
+drop function if exists public.get_device_rater_profile(text);
+create or replace function public.get_device_rater_profile(
+    p_device_id text
+)
+returns table (
+    device_id text,
+    display_name text,
+    last_role text,
+    ratings_count integer,
+    updated_at timestamptz
+)
+language sql
+security definer
+set search_path = public, extensions
+as $$
+    select p.device_id,
+           p.display_name,
+           p.last_role,
+           (select count(*)::integer from public.directory_ratings dr where dr.rater_device_id = p.device_id) as ratings_count,
+           p.updated_at
+    from public.device_rater_profiles p
+    where p.device_id = trim(coalesce(p_device_id, ''));
+$$;
+
+-- 17e. Submit or Update a Directory Rating RPC (Guest device-ID OR Authenticated Artisan/Engineer/Seller)
+drop function if exists public.submit_directory_rating(text, text, text, text, integer, text, uuid, text, text);
+create or replace function public.submit_directory_rating(
+    p_device_id text,
+    p_rater_name text,
+    p_target_type text,
+    p_target_id text,
+    p_rating integer,
+    p_comment text default '',
+    p_user_id uuid default null,
+    p_session_token text default null,
+    p_target_label text default ''
+)
+returns table (
+    rating_id uuid,
+    target_type text,
+    target_id text,
+    rater_device_id text,
+    rater_name text,
+    rater_role text,
+    rating integer,
+    comment text,
+    avg_rating double precision,
+    rating_count integer,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_device_id text := trim(coalesce(p_device_id, ''));
+    v_rater_name text := left(trim(coalesce(p_rater_name, '')), 80);
+    v_target_type text := upper(trim(coalesce(p_target_type, '')));
+    v_target_id text := trim(coalesce(p_target_id, ''));
+    v_comment text := left(trim(coalesce(p_comment, '')), 500);
+    v_target_label text := left(trim(coalesce(p_target_label, '')), 160);
+    v_rater_role text := 'GUEST';
+    v_verified_user_id uuid := null;
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+    v_target_owner_id uuid := null;
+    v_saved_id uuid;
+    v_saved_updated_at timestamptz;
+    v_avg double precision := 0.0;
+    v_count integer := 0;
+begin
+    if length(v_device_id) < 6 or length(v_device_id) > 128 then
+        raise exception 'A valid device ID is required to submit a rating.';
+    end if;
+
+    if length(v_rater_name) < 2 then
+        raise exception 'Your name is required before submitting a rating (at least 2 characters).';
+    end if;
+
+    if v_target_type not in ('PROVIDER', 'SELLER', 'PRODUCT') then
+        raise exception 'Invalid rating target type. Expected PROVIDER, SELLER, or PRODUCT.';
+    end if;
+
+    if v_target_id = '' then
+        raise exception 'A target identifier is required.';
+    end if;
+
+    if p_rating is null or p_rating < 1 or p_rating > 5 then
+        raise exception 'Rating must be between 1 and 5 stars.';
+    end if;
+
+    -- Optional authenticated session check (upgrades rater_role from GUEST to actual role)
+    if p_user_id is not null and trim(coalesce(p_session_token, '')) <> '' then
+        select exists(select 1 from public.subscriber_devices where user_id = p_user_id) into v_has_devices;
+        if v_has_devices then
+            select exists(
+                select 1
+                from public.artisan_accounts a
+                join public.subscriber_devices sd on sd.user_id = a.id
+                where a.id = p_user_id
+                  and a.is_active = true
+                  and sd.session_token = p_session_token
+                  and sd.is_revoked = false
+            ) into v_authorized;
+        else
+            select exists(
+                select 1
+                from public.artisan_accounts a
+                where a.id = p_user_id
+                  and a.session_token = p_session_token
+                  and a.is_active = true
+            ) into v_authorized;
+        end if;
+
+        if not v_authorized then
+            raise exception 'Unauthorized session. Please sign in again to rate as a verified member.';
+        end if;
+
+        select a.id, a.role
+        into v_verified_user_id, v_rater_role
+        from public.artisan_accounts a
+        where a.id = p_user_id;
+    end if;
+
+    -- Verify target exists and prevent self-rating for authenticated members
+    if v_target_type in ('PROVIDER', 'SELLER') then
+        begin
+            v_target_owner_id := v_target_id::uuid;
+        exception when others then
+            raise exception 'Invalid provider or seller ID.';
+        end;
+
+        select coalesce(nullif(v_target_label, ''), nullif(trim(a.business_name), ''), a.full_name)
+        into v_target_label
+        from public.artisan_accounts a
+        where a.id = v_target_owner_id
+          and a.is_active = true
+          and (
+              (v_target_type = 'PROVIDER' and a.role in ('ARTISAN', 'SITE_ENGINEER'))
+              or (v_target_type = 'SELLER' and a.role = 'SELLER')
+          );
+
+        if v_target_label is null then
+            raise exception 'Target account was not found in the directory.';
+        end if;
+
+        if v_verified_user_id is not null and v_verified_user_id = v_target_owner_id then
+            raise exception 'You cannot rate your own profile or shop.';
+        end if;
+    else
+        select sp.seller_user_id, coalesce(nullif(v_target_label, ''), sp.name)
+        into v_target_owner_id, v_target_label
+        from public.seller_products sp
+        where sp.product_uid = v_target_id;
+
+        if v_target_owner_id is null then
+            raise exception 'Target material/product was not found in the catalog.';
+        end if;
+
+        if v_verified_user_id is not null and v_verified_user_id = v_target_owner_id then
+            raise exception 'You cannot rate your own product listing.';
+        end if;
+    end if;
+
+    -- Bind/update device_id -> required display name
+    insert into public.device_rater_profiles (device_id, display_name, user_id, last_role, created_at, updated_at)
+    values (v_device_id, v_rater_name, v_verified_user_id, coalesce(v_rater_role, 'GUEST'), now(), now())
+    on conflict (device_id) do update
+    set display_name = excluded.display_name,
+        user_id = coalesce(excluded.user_id, public.device_rater_profiles.user_id),
+        last_role = case when excluded.last_role <> 'GUEST' then excluded.last_role else public.device_rater_profiles.last_role end,
+        updated_at = now();
+
+    -- Upsert one rating per (device_id, target_type, target_id)
+    insert into public.directory_ratings (
+        rater_device_id, rater_user_id, rater_name, rater_role,
+        target_type, target_id, target_label, rating, comment, created_at, updated_at
+    )
+    values (
+        v_device_id, v_verified_user_id, v_rater_name, coalesce(v_rater_role, 'GUEST'),
+        v_target_type, v_target_id, coalesce(v_target_label, ''), p_rating, v_comment, now(), now()
+    )
+    on conflict (rater_device_id, target_type, target_id) do update
+    set rater_user_id = coalesce(excluded.rater_user_id, public.directory_ratings.rater_user_id),
+        rater_name = excluded.rater_name,
+        rater_role = case when excluded.rater_role <> 'GUEST' then excluded.rater_role else public.directory_ratings.rater_role end,
+        target_label = case when excluded.target_label <> '' then excluded.target_label else public.directory_ratings.target_label end,
+        rating = excluded.rating,
+        comment = excluded.comment,
+        updated_at = now()
+    returning id, public.directory_ratings.updated_at into v_saved_id, v_saved_updated_at;
+
+    select coalesce(round(avg(dr.rating)::numeric, 2)::double precision, 0.0),
+           count(*)::integer
+    into v_avg, v_count
+    from public.directory_ratings dr
+    where dr.target_type = v_target_type
+      and dr.target_id = v_target_id;
+
+    return query
+    select v_saved_id,
+           v_target_type,
+           v_target_id,
+           v_device_id,
+           v_rater_name,
+           coalesce(v_rater_role, 'GUEST'),
+           p_rating,
+           v_comment,
+           v_avg,
+           v_count,
+           v_saved_updated_at;
+end;
+$$;
+
+-- 17f. List Ratings & Reviews for a Provider, Seller/Shop, or Product RPC
+drop function if exists public.list_directory_ratings(text, text, integer);
+create or replace function public.list_directory_ratings(
+    p_target_type text,
+    p_target_id text,
+    p_limit integer default 30
+)
+returns table (
+    id uuid,
+    target_type text,
+    target_id text,
+    rater_name text,
+    rater_role text,
+    rater_device_hint text,
+    rating integer,
+    comment text,
+    avg_rating double precision,
+    rating_count integer,
+    updated_at timestamptz
+)
+language sql
+security definer
+set search_path = public, extensions
+as $$
+    with stats as (
+        select coalesce(round(avg(dr.rating)::numeric, 2)::double precision, 0.0) as avg_rating,
+               count(*)::integer as rating_count
+        from public.directory_ratings dr
+        where dr.target_type = upper(trim(coalesce(p_target_type, '')))
+          and dr.target_id = trim(coalesce(p_target_id, ''))
+    )
+    select dr.id,
+           dr.target_type,
+           dr.target_id,
+           dr.rater_name,
+           dr.rater_role,
+           left(dr.rater_device_id, 6) as rater_device_hint,
+           dr.rating,
+           dr.comment,
+           stats.avg_rating,
+           stats.rating_count,
+           dr.updated_at
+    from public.directory_ratings dr
+    cross join stats
+    where dr.target_type = upper(trim(coalesce(p_target_type, '')))
+      and dr.target_id = trim(coalesce(p_target_id, ''))
+    order by dr.updated_at desc
+    limit greatest(1, least(coalesce(p_limit, 30), 100));
+$$;
+
+-- 18. Public Directory RPC: Active Artisans, Site Engineers & Sellers (with rating aggregates)
 -- NEVER exposes password_hash, session_token, admin_notes, or custom_plan_price_ngn.
 drop function if exists public.public_directory_providers(text, text, text, text, text, text);
 create or replace function public.public_directory_providers(
@@ -2201,6 +2501,8 @@ returns table (
     location_updated_at timestamptz,
     product_count integer,
     available_product_count integer,
+    avg_rating double precision,
+    rating_count integer,
     updated_at timestamptz
 )
 language sql
@@ -2227,6 +2529,18 @@ as $$
            a.location_updated_at,
            (select count(*)::integer from public.seller_products sp where sp.seller_user_id = a.id) as product_count,
            (select count(*)::integer from public.seller_products sp where sp.seller_user_id = a.id and sp.is_available = true and sp.stock_quantity > 0) as available_product_count,
+           coalesce((
+               select round(avg(dr.rating)::numeric, 2)::double precision
+               from public.directory_ratings dr
+               where dr.target_type = case when a.role = 'SELLER' then 'SELLER' else 'PROVIDER' end
+                 and dr.target_id = a.id::text
+           ), 0.0) as avg_rating,
+           coalesce((
+               select count(*)::integer
+               from public.directory_ratings dr
+               where dr.target_type = case when a.role = 'SELLER' then 'SELLER' else 'PROVIDER' end
+                 and dr.target_id = a.id::text
+           ), 0) as rating_count,
            a.updated_at
     from public.artisan_accounts a
     where a.role in ('ARTISAN', 'SITE_ENGINEER', 'SELLER')
@@ -2258,12 +2572,13 @@ as $$
           or a.product_categories ilike '%' || trim(p_search) || '%'
           or a.allowed_verticals ilike '%' || trim(p_search) || '%'
       )
-    order by a.business_name asc, a.updated_at desc;
+    order by avg_rating desc, rating_count desc, a.business_name asc, a.updated_at desc;
 $$;
 
--- 19. Public Directory RPC: Active Seller Products with shop & location details
+-- 19. Public Directory RPC: Active Seller Products with shop, location, rating aggregates & BEST ranking
 drop function if exists public.public_directory_products(text, text, text, text, boolean, boolean, text);
 drop function if exists public.public_directory_products(text, text, text, text, boolean, boolean, text, uuid);
+drop function if exists public.public_directory_products(text, text, text, text, boolean, boolean, text, uuid, text);
 create or replace function public.public_directory_products(
     p_state text default null,
     p_lga text default null,
@@ -2272,7 +2587,8 @@ create or replace function public.public_directory_products(
     p_available_only boolean default false,
     p_negotiable_only boolean default false,
     p_search text default null,
-    p_seller_user_id uuid default null
+    p_seller_user_id uuid default null,
+    p_sort_by text default 'BEST'
 )
 returns table (
     product_uid text,
@@ -2301,62 +2617,113 @@ returns table (
     is_available boolean,
     is_negotiable boolean,
     min_order_quantity integer,
+    product_avg_rating double precision,
+    product_rating_count integer,
+    seller_avg_rating double precision,
+    seller_rating_count integer,
     updated_at timestamptz
 )
 language sql
 security definer
 set search_path = public, extensions
 as $$
-    select sp.product_uid,
-           sp.seller_user_id,
-           a.business_name as seller_business_name,
-           a.attendant_name,
-           a.shop_number,
-           a.business_phone,
-           a.contact_numbers,
-           a.contact_email,
-           a.business_address,
-           a.state,
-           a.lga,
-           a.market_or_plaza,
-           a.latitude,
-           a.longitude,
-           a.location_updated_at,
-           sp.name,
-           sp.category,
-           sp.brand_or_spec,
-           sp.sku_code,
-           sp.description,
-           sp.unit_label,
-           sp.price_ngn,
-           sp.stock_quantity,
-           sp.is_available,
-           sp.is_negotiable,
-           sp.min_order_quantity,
-           sp.updated_at
-    from public.seller_products sp
-    join public.artisan_accounts a on a.id = sp.seller_user_id
-    where a.role = 'SELLER'
-      and a.is_active = true
-      and a.subscription_end > now()
-      and (p_seller_user_id is null or sp.seller_user_id = p_seller_user_id)
-      and (p_state is null or trim(p_state) = '' or lower(a.state) = lower(trim(p_state)))
-      and (p_lga is null or trim(p_lga) = '' or lower(a.lga) = lower(trim(p_lga)))
-      and (p_market_or_plaza is null or trim(p_market_or_plaza) = '' or a.market_or_plaza ilike '%' || trim(p_market_or_plaza) || '%')
-      and (p_category is null or trim(p_category) = '' or lower(sp.category) = lower(trim(p_category)))
-      and (not coalesce(p_available_only, false) or (sp.is_available = true and sp.stock_quantity > 0))
-      and (not coalesce(p_negotiable_only, false) or sp.is_negotiable = true)
-      and (
-          p_search is null or trim(p_search) = ''
-          or sp.name ilike '%' || trim(p_search) || '%'
-          or sp.brand_or_spec ilike '%' || trim(p_search) || '%'
-          or sp.sku_code ilike '%' || trim(p_search) || '%'
-          or sp.description ilike '%' || trim(p_search) || '%'
-          or sp.category ilike '%' || trim(p_search) || '%'
-          or a.business_name ilike '%' || trim(p_search) || '%'
-          or a.market_or_plaza ilike '%' || trim(p_search) || '%'
-      )
-    order by sp.is_available desc, sp.updated_at desc, sp.name asc;
+    with enriched as (
+        select sp.product_uid,
+               sp.seller_user_id,
+               a.business_name as seller_business_name,
+               a.attendant_name,
+               a.shop_number,
+               a.business_phone,
+               a.contact_numbers,
+               a.contact_email,
+               a.business_address,
+               a.state,
+               a.lga,
+               a.market_or_plaza,
+               a.latitude,
+               a.longitude,
+               a.location_updated_at,
+               sp.name,
+               sp.category,
+               sp.brand_or_spec,
+               sp.sku_code,
+               sp.description,
+               sp.unit_label,
+               sp.price_ngn,
+               sp.stock_quantity,
+               sp.is_available,
+               sp.is_negotiable,
+               sp.min_order_quantity,
+               coalesce((
+                   select round(avg(dr.rating)::numeric, 2)::double precision
+                   from public.directory_ratings dr
+                   where dr.target_type = 'PRODUCT'
+                     and dr.target_id = sp.product_uid
+               ), 0.0) as product_avg_rating,
+               coalesce((
+                   select count(*)::integer
+                   from public.directory_ratings dr
+                   where dr.target_type = 'PRODUCT'
+                     and dr.target_id = sp.product_uid
+               ), 0) as product_rating_count,
+               coalesce((
+                   select round(avg(dr.rating)::numeric, 2)::double precision
+                   from public.directory_ratings dr
+                   where dr.target_type = 'SELLER'
+                     and dr.target_id = a.id::text
+               ), 0.0) as seller_avg_rating,
+               coalesce((
+                   select count(*)::integer
+                   from public.directory_ratings dr
+                   where dr.target_type = 'SELLER'
+                     and dr.target_id = a.id::text
+               ), 0) as seller_rating_count,
+               sp.updated_at
+        from public.seller_products sp
+        join public.artisan_accounts a on a.id = sp.seller_user_id
+        where a.role = 'SELLER'
+          and a.is_active = true
+          and a.subscription_end > now()
+          and (p_seller_user_id is null or sp.seller_user_id = p_seller_user_id)
+          and (p_state is null or trim(p_state) = '' or lower(a.state) = lower(trim(p_state)))
+          and (p_lga is null or trim(p_lga) = '' or lower(a.lga) = lower(trim(p_lga)))
+          and (p_market_or_plaza is null or trim(p_market_or_plaza) = '' or a.market_or_plaza ilike '%' || trim(p_market_or_plaza) || '%')
+          and (p_category is null or trim(p_category) = '' or lower(sp.category) = lower(trim(p_category)))
+          and (not coalesce(p_available_only, false) or (sp.is_available = true and sp.stock_quantity > 0))
+          and (not coalesce(p_negotiable_only, false) or sp.is_negotiable = true)
+          and (
+              p_search is null or trim(p_search) = ''
+              or sp.name ilike '%' || trim(p_search) || '%'
+              or sp.brand_or_spec ilike '%' || trim(p_search) || '%'
+              or sp.sku_code ilike '%' || trim(p_search) || '%'
+              or sp.description ilike '%' || trim(p_search) || '%'
+              or sp.category ilike '%' || trim(p_search) || '%'
+              or a.business_name ilike '%' || trim(p_search) || '%'
+              or a.market_or_plaza ilike '%' || trim(p_search) || '%'
+          )
+    )
+    select e.*
+    from enriched e
+    order by
+        (e.is_available and e.stock_quantity > 0) desc,
+        case
+            when upper(trim(coalesce(p_sort_by, 'BEST'))) = 'CHEAPEST' then e.price_ngn
+            else 0
+        end asc,
+        case
+            when upper(trim(coalesce(p_sort_by, 'BEST'))) = 'NEWEST' then extract(epoch from e.updated_at)
+            else 0
+        end desc,
+        case
+            when e.product_rating_count > 0 then e.product_avg_rating
+            else e.seller_avg_rating
+        end desc,
+        case
+            when upper(trim(coalesce(p_sort_by, 'BEST'))) in ('BEST', 'HIGHEST_RATED') then e.price_ngn
+            else 0
+        end asc,
+        (case when e.product_rating_count > 0 then e.product_rating_count else e.seller_rating_count end) desc,
+        e.name asc;
 $$;
 
 -- 20. Public Directory RPC: Distinct locations populated by active providers
@@ -2406,8 +2773,11 @@ grant execute on function public.admin_update_subscription_settings(uuid, text, 
 grant execute on function public.list_my_seller_products(uuid, text) to anon, authenticated;
 grant execute on function public.upsert_my_seller_product(uuid, text, text, text, text, text, text, text, text, double precision, integer, boolean, boolean, integer) to anon, authenticated;
 grant execute on function public.delete_my_seller_product(uuid, text, text) to anon, authenticated;
+grant execute on function public.get_device_rater_profile(text) to anon, authenticated;
+grant execute on function public.submit_directory_rating(text, text, text, text, integer, text, uuid, text, text) to anon, authenticated;
+grant execute on function public.list_directory_ratings(text, text, integer) to anon, authenticated;
 grant execute on function public.public_directory_providers(text, text, text, text, text, text) to anon, authenticated;
-grant execute on function public.public_directory_products(text, text, text, text, boolean, boolean, text, uuid) to anon, authenticated;
+grant execute on function public.public_directory_products(text, text, text, text, boolean, boolean, text, uuid, text) to anon, authenticated;
 grant execute on function public.public_directory_locations(text, text) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache

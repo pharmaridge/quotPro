@@ -10,12 +10,21 @@ import com.example.data.remote.AdminUpdateSubscriptionSettingsRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
 import com.example.data.remote.ChangeMyPasswordRpcRequest
 import com.example.data.remote.DeleteSellerProductRpcRequest
+import com.example.data.remote.DeviceRaterProfileDto
+import com.example.data.remote.DirectoryRatingDto
+import com.example.data.remote.GetDeviceRaterProfileRpcRequest
 import com.example.data.remote.IncrementQuoteUsageRpcRequest
+import com.example.data.remote.ListDirectoryRatingsRpcRequest
 import com.example.data.remote.ListSellerProductsRpcRequest
 import com.example.data.remote.LoginRpcRequest
 import com.example.data.remote.PlatformSubscriptionSettingsDto
+import com.example.data.remote.PublicDirectoryProductDto
+import com.example.data.remote.PublicDirectoryProductsRpcRequest
+import com.example.data.remote.PublicDirectoryProviderDto
 import com.example.data.remote.RefreshProfileRpcRequest
 import com.example.data.remote.SellerProductDto
+import com.example.data.remote.SubmitDirectoryRatingResponseDto
+import com.example.data.remote.SubmitDirectoryRatingRpcRequest
 import com.example.data.remote.SupabaseUserDto
 import com.example.data.remote.UpdateBrandingRpcRequest
 import com.example.data.remote.UpsertSellerProductRpcRequest
@@ -737,6 +746,140 @@ class SupabaseRpcSerializationTest {
         assertEquals(7.398574, userDto.longitude!!, 0.000001)
         assertEquals("2026-12-25T09:00:00Z", userDto.locationUpdatedAtIso)
     }
+
+    @Test
+    fun directoryRatingsAndBestSortRpcsSerializeAndDeserializeAccurately() {
+        val profileReqMap = mapAdapter.fromJson(
+            moshi.adapter(GetDeviceRaterProfileRpcRequest::class.java).toJson(
+                GetDeviceRaterProfileRpcRequest(deviceId = "dev-guest-123456")
+            )
+        )!!
+        assertEquals("dev-guest-123456", profileReqMap["p_device_id"])
+
+        val profileDto = moshi.adapter(DeviceRaterProfileDto::class.java).fromJson(
+            """
+            {
+              "device_id": "dev-guest-123456",
+              "display_name": "Chinedu O.",
+              "last_role": "GUEST",
+              "ratings_count": 3,
+              "updated_at": "2026-12-28T08:00:00Z"
+            }
+            """.trimIndent()
+        )!!
+        assertEquals("Chinedu O.", profileDto.displayName)
+        assertEquals(3, profileDto.ratingsCount)
+
+        val submitMap = mapAdapter.fromJson(
+            moshi.adapter(SubmitDirectoryRatingRpcRequest::class.java).toJson(
+                SubmitDirectoryRatingRpcRequest(
+                    deviceId = "dev-guest-123456",
+                    raterName = "Chinedu O.",
+                    targetType = "PRODUCT",
+                    targetId = "prod-cement-1",
+                    rating = 5,
+                    comment = "Fast delivery and original bags",
+                    userId = null,
+                    sessionToken = null,
+                    targetLabel = "Dangote Cement 50kg"
+                )
+            )
+        )!!
+        assertEquals("dev-guest-123456", submitMap["p_device_id"])
+        assertEquals("Chinedu O.", submitMap["p_rater_name"])
+        assertEquals("PRODUCT", submitMap["p_target_type"])
+        assertEquals("prod-cement-1", submitMap["p_target_id"])
+        assertEquals(5.0, submitMap["p_rating"])
+        assertEquals("Dangote Cement 50kg", submitMap["p_target_label"])
+
+        val submitResp = moshi.adapter(SubmitDirectoryRatingResponseDto::class.java).fromJson(
+            """
+            {
+              "rating_id": "r-1",
+              "target_type": "PRODUCT",
+              "target_id": "prod-cement-1",
+              "rater_device_id": "dev-guest-123456",
+              "rater_name": "Chinedu O.",
+              "rater_role": "GUEST",
+              "rating": 5,
+              "comment": "Fast delivery",
+              "avg_rating": 4.8,
+              "rating_count": 6,
+              "updated_at": "2026-12-28T08:10:00Z"
+            }
+            """.trimIndent()
+        )!!
+        assertEquals(4.8, submitResp.avgRating, 0.01)
+        assertEquals(6, submitResp.ratingCount)
+
+        val listReqMap = mapAdapter.fromJson(
+            moshi.adapter(ListDirectoryRatingsRpcRequest::class.java).toJson(
+                ListDirectoryRatingsRpcRequest(targetType = "SELLER", targetId = "sel-1", limit = 25)
+            )
+        )!!
+        assertEquals("SELLER", listReqMap["p_target_type"])
+        assertEquals(25.0, listReqMap["p_limit"])
+
+        val reviewDto = moshi.adapter(DirectoryRatingDto::class.java).fromJson(
+            """
+            {
+              "id": "rev-1",
+              "target_type": "SELLER",
+              "target_id": "sel-1",
+              "rater_name": "Engr. Musa",
+              "rater_role": "SITE_ENGINEER",
+              "rater_device_hint": "ab12…cd34",
+              "rating": 4,
+              "comment": "Fair negotiable price",
+              "avg_rating": 4.5,
+              "rating_count": 2
+            }
+            """.trimIndent()
+        )!!
+        assertEquals("SITE_ENGINEER", reviewDto.raterRole)
+        assertEquals("ab12…cd34", reviewDto.raterDeviceHint)
+
+        val prodReqMap = mapAdapter.fromJson(
+            moshi.adapter(PublicDirectoryProductsRpcRequest::class.java).toJson(
+                PublicDirectoryProductsRpcRequest(search = "cement", sortBy = "BEST")
+            )
+        )!!
+        assertEquals("BEST", prodReqMap["p_sort_by"])
+        assertEquals("cement", prodReqMap["p_search"])
+
+        val dirProvider = moshi.adapter(PublicDirectoryProviderDto::class.java).fromJson(
+            """
+            {
+              "id": "pro-1",
+              "role": "SITE_ENGINEER",
+              "business_name": "Apex Civil",
+              "avg_rating": 4.9,
+              "rating_count": 11
+            }
+            """.trimIndent()
+        )!!
+        assertEquals(4.9, dirProvider.avgRating, 0.01)
+        assertEquals(11, dirProvider.ratingCount)
+
+        val dirProduct = moshi.adapter(PublicDirectoryProductDto::class.java).fromJson(
+            """
+            {
+              "product_uid": "p-9",
+              "seller_user_id": "s-9",
+              "name": "PPR Pipe 25mm",
+              "category": "Plumbing",
+              "price_ngn": 2400.0,
+              "is_negotiable": true,
+              "product_avg_rating": 4.7,
+              "product_rating_count": 5,
+              "seller_avg_rating": 4.3,
+              "seller_rating_count": 8
+            }
+            """.trimIndent()
+        )!!
+        assertEquals(4.7, dirProduct.productAvgRating, 0.01)
+        assertEquals(5, dirProduct.productRatingCount)
+        assertEquals(4.3, dirProduct.sellerAvgRating, 0.01)
+        assertEquals(8, dirProduct.sellerRatingCount)
+    }
 }
-
-

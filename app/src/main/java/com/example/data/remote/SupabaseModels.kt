@@ -290,3 +290,152 @@ data class SellerProductDto(
     @Json(name = "created_at") val createdAtIso: String? = null,
     @Json(name = "updated_at") val updatedAtIso: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class PublicDirectoryProvidersRpcRequest(
+    @Json(name = "p_role") val role: String? = null,
+    @Json(name = "p_state") val state: String? = null,
+    @Json(name = "p_lga") val lga: String? = null,
+    @Json(name = "p_market_or_plaza") val marketOrPlaza: String? = null,
+    @Json(name = "p_category") val category: String? = null,
+    @Json(name = "p_search") val search: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PublicDirectoryProviderDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "role") val role: String,
+    @Json(name = "full_name") val fullName: String? = "",
+    @Json(name = "attendant_name") val attendantName: String? = "",
+    @Json(name = "business_name") val businessName: String? = "",
+    @Json(name = "shop_number") val shopNumber: String? = "",
+    @Json(name = "business_phone") val businessPhone: String? = "",
+    @Json(name = "contact_numbers") val contactNumbers: String? = "",
+    @Json(name = "contact_email") val contactEmail: String? = "",
+    @Json(name = "business_address") val businessAddress: String? = "",
+    @Json(name = "state") val state: String? = "",
+    @Json(name = "lga") val lga: String? = "",
+    @Json(name = "market_or_plaza") val marketOrPlaza: String? = "",
+    @Json(name = "allowed_verticals") val allowedVerticals: String? = "",
+    @Json(name = "product_categories") val productCategories: String? = "",
+    @Json(name = "latitude") val latitude: Double? = null,
+    @Json(name = "longitude") val longitude: Double? = null,
+    @Json(name = "location_updated_at") val locationUpdatedAtIso: String? = null,
+    @Json(name = "product_count") val productCount: Int = 0,
+    @Json(name = "available_product_count") val availableProductCount: Int = 0,
+    @Json(name = "avg_rating") val avgRating: Double = 0.0,
+    @Json(name = "rating_count") val ratingCount: Int = 0,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PublicDirectoryProductsRpcRequest(
+    @Json(name = "p_state") val state: String? = null,
+    @Json(name = "p_lga") val lga: String? = null,
+    @Json(name = "p_market_or_plaza") val marketOrPlaza: String? = null,
+    @Json(name = "p_category") val category: String? = null,
+    @Json(name = "p_available_only") val availableOnly: Boolean = false,
+    @Json(name = "p_negotiable_only") val negotiableOnly: Boolean = false,
+    @Json(name = "p_search") val search: String? = null,
+    @Json(name = "p_seller_user_id") val sellerUserId: String? = null,
+    @Json(name = "p_sort_by") val sortBy: String = "BEST"
+)
+
+@JsonClass(generateAdapter = true)
+data class PublicDirectoryProductDto(
+    @Json(name = "product_uid") val productUid: String,
+    @Json(name = "seller_user_id") val sellerUserId: String,
+    @Json(name = "seller_business_name") val sellerBusinessName: String? = "",
+    @Json(name = "attendant_name") val attendantName: String? = "",
+    @Json(name = "shop_number") val shopNumber: String? = "",
+    @Json(name = "business_phone") val businessPhone: String? = "",
+    @Json(name = "contact_numbers") val contactNumbers: String? = "",
+    @Json(name = "contact_email") val contactEmail: String? = "",
+    @Json(name = "business_address") val businessAddress: String? = "",
+    @Json(name = "state") val state: String? = "",
+    @Json(name = "lga") val lga: String? = "",
+    @Json(name = "market_or_plaza") val marketOrPlaza: String? = "",
+    @Json(name = "latitude") val latitude: Double? = null,
+    @Json(name = "longitude") val longitude: Double? = null,
+    @Json(name = "location_updated_at") val locationUpdatedAtIso: String? = null,
+    @Json(name = "name") val name: String,
+    @Json(name = "category") val category: String,
+    @Json(name = "brand_or_spec") val brandOrSpec: String? = "",
+    @Json(name = "sku_code") val skuCode: String? = "",
+    @Json(name = "description") val description: String? = "",
+    @Json(name = "unit_label") val unitLabel: String? = "unit",
+    @Json(name = "price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "stock_quantity") val stockQuantity: Int = 0,
+    @Json(name = "is_available") val isAvailable: Boolean = true,
+    @Json(name = "is_negotiable") val isNegotiable: Boolean = false,
+    @Json(name = "min_order_quantity") val minOrderQuantity: Int = 1,
+    @Json(name = "product_avg_rating") val productAvgRating: Double = 0.0,
+    @Json(name = "product_rating_count") val productRatingCount: Int = 0,
+    @Json(name = "seller_avg_rating") val sellerAvgRating: Double = 0.0,
+    @Json(name = "seller_rating_count") val sellerRatingCount: Int = 0,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GetDeviceRaterProfileRpcRequest(
+    @Json(name = "p_device_id") val deviceId: String
+)
+
+@JsonClass(generateAdapter = true)
+data class DeviceRaterProfileDto(
+    @Json(name = "device_id") val deviceId: String,
+    @Json(name = "display_name") val displayName: String,
+    @Json(name = "last_role") val lastRole: String? = "GUEST",
+    @Json(name = "ratings_count") val ratingsCount: Int = 0,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SubmitDirectoryRatingRpcRequest(
+    @Json(name = "p_device_id") val deviceId: String,
+    @Json(name = "p_rater_name") val raterName: String,
+    @Json(name = "p_target_type") val targetType: String,
+    @Json(name = "p_target_id") val targetId: String,
+    @Json(name = "p_rating") val rating: Int,
+    @Json(name = "p_comment") val comment: String = "",
+    @Json(name = "p_user_id") val userId: String? = null,
+    @Json(name = "p_session_token") val sessionToken: String? = null,
+    @Json(name = "p_target_label") val targetLabel: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class SubmitDirectoryRatingResponseDto(
+    @Json(name = "rating_id") val ratingId: String,
+    @Json(name = "target_type") val targetType: String,
+    @Json(name = "target_id") val targetId: String,
+    @Json(name = "rater_device_id") val raterDeviceId: String,
+    @Json(name = "rater_name") val raterName: String,
+    @Json(name = "rater_role") val raterRole: String? = "GUEST",
+    @Json(name = "rating") val rating: Int,
+    @Json(name = "comment") val comment: String? = "",
+    @Json(name = "avg_rating") val avgRating: Double = 0.0,
+    @Json(name = "rating_count") val ratingCount: Int = 0,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ListDirectoryRatingsRpcRequest(
+    @Json(name = "p_target_type") val targetType: String,
+    @Json(name = "p_target_id") val targetId: String,
+    @Json(name = "p_limit") val limit: Int = 30
+)
+
+@JsonClass(generateAdapter = true)
+data class DirectoryRatingDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "target_type") val targetType: String,
+    @Json(name = "target_id") val targetId: String,
+    @Json(name = "rater_name") val raterName: String,
+    @Json(name = "rater_role") val raterRole: String? = "GUEST",
+    @Json(name = "rater_device_hint") val raterDeviceHint: String? = "",
+    @Json(name = "rating") val rating: Int,
+    @Json(name = "comment") val comment: String? = "",
+    @Json(name = "avg_rating") val avgRating: Double = 0.0,
+    @Json(name = "rating_count") val ratingCount: Int = 0,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)

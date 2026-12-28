@@ -9,14 +9,18 @@
   - `app/src/main/java/com/example/ui/screens/ProfileSettingsScreen.kt`
   - `app/src/main/java/com/example/ui/screens/SellerDashboardScreen.kt`
   - `app/src/main/java/com/example/ui/screens/SellerProductDialogs.kt`
+  - `app/src/main/java/com/example/ui/screens/DirectoryAndRatingsScreen.kt`
   - `app/src/main/java/com/example/ui/components/SubscriptionGovernanceComponents.kt`
   - `app/src/main/java/com/example/ui/components/LocationAndCategoryComponents.kt`
   - `app/src/main/java/com/example/ui/components/LocationMapComponents.kt`
+  - `app/src/main/java/com/example/ui/components/RatingComponents.kt`
 - **ViewModel & Repository**:
   - `app/src/main/java/com/example/ui/viewmodel/AuthViewModel.kt`
   - `app/src/main/java/com/example/ui/viewmodel/SellerViewModel.kt`
+  - `app/src/main/java/com/example/ui/viewmodel/DirectoryViewModel.kt`
   - `app/src/main/java/com/example/data/repository/AuthRepository.kt`
   - `app/src/main/java/com/example/data/repository/SellerRepository.kt`
+  - `app/src/main/java/com/example/data/repository/DirectoryRatingRepository.kt`
 
 ## 2. Invariants & Governance Rules
 1. **Mutually Exclusive First-Run Owner Setup vs. Login Gate**:
@@ -59,6 +63,7 @@
 | 2026-12-24 | Added `SELLER` role alongside `ADMIN`/`ARTISAN`/`SITE_ENGINEER`, extended Artisan/Engineer/Seller profile & registration fields (`attendantName`, `contactNumbers`, `contactEmail`, `shopNumber`, `state`, `lga`, `marketOrPlaza`, `productCategories`), built Seller shop inventory UI (`SellerDashboardScreen`, `SellerProductDialogs`, `SellerViewModel`, `SellerRepository`) with `Routes.SELLER_HOME`, added `CreateUserPayload`/`ProfileBrandingPayload`, `AdminAccountFilter.SELLERS`, `stats.sellerCount`, and quote-cap bypass for Sellers | `NigeriaLocations.kt`, `LocationAndCategoryComponents.kt`, `SellerDashboardScreen.kt`, `SellerProductDialogs.kt`, `SellerViewModel.kt`, `SellerRepository.kt`, `AdminDashboardCards.kt`, `AdminUserDialogs.kt`, `AdminUsersScreen.kt`, `ProfileSettingsScreen.kt`, `AuthScreens.kt`, `AuthViewModel.kt`, `AuthRepository.kt`, `SessionPreferences.kt`, `MainActivity.kt`, `AdminDashboardLogicTest.kt` | Support Sellers/Shops with detailed location, contact, category, and product pricing/stock/negotiable management and keep all extended schema fields wired end-to-end | Worked |
 | 2026-12-25 | Changed `ManageSubscriptionDialog` Tab 2 business name label to `"Business / Shop Name *"` for `SELLER` role (keeping `"PDF Business Name *"` otherwise) and completed full schema-to-UI wiring audit confirming all 8 extended `LocalAccountEntity` fields and 17 `SellerProductEntity` columns are wired across DAOs, DataStore, repositories, ViewModels, and UI screens | `AdminUserDialogs.kt` | Align Admin edit dialog label with `CreateUserDialog` & `ProfileSettingsScreen` for Seller accounts and confirm end-to-end schema parity | Worked |
 | 2026-12-25 | Added foreground GPS coordinate capture, manual entry, clearing, and free-tier OpenStreetMap + Leaflet 1.9.4 map picker/viewer (`LocationMapComponents.kt`) wired across `AuthScreens`, `ProfileSettingsScreen`, `SellerDashboardScreen`, `AdminUserDialogs`, `AdminDashboardCards`, `AdminUsersScreen`, `AuthViewModel`, `AuthRepository`, and `MainActivity`; also fixed Seller validation label (`"Seller Name and Business / Shop Name are required."`) in `AdminUserDialogs.kt` | `AndroidManifest.xml`, `NigeriaLocations.kt`, `LocationMapComponents.kt`, `AuthScreens.kt`, `ProfileSettingsScreen.kt`, `SellerDashboardScreen.kt`, `AdminUserDialogs.kt`, `AdminDashboardCards.kt`, `AdminUsersScreen.kt`, `AuthViewModel.kt`, `AuthRepository.kt`, `MainActivity.kt`, `AdminDashboardLogicTest.kt` | Enable Artisans, Site Engineers, Sellers, and App Owner to capture, update, clear, and visualize GPS location pins using free OpenStreetMap tiles with zero API key and Play-compliant foreground-only permissions | Worked |
+| 2026-12-28 | Added `Routes.DIRECTORY` (`DirectoryAndRatingsScreen`, `DirectoryViewModel`, `RatingComponents`) so Artisans, Engineers & Sellers can rate each other, Seller shops, and Market Place materials with self-rating prevention and device-ID display name binding; fixed `priceText` local variable scope inside `LazyColumn` items in `DirectoryAndRatingsScreen.kt` | `DirectoryAndRatingsScreen.kt`, `RatingComponents.kt`, `DirectoryViewModel.kt`, `DirectoryRatingRepository.kt`, `MainActivity.kt` | Deliver cross-role peer ratings (Artisan <-> Engineer), shop ratings, and material reviews directly inside the app with full offline fallback | Worked |
 
 ## 4. Protected Fixes
 - **Mutually Exclusive Auth Gate**: Never show a "Sign In" tab during first-run setup when `0` admins exist, and never allow creating a second Admin after setup is complete. Clear `admin_setup_completed` when live Supabase `has_any_admin` returns `false`.

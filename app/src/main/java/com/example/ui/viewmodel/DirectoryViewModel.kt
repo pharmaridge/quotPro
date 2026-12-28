@@ -1,0 +1,261 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+package com.example.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.UserSession
+import com.example.data.repository.DirectoryRatingRepository
+import com.example.domain.model.DirectoryMarketProduct
+import com.example.domain.model.DirectoryProvider
+import com.example.domain.model.DirectoryRatingReview
+import com.example.domain.model.MarketProductSortMode
+import com.example.domain.model.RatingTargetType
+import com.example.domain.model.sortMarketProductsForPicker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ActiveRatingTarget(
+    val targetType: RatingTargetType,
+    val targetId: String,
+    val targetTitle: String,
+    val targetSubtitle: String = "",
+    val avgRating: Double = 0.0,
+    val ratingCount: Int = 0
+)
+
+data class DirectoryUiState(
+    val isLoadingProviders: Boolean = false,
+    val isLoadingProducts: Boolean = false,
+    val isLoadingReviews: Boolean = false,
+    val isSubmittingRating: Boolean = false,
+    val isProvidersLive: Boolean = false,
+    val isProductsLive: Boolean = false,
+    val providers: List<DirectoryProvider> = emptyList(),
+    val products: List<DirectoryMarketProduct> = emptyList(),
+    val searchQuery: String = "",
+    val roleFilter: String = "ALL",
+    val categoryFilter: String = "",
+    val availableOnly: Boolean = false,
+    val negotiableOnly: Boolean = false,
+    val sortMode: MarketProductSortMode = MarketProductSortMode.BEST_VALUE,
+    val deviceId: String = "",
+    val savedRaterName: String = "",
+    val activeRatingTarget: ActiveRatingTarget? = null,
+    val activeTargetReviews: List<DirectoryRatingReview> = emptyList(),
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
+
+class DirectoryViewModel(
+    private val repository: DirectoryRatingRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(DirectoryUiState())
+    val uiState: StateFlow<DirectoryUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val deviceId = repository.getOrCreateDeviceId()
+            val savedName = repository.getSavedRaterName()
+            _uiState.update { it.copy(deviceId = deviceId, savedRaterName = savedName) }
+        }
+    }
+
+    fun loadProviders(
+        roleFilter: String = _uiState.value.roleFilter,
+        search: String = _uiState.value.searchQuery,
+        category: String = _uiState.value.categoryFilter
+    ) {
+        _uiState.update {
+            it.copy(
+                isLoadingProviders = true,
+                roleFilter = roleFilter,
+                searchQuery = search,
+                categoryFilter = category,
+                errorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            val (items, isLive) = repository.fetchProviders(
+                roleFilter = roleFilter,
+                category = category.takeIf { it.isNotBlank() },
+                search = search.takeIf { it.isNotBlank() }
+            )
+            _uiState.update {
+                it.copy(
+                    isLoadingProviders = false,
+                    providers = items,
+                    isProvidersLive = isLive
+                )
+            }
+        }
+    }
+
+    fun loadProducts(
+        search: String = _uiState.value.searchQuery,
+        category: String = _uiState.value.categoryFilter,
+        availableOnly: Boolean = _uiState.value.availableOnly,
+        negotiableOnly: Boolean = _uiState.value.negotiableOnly,
+        sortMode: MarketProductSortMode = _uiState.value.sortMode
+    ) {
+        _uiState.update {
+            it.copy(
+                isLoadingProducts = true,
+                searchQuery = search,
+                categoryFilter = category,
+                availableOnly = availableOnly,
+                negotiableOnly = negotiableOnly,
+                sortMode = sortMode,
+                errorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            val (items, isLive) = repository.fetchMarketProducts(
+                category = category.takeIf { it.isNotBlank() },
+                availableOnly = availableOnly,
+                negotiableOnly = negotiableOnly,
+                search = search.takeIf { it.isNotBlank() },
+                sortMode = sortMode
+            )
+            _uiState.update {
+                it.copy(
+                    isLoadingProducts = false,
+                    products = items,
+                    isProductsLive = isLive
+                )
+            }
+        }
+    }
+
+    fun setSortMode(mode: MarketProductSortMode) {
+        val resorted = sortMarketProductsForPicker(_uiState.value.products, mode)
+        _uiState.update { it.copy(sortMode = mode, products = resorted) }
+    }
+
+    fun openRatingDialog(
+        targetType: RatingTargetType,
+        targetId: String,
+        targetTitle: String,
+        targetSubtitle: String = "",
+        avgRating: Double = 0.0,
+        ratingCount: Int = 0
+    ) {
+        _uiState.update {
+            it.copy(
+                activeRatingTarget = ActiveRatingTarget(
+                    targetType = targetType,
+                    targetId = targetId,
+                    targetTitle = targetTitle,
+                    targetSubtitle = targetSubtitle,
+                    avgRating = avgRating,
+                    ratingCount = ratingCount
+                ),
+                activeTargetReviews = emptyList(),
+                isLoadingReviews = true,
+                errorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            val deviceId = repository.getOrCreateDeviceId()
+            val savedName = repository.getSavedRaterName()
+            val reviews = repository.fetchRatingsForTarget(targetType, targetId)
+            val liveAvg = reviews.firstOrNull()?.avgRating ?: avgRating
+            val liveCount = reviews.firstOrNull()?.ratingCount ?: ratingCount
+            _uiState.update { state ->
+                state.copy(
+                    deviceId = deviceId,
+                    savedRaterName = savedName.ifBlank { state.savedRaterName },
+                    isLoadingReviews = false,
+                    activeTargetReviews = reviews,
+                    activeRatingTarget = state.activeRatingTarget?.copy(
+                        avgRating = liveAvg,
+                        ratingCount = liveCount
+                    )
+                )
+            }
+        }
+    }
+
+    fun closeRatingDialog() {
+        _uiState.update { it.copy(activeRatingTarget = null, activeTargetReviews = emptyList(), isLoadingReviews = false) }
+    }
+
+    fun submitRating(
+        session: UserSession?,
+        raterName: String,
+        stars: Int,
+        comment: String
+    ) {
+        val target = _uiState.value.activeRatingTarget ?: return
+        _uiState.update { it.copy(isSubmittingRating = true, errorMessage = null) }
+        viewModelScope.launch {
+            val result = repository.submitRating(
+                session = session,
+                raterName = raterName,
+                targetType = target.targetType,
+                targetId = target.targetId,
+                targetLabel = target.targetTitle,
+                ratingStars = stars,
+                comment = comment
+            )
+            result.onSuccess { saved ->
+                val updatedReviews = repository.fetchRatingsForTarget(target.targetType, target.targetId)
+                _uiState.update { state ->
+                    val updatedProviders = state.providers.map { p ->
+                        if (p.ratingTargetType == saved.targetType && p.id == saved.targetId) {
+                            p.copy(avgRating = saved.avgRating, ratingCount = saved.ratingCount)
+                        } else p
+                    }
+                    val updatedProducts = sortMarketProductsForPicker(
+                        state.products.map { prod ->
+                            when {
+                                saved.targetType == RatingTargetType.PRODUCT && prod.productUid == saved.targetId ->
+                                    prod.copy(productAvgRating = saved.avgRating, productRatingCount = saved.ratingCount)
+                                saved.targetType == RatingTargetType.SELLER && prod.sellerUserId == saved.targetId ->
+                                    prod.copy(sellerAvgRating = saved.avgRating, sellerRatingCount = saved.ratingCount)
+                                else -> prod
+                            }
+                        },
+                        state.sortMode
+                    )
+                    state.copy(
+                        isSubmittingRating = false,
+                        savedRaterName = saved.raterName,
+                        providers = updatedProviders,
+                        products = updatedProducts,
+                        activeTargetReviews = updatedReviews,
+                        activeRatingTarget = state.activeRatingTarget?.copy(
+                            avgRating = saved.avgRating,
+                            ratingCount = saved.ratingCount
+                        ),
+                        statusMessage = saved.message
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isSubmittingRating = false,
+                        errorMessage = err.message ?: "Failed to save rating."
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearMessages() {
+        _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
+    }
+
+    class Factory(
+        private val repository: DirectoryRatingRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return DirectoryViewModel(repository) as T
+        }
+    }
+}

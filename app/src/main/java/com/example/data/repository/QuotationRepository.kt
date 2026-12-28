@@ -480,7 +480,13 @@ class QuotationRepository(
                 unitPrice = item.unitPrice,
                 totalPrice = item.totalPrice,
                 stageOrder = item.stageOrder,
-                stageName = item.stageName
+                stageName = item.stageName,
+                sellerUserId = item.sellerUserId,
+                sellerName = item.sellerName,
+                sellerShopNumber = item.sellerShopNumber,
+                sellerProductUid = item.sellerProductUid,
+                isPriceNegotiable = item.isPriceNegotiable,
+                sellerRating = item.sellerRating
             )
         }
 
@@ -680,7 +686,13 @@ class QuotationRepository(
         unit: String,
         unitPrice: Double,
         stageOrder: Int,
-        stageName: String
+        stageName: String,
+        sellerUserId: String? = null,
+        sellerName: String? = null,
+        sellerShopNumber: String? = null,
+        sellerProductUid: String? = null,
+        isPriceNegotiable: Boolean? = null,
+        sellerRating: Double? = null
     ) {
         val details = dao.getQuotationByIdOnce(quotationId) ?: return
         val cleanName = name.trim()
@@ -699,7 +711,13 @@ class QuotationRepository(
             stageOrder = stageOrder,
             stageName = stageName.trim().ifBlank {
                 if (stageOrder == 0) "Optional Site & Engineering Services" else "Stage $stageOrder"
-            }
+            },
+            sellerUserId = sellerUserId,
+            sellerName = sellerName,
+            sellerShopNumber = sellerShopNumber,
+            sellerProductUid = sellerProductUid,
+            isPriceNegotiable = isPriceNegotiable,
+            sellerRating = sellerRating
         )
         val insertedId = dao.insertItem(newItem)
         val updatedItems = details.items + newItem.copy(id = insertedId)

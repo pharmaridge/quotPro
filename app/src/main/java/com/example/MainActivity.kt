@@ -32,16 +32,21 @@ import com.example.data.local.AppThemeMode
 import com.example.data.local.SessionPreferences
 import com.example.data.local.UserSession
 import com.example.data.repository.AuthRepository
+import com.example.data.repository.DirectoryRatingRepository
 import com.example.data.repository.QuotationRepository
 import com.example.data.repository.SellerRepository
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
+import com.example.domain.model.RatingTargetType
 import com.example.domain.model.TradeType
 import com.example.pdf.PdfStylePreset
 import com.example.pdf.QuotePdfGenerator
+import com.example.ui.components.MarketMaterialPickerDialog
+import com.example.ui.components.SubmitRatingDialog
 import com.example.ui.screens.*
 import com.example.ui.theme.QuoteRidgeTheme
 import com.example.ui.viewmodel.AuthViewModel
+import com.example.ui.viewmodel.DirectoryViewModel
 import com.example.ui.viewmodel.QuoteViewModel
 import com.example.ui.viewmodel.SellerViewModel
 import kotlinx.coroutines.launch
@@ -49,6 +54,7 @@ import kotlinx.coroutines.launch
 object Routes {
     const val DASHBOARD = "dashboard"
     const val SELLER_HOME = "seller_home"
+    const val DIRECTORY = "directory"
     const val MARKET_RATES = "market_rates"
     const val ADMIN_USERS = "admin_users"
     const val PROFILE = "profile"
@@ -68,10 +74,12 @@ class MainActivity : ComponentActivity() {
         val projectDao = db.projectDao()
         val artisanServiceDao = db.artisanServiceDao()
         val sellerProductDao = db.sellerProductDao()
+        val directoryRatingDao = db.directoryRatingDao()
         val sessionPrefs = SessionPreferences(applicationContext)
         val authRepo = AuthRepository(dao, sessionPrefs)
         val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao, authRepo)
         val sellerRepo = SellerRepository(sellerProductDao)
+        val directoryRepo = DirectoryRatingRepository(directoryRatingDao, sessionPrefs)
 
         setContent {
             val themeMode by sessionPrefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
@@ -82,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 val authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory(authRepo))
                 val quoteViewModel: QuoteViewModel = viewModel(factory = QuoteViewModel.Factory(quoteRepo))
                 val sellerViewModel: SellerViewModel = viewModel(factory = SellerViewModel.Factory(sellerRepo))
+                val directoryViewModel: DirectoryViewModel = viewModel(factory = DirectoryViewModel.Factory(directoryRepo))
 
                 val session by authViewModel.sessionState.collectAsStateWithLifecycle()
                 val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
@@ -175,7 +184,8 @@ class MainActivity : ComponentActivity() {
                             onChangePdfStylePreset = { style -> appScope.launch { sessionPrefs.setPdfStylePreset(style) } },
                             authViewModel = authViewModel,
                             quoteViewModel = quoteViewModel,
-                            sellerViewModel = sellerViewModel
+                            sellerViewModel = sellerViewModel,
+                            directoryViewModel = directoryViewModel
                         )
                     }
                 }
@@ -204,7 +214,8 @@ private fun AuthenticatedAppShell(
     onChangePdfStylePreset: (PdfStylePreset) -> Unit,
     authViewModel: AuthViewModel,
     quoteViewModel: QuoteViewModel,
-    sellerViewModel: SellerViewModel
+    sellerViewModel: SellerViewModel,
+    directoryViewModel: DirectoryViewModel
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -224,7 +235,9 @@ private fun AuthenticatedAppShell(
     val quoteToast by quoteViewModel.toastMessage.collectAsStateWithLifecycle()
     val sellerProducts by sellerViewModel.products.collectAsStateWithLifecycle()
     val sellerUiState by sellerViewModel.uiState.collectAsStateWithLifecycle()
+    val directoryUiState by directoryViewModel.uiState.collectAsStateWithLifecycle()
     var showSellerAddDialog by rememberSaveable(session.userId) { mutableStateOf(false) }
+    var marketPickerMode by remember { mutableStateOf<String?>(null) } // "MANUAL", "DRAFT", or "DETAIL:<quoteId>"
 
     LaunchedEffect(quoteToast) {
         quoteToast?.let {
@@ -267,11 +280,13 @@ private fun AuthenticatedAppShell(
             )
             session.isSeller -> listOf(
                 TopTab(Routes.SELLER_HOME, "Shop", Icons.Default.Storefront, "nav_seller_home"),
+                TopTab(Routes.DIRECTORY, "Directory", Icons.Default.Star, "nav_directory"),
                 TopTab(Routes.PROFILE, "Account", Icons.Default.ManageAccounts, "nav_profile")
             )
             else -> listOf(
                 TopTab(Routes.DASHBOARD, "Quotes", Icons.Default.Dashboard, "nav_dashboard"),
                 TopTab(Routes.MARKET_RATES, "Catalog", Icons.Default.Inventory2, "nav_rates"),
+                TopTab(Routes.DIRECTORY, "Directory", Icons.Default.Star, "nav_directory"),
                 TopTab(Routes.PROFILE, "Account", Icons.Default.ManageAccounts, "nav_profile")
             )
         }
@@ -398,6 +413,27 @@ private fun AuthenticatedAppShell(
                             onDeleteProduct = { product ->
                                 sellerViewModel.deleteProduct(session, product)
                             }
+                        )
+                    }
+
+                    composable(Routes.DIRECTORY) {
+                        DirectoryAndRatingsScreen(
+                            session = session,
+                            uiState = directoryUiState,
+                            onBack = { navController.popBackStack() },
+                            onLoadProviders = { role, search ->
+                                directoryViewModel.loadProviders(roleFilter = role, search = search)
+                            },
+                            onLoadProducts = { search, sortMode ->
+                                directoryViewModel.loadProducts(search = search, sortMode = sortMode)
+                            },
+                            onChangeSort = directoryViewModel::setSortMode,
+                            onOpenRating = directoryViewModel::openRatingDialog,
+                            onCloseRating = directoryViewModel::closeRatingDialog,
+                            onSubmitRating = { name, stars, comment ->
+                                directoryViewModel.submitRating(session, name, stars, comment)
+                            },
+                            onClearMessages = directoryViewModel::clearMessages
                         )
                     }
 
@@ -802,6 +838,9 @@ private fun AuthenticatedAppShell(
                                     unitQuantity = batchQty,
                                     tradeCategoryKey = tradeCatKey
                                 )
+                            },
+                            onOpenMarketPicker = { forManual ->
+                                marketPickerMode = if (forManual) "MANUAL" else "DRAFT"
                             }
                         )
                     }
@@ -903,10 +942,72 @@ private fun AuthenticatedAppShell(
                                         android.content.Intent.createChooser(shareIntent, "Share Quotation PDF")
                                     )
                                 }
+                            },
+                            onOpenMarketPicker = {
+                                marketPickerMode = "DETAIL:$quoteId"
                             }
                         )
                     }
                 }
+            }
+
+            if (marketPickerMode != null) {
+                val activeMode = marketPickerMode!!
+                MarketMaterialPickerDialog(
+                    uiState = directoryUiState,
+                    defaultCategory = builderState.selectedTrade.shortTitle,
+                    onDismiss = { marketPickerMode = null },
+                    onSearch = { query, availOnly, negOnly, sortMode ->
+                        directoryViewModel.loadProducts(
+                            search = query,
+                            availableOnly = availOnly,
+                            negotiableOnly = negOnly,
+                            sortMode = sortMode
+                        )
+                    },
+                    onChangeSort = directoryViewModel::setSortMode,
+                    onSelectProduct = { product ->
+                        when {
+                            activeMode == "MANUAL" -> quoteViewModel.addMarketProductToManual(product)
+                            activeMode == "DRAFT" -> quoteViewModel.addMarketProductToDraft(product)
+                            activeMode.startsWith("DETAIL:") -> {
+                                val targetQuoteId = activeMode.removePrefix("DETAIL:").toLongOrNull() ?: 0L
+                                if (targetQuoteId > 0L) {
+                                    quoteViewModel.addSavedLineItemFromMarket(targetQuoteId, product)
+                                }
+                            }
+                        }
+                        marketPickerMode = null
+                    },
+                    onRateProduct = { product ->
+                        directoryViewModel.openRatingDialog(
+                            targetType = RatingTargetType.PRODUCT,
+                            targetId = product.productUid,
+                            targetTitle = product.name,
+                            targetSubtitle = product.sellerDisplayWithShop,
+                            avgRating = product.productAvgRating,
+                            ratingCount = product.productRatingCount
+                        )
+                    }
+                )
+            }
+
+            if (marketPickerMode != null && directoryUiState.activeRatingTarget != null) {
+                val target = directoryUiState.activeRatingTarget!!
+                SubmitRatingDialog(
+                    target = target,
+                    reviews = directoryUiState.activeTargetReviews,
+                    deviceId = directoryUiState.deviceId,
+                    defaultRaterName = directoryUiState.savedRaterName,
+                    session = session,
+                    isLoadingReviews = directoryUiState.isLoadingReviews,
+                    isSubmitting = directoryUiState.isSubmittingRating,
+                    errorMessage = directoryUiState.errorMessage,
+                    onDismiss = directoryViewModel::closeRatingDialog,
+                    onSubmit = { name, stars, comment ->
+                        directoryViewModel.submitRating(session, name, stars, comment)
+                    }
+                )
             }
         }
     }

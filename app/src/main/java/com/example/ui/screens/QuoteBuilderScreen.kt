@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -116,7 +117,8 @@ fun QuoteBuilderScreen(
     },
     onEditStageDetails: (Int, String, Int, Int) -> Unit = { _, _, _, _ -> },
     onQuickCreateProjectWithStatus: ((String, String, TradeType, String, String, Long?, Long) -> Unit)? = null,
-    onQuickAddServiceWithCategory: ((String, String, String, String, Double, Int, Double) -> Unit)? = null
+    onQuickAddServiceWithCategory: ((String, String, String, String, Double, Int, Double) -> Unit)? = null,
+    onOpenMarketPicker: ((forManual: Boolean) -> Unit)? = null
 ) {
     val steps = remember(state.workCategory, state.executionMode, state.draftingMode) {
         autoGuideStepsFor(state.workCategory, state.executionMode, state.draftingMode)
@@ -595,6 +597,7 @@ fun QuoteBuilderScreen(
                             },
                             onEditLineItem = { editingItem = it },
                             onAddCustomLineItemClick = { showAddCustomItemDialog = true },
+                            onOpenMarketPicker = onOpenMarketPicker?.let { opener -> { opener(false) } },
                             onRestoreExcludedItems = onRestoreExcludedItems,
                             onOpenQuickFinancialEdit = { showQuickFinancialEditDialog = true },
                             onEditStageDays = onEditStageDays,
@@ -623,7 +626,8 @@ fun QuoteBuilderScreen(
                             onJumpToClientStep = {
                                 val clientIdx = steps.indexOf(AutoGuideStep.CLIENT_SITE).coerceAtLeast(0)
                                 onUpdateState { it.copy(builderStepIndex = clientIdx) }
-                            }
+                            },
+                            onShowMarketPicker = onOpenMarketPicker?.let { opener -> { opener(true) } }
                         )
                     }
                 }
@@ -1544,6 +1548,7 @@ private fun BuilderStepThreeReviewAndSave(
     onJumpToClientStep: () -> Unit,
     onEditLineItem: (LineItemDraft) -> Unit,
     onAddCustomLineItemClick: () -> Unit,
+    onOpenMarketPicker: (() -> Unit)? = null,
     onRestoreExcludedItems: () -> Unit,
     onOpenQuickFinancialEdit: () -> Unit,
     onEditStageDays: (String, Int) -> Unit,
@@ -1785,15 +1790,29 @@ private fun BuilderStepThreeReviewAndSave(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            FilledTonalButton(
-                onClick = onAddCustomLineItemClick,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("builder_add_custom_item_btn")
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Add Item")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (onOpenMarketPicker != null) {
+                    OutlinedButton(
+                        onClick = onOpenMarketPicker,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("builder_pick_market_btn")
+                    ) {
+                        Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Market")
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onAddCustomLineItemClick,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("builder_add_custom_item_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Item")
+                }
             }
         }
         if (state.excludedItemKeys.isNotEmpty()) {
@@ -1943,6 +1962,20 @@ private fun BuilderStepThreeReviewAndSave(
                                         }
                                     }
                                     Text(item.specification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val sellerBadge = com.example.domain.model.formatLineItemSellerBadge(
+                                        sellerName = item.sellerName,
+                                        sellerShopNumber = item.sellerShopNumber,
+                                        isPriceNegotiable = item.isPriceNegotiable,
+                                        sellerRating = item.sellerRating
+                                    )
+                                    if (sellerBadge != null) {
+                                        Text(
+                                            text = sellerBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (item.isPriceNegotiable == true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
                                     Text(
                                         text = "${Formatters.formatQty(item.quantity)} ${item.unit} × ${Formatters.formatNaira(item.unitPrice)}",
                                         style = MaterialTheme.typography.labelSmall,

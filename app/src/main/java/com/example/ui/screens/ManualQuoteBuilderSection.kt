@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MiscellaneousServices
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,7 +61,8 @@ fun ManualQuoteBuilderStepContent(
     onPickServiceForManual: (ArtisanServiceEntity) -> Unit,
     onEditStageDays: (String, Int) -> Unit,
     onEditStageDetails: (StageEstimateDraft) -> Unit = {},
-    onJumpToClientStep: () -> Unit = {}
+    onJumpToClientStep: () -> Unit = {},
+    onShowMarketPicker: (() -> Unit)? = null
 ) {
     var showRatePicker by remember { mutableStateOf(false) }
     var showServicePicker by remember { mutableStateOf(false) }
@@ -109,7 +111,8 @@ fun ManualQuoteBuilderStepContent(
                     onShowServicePicker = { showServicePicker = true },
                     onAddManualRow = onAddManualRow,
                     onUpdateManualRow = onUpdateManualRow,
-                    onRemoveManualRow = onRemoveManualRow
+                    onRemoveManualRow = onRemoveManualRow,
+                    onShowMarketPicker = onShowMarketPicker
                 )
             }
         }
@@ -211,7 +214,8 @@ private fun ManualBlueprintCard(
     onShowServicePicker: () -> Unit,
     onAddManualRow: (LineItemCategory) -> Unit,
     onUpdateManualRow: (String, (ManualDraftRow) -> ManualDraftRow) -> Unit,
-    onRemoveManualRow: (String) -> Unit
+    onRemoveManualRow: (String) -> Unit,
+    onShowMarketPicker: (() -> Unit)? = null
 ) {
     val cardRows = remember(state.manualRows, blueprint.category) {
         if (blueprint.category == LineItemCategory.DAMAGES_PLUS) {
@@ -287,16 +291,31 @@ private fun ManualBlueprintCard(
             }
 
             if (blueprint.category == LineItemCategory.MATERIAL) {
-                OutlinedButton(
-                    onClick = onShowRatePicker,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("manual_pick_rate_btn")
-                ) {
-                    Icon(Icons.Default.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Pick Saved Market Rate")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onShowMarketPicker != null) {
+                        FilledTonalButton(
+                            onClick = onShowMarketPicker,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("manual_pick_market_btn")
+                        ) {
+                            Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Search Market Place (Best Rated + Cheapest)")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onShowRatePicker,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("manual_pick_rate_btn")
+                    ) {
+                        Icon(Icons.Default.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Pick Saved Market Rate")
+                    }
                 }
             } else if (blueprint.category == LineItemCategory.SERVICE) {
                 OutlinedButton(
@@ -572,6 +591,43 @@ private fun ManualDraftRowCard(
                             imageVector = Icons.Default.DeleteOutline,
                             contentDescription = "Remove row ${index + 1}",
                             tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            val sellerBadge = com.example.domain.model.formatLineItemSellerBadge(
+                sellerName = row.sellerName,
+                sellerShopNumber = row.sellerShopNumber,
+                isPriceNegotiable = row.isPriceNegotiable,
+                sellerRating = row.sellerRating
+            )
+            if (sellerBadge != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (row.isPriceNegotiable == true) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Storefront,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = sellerBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }

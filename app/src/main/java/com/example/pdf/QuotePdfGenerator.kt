@@ -270,7 +270,17 @@ object QuotePdfGenerator {
                 }
                 val cleanTitle = stripBrackets(item.name)
                 val cleanSpec = stripBrackets(item.specification)
-                val fullSpecLine = if (cleanSpec.isNotBlank()) "$categoryTag  •  $cleanSpec" else categoryTag
+                val sellerBadge = com.example.domain.model.formatLineItemSellerBadge(
+                    sellerName = item.sellerName,
+                    sellerShopNumber = item.sellerShopNumber,
+                    isPriceNegotiable = item.isPriceNegotiable,
+                    sellerRating = item.sellerRating
+                )
+                val fullSpecLine = listOfNotNull(
+                    categoryTag,
+                    cleanSpec.takeIf { it.isNotBlank() },
+                    sellerBadge
+                ).joinToString("  •  ")
 
                 val nameLines = measureTextHeight(cleanTitle, 214f, 8.6f)
                 val specLines = measureTextHeight(fullSpecLine, 214f, 7.5f)
@@ -672,7 +682,17 @@ object QuotePdfGenerator {
                     }
                     val cleanTitle = stripBrackets(item.name)
                     val cleanSpec = stripBrackets(item.specification)
-                    val fullSpecLine = if (cleanSpec.isNotBlank()) "$categoryTag  •  $cleanSpec" else categoryTag
+                    val sellerBadge = com.example.domain.model.formatLineItemSellerBadge(
+                        sellerName = item.sellerName,
+                        sellerShopNumber = item.sellerShopNumber,
+                        isPriceNegotiable = item.isPriceNegotiable,
+                        sellerRating = item.sellerRating
+                    )
+                    val fullSpecLine = listOfNotNull(
+                        categoryTag,
+                        cleanSpec.takeIf { it.isNotBlank() },
+                        sellerBadge
+                    ).joinToString("  •  ")
 
                     val nameLines = measureTextHeight(cleanTitle, 214f, 8.6f)
                     val specLines = measureTextHeight(fullSpecLine, 214f, 7.5f)

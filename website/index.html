@@ -20,7 +20,12 @@
                         <span class="brand-subtitle">Service Place • Market Place</span>
                     </span>
                 </button>
-                <span id="connectionPill" class="conn-pill">Connecting…</span>
+                <div class="header-right">
+                    <button id="ratingProfileBtn" type="button" class="rating-profile-btn" aria-label="Manage Guest Rating Name and Device ID">
+                        ★ <span id="ratingProfileLabel">Set Rating Name</span>
+                    </button>
+                    <span id="connectionPill" class="conn-pill">Connecting…</span>
+                </div>
             </div>
         </div>
     </header>
@@ -28,7 +33,7 @@
     <main class="container main-content">
         <div id="setupBanner" class="notice-banner" hidden>
             <strong>Directory connection not configured yet.</strong>
-            You can preview the full Service Place &amp; Market Place navigation cards now. To load live listings, run <code>supabase/schema.sql</code> in your Supabase SQL Editor and add your Project URL and public <code>anon</code> key to <code>website/config.js</code>.
+            You can preview the full Service Place &amp; Market Place navigation cards now. To load live listings and submit ratings, run <code>supabase/schema.sql</code> in your Supabase SQL Editor and add your Project URL and public <code>anon</code> key to <code>website/config.js</code>.
         </div>
 
         <div id="errorBanner" class="notice-banner error" hidden></div>
@@ -59,6 +64,19 @@
                 <button id="closeModalBtn" type="button" class="btn" aria-label="Close details">Close</button>
             </div>
             <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <div id="ratingModal" class="modal-backdrop rating-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ratingModalTitle" hidden>
+        <div class="modal-card rating-modal-card">
+            <div class="modal-header">
+                <div>
+                    <h2 id="ratingModalTitle" class="modal-title"></h2>
+                    <p id="ratingModalSubtitle" class="card-subtitle"></p>
+                </div>
+                <button id="closeRatingModalBtn" type="button" class="btn" aria-label="Close rating dialog">Close</button>
+            </div>
+            <div id="ratingModalBody"></div>
         </div>
     </div>
 
