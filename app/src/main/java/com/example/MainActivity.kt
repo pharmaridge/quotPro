@@ -417,6 +417,9 @@ private fun AuthenticatedAppShell(
                     }
 
                     composable(Routes.DIRECTORY) {
+                        LaunchedEffect(session.userId) {
+                            directoryViewModel.loadMyRatings(session)
+                        }
                         DirectoryAndRatingsScreen(
                             session = session,
                             uiState = directoryUiState,
@@ -428,7 +431,17 @@ private fun AuthenticatedAppShell(
                                 directoryViewModel.loadProducts(search = search, sortMode = sortMode)
                             },
                             onChangeSort = directoryViewModel::setSortMode,
-                            onOpenRating = directoryViewModel::openRatingDialog,
+                            onOpenRating = { type, id, title, subtitle, avg, count ->
+                                directoryViewModel.openRatingDialog(
+                                    targetType = type,
+                                    targetId = id,
+                                    targetTitle = title,
+                                    targetSubtitle = subtitle,
+                                    avgRating = avg,
+                                    ratingCount = count,
+                                    session = session
+                                )
+                            },
                             onCloseRating = directoryViewModel::closeRatingDialog,
                             onSubmitRating = { name, stars, comment ->
                                 directoryViewModel.submitRating(session, name, stars, comment)
@@ -986,7 +999,8 @@ private fun AuthenticatedAppShell(
                             targetTitle = product.name,
                             targetSubtitle = product.sellerDisplayWithShop,
                             avgRating = product.productAvgRating,
-                            ratingCount = product.productRatingCount
+                            ratingCount = product.productRatingCount,
+                            session = session
                         )
                     }
                 )

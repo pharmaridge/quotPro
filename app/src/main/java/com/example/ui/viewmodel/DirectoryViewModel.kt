@@ -10,7 +10,9 @@ import com.example.domain.model.DirectoryMarketProduct
 import com.example.domain.model.DirectoryProvider
 import com.example.domain.model.DirectoryRatingReview
 import com.example.domain.model.MarketProductSortMode
+import com.example.domain.model.MyExistingRating
 import com.example.domain.model.RatingTargetType
+import com.example.domain.model.ratingTargetKey
 import com.example.domain.model.sortMarketProductsForPicker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +26,8 @@ data class ActiveRatingTarget(
     val targetTitle: String,
     val targetSubtitle: String = "",
     val avgRating: Double = 0.0,
-    val ratingCount: Int = 0
+    val ratingCount: Int = 0,
+    val existingRating: MyExistingRating? = null
 )
 
 data class DirectoryUiState(
@@ -44,6 +47,7 @@ data class DirectoryUiState(
     val sortMode: MarketProductSortMode = MarketProductSortMode.BEST_VALUE,
     val deviceId: String = "",
     val savedRaterName: String = "",
+    val myRatingsByKey: Map<String, MyExistingRating> = emptyMap(),
     val activeRatingTarget: ActiveRatingTarget? = null,
     val activeTargetReviews: List<DirectoryRatingReview> = emptyList(),
     val statusMessage: String? = null,
@@ -62,6 +66,13 @@ class DirectoryViewModel(
             val deviceId = repository.getOrCreateDeviceId()
             val savedName = repository.getSavedRaterName()
             _uiState.update { it.copy(deviceId = deviceId, savedRaterName = savedName) }
+        }
+    }
+
+    fun loadMyRatings(session: UserSession?) {
+        viewModelScope.launch {
+            val mine = repository.getMyRatingsMap(session)
+            _uiState.update { it.copy(myRatingsByKey = mine) }
         }
     }
 
@@ -142,8 +153,10 @@ class DirectoryViewModel(
         targetTitle: String,
         targetSubtitle: String = "",
         avgRating: Double = 0.0,
-        ratingCount: Int = 0
+        ratingCount: Int = 0,
+        session: UserSession? = null
     ) {
+        val cachedExisting = _uiState.value.myRatingsByKey[ratingTargetKey(targetType, targetId)]
         _uiState.update {
             it.copy(
                 activeRatingTarget = ActiveRatingTarget(
@@ -152,7 +165,8 @@ class DirectoryViewModel(
                     targetTitle = targetTitle,
                     targetSubtitle = targetSubtitle,
                     avgRating = avgRating,
-                    ratingCount = ratingCount
+                    ratingCount = ratingCount,
+                    existingRating = cachedExisting
                 ),
                 activeTargetReviews = emptyList(),
                 isLoadingReviews = true,
@@ -162,18 +176,27 @@ class DirectoryViewModel(
         viewModelScope.launch {
             val deviceId = repository.getOrCreateDeviceId()
             val savedName = repository.getSavedRaterName()
+            val existing = repository.fetchMyRatingForTarget(session, targetType, targetId)
             val reviews = repository.fetchRatingsForTarget(targetType, targetId)
             val liveAvg = reviews.firstOrNull()?.avgRating ?: avgRating
             val liveCount = reviews.firstOrNull()?.ratingCount ?: ratingCount
+            val key = ratingTargetKey(targetType, targetId)
             _uiState.update { state ->
+                val nextMap = state.myRatingsByKey.toMutableMap().apply {
+                    if (existing != null) put(key, existing) else remove(key)
+                }
                 state.copy(
                     deviceId = deviceId,
                     savedRaterName = savedName.ifBlank { state.savedRaterName },
+                    myRatingsByKey = nextMap,
                     isLoadingReviews = false,
                     activeTargetReviews = reviews,
-                    activeRatingTarget = state.activeRatingTarget?.copy(
+                    activeRatingTarget = state.activeRatingTarget?.takeIf {
+                        it.targetType == targetType && it.targetId == targetId
+                    }?.copy(
                         avgRating = liveAvg,
-                        ratingCount = liveCount
+                        ratingCount = liveCount,
+                        existingRating = existing
                     )
                 )
             }
@@ -204,6 +227,18 @@ class DirectoryViewModel(
             )
             result.onSuccess { saved ->
                 val updatedReviews = repository.fetchRatingsForTarget(target.targetType, target.targetId)
+                val mySaved = MyExistingRating(
+                    ratingId = saved.ratingId,
+                    targetType = saved.targetType,
+                    targetId = saved.targetId,
+                    raterName = saved.raterName,
+                    raterRole = saved.raterRole,
+                    rating = saved.rating,
+                    comment = saved.comment,
+                    updatedAtEpoch = saved.updatedAtEpoch,
+                    isAccountLocked = false
+                )
+                val key = ratingTargetKey(saved.targetType, saved.targetId)
                 _uiState.update { state ->
                     val updatedProviders = state.providers.map { p ->
                         if (p.ratingTargetType == saved.targetType && p.id == saved.targetId) {
@@ -225,12 +260,14 @@ class DirectoryViewModel(
                     state.copy(
                         isSubmittingRating = false,
                         savedRaterName = saved.raterName,
+                        myRatingsByKey = state.myRatingsByKey + (key to mySaved),
                         providers = updatedProviders,
                         products = updatedProducts,
                         activeTargetReviews = updatedReviews,
                         activeRatingTarget = state.activeRatingTarget?.copy(
                             avgRating = saved.avgRating,
-                            ratingCount = saved.ratingCount
+                            ratingCount = saved.ratingCount,
+                            existingRating = mySaved
                         ),
                         statusMessage = saved.message
                     )

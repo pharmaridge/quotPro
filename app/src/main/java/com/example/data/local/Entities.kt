@@ -232,7 +232,8 @@ data class SellerProductEntity(
     tableName = "directory_ratings_cache",
     indices = [
         Index(value = ["targetType", "targetId"]),
-        Index(value = ["raterDeviceId"])
+        Index(value = ["raterDeviceId"]),
+        Index(value = ["raterUserId"])
     ]
 )
 data class DirectoryRatingEntity(
@@ -241,6 +242,8 @@ data class DirectoryRatingEntity(
     val targetId: String,
     val targetLabel: String = "",
     val raterDeviceId: String = "",
+    val raterUserId: String? = null,
+    val raterDeviceHint: String = "",
     val raterName: String,
     val raterRole: String = "GUEST",
     val rating: Int,

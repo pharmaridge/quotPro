@@ -121,14 +121,29 @@ fun SubmitRatingDialog(
     onDismiss: () -> Unit,
     onSubmit: (raterName: String, stars: Int, comment: String) -> Unit
 ) {
+    val existing = target.existingRating
+    val isLocked = existing?.isAccountLocked == true
+    val hasExisting = existing != null && !isLocked
+
     var raterName by remember(defaultRaterName, session?.fullName, target.targetId) {
         mutableStateOf(
-            defaultRaterName.ifBlank { session?.fullName.orEmpty() }
+            existing?.raterName?.takeIf { it.isNotBlank() }
+                ?: defaultRaterName.ifBlank { session?.fullName.orEmpty() }
         )
     }
-    var selectedStars by remember(target.targetId) { mutableIntStateOf(5) }
-    var comment by remember(target.targetId) { mutableStateOf("") }
+    var selectedStars by remember(target.targetId) { mutableIntStateOf(existing?.rating?.coerceIn(1, 5) ?: 5) }
+    var comment by remember(target.targetId) { mutableStateOf(existing?.comment.orEmpty()) }
     var localValidationError by remember(target.targetId) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(existing?.ratingId, existing?.rating, existing?.comment, existing?.raterName, isLocked) {
+        if (existing != null && !isLocked) {
+            selectedStars = existing.rating.coerceIn(1, 5)
+            comment = existing.comment
+            if (existing.raterName.isNotBlank()) {
+                raterName = existing.raterName
+            }
+        }
+    }
 
     val shortDeviceId = if (deviceId.length > 8) deviceId.take(8) else deviceId
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
@@ -206,12 +221,48 @@ fun SubmitRatingDialog(
 
                 HorizontalDivider()
 
+                if (isLocked) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "This device already rated this item with a signed-in account. Sign in to update your single rating.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                } else if (hasExisting && existing != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Already rated ${existing.rating}★ • Updating your single rating (1 per user or device).",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Limit: 1 rating per user or device. Submitting again updates your previous rating.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 OutlinedTextField(
                     value = raterName,
                     onValueChange = {
                         raterName = it.take(80)
                         localValidationError = null
                     },
+                    enabled = !isLocked,
                     label = { Text("Your Name (required & linked to device)") },
                     singleLine = true,
                     modifier = Modifier
@@ -226,12 +277,13 @@ fun SubmitRatingDialog(
                 )
                 StarSelectorRow(
                     selectedStars = selectedStars,
-                    onSelectStars = { selectedStars = it }
+                    onSelectStars = { if (!isLocked) selectedStars = it }
                 )
 
                 OutlinedTextField(
                     value = comment,
                     onValueChange = { comment = it.take(500) },
+                    enabled = !isLocked,
                     label = { Text("Short review (optional)") },
                     minLines = 2,
                     maxLines = 3,
@@ -259,7 +311,7 @@ fun SubmitRatingDialog(
                             onSubmit(trimmed, selectedStars, comment.trim())
                         }
                     },
-                    enabled = !isSubmitting,
+                    enabled = !isSubmitting && !isLocked,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -273,7 +325,14 @@ fun SubmitRatingDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (isSubmitting) "Saving Rating…" else "Save Rating")
+                    Text(
+                        when {
+                            isSubmitting -> "Saving Rating…"
+                            isLocked -> "Sign In Required to Update"
+                            hasExisting -> "Update My Rating"
+                            else -> "Save Rating"
+                        }
+                    )
                 }
 
                 HorizontalDivider()

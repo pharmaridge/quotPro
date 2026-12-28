@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
         SellerProductEntity::class,
         DirectoryRatingEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -389,6 +389,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `directory_ratings_cache` ADD COLUMN `raterUserId` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `directory_ratings_cache` ADD COLUMN `raterDeviceHint` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_directory_ratings_cache_raterUserId` ON `directory_ratings_cache` (`raterUserId`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -414,7 +422,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_15_16,
                         MIGRATION_16_17,
                         MIGRATION_17_18,
-                        MIGRATION_18_19
+                        MIGRATION_18_19,
+                        MIGRATION_19_20
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

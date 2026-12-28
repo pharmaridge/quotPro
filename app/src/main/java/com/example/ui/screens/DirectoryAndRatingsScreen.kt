@@ -4,6 +4,8 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
@@ -23,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -31,12 +36,20 @@ import com.example.data.local.UserSession
 import com.example.domain.model.DirectoryMarketProduct
 import com.example.domain.model.DirectoryProvider
 import com.example.domain.model.MarketProductSortMode
+import com.example.domain.model.MyExistingRating
 import com.example.domain.model.RatingTargetType
+import com.example.domain.model.ratingTargetKey
 import com.example.ui.components.RatingBadgeChip
 import com.example.ui.components.SubmitRatingDialog
 import com.example.ui.viewmodel.DirectoryUiState
 import java.text.NumberFormat
 import java.util.Locale
+
+private enum class DirectoryPortal {
+    HOME,
+    SERVICE_PLACE,
+    MARKET_PLACE
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,12 +65,25 @@ fun DirectoryAndRatingsScreen(
     onSubmitRating: (raterName: String, stars: Int, comment: String) -> Unit,
     onClearMessages: () -> Unit
 ) {
-    BackHandler { onBack() }
-
     val context = LocalContext.current
-    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Service Place, 1 = Market Shops, 2 = Materials
+    var portalName by rememberSaveable { mutableStateOf(DirectoryPortal.HOME.name) }
+    val portal = remember(portalName) {
+        runCatching { DirectoryPortal.valueOf(portalName) }.getOrDefault(DirectoryPortal.HOME)
+    }
+    var marketSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Shops, 1 = Materials
     var searchText by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val navigateBack: () -> Unit = {
+        if (portal != DirectoryPortal.HOME) {
+            portalName = DirectoryPortal.HOME.name
+            searchText = ""
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(onBack = navigateBack)
 
     val currencyFormat = remember {
         NumberFormat.getCurrencyInstance(Locale("en", "NG")).apply {
@@ -65,11 +91,14 @@ fun DirectoryAndRatingsScreen(
         }
     }
 
-    LaunchedEffect(activeTab) {
-        when (activeTab) {
-            0 -> onLoadProviders("PRO", searchText.trim())
-            1 -> onLoadProviders("SELLER", searchText.trim())
-            else -> onLoadProducts(searchText.trim(), uiState.sortMode)
+    LaunchedEffect(portal, marketSubTab) {
+        when (portal) {
+            DirectoryPortal.HOME -> Unit
+            DirectoryPortal.SERVICE_PLACE -> onLoadProviders("PRO", searchText.trim())
+            DirectoryPortal.MARKET_PLACE -> {
+                if (marketSubTab == 0) onLoadProviders("SELLER", searchText.trim())
+                else onLoadProducts(searchText.trim(), uiState.sortMode)
+            }
         }
     }
 
@@ -85,27 +114,37 @@ fun DirectoryAndRatingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Directory & Ratings") },
+                title = {
+                    Text(
+                        when (portal) {
+                            DirectoryPortal.HOME -> "Directory & Ratings"
+                            DirectoryPortal.SERVICE_PLACE -> "Service Place"
+                            DirectoryPortal.MARKET_PLACE -> "Market Place"
+                        }
+                    )
+                },
                 navigationIcon = {
                     IconButton(
-                        onClick = onBack,
+                        onClick = navigateBack,
                         modifier = Modifier.testTag("directory_back_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            when (activeTab) {
-                                0 -> onLoadProviders("PRO", searchText.trim())
-                                1 -> onLoadProviders("SELLER", searchText.trim())
-                                else -> onLoadProducts(searchText.trim(), uiState.sortMode)
-                            }
-                        },
-                        modifier = Modifier.testTag("directory_refresh_button")
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh directory")
+                    if (portal != DirectoryPortal.HOME) {
+                        IconButton(
+                            onClick = {
+                                when {
+                                    portal == DirectoryPortal.SERVICE_PLACE -> onLoadProviders("PRO", searchText.trim())
+                                    marketSubTab == 0 -> onLoadProviders("SELLER", searchText.trim())
+                                    else -> onLoadProducts(searchText.trim(), uiState.sortMode)
+                                }
+                            },
+                            modifier = Modifier.testTag("directory_refresh_button")
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh directory")
+                        }
                     }
                 }
             )
@@ -117,197 +156,216 @@ fun DirectoryAndRatingsScreen(
                 .padding(padding)
                 .widthIn(max = 840.dp)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            PrimaryTabRow(selectedTabIndex = activeTab) {
-                Tab(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    text = { Text("Service Place") },
-                    modifier = Modifier.testTag("directory_tab_services")
-                )
-                Tab(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    text = { Text("Shops") },
-                    modifier = Modifier.testTag("directory_tab_shops")
-                )
-                Tab(
-                    selected = activeTab == 2,
-                    onClick = { activeTab = 2 },
-                    text = { Text("Materials") },
-                    modifier = Modifier.testTag("directory_tab_materials")
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = { searchText = it },
-                    placeholder = {
-                        Text(
-                            when (activeTab) {
-                                0 -> "Search artisan, engineer, trade, state…"
-                                1 -> "Search shop, market, plaza, LGA…"
-                                else -> "Search material, brand, shop…"
-                            }
-                        )
+            if (portal == DirectoryPortal.HOME) {
+                DirectoryPortalHomeView(
+                    ratedCount = uiState.myRatingsByKey.size,
+                    onOpenServicePlace = {
+                        searchText = ""
+                        portalName = DirectoryPortal.SERVICE_PLACE.name
                     },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("directory_search_input")
+                    onOpenMarketPlace = {
+                        searchText = ""
+                        marketSubTab = 0
+                        portalName = DirectoryPortal.MARKET_PLACE.name
+                    }
                 )
-                Button(
-                    onClick = {
-                        when (activeTab) {
-                            0 -> onLoadProviders("PRO", searchText.trim())
-                            1 -> onLoadProviders("SELLER", searchText.trim())
-                            else -> onLoadProducts(searchText.trim(), uiState.sortMode)
-                        }
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 52.dp)
-                        .testTag("directory_search_button")
-                ) {
-                    Text("Go")
-                }
-            }
-
-            if (activeTab == 2) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    MarketProductSortMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = uiState.sortMode == mode,
-                            onClick = { onChangeSort(mode) },
-                            label = { Text(mode.shortLabel) },
-                            modifier = Modifier.testTag("directory_sort_${mode.name.lowercase()}")
-                        )
-                    }
-                }
-            }
-
-            val isLive = if (activeTab == 2) uiState.isProductsLive else uiState.isProvidersLive
-            Text(
-                text = if (isLive) {
-                    "Live Supabase Directory • Rate peers, shops & materials"
-                } else {
-                    "Offline local cache • Connect online for all listings & live ratings"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            val isLoading = if (activeTab == 2) uiState.isLoadingProducts else uiState.isLoadingProviders
-            if (isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else if (activeTab == 2) {
-                if (uiState.products.isEmpty()) {
-                    DirectoryEmptyState("No materials found yet. Check your connection or try another search.")
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        items(uiState.products, key = { it.productUid }) { product ->
-                            val priceText = currencyFormat.format(product.priceNgn)
-                            DirectoryMaterialCard(
-                                product = product,
-                                priceText = priceText,
-                                canRate = product.sellerUserId != session.userId,
-                                onRate = {
-                                    onOpenRating(
-                                        RatingTargetType.PRODUCT,
-                                        product.productUid,
-                                        product.name,
-                                        "${product.sellerDisplayWithShop} • $priceText/${product.unitLabel}",
-                                        product.productAvgRating,
-                                        product.productRatingCount
-                                    )
-                                },
-                                onRateShop = {
-                                    onOpenRating(
-                                        RatingTargetType.SELLER,
-                                        product.sellerUserId,
-                                        product.sellerDisplayWithShop,
-                                        product.locationLine,
-                                        product.sellerAvgRating,
-                                        product.sellerRatingCount
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
             } else {
-                val filteredProviders = uiState.providers.filter {
-                    if (activeTab == 0) !it.isSeller else it.isSeller
+                if (portal == DirectoryPortal.MARKET_PLACE) {
+                    PrimaryTabRow(selectedTabIndex = marketSubTab) {
+                        Tab(
+                            selected = marketSubTab == 0,
+                            onClick = { marketSubTab = 0 },
+                            text = { Text("Shops") },
+                            modifier = Modifier.testTag("directory_tab_shops")
+                        )
+                        Tab(
+                            selected = marketSubTab == 1,
+                            onClick = { marketSubTab = 1 },
+                            text = { Text("Materials") },
+                            modifier = Modifier.testTag("directory_tab_materials")
+                        )
+                    }
                 }
-                if (filteredProviders.isEmpty()) {
-                    DirectoryEmptyState(
-                        if (activeTab == 0) "No artisans or engineers found."
-                        else "No sellers or shops found."
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        items(filteredProviders, key = { it.id }) { provider ->
-                            DirectoryProviderCard(
-                                provider = provider,
-                                isSelf = provider.id == session.userId,
-                                onCall = {
-                                    val phone = provider.primaryPhone
-                                    if (phone.isNotBlank()) {
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
-                                        }
-                                    }
-                                },
-                                onOpenMap = {
-                                    val lat = provider.latitude
-                                    val lng = provider.longitude
-                                    if (lat != null && lng != null) {
-                                        val mapUri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=16/$lat/$lng")
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
-                                        }
-                                    }
-                                },
-                                onRate = {
-                                    onOpenRating(
-                                        provider.ratingTargetType,
-                                        provider.id,
-                                        provider.displayTitle,
-                                        listOf(
-                                            provider.role.replace('_', ' '),
-                                            provider.locationLine
-                                        ).filter { it.isNotBlank() }.joinToString(" • "),
-                                        provider.avgRating,
-                                        provider.ratingCount
-                                    )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchText,
+                        onValueChange = { searchText = it },
+                        placeholder = {
+                            Text(
+                                when {
+                                    portal == DirectoryPortal.SERVICE_PLACE -> "Search artisan, engineer, trade, state…"
+                                    marketSubTab == 0 -> "Search shop, market, plaza, LGA…"
+                                    else -> "Search material, brand, shop…"
                                 }
                             )
+                        },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("directory_search_input")
+                    )
+                    Button(
+                        onClick = {
+                            when {
+                                portal == DirectoryPortal.SERVICE_PLACE -> onLoadProviders("PRO", searchText.trim())
+                                marketSubTab == 0 -> onLoadProviders("SELLER", searchText.trim())
+                                else -> onLoadProducts(searchText.trim(), uiState.sortMode)
+                            }
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 52.dp)
+                            .testTag("directory_search_button")
+                    ) {
+                        Text("Go")
+                    }
+                }
+
+                val showingMaterials = portal == DirectoryPortal.MARKET_PLACE && marketSubTab == 1
+                if (showingMaterials) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MarketProductSortMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = uiState.sortMode == mode,
+                                onClick = { onChangeSort(mode) },
+                                label = { Text(mode.shortLabel) },
+                                modifier = Modifier.testTag("directory_sort_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                val isLive = if (showingMaterials) uiState.isProductsLive else uiState.isProvidersLive
+                Text(
+                    text = if (isLive) {
+                        "Live Directory • Strictly 1 rating per user or device (updates overwrite your previous rating)"
+                    } else {
+                        "Offline cache • Strictly 1 rating per user or device"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val isLoading = if (showingMaterials) uiState.isLoadingProducts else uiState.isLoadingProviders
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else if (showingMaterials) {
+                    if (uiState.products.isEmpty()) {
+                        DirectoryEmptyState("No materials found yet. Check your connection or try another search.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(uiState.products, key = { it.productUid }) { product ->
+                                val priceText = currencyFormat.format(product.priceNgn)
+                                val myProductRating = uiState.myRatingsByKey[ratingTargetKey(RatingTargetType.PRODUCT, product.productUid)]
+                                val myShopRating = uiState.myRatingsByKey[ratingTargetKey(RatingTargetType.SELLER, product.sellerUserId)]
+                                DirectoryMaterialCard(
+                                    product = product,
+                                    priceText = priceText,
+                                    canRate = product.sellerUserId != session.userId,
+                                    myProductRating = myProductRating,
+                                    myShopRating = myShopRating,
+                                    onRate = {
+                                        onOpenRating(
+                                            RatingTargetType.PRODUCT,
+                                            product.productUid,
+                                            product.name,
+                                            "${product.sellerDisplayWithShop} • $priceText/${product.unitLabel}",
+                                            product.productAvgRating,
+                                            product.productRatingCount
+                                        )
+                                    },
+                                    onRateShop = {
+                                        onOpenRating(
+                                            RatingTargetType.SELLER,
+                                            product.sellerUserId,
+                                            product.sellerDisplayWithShop,
+                                            product.locationLine,
+                                            product.sellerAvgRating,
+                                            product.sellerRatingCount
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val isSellerView = portal == DirectoryPortal.MARKET_PLACE
+                    val filteredProviders = uiState.providers.filter {
+                        if (isSellerView) it.isSeller else !it.isSeller
+                    }
+                    if (filteredProviders.isEmpty()) {
+                        DirectoryEmptyState(
+                            if (isSellerView) "No sellers or shops found."
+                            else "No artisans or engineers found."
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(filteredProviders, key = { it.id }) { provider ->
+                                val myRating = uiState.myRatingsByKey[ratingTargetKey(provider.ratingTargetType, provider.id)]
+                                DirectoryProviderCard(
+                                    provider = provider,
+                                    isSelf = provider.id == session.userId,
+                                    myRating = myRating,
+                                    onCall = {
+                                        val phone = provider.primaryPhone
+                                        if (phone.isNotBlank()) {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                            }
+                                        }
+                                    },
+                                    onOpenMap = {
+                                        val lat = provider.latitude
+                                        val lng = provider.longitude
+                                        if (lat != null && lng != null) {
+                                            val mapUri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=16/$lat/$lng")
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
+                                            }
+                                        }
+                                    },
+                                    onRate = {
+                                        onOpenRating(
+                                            provider.ratingTargetType,
+                                            provider.id,
+                                            provider.displayTitle,
+                                            listOf(
+                                                provider.role.replace('_', ' '),
+                                                provider.locationLine
+                                            ).filter { it.isNotBlank() }.joinToString(" • "),
+                                            provider.avgRating,
+                                            provider.ratingCount
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -333,6 +391,165 @@ fun DirectoryAndRatingsScreen(
 }
 
 @Composable
+private fun DirectoryPortalHomeView(
+    ratedCount: Int,
+    onOpenServicePlace: () -> Unit,
+    onOpenMarketPlace: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "Choose where to browse or rate",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Same two-card flow as Quote Ridge Directory. Each user or device can submit strictly 1 rating per artisan, engineer, shop, or material.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+            border = BorderStroke(1.3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onOpenServicePlace)
+                .testTag("directory_portal_service_place")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Build,
+                            contentDescription = "Service Place",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Service Place",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Browse verified Artisans & Engineers, view locations, call peers, and leave or update your single rating.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Open Service Place",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onOpenMarketPlace)
+                .testTag("directory_portal_market_place")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Storefront,
+                            contentDescription = "Market Place",
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Market Place",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Explore material shops and compare products ranked by highest rating & cheapest price. Rate shops or materials once per user/device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Open Market Place",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = if (ratedCount > 0) {
+                        "You have submitted $ratedCount unique rating${if (ratedCount == 1) "" else "s"} from this user/device. Re-rating updates your existing entry."
+                    } else {
+                        "1 rating allowed per user or device for each artisan, engineer, shop, or material."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DirectoryEmptyState(message: String) {
     Box(
         modifier = Modifier
@@ -352,6 +569,7 @@ private fun DirectoryEmptyState(message: String) {
 private fun DirectoryProviderCard(
     provider: DirectoryProvider,
     isSelf: Boolean,
+    myRating: MyExistingRating?,
     onCall: () -> Unit,
     onOpenMap: () -> Unit,
     onRate: () -> Unit
@@ -444,7 +662,14 @@ private fun DirectoryProviderCard(
                 ) {
                     Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (isSelf) "You" else "Rate")
+                    Text(
+                        when {
+                            isSelf -> "You"
+                            myRating != null && myRating.isAccountLocked -> "View Rating"
+                            myRating != null -> "Update ${myRating.rating}★"
+                            else -> "Rate"
+                        }
+                    )
                 }
             }
         }
@@ -456,6 +681,8 @@ private fun DirectoryMaterialCard(
     product: DirectoryMarketProduct,
     priceText: String,
     canRate: Boolean,
+    myProductRating: MyExistingRating?,
+    myShopRating: MyExistingRating?,
     onRate: () -> Unit,
     onRateShop: () -> Unit
 ) {
@@ -540,7 +767,13 @@ private fun DirectoryMaterialCard(
                     enabled = canRate,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Rate Shop")
+                    Text(
+                        when {
+                            myShopRating != null && myShopRating.isAccountLocked -> "View Shop"
+                            myShopRating != null -> "Shop ${myShopRating.rating}★"
+                            else -> "Rate Shop"
+                        }
+                    )
                 }
                 Button(
                     onClick = onRate,
@@ -551,7 +784,13 @@ private fun DirectoryMaterialCard(
                 ) {
                     Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Rate Material")
+                    Text(
+                        when {
+                            myProductRating != null && myProductRating.isAccountLocked -> "View Rating"
+                            myProductRating != null -> "Update ${myProductRating.rating}★"
+                            else -> "Rate Material"
+                        }
+                    )
                 }
             }
         }

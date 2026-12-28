@@ -13,10 +13,12 @@ import com.example.data.remote.DeleteSellerProductRpcRequest
 import com.example.data.remote.DeviceRaterProfileDto
 import com.example.data.remote.DirectoryRatingDto
 import com.example.data.remote.GetDeviceRaterProfileRpcRequest
+import com.example.data.remote.GetMyDirectoryRatingRpcRequest
 import com.example.data.remote.IncrementQuoteUsageRpcRequest
 import com.example.data.remote.ListDirectoryRatingsRpcRequest
 import com.example.data.remote.ListSellerProductsRpcRequest
 import com.example.data.remote.LoginRpcRequest
+import com.example.data.remote.MyDirectoryRatingDto
 import com.example.data.remote.PlatformSubscriptionSettingsDto
 import com.example.data.remote.PublicDirectoryProductDto
 import com.example.data.remote.PublicDirectoryProductsRpcRequest
@@ -805,12 +807,53 @@ class SupabaseRpcSerializationTest {
               "comment": "Fast delivery",
               "avg_rating": 4.8,
               "rating_count": 6,
-              "updated_at": "2026-12-28T08:10:00Z"
+              "updated_at": "2026-12-28T08:10:00Z",
+              "is_updated": true
             }
             """.trimIndent()
         )!!
         assertEquals(4.8, submitResp.avgRating, 0.01)
         assertEquals(6, submitResp.ratingCount)
+        assertTrue(submitResp.isUpdated)
+
+        val myRatingReqMap = mapAdapter.fromJson(
+            moshi.adapter(GetMyDirectoryRatingRpcRequest::class.java).toJson(
+                GetMyDirectoryRatingRpcRequest(
+                    deviceId = "dev-guest-123456",
+                    targetType = "PROVIDER",
+                    targetId = "pro-42",
+                    userId = "u-1",
+                    sessionToken = "tok-1"
+                )
+            )
+        )!!
+        assertEquals("dev-guest-123456", myRatingReqMap["p_device_id"])
+        assertEquals("PROVIDER", myRatingReqMap["p_target_type"])
+        assertEquals("pro-42", myRatingReqMap["p_target_id"])
+        assertEquals("u-1", myRatingReqMap["p_user_id"])
+        assertEquals("tok-1", myRatingReqMap["p_session_token"])
+
+        val myRatingDto = moshi.adapter(MyDirectoryRatingDto::class.java).fromJson(
+            """
+            {
+              "rating_id": "mr-7",
+              "target_type": "PROVIDER",
+              "target_id": "pro-42",
+              "rater_device_id": "dev-guest-123456",
+              "rater_user_id": "u-1",
+              "rater_name": "Ada O.",
+              "rater_role": "ARTISAN",
+              "rating": 4,
+              "comment": "Very neat work",
+              "updated_at": "2026-12-28T08:15:00Z",
+              "is_account_locked": false
+            }
+            """.trimIndent()
+        )!!
+        assertEquals("mr-7", myRatingDto.ratingId)
+        assertEquals(4, myRatingDto.rating)
+        assertEquals("u-1", myRatingDto.raterUserId)
+        assertEquals(false, myRatingDto.isAccountLocked)
 
         val listReqMap = mapAdapter.fromJson(
             moshi.adapter(ListDirectoryRatingsRpcRequest::class.java).toJson(

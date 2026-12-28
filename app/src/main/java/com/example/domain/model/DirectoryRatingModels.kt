@@ -132,6 +132,21 @@ data class DirectoryRatingReview(
         }
 }
 
+data class MyExistingRating(
+    val ratingId: String,
+    val targetType: RatingTargetType,
+    val targetId: String,
+    val raterName: String,
+    val raterRole: String,
+    val rating: Int,
+    val comment: String = "",
+    val updatedAtEpoch: Long = 0L,
+    val isAccountLocked: Boolean = false
+)
+
+fun ratingTargetKey(targetType: RatingTargetType, targetId: String): String =
+    "${targetType.wireValue}:$targetId"
+
 data class RatingSubmissionResult(
     val ratingId: String,
     val targetType: RatingTargetType,
@@ -144,6 +159,7 @@ data class RatingSubmissionResult(
     val ratingCount: Int,
     val updatedAtEpoch: Long,
     val syncedToCloud: Boolean,
+    val isUpdated: Boolean = false,
     val message: String
 )
 
@@ -236,6 +252,26 @@ fun validateRatingSubmission(
     }
     if (comment.trim().length > 500) {
         return "Review comment must be 500 characters or fewer."
+    }
+    return null
+}
+
+/**
+ * Pure-JVM check enforcing strict 1-rating-per-user and 1-rating-per-device ownership rules:
+ * - A guest cannot overwrite an existing rating owned by a signed-in account on the same device.
+ * - A signed-in user cannot overwrite an existing rating owned by a different signed-in account on the same device.
+ */
+fun checkSingleRatingOwnershipConflict(
+    existingOwnerUserId: String?,
+    currentUserId: String?
+): String? {
+    val owner = existingOwnerUserId?.trim().takeUnless { it.isNullOrEmpty() } ?: return null
+    val current = currentUserId?.trim().takeUnless { it.isNullOrEmpty() }
+    if (current == null) {
+        return "This device already rated this item with a signed-in account. Sign in to update your single rating."
+    }
+    if (owner != current) {
+        return "This device already submitted a rating under another account."
     }
     return null
 }

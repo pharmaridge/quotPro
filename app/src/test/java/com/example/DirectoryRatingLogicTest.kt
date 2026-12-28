@@ -8,8 +8,11 @@ import com.example.domain.model.ManualDraftRow
 import com.example.domain.model.MarketProductSortMode
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
+import com.example.domain.model.RatingTargetType
 import com.example.domain.model.TradeType
+import com.example.domain.model.checkSingleRatingOwnershipConflict
 import com.example.domain.model.formatLineItemSellerBadge
+import com.example.domain.model.ratingTargetKey
 import com.example.domain.model.sortMarketProductsForPicker
 import com.example.domain.model.validateRatingSubmission
 import org.junit.Assert.assertEquals
@@ -124,5 +127,30 @@ class DirectoryRatingLogicTest {
         assertEquals("prod-pvc-4", item.sellerProductUid)
         assertTrue(item.isPriceNegotiable == true)
         assertEquals(4.6, item.sellerRating!!, 0.01)
+    }
+
+    @Test
+    fun singleRatingOwnershipConflictEnforcesStrictUserAndDeviceRules() {
+        // Guest updating guest row or new row -> allowed
+        assertNull(checkSingleRatingOwnershipConflict(existingOwnerUserId = null, currentUserId = null))
+        assertNull(checkSingleRatingOwnershipConflict(existingOwnerUserId = "  ", currentUserId = null))
+
+        // Signed-in user claiming guest row or updating own row -> allowed
+        assertNull(checkSingleRatingOwnershipConflict(existingOwnerUserId = null, currentUserId = "user-1"))
+        assertNull(checkSingleRatingOwnershipConflict(existingOwnerUserId = "user-1", currentUserId = "user-1"))
+
+        // Guest overwriting signed-in account's rating on same device -> blocked
+        val guestBlocked = checkSingleRatingOwnershipConflict(existingOwnerUserId = "user-1", currentUserId = null)
+        assertNotNull(guestBlocked)
+        assertTrue(guestBlocked!!.contains("Sign in", ignoreCase = true))
+
+        // Different signed-in account overwriting another account's rating on same device -> blocked
+        val otherAccountBlocked = checkSingleRatingOwnershipConflict(existingOwnerUserId = "user-1", currentUserId = "user-2")
+        assertNotNull(otherAccountBlocked)
+        assertTrue(otherAccountBlocked!!.contains("another account", ignoreCase = true))
+
+        assertEquals("PROVIDER:abc-1", ratingTargetKey(RatingTargetType.PROVIDER, "abc-1"))
+        assertEquals("SELLER:sel-9", ratingTargetKey(RatingTargetType.SELLER, "sel-9"))
+        assertEquals("PRODUCT:prod-4", ratingTargetKey(RatingTargetType.PRODUCT, "prod-4"))
     }
 }

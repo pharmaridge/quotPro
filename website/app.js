@@ -7,6 +7,7 @@
     const CAT_ALL = "ALL";
     const DEVICE_ID_KEY = "qr_device_id";
     const RATER_NAME_KEY = "qr_rater_name";
+    const RATED_TARGETS_KEY = "qr_rated_targets";
 
     const cfg = window.QUOTE_RIDGE_CONFIG || {};
     const ref = window.QUOTE_RIDGE_DATA || {
@@ -356,11 +357,40 @@
         els.ratingModal.hidden = false;
     }
 
+    function ratedTargetKey(targetType, targetId) {
+        return String(targetType || "").toUpperCase() + ":" + String(targetId || "");
+    }
+
+    function getLocalRatedTargets() {
+        try {
+            const raw = window.localStorage.getItem(RATED_TARGETS_KEY);
+            if (!raw) return {};
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === "object" ? parsed : {};
+        } catch (_e) {
+            return {};
+        }
+    }
+
+    function saveLocalRatedTarget(targetType, targetId, entry) {
+        try {
+            const map = getLocalRatedTargets();
+            map[ratedTargetKey(targetType, targetId)] = entry;
+            window.localStorage.setItem(RATED_TARGETS_KEY, JSON.stringify(map));
+        } catch (_e) {
+            // ignore storage quota / privacy mode errors
+        }
+    }
+
     function openRatingModal(opts) {
         const targetType = String(opts.targetType || "PROVIDER").toUpperCase();
         const targetId = String(opts.targetId || "");
         const targetLabel = String(opts.title || "").trim();
         const deviceId = data.deviceId || getOrCreateDeviceId();
+        const localMap = getLocalRatedTargets();
+        const localExisting = localMap[ratedTargetKey(targetType, targetId)] || null;
+        let hasExistingRating = Boolean(localExisting);
+        let isAccountLocked = false;
 
         els.ratingModalTitle.textContent = "Rate: " + (targetLabel || "Listing");
         els.ratingModalSubtitle.textContent = opts.subtitle || targetType;
@@ -379,13 +409,16 @@
             formSec.appendChild(el("div", "rating-feedback error", "Connect Supabase in website/config.js (and run supabase/schema.sql) to submit and view live ratings."));
         }
 
+        const existingNotice = el("div", "device-hint");
+        formSec.appendChild(existingNotice);
+
         const nameField = el("div", "field");
         nameField.appendChild(el("label", "", "Your Name (Required — linked to this device)"));
         const nameInput = el("input");
         nameInput.type = "text";
         nameInput.maxLength = 80;
         nameInput.placeholder = "Enter your name (e.g. Tunde A.)";
-        nameInput.value = data.raterName || getSavedRaterName();
+        nameInput.value = (localExisting && localExisting.raterName) || data.raterName || getSavedRaterName();
         nameField.appendChild(nameInput);
         formSec.appendChild(nameField);
 
@@ -412,7 +445,9 @@
             sb.type = "button";
             sb.setAttribute("aria-label", "Rate " + i + " star" + (i === 1 ? "" : "s"));
             sb.setAttribute("aria-pressed", "false");
-            sb.addEventListener("click", () => paintStars(i));
+            sb.addEventListener("click", () => {
+                if (!isAccountLocked) paintStars(i);
+            });
             starBtns.push(sb);
             starPicker.appendChild(sb);
         }
@@ -425,6 +460,7 @@
         const commentInput = el("textarea");
         commentInput.maxLength = 500;
         commentInput.placeholder = "Share experience, pricing fairness, quality, or punctuality…";
+        commentInput.value = (localExisting && localExisting.comment) || "";
         commentField.appendChild(commentInput);
         formSec.appendChild(commentField);
 
@@ -434,9 +470,39 @@
 
         const submitBtn = el("button", "btn btn-primary", "Submit Rating");
         submitBtn.type = "button";
-        if (!isConfigured()) submitBtn.disabled = true;
         formSec.appendChild(submitBtn);
         els.ratingModalBody.appendChild(formSec);
+
+        function applySingleRatingState(existingStars, locked) {
+            isAccountLocked = Boolean(locked);
+            nameInput.disabled = isAccountLocked || !isConfigured();
+            commentInput.disabled = isAccountLocked || !isConfigured();
+            starBtns.forEach((btn) => { btn.disabled = isAccountLocked || !isConfigured(); });
+
+            if (isAccountLocked) {
+                existingNotice.className = "rating-feedback error";
+                existingNotice.textContent = "This browser already rated this item with a signed-in account. Sign in on the Quote Ridge app to update your single rating.";
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Sign In Required to Update";
+            } else if (hasExistingRating && existingStars > 0) {
+                existingNotice.className = "rating-feedback success";
+                existingNotice.textContent = "Already rated " + existingStars + "★ from this browser • Updating your single rating (1 per user or device).";
+                submitBtn.disabled = !isConfigured();
+                submitBtn.textContent = "Update My Rating";
+            } else {
+                existingNotice.className = "device-hint";
+                existingNotice.textContent = "Limit: 1 rating per user or device. Submitting again updates your previous rating.";
+                submitBtn.disabled = !isConfigured();
+                submitBtn.textContent = "Submit Rating";
+            }
+        }
+
+        if (localExisting && Number(localExisting.rating) >= 1 && Number(localExisting.rating) <= 5) {
+            paintStars(Number(localExisting.rating));
+            applySingleRatingState(Number(localExisting.rating), false);
+        } else {
+            applySingleRatingState(0, false);
+        }
 
         const reviewsSec = el("div", "modal-section");
         reviewsSec.appendChild(el("strong", "", "Recent Ratings & Reviews"));
@@ -444,6 +510,41 @@
         reviewsList.appendChild(el("p", "meta-line", isConfigured() ? "Loading reviews…" : "Connect Supabase to load reviews."));
         reviewsSec.appendChild(reviewsList);
         els.ratingModalBody.appendChild(reviewsSec);
+
+        async function loadMyExistingRating() {
+            if (!isConfigured()) return;
+            try {
+                const rows = await callRpc("get_my_directory_rating", {
+                    p_device_id: deviceId,
+                    p_target_type: targetType,
+                    p_target_id: targetId,
+                    p_user_id: null,
+                    p_session_token: null
+                });
+                const row = Array.isArray(rows) ? rows[0] : null;
+                if (row) {
+                    hasExistingRating = true;
+                    const rVal = Math.max(1, Math.min(5, Number(row.rating) || 1));
+                    if (row.is_account_locked) {
+                        paintStars(rVal);
+                        applySingleRatingState(rVal, true);
+                    } else {
+                        if (row.rater_name) nameInput.value = row.rater_name;
+                        commentInput.value = row.comment || "";
+                        paintStars(rVal);
+                        saveLocalRatedTarget(targetType, targetId, {
+                            rating: rVal,
+                            comment: row.comment || "",
+                            raterName: row.rater_name || "",
+                            updatedAt: row.updated_at || new Date().toISOString()
+                        });
+                        applySingleRatingState(rVal, false);
+                    }
+                }
+            } catch (_err) {
+                // Gracefully skip if older Supabase schema hasn't deployed get_my_directory_rating yet
+            }
+        }
 
         async function refreshReviews() {
             if (!isConfigured()) return;
@@ -470,6 +571,7 @@
         }
 
         submitBtn.addEventListener("click", async () => {
+            if (isAccountLocked) return;
             const cleanName = nameInput.value.trim();
             if (cleanName.length < 2) {
                 feedback.className = "rating-feedback error";
@@ -484,8 +586,9 @@
                 feedback.hidden = false;
                 return;
             }
+            const cleanComment = commentInput.value.trim();
             submitBtn.disabled = true;
-            submitBtn.textContent = "Submitting…";
+            submitBtn.textContent = hasExistingRating ? "Updating…" : "Submitting…";
             feedback.hidden = true;
             try {
                 const res = await callRpc("submit_directory_rating", {
@@ -494,14 +597,24 @@
                     p_target_type: targetType,
                     p_target_id: targetId,
                     p_rating: selectedStars,
-                    p_comment: commentInput.value.trim(),
+                    p_comment: cleanComment,
                     p_user_id: null,
                     p_session_token: null,
                     p_target_label: targetLabel
                 });
                 const row = Array.isArray(res) ? res[0] : res;
+                const wasUpdated = Boolean(row && row.is_updated) || hasExistingRating;
                 saveRaterName(cleanName);
-                data.raterCount = (data.raterCount || 0) + 1;
+                saveLocalRatedTarget(targetType, targetId, {
+                    rating: selectedStars,
+                    comment: cleanComment,
+                    raterName: cleanName,
+                    updatedAt: (row && row.updated_at) || new Date().toISOString()
+                });
+                if (!wasUpdated) {
+                    data.raterCount = (data.raterCount || 0) + 1;
+                }
+                hasExistingRating = true;
                 if (row) {
                     const nextAvg = Number(row.avg_rating) || selectedStars;
                     const nextCount = Number(row.rating_count) || 1;
@@ -511,22 +624,24 @@
                     if (typeof opts.onSaved === "function") opts.onSaved(nextAvg, nextCount);
                 }
                 feedback.className = "rating-feedback success";
-                feedback.textContent = "Thank you, " + cleanName + "! Your rating was saved to this device ID.";
+                feedback.textContent = wasUpdated
+                    ? "Updated your single rating for " + (targetLabel || "this listing") + " (" + selectedStars + "★)."
+                    : "Thank you, " + cleanName + "! Your rating was saved to this device ID.";
                 feedback.hidden = false;
-                commentInput.value = "";
+                applySingleRatingState(selectedStars, false);
                 await refreshReviews();
                 render();
             } catch (err) {
                 feedback.className = "rating-feedback error";
                 feedback.textContent = err && err.message ? err.message : "Could not submit rating. Ensure supabase/schema.sql is updated.";
                 feedback.hidden = false;
-            } finally {
                 submitBtn.disabled = false;
-                submitBtn.textContent = "Submit Rating";
+                submitBtn.textContent = hasExistingRating ? "Update My Rating" : "Submit Rating";
             }
         });
 
         els.ratingModal.hidden = false;
+        loadMyExistingRating();
         refreshReviews();
     }
 

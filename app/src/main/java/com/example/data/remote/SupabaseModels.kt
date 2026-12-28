@@ -391,6 +391,30 @@ data class DeviceRaterProfileDto(
 )
 
 @JsonClass(generateAdapter = true)
+data class GetMyDirectoryRatingRpcRequest(
+    @Json(name = "p_device_id") val deviceId: String,
+    @Json(name = "p_target_type") val targetType: String,
+    @Json(name = "p_target_id") val targetId: String,
+    @Json(name = "p_user_id") val userId: String? = null,
+    @Json(name = "p_session_token") val sessionToken: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class MyDirectoryRatingDto(
+    @Json(name = "rating_id") val ratingId: String,
+    @Json(name = "target_type") val targetType: String,
+    @Json(name = "target_id") val targetId: String,
+    @Json(name = "rater_device_id") val raterDeviceId: String = "",
+    @Json(name = "rater_user_id") val raterUserId: String? = null,
+    @Json(name = "rater_name") val raterName: String,
+    @Json(name = "rater_role") val raterRole: String? = "GUEST",
+    @Json(name = "rating") val rating: Int,
+    @Json(name = "comment") val comment: String? = "",
+    @Json(name = "updated_at") val updatedAtIso: String? = null,
+    @Json(name = "is_account_locked") val isAccountLocked: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
 data class SubmitDirectoryRatingRpcRequest(
     @Json(name = "p_device_id") val deviceId: String,
     @Json(name = "p_rater_name") val raterName: String,
@@ -415,7 +439,8 @@ data class SubmitDirectoryRatingResponseDto(
     @Json(name = "comment") val comment: String? = "",
     @Json(name = "avg_rating") val avgRating: Double = 0.0,
     @Json(name = "rating_count") val ratingCount: Int = 0,
-    @Json(name = "updated_at") val updatedAtIso: String? = null
+    @Json(name = "updated_at") val updatedAtIso: String? = null,
+    @Json(name = "is_updated") val isUpdated: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

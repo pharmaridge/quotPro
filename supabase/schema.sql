@@ -2202,6 +2202,25 @@ create index if not exists idx_directory_ratings_target on public.directory_rati
 create index if not exists idx_directory_ratings_device on public.directory_ratings (rater_device_id, updated_at desc);
 create index if not exists idx_directory_ratings_user on public.directory_ratings (rater_user_id);
 
+-- Deduplicate any legacy duplicate rows per signed-in user before creating the unique index
+delete from public.directory_ratings dr
+using (
+    select id,
+           row_number() over (
+               partition by rater_user_id, target_type, target_id
+               order by updated_at desc, created_at desc, id desc
+           ) as rn
+    from public.directory_ratings
+    where rater_user_id is not null
+) ranked
+where dr.id = ranked.id
+  and ranked.rn > 1;
+
+-- Strict 1-rating-per-authenticated-user across ALL devices (paired with unique (rater_device_id, target_type, target_id))
+create unique index if not exists idx_directory_ratings_unique_user_target
+    on public.directory_ratings (rater_user_id, target_type, target_id)
+    where rater_user_id is not null;
+
 alter table public.directory_ratings enable row level security;
 
 -- 17d. Device Rater Profile Lookup RPC
@@ -2229,7 +2248,100 @@ as $$
     where p.device_id = trim(coalesce(p_device_id, ''));
 $$;
 
--- 17e. Submit or Update a Directory Rating RPC (Guest device-ID OR Authenticated Artisan/Engineer/Seller)
+-- 17d-2. Lookup current user's or device's single existing rating for a target
+drop function if exists public.get_my_directory_rating(text, text, text, uuid, text);
+create or replace function public.get_my_directory_rating(
+    p_device_id text,
+    p_target_type text,
+    p_target_id text,
+    p_user_id uuid default null,
+    p_session_token text default null
+)
+returns table (
+    rating_id uuid,
+    target_type text,
+    target_id text,
+    rater_device_id text,
+    rater_user_id uuid,
+    rater_name text,
+    rater_role text,
+    rating integer,
+    comment text,
+    updated_at timestamptz,
+    is_account_locked boolean
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_device_id text := trim(coalesce(p_device_id, ''));
+    v_target_type text := upper(trim(coalesce(p_target_type, '')));
+    v_target_id text := trim(coalesce(p_target_id, ''));
+    v_verified_user_id uuid := null;
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+begin
+    if v_target_type not in ('PROVIDER', 'SELLER', 'PRODUCT') or v_target_id = '' then
+        return;
+    end if;
+
+    if p_user_id is not null and trim(coalesce(p_session_token, '')) <> '' then
+        select exists(select 1 from public.subscriber_devices where user_id = p_user_id) into v_has_devices;
+        if v_has_devices then
+            select exists(
+                select 1
+                from public.artisan_accounts a
+                join public.subscriber_devices sd on sd.user_id = a.id
+                where a.id = p_user_id
+                  and a.is_active = true
+                  and sd.session_token = p_session_token
+                  and sd.is_revoked = false
+            ) into v_authorized;
+        else
+            select exists(
+                select 1
+                from public.artisan_accounts a
+                where a.id = p_user_id
+                  and a.session_token = p_session_token
+                  and a.is_active = true
+            ) into v_authorized;
+        end if;
+        if v_authorized then
+            v_verified_user_id := p_user_id;
+        end if;
+    end if;
+
+    return query
+    select dr.id,
+           dr.target_type,
+           dr.target_id,
+           dr.rater_device_id,
+           case
+               when v_verified_user_id is not null and dr.rater_user_id = v_verified_user_id then dr.rater_user_id
+               else null
+           end as rater_user_id,
+           dr.rater_name,
+           dr.rater_role,
+           dr.rating,
+           dr.comment,
+           dr.updated_at,
+           (dr.rater_user_id is not null and (v_verified_user_id is null or dr.rater_user_id <> v_verified_user_id)) as is_account_locked
+    from public.directory_ratings dr
+    where dr.target_type = v_target_type
+      and dr.target_id = v_target_id
+      and (
+          (v_verified_user_id is not null and dr.rater_user_id = v_verified_user_id)
+          or (v_device_id <> '' and dr.rater_device_id = v_device_id)
+      )
+    order by
+        case when v_verified_user_id is not null and dr.rater_user_id = v_verified_user_id then 0 else 1 end asc,
+        dr.updated_at desc
+    limit 1;
+end;
+$$;
+
+-- 17e. Submit or Update a Directory Rating RPC (Strict 1 rating per user AND 1 rating per device)
 drop function if exists public.submit_directory_rating(text, text, text, text, integer, text, uuid, text, text);
 create or replace function public.submit_directory_rating(
     p_device_id text,
@@ -2253,7 +2365,8 @@ returns table (
     comment text,
     avg_rating double precision,
     rating_count integer,
-    updated_at timestamptz
+    updated_at timestamptz,
+    is_updated boolean
 )
 language plpgsql
 security definer
@@ -2271,8 +2384,12 @@ declare
     v_has_devices boolean := false;
     v_authorized boolean := false;
     v_target_owner_id uuid := null;
+    v_device_row_id uuid := null;
+    v_device_row_user_id uuid := null;
+    v_user_row_id uuid := null;
     v_saved_id uuid;
     v_saved_updated_at timestamptz;
+    v_is_updated boolean := false;
     v_avg double precision := 0.0;
     v_count integer := 0;
 begin
@@ -2378,24 +2495,80 @@ begin
         last_role = case when excluded.last_role <> 'GUEST' then excluded.last_role else public.device_rater_profiles.last_role end,
         updated_at = now();
 
-    -- Upsert one rating per (device_id, target_type, target_id)
-    insert into public.directory_ratings (
-        rater_device_id, rater_user_id, rater_name, rater_role,
-        target_type, target_id, target_label, rating, comment, created_at, updated_at
-    )
-    values (
-        v_device_id, v_verified_user_id, v_rater_name, coalesce(v_rater_role, 'GUEST'),
-        v_target_type, v_target_id, coalesce(v_target_label, ''), p_rating, v_comment, now(), now()
-    )
-    on conflict (rater_device_id, target_type, target_id) do update
-    set rater_user_id = coalesce(excluded.rater_user_id, public.directory_ratings.rater_user_id),
-        rater_name = excluded.rater_name,
-        rater_role = case when excluded.rater_role <> 'GUEST' then excluded.rater_role else public.directory_ratings.rater_role end,
-        target_label = case when excluded.target_label <> '' then excluded.target_label else public.directory_ratings.target_label end,
-        rating = excluded.rating,
-        comment = excluded.comment,
-        updated_at = now()
-    returning id, public.directory_ratings.updated_at into v_saved_id, v_saved_updated_at;
+    -- Look up existing rating by this device AND (if signed in) by this user across any device
+    select dr.id, dr.rater_user_id
+    into v_device_row_id, v_device_row_user_id
+    from public.directory_ratings dr
+    where dr.rater_device_id = v_device_id
+      and dr.target_type = v_target_type
+      and dr.target_id = v_target_id
+    limit 1;
+
+    if v_verified_user_id is not null then
+        select dr.id
+        into v_user_row_id
+        from public.directory_ratings dr
+        where dr.rater_user_id = v_verified_user_id
+          and dr.target_type = v_target_type
+          and dr.target_id = v_target_id
+        limit 1;
+    end if;
+
+    -- Prevent guest or another account from overwriting an account-owned rating on the same device
+    if v_device_row_id is not null and v_device_row_user_id is not null then
+        if v_verified_user_id is null then
+            raise exception 'This device already rated this item with a signed-in account. Sign in to update your single rating.';
+        elsif v_device_row_user_id <> v_verified_user_id then
+            raise exception 'This device already submitted a rating under another account.';
+        end if;
+    end if;
+
+    -- Case A: Signed-in user already rated this target (same or different device) -> update their single row
+    if v_user_row_id is not null then
+        if v_device_row_id is not null and v_device_row_id <> v_user_row_id then
+            -- Merge away an unlinked guest row on the current device so only 1 row exists for this user & device
+            delete from public.directory_ratings where id = v_device_row_id;
+        end if;
+
+        update public.directory_ratings
+        set rater_device_id = v_device_id,
+            rater_name = v_rater_name,
+            rater_role = coalesce(v_rater_role, rater_role),
+            target_label = case when v_target_label <> '' then v_target_label else target_label end,
+            rating = p_rating,
+            comment = v_comment,
+            updated_at = now()
+        where id = v_user_row_id
+        returning id, public.directory_ratings.updated_at into v_saved_id, v_saved_updated_at;
+        v_is_updated := true;
+
+    -- Case B: Device already rated this target -> update that single row (and claim for user if signed in)
+    elsif v_device_row_id is not null then
+        update public.directory_ratings
+        set rater_user_id = coalesce(v_verified_user_id, rater_user_id),
+            rater_name = v_rater_name,
+            rater_role = case when v_rater_role <> 'GUEST' then v_rater_role else rater_role end,
+            target_label = case when v_target_label <> '' then v_target_label else target_label end,
+            rating = p_rating,
+            comment = v_comment,
+            updated_at = now()
+        where id = v_device_row_id
+        returning id, public.directory_ratings.updated_at into v_saved_id, v_saved_updated_at;
+        v_is_updated := true;
+
+    -- Case C: First rating for this target by both user and device
+    else
+        insert into public.directory_ratings (
+            rater_device_id, rater_user_id, rater_name, rater_role,
+            target_type, target_id, target_label, rating, comment, created_at, updated_at
+        )
+        values (
+            v_device_id, v_verified_user_id, v_rater_name, coalesce(v_rater_role, 'GUEST'),
+            v_target_type, v_target_id, coalesce(v_target_label, ''), p_rating, v_comment, now(), now()
+        )
+        returning id, public.directory_ratings.updated_at into v_saved_id, v_saved_updated_at;
+        v_is_updated := false;
+    end if;
 
     select coalesce(round(avg(dr.rating)::numeric, 2)::double precision, 0.0),
            count(*)::integer
@@ -2415,7 +2588,8 @@ begin
            v_comment,
            v_avg,
            v_count,
-           v_saved_updated_at;
+           v_saved_updated_at,
+           v_is_updated;
 end;
 $$;
 
@@ -2774,6 +2948,7 @@ grant execute on function public.list_my_seller_products(uuid, text) to anon, au
 grant execute on function public.upsert_my_seller_product(uuid, text, text, text, text, text, text, text, text, double precision, integer, boolean, boolean, integer) to anon, authenticated;
 grant execute on function public.delete_my_seller_product(uuid, text, text) to anon, authenticated;
 grant execute on function public.get_device_rater_profile(text) to anon, authenticated;
+grant execute on function public.get_my_directory_rating(text, text, text, uuid, text) to anon, authenticated;
 grant execute on function public.submit_directory_rating(text, text, text, text, integer, text, uuid, text, text) to anon, authenticated;
 grant execute on function public.list_directory_ratings(text, text, integer) to anon, authenticated;
 grant execute on function public.public_directory_providers(text, text, text, text, text, text) to anon, authenticated;

@@ -108,6 +108,11 @@ interface SupabaseApi {
         @Body request: GetDeviceRaterProfileRpcRequest
     ): Response<List<DeviceRaterProfileDto>>
 
+    @POST("rest/v1/rpc/get_my_directory_rating")
+    suspend fun getMyDirectoryRating(
+        @Body request: GetMyDirectoryRatingRpcRequest
+    ): Response<List<MyDirectoryRatingDto>>
+
     @POST("rest/v1/rpc/submit_directory_rating")
     suspend fun submitDirectoryRating(
         @Body request: SubmitDirectoryRatingRpcRequest

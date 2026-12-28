@@ -6,6 +6,7 @@ import com.example.data.local.DirectoryRatingEntity
 import com.example.data.local.SessionPreferences
 import com.example.data.local.UserSession
 import com.example.data.remote.GetDeviceRaterProfileRpcRequest
+import com.example.data.remote.GetMyDirectoryRatingRpcRequest
 import com.example.data.remote.ListDirectoryRatingsRpcRequest
 import com.example.data.remote.PublicDirectoryProductDto
 import com.example.data.remote.PublicDirectoryProductsRpcRequest
@@ -17,8 +18,11 @@ import com.example.domain.model.DirectoryMarketProduct
 import com.example.domain.model.DirectoryProvider
 import com.example.domain.model.DirectoryRatingReview
 import com.example.domain.model.MarketProductSortMode
+import com.example.domain.model.MyExistingRating
 import com.example.domain.model.RatingSubmissionResult
 import com.example.domain.model.RatingTargetType
+import com.example.domain.model.checkSingleRatingOwnershipConflict
+import com.example.domain.model.ratingTargetKey
 import com.example.domain.model.sortMarketProductsForPicker
 import com.example.domain.model.validateRatingSubmission
 import java.text.SimpleDateFormat
@@ -302,6 +306,7 @@ class DirectoryRatingRepository(
                                     id = dto.id,
                                     targetType = dto.targetType,
                                     targetId = dto.targetId,
+                                    raterDeviceHint = dto.raterDeviceHint.orEmpty(),
                                     raterName = dto.raterName,
                                     raterRole = dto.raterRole.orEmpty().ifBlank { "GUEST" },
                                     rating = dto.rating,
@@ -342,7 +347,7 @@ class DirectoryRatingRepository(
                 targetId = entity.targetId,
                 raterName = entity.raterName,
                 raterRole = entity.raterRole,
-                raterDeviceHint = entity.raterDeviceId.take(6),
+                raterDeviceHint = entity.raterDeviceHint.ifBlank { entity.raterDeviceId.take(6) },
                 rating = entity.rating,
                 comment = entity.comment,
                 avgRating = entity.avgRating,
@@ -350,6 +355,104 @@ class DirectoryRatingRepository(
                 updatedAtEpoch = entity.updatedAt
             )
         }
+    }
+
+    suspend fun getMyRatingsMap(session: UserSession?): Map<String, MyExistingRating> {
+        val deviceId = sessionPrefs.getOrCreateDeviceId()
+        return ratingDao.getMyRatingsByRater(deviceId, session?.userId)
+            .associate { entity ->
+                val targetType = RatingTargetType.fromRaw(entity.targetType)
+                ratingTargetKey(targetType, entity.targetId) to MyExistingRating(
+                    ratingId = entity.id,
+                    targetType = targetType,
+                    targetId = entity.targetId,
+                    raterName = entity.raterName,
+                    raterRole = entity.raterRole,
+                    rating = entity.rating,
+                    comment = entity.comment,
+                    updatedAtEpoch = entity.updatedAt,
+                    isAccountLocked = checkSingleRatingOwnershipConflict(entity.raterUserId, session?.userId) != null
+                )
+            }
+    }
+
+    suspend fun fetchMyRatingForTarget(
+        session: UserSession?,
+        targetType: RatingTargetType,
+        targetId: String
+    ): MyExistingRating? {
+        val deviceId = sessionPrefs.getOrCreateDeviceId()
+        val api = SupabaseClient.api
+        if (api != null) {
+            try {
+                val response = api.getMyDirectoryRating(
+                    GetMyDirectoryRatingRpcRequest(
+                        deviceId = deviceId,
+                        targetType = targetType.wireValue,
+                        targetId = targetId,
+                        userId = session?.userId,
+                        sessionToken = session?.sessionToken?.takeIf { it.isNotBlank() }
+                    )
+                )
+                if (response.isSuccessful) {
+                    val row = response.body()?.firstOrNull()
+                    if (row != null) {
+                        val updatedAt = parseIsoEpoch(row.updatedAtIso)
+                        ratingDao.deleteDuplicateRatingsForRater(
+                            targetType = row.targetType,
+                            targetId = row.targetId,
+                            deviceId = deviceId,
+                            userId = session?.userId,
+                            keepId = row.ratingId
+                        )
+                        ratingDao.upsertRating(
+                            DirectoryRatingEntity(
+                                id = row.ratingId,
+                                targetType = row.targetType,
+                                targetId = row.targetId,
+                                raterDeviceId = row.raterDeviceId,
+                                raterUserId = row.raterUserId,
+                                raterDeviceHint = row.raterDeviceId.take(6),
+                                raterName = row.raterName,
+                                raterRole = row.raterRole.orEmpty().ifBlank { "GUEST" },
+                                rating = row.rating,
+                                comment = row.comment.orEmpty(),
+                                updatedAt = updatedAt,
+                                isSynced = true
+                            )
+                        )
+                        return MyExistingRating(
+                            ratingId = row.ratingId,
+                            targetType = RatingTargetType.fromRaw(row.targetType),
+                            targetId = row.targetId,
+                            raterName = row.raterName,
+                            raterRole = row.raterRole.orEmpty().ifBlank { "GUEST" },
+                            rating = row.rating,
+                            comment = row.comment.orEmpty(),
+                            updatedAtEpoch = updatedAt,
+                            isAccountLocked = row.isAccountLocked
+                        )
+                    }
+                    return null
+                }
+            } catch (_: Exception) {
+                // Fall back to local Room lookup below
+            }
+        }
+
+        val local = ratingDao.getMyRatingForTarget(targetType.wireValue, targetId, deviceId, session?.userId)
+            ?: return null
+        return MyExistingRating(
+            ratingId = local.id,
+            targetType = RatingTargetType.fromRaw(local.targetType),
+            targetId = local.targetId,
+            raterName = local.raterName,
+            raterRole = local.raterRole,
+            rating = local.rating,
+            comment = local.comment,
+            updatedAtEpoch = local.updatedAt,
+            isAccountLocked = checkSingleRatingOwnershipConflict(local.raterUserId, session?.userId) != null
+        )
     }
 
     suspend fun submitRating(
@@ -391,6 +494,13 @@ class DirectoryRatingRepository(
                     val saved = response.body()?.firstOrNull()
                     if (saved != null) {
                         val updatedAt = parseIsoEpoch(saved.updatedAtIso)
+                        ratingDao.deleteDuplicateRatingsForRater(
+                            targetType = saved.targetType,
+                            targetId = saved.targetId,
+                            deviceId = deviceId,
+                            userId = session?.userId,
+                            keepId = saved.ratingId
+                        )
                         ratingDao.upsertRating(
                             DirectoryRatingEntity(
                                 id = saved.ratingId,
@@ -398,6 +508,8 @@ class DirectoryRatingRepository(
                                 targetId = saved.targetId,
                                 targetLabel = targetLabel.trim(),
                                 raterDeviceId = saved.raterDeviceId,
+                                raterUserId = session?.userId,
+                                raterDeviceHint = saved.raterDeviceId.take(6),
                                 raterName = saved.raterName,
                                 raterRole = saved.raterRole.orEmpty().ifBlank { session?.role ?: "GUEST" },
                                 rating = saved.rating,
@@ -408,6 +520,11 @@ class DirectoryRatingRepository(
                                 isSynced = true
                             )
                         )
+                        val msg = if (saved.isUpdated) {
+                            "Updated your single rating for $targetLabel (${saved.rating}★)."
+                        } else {
+                            "Rating saved for $targetLabel (${saved.rating}★)."
+                        }
                         return Result.success(
                             RatingSubmissionResult(
                                 ratingId = saved.ratingId,
@@ -421,7 +538,8 @@ class DirectoryRatingRepository(
                                 ratingCount = saved.ratingCount,
                                 updatedAtEpoch = updatedAt,
                                 syncedToCloud = true,
-                                message = "Rating saved for $targetLabel (${saved.rating}★)."
+                                isUpdated = saved.isUpdated,
+                                message = msg
                             )
                         )
                     }
@@ -436,13 +554,29 @@ class DirectoryRatingRepository(
         }
 
         val now = System.currentTimeMillis()
-        val localId = ratingDao.getMyRatingForTarget(targetType.wireValue, targetId, deviceId)?.id
-            ?: UUID.randomUUID().toString()
+        val existingMine = ratingDao.getMyRatingForTarget(targetType.wireValue, targetId, deviceId, session?.userId)
+        val conflictError = checkSingleRatingOwnershipConflict(existingMine?.raterUserId, session?.userId)
+        if (conflictError != null) {
+            return Result.failure(IllegalStateException(conflictError))
+        }
+        val isUpdated = existingMine != null
+        val localId = existingMine?.id ?: UUID.randomUUID().toString()
         val role = session?.role ?: "GUEST"
-        val existing = ratingDao.getRatingsForTargetOnce(targetType.wireValue, targetId)
-            .filterNot { it.id == localId || (it.raterDeviceId.isNotBlank() && it.raterDeviceId == deviceId) }
-        val newAvg = ((existing.sumOf { it.rating } + ratingStars).toDouble() / (existing.size + 1))
-        val newCount = existing.size + 1
+        val others = ratingDao.getRatingsForTargetOnce(targetType.wireValue, targetId)
+            .filterNot {
+                it.id == localId ||
+                    (it.raterDeviceId.isNotBlank() && it.raterDeviceId == deviceId) ||
+                    (!session?.userId.isNullOrBlank() && it.raterUserId == session?.userId)
+            }
+        val newAvg = ((others.sumOf { it.rating } + ratingStars).toDouble() / (others.size + 1))
+        val newCount = others.size + 1
+        ratingDao.deleteDuplicateRatingsForRater(
+            targetType = targetType.wireValue,
+            targetId = targetId,
+            deviceId = deviceId,
+            userId = session?.userId,
+            keepId = localId
+        )
         ratingDao.upsertRating(
             DirectoryRatingEntity(
                 id = localId,
@@ -450,6 +584,8 @@ class DirectoryRatingRepository(
                 targetId = targetId,
                 targetLabel = targetLabel.trim(),
                 raterDeviceId = deviceId,
+                raterUserId = session?.userId ?: existingMine?.raterUserId,
+                raterDeviceHint = deviceId.take(6),
                 raterName = cleanName,
                 raterRole = role,
                 rating = ratingStars,
@@ -473,7 +609,12 @@ class DirectoryRatingRepository(
                 ratingCount = newCount,
                 updatedAtEpoch = now,
                 syncedToCloud = false,
-                message = "Saved offline on this device. Connect to sync ratings live."
+                isUpdated = isUpdated,
+                message = if (isUpdated) {
+                    "Updated your single rating offline. Connect to sync live."
+                } else {
+                    "Saved offline on this device. Connect to sync ratings live."
+                }
             )
         )
     }
