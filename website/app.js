@@ -18,7 +18,7 @@
     };
 
     const route = {
-        view: "home", // home | service-verticals | service-providers | provider-detail | market-states | market-markets | market-categories | market-shops | shop-inventory
+        view: "home", // home | service-verticals | service-providers | provider-detail | market-states | market-markets | market-categories | market-shops | shop-inventory | login | portal
         vertical: "",
         providerId: "",
         stateName: "",
@@ -71,10 +71,14 @@
 
     const els = {
         brandHomeBtn: document.getElementById("brandHomeBtn"),
+        installAppBtn: document.getElementById("installAppBtn"),
         ratingProfileBtn: document.getElementById("ratingProfileBtn"),
         ratingProfileLabel: document.getElementById("ratingProfileLabel"),
+        accountNavBtn: document.getElementById("accountNavBtn"),
+        accountNavLabel: document.getElementById("accountNavLabel"),
         connectionPill: document.getElementById("connectionPill"),
         setupBanner: document.getElementById("setupBanner"),
+        offlineBanner: document.getElementById("offlineBanner"),
         errorBanner: document.getElementById("errorBanner"),
         navBar: document.getElementById("navBar"),
         backBtn: document.getElementById("backBtn"),
@@ -82,6 +86,8 @@
         refreshBtn: document.getElementById("refreshBtn"),
         breadcrumbList: document.getElementById("breadcrumbList"),
         viewRoot: document.getElementById("viewRoot"),
+        mobileBottomNav: document.getElementById("mobileBottomNav"),
+        mbnAccountLabel: document.getElementById("mbnAccountLabel"),
         detailModal: document.getElementById("detailModal"),
         modalTitle: document.getElementById("modalTitle"),
         modalSubtitle: document.getElementById("modalSubtitle"),
@@ -94,6 +100,8 @@
         closeRatingModalBtn: document.getElementById("closeRatingModalBtn"),
         footerNote: document.getElementById("footerNote")
     };
+
+    let deferredInstallPrompt = null;
 
     function getOrCreateDeviceId() {
         try {
@@ -396,29 +404,44 @@
         els.ratingModalSubtitle.textContent = opts.subtitle || targetType;
         clearNode(els.ratingModalBody);
 
+        const activeSession = window.QR_PORTAL && typeof window.QR_PORTAL.getSession === "function"
+            ? window.QR_PORTAL.getSession()
+            : null;
+        const sessionUserId = activeSession && activeSession.user ? activeSession.user.id : null;
+        const sessionToken = activeSession ? activeSession.sessionToken : null;
+        const sessionDisplayName = activeSession && activeSession.user
+            ? String(activeSession.user.full_name || activeSession.user.business_name || "").trim()
+            : "";
+
         const summarySec = el("div", "modal-section");
         const summaryRow = el("div", "tag-row");
         const avgChip = buildRatingChip(opts.avg, opts.count);
         summaryRow.appendChild(avgChip);
-        summaryRow.appendChild(el("span", "chip neutral", "Device " + shortDeviceId(deviceId)));
+        summaryRow.appendChild(el(
+            "span",
+            activeSession ? "chip" : "chip neutral",
+            activeSession
+                ? "Verified • " + window.QR_PORTAL.roleLabel(activeSession.user.role)
+                : "Device " + shortDeviceId(deviceId)
+        ));
         summarySec.appendChild(summaryRow);
         els.ratingModalBody.appendChild(summarySec);
 
         const formSec = el("div", "modal-section rating-form");
         if (!isConfigured()) {
-            formSec.appendChild(el("div", "rating-feedback error", "Connect Supabase in website/config.js (and run supabase/schema.sql) to submit and view live ratings."));
+            formSec.appendChild(el("div", "rating-feedback error", "Connect Supabase in Vercel env vars (or website/config.js) and run supabase/schema.sql to submit and view live ratings."));
         }
 
         const existingNotice = el("div", "device-hint");
         formSec.appendChild(existingNotice);
 
         const nameField = el("div", "field");
-        nameField.appendChild(el("label", "", "Your Name (Required — linked to this device)"));
+        nameField.appendChild(el("label", "", activeSession ? "Display Name (Signed-in Account)" : "Your Name (Required — linked to this device)"));
         const nameInput = el("input");
         nameInput.type = "text";
         nameInput.maxLength = 80;
         nameInput.placeholder = "Enter your name (e.g. Tunde A.)";
-        nameInput.value = (localExisting && localExisting.raterName) || data.raterName || getSavedRaterName();
+        nameInput.value = sessionDisplayName || (localExisting && localExisting.raterName) || data.raterName || getSavedRaterName();
         nameField.appendChild(nameInput);
         formSec.appendChild(nameField);
 
@@ -481,7 +504,7 @@
 
             if (isAccountLocked) {
                 existingNotice.className = "rating-feedback error";
-                existingNotice.textContent = "This browser already rated this item with a signed-in account. Sign in on the Quote Ridge app to update your single rating.";
+                existingNotice.textContent = "This browser already rated this item with a signed-in account. Tap Sign In to update your single rating.";
                 submitBtn.disabled = true;
                 submitBtn.textContent = "Sign In Required to Update";
             } else if (hasExistingRating && existingStars > 0) {
@@ -518,8 +541,8 @@
                     p_device_id: deviceId,
                     p_target_type: targetType,
                     p_target_id: targetId,
-                    p_user_id: null,
-                    p_session_token: null
+                    p_user_id: sessionUserId,
+                    p_session_token: sessionToken
                 });
                 const row = Array.isArray(rows) ? rows[0] : null;
                 if (row) {
@@ -598,8 +621,8 @@
                     p_target_id: targetId,
                     p_rating: selectedStars,
                     p_comment: cleanComment,
-                    p_user_id: null,
-                    p_session_token: null,
+                    p_user_id: sessionUserId,
+                    p_session_token: sessionToken,
                     p_target_label: targetLabel
                 });
                 const row = Array.isArray(res) ? res[0] : res;
@@ -626,7 +649,9 @@
                 feedback.className = "rating-feedback success";
                 feedback.textContent = wasUpdated
                     ? "Updated your single rating for " + (targetLabel || "this listing") + " (" + selectedStars + "★)."
-                    : "Thank you, " + cleanName + "! Your rating was saved to this device ID.";
+                    : (activeSession
+                        ? "Thank you, " + cleanName + "! Your verified rating was saved."
+                        : "Thank you, " + cleanName + "! Your rating was saved to this device ID.");
                 feedback.hidden = false;
                 applySingleRatingState(selectedStars, false);
                 await refreshReviews();
@@ -1297,6 +1322,8 @@
             case "market-markets":
                 navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
                 break;
+            case "login":
+            case "portal":
             case "market-states":
             default:
                 navigate({ view: "home", stateName: "", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
@@ -1327,7 +1354,8 @@
         const params = new URLSearchParams(window.location.search);
         const validViews = new Set([
             "home", "service-verticals", "service-providers", "provider-detail",
-            "market-states", "market-markets", "market-categories", "market-shops", "shop-inventory"
+            "market-states", "market-markets", "market-categories", "market-shops", "shop-inventory",
+            "login", "portal"
         ]);
         const v = params.get("view") || "home";
         route.view = validViews.has(v) ? v : "home";
@@ -1376,33 +1404,40 @@
             }
             crumbs.push({ label: pro ? (pro.business_name || pro.full_name) : "Provider Details" });
         } else if (route.view === "market-states") {
-            stepLabel = "Market Place • Step 1 of 5";
-            crumbs.push({ label: "Market Place" });
+            stepLabel = "Materials Place • Step 1 of 5";
+            crumbs.push({ label: "Materials Place" });
         } else if (route.view === "market-markets") {
-            stepLabel = "Market Place • Step 2 of 5";
-            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
+            stepLabel = "Materials Place • Step 2 of 5";
+            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
             crumbs.push({ label: route.stateName || "State" });
         } else if (route.view === "market-categories") {
-            stepLabel = "Market Place • Step 3 of 5";
-            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
+            stepLabel = "Materials Place • Step 3 of 5";
+            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
             crumbs.push({ label: route.stateName || "State", action: () => navigate({ view: "market-markets", category: CAT_ALL }) });
             crumbs.push({ label: marketDisplayLabel(route.market) });
         } else if (route.view === "market-shops") {
-            stepLabel = "Market Place • Step 4 of 5";
-            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
+            stepLabel = "Materials Place • Step 4 of 5";
+            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
             crumbs.push({ label: route.stateName || "State", action: () => navigate({ view: "market-markets", category: CAT_ALL }) });
             crumbs.push({ label: marketDisplayLabel(route.market), action: () => navigate({ view: "market-categories" }) });
             crumbs.push({ label: categoryDisplayLabel(route.category) });
         } else if (route.view === "shop-inventory") {
-            stepLabel = "Market Place • Step 5 of 5";
+            stepLabel = "Materials Place • Step 5 of 5";
             const seller = data.sellers.find((s) => String(s.id) === String(route.sellerId));
-            crumbs.push({ label: "Market Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }) });
+            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }) });
             if (route.stateName) {
                 crumbs.push({ label: route.stateName, action: () => navigate({ view: "market-markets", category: CAT_ALL, sellerId: "" }) });
                 crumbs.push({ label: marketDisplayLabel(route.market), action: () => navigate({ view: "market-categories", sellerId: "" }) });
                 crumbs.push({ label: categoryDisplayLabel(route.category), action: () => navigate({ view: "market-shops", sellerId: "" }) });
             }
             crumbs.push({ label: seller ? (seller.business_name || seller.full_name) : "Shop Inventory" });
+        } else if (route.view === "login") {
+            stepLabel = "Account Sign In";
+            crumbs.push({ label: "Sign In" });
+        } else if (route.view === "portal") {
+            const s = window.QR_PORTAL && window.QR_PORTAL.getSession();
+            stepLabel = s ? window.QR_PORTAL.roleLabel(s.user.role) + " Portal" : "Account Sign In";
+            crumbs.push({ label: s ? window.QR_PORTAL.roleShortLabel(s.user.role) + " Portal" : "Sign In" });
         }
 
         els.stepBadge.textContent = stepLabel;
@@ -1428,13 +1463,13 @@
     }
 
     // ------------------------------------------------------------------
-    // VIEW: HOME (Two Entry Cards — Service Place & Market Place)
+    // VIEW: HOME (Compact 3-Card Market Place Hub — Fits 1 Mobile Screen)
     // ------------------------------------------------------------------
     function renderHome() {
         const intro = el("div", "landing-intro");
-        intro.appendChild(el("span", "landing-eyebrow", "Nigeria Construction & Materials Directory"));
-        intro.appendChild(el("h1", "landing-title", "Where would you like to go?"));
-        intro.appendChild(el("p", "landing-desc", "Pick Service Place to hire Artisans and Site Engineers by trade, or Market Place to locate shops and check live building material prices step by step."));
+        intro.appendChild(el("span", "landing-eyebrow", "Quote Ridge Market Place"));
+        intro.appendChild(el("h1", "landing-title", "Choose where to start"));
+        intro.appendChild(el("p", "landing-desc", "Service Place for trades, Materials Place for building shops & prices, or sign in to manage your account."));
         els.viewRoot.appendChild(intro);
 
         const grid = el("div", "portal-grid");
@@ -1444,46 +1479,77 @@
         ).length;
         const activeStateSet = new Set(data.sellers.map((s) => norm(s.state)).filter(Boolean));
         const totalListedProducts = data.sellers.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
+        const session = window.QR_PORTAL && typeof window.QR_PORTAL.getSession === "function"
+            ? window.QR_PORTAL.getSession()
+            : null;
 
-        // Card 1: Service Place
+        // Card 1: Service Place (under Market Place)
         const serviceCard = el("article", "portal-card service");
         serviceCard.appendChild(el("div", "portal-icon", "SP"));
-        serviceCard.appendChild(el("h2", "", "Service Place"));
-        serviceCard.appendChild(el("p", "", "Find skilled Artisans and Site Engineers organized by trade vertical. Pick a vertical card to see every provider, then tap any provider for full contact & location details."));
-        const sSteps = el("div", "portal-steps");
-        ["1. Vertical Card", "2. Providers", "3. Full Details"].forEach((lbl) => sSteps.appendChild(el("span", "chip", lbl)));
-        serviceCard.appendChild(sSteps);
+        const sBody = el("div", "portal-card-body");
+        sBody.appendChild(el("h2", "", "Service Place"));
+        sBody.appendChild(el("p", "", "Artisans & Site Engineers by trade vertical, phone & map pin."));
         const sMeta = el("div", "portal-meta");
         sMeta.appendChild(
-            el("span", "chip neutral", isConfigured()
-                ? data.pros.length + " provider" + (data.pros.length === 1 ? "" : "s") + " • " + activeVerticalCount + " active vertical" + (activeVerticalCount === 1 ? "" : "s")
+            el("span", "chip", isConfigured()
+                ? data.pros.length + " pros • " + activeVerticalCount + " active trades"
                 : ref.TRADE_VERTICALS.length + " trade verticals")
         );
-        sMeta.appendChild(el("span", "portal-cta", "Explore Service Place →"));
-        serviceCard.appendChild(sMeta);
+        sBody.appendChild(sMeta);
+        serviceCard.appendChild(sBody);
+        serviceCard.appendChild(el("span", "portal-arrow-badge", "→"));
         makeInteractive(serviceCard, () => navigate({ view: "service-verticals", vertical: "", providerId: "" }), "Open Service Place");
         grid.appendChild(serviceCard);
 
-        // Card 2: Market Place
+        // Card 2: Materials Place (under Market Place)
         const marketCard = el("article", "portal-card market");
         marketCard.appendChild(el("div", "portal-icon", "MP"));
-        marketCard.appendChild(el("h2", "", "Market Place"));
-        marketCard.appendChild(el("p", "", "Browse building material sellers across Nigeria. Choose your State, filter by LGA and Market or Plaza, select a category, open a shop card, and view its full inventory & negotiable prices."));
-        const mSteps = el("div", "portal-steps");
-        ["1. State", "2. LGA & Market", "3. Category", "4. Shops", "5. Inventory"].forEach((lbl) => mSteps.appendChild(el("span", "chip brass", lbl)));
-        marketCard.appendChild(mSteps);
+        const mBody = el("div", "portal-card-body");
+        mBody.appendChild(el("h2", "", "Materials Place"));
+        mBody.appendChild(el("p", "", "Building material shops by State, LGA, Market & live prices."));
         const mMeta = el("div", "portal-meta");
         mMeta.appendChild(
-            el("span", "chip neutral", isConfigured()
-                ? data.sellers.length + " shop" + (data.sellers.length === 1 ? "" : "s") + " • " + totalListedProducts + " items • " + activeStateSet.size + " state" + (activeStateSet.size === 1 ? "" : "s")
+            el("span", "chip brass", isConfigured()
+                ? data.sellers.length + " shops • " + totalListedProducts + " items • " + activeStateSet.size + " states"
                 : allNigeriaStates().length + " States & FCT")
         );
-        mMeta.appendChild(el("span", "portal-cta", "Explore Market Place →"));
-        marketCard.appendChild(mMeta);
-        makeInteractive(marketCard, () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }), "Open Market Place");
+        mBody.appendChild(mMeta);
+        marketCard.appendChild(mBody);
+        marketCard.appendChild(el("span", "portal-arrow-badge", "→"));
+        makeInteractive(marketCard, () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }), "Open Materials Place");
         grid.appendChild(marketCard);
 
+        // Card 3: Account Sign In / Role Portal
+        const accountCard = el("article", "portal-card account");
+        accountCard.appendChild(el("div", "portal-icon", session ? "✓" : "IN"));
+        const aBody = el("div", "portal-card-body");
+        aBody.appendChild(el("h2", "", session ? window.QR_PORTAL.roleLabel(session.user.role) + " Portal" : "Account Sign In"));
+        aBody.appendChild(el("p", "", session
+            ? "Signed in as " + (session.user.business_name || session.user.full_name || session.user.email)
+            : "Admin, Sellers, Artisans & Engineers log in to manage listings."));
+        const aMeta = el("div", "portal-meta");
+        aMeta.appendChild(el("span", "chip neutral", session ? "Open Dashboard" : "Admin • Seller • Pro"));
+        aBody.appendChild(aMeta);
+        accountCard.appendChild(aBody);
+        accountCard.appendChild(el("span", "portal-arrow-badge", "→"));
+        makeInteractive(accountCard, () => navigate({ view: session ? "portal" : "login" }), session ? "Open Account Dashboard" : "Open Sign In Page");
+        grid.appendChild(accountCard);
+
         els.viewRoot.appendChild(grid);
+
+        const quickStrip = el("div", "landing-quick-strip");
+        const statusText = session
+            ? "Signed in as " + (session.user.full_name || session.user.business_name || "Member")
+            : (data.raterName ? "Guest Rating Name: " + data.raterName : "Rate providers & shops with no account.");
+        quickStrip.appendChild(el("span", "", statusText));
+        const quickBtn = el("button", "btn btn-sm", session ? "Manage" : "Set Name");
+        quickBtn.type = "button";
+        quickBtn.addEventListener("click", () => {
+            if (session) navigate({ view: "portal" });
+            else openRatingProfileModal();
+        });
+        quickStrip.appendChild(quickBtn);
+        els.viewRoot.appendChild(quickStrip);
     }
 
     // ------------------------------------------------------------------
@@ -1978,8 +2044,8 @@
     function renderMarketStates() {
         els.viewRoot.appendChild(
             viewHeader(
-                "Market Place — Select a State",
-                "Choose a Nigerian state (or FCT) to filter its LGAs, browse Markets & Plazas, pick product categories, and explore sellers."
+                "Materials Place — Select a State",
+                "Choose a Nigerian state (or FCT) to filter LGAs, Markets & Plazas, product categories, and seller shops."
             )
         );
 
@@ -2056,7 +2122,7 @@
                 makeInteractive(card, () => {
                     filters.marketSearch = "";
                     navigate({ view: "market-markets", stateName: st.name, lga: "", market: MARKET_ALL, category: CAT_ALL });
-                }, "Browse Market Place in " + st.name);
+                }, "Browse Materials Place in " + st.name);
                 grid.appendChild(card);
             });
         }
@@ -2900,12 +2966,107 @@
         els.detailModal.hidden = true;
     }
 
+    function openSimpleModal(title, subtitle, builderFn) {
+        els.modalTitle.textContent = String(title || "");
+        els.modalSubtitle.textContent = String(subtitle || "");
+        clearNode(els.modalBody);
+        if (typeof builderFn === "function") builderFn(els.modalBody, closeModal);
+        els.detailModal.hidden = false;
+    }
+
+    function updateAuthUi(session) {
+        const s = session !== undefined
+            ? session
+            : (window.QR_PORTAL && typeof window.QR_PORTAL.getSession === "function" ? window.QR_PORTAL.getSession() : null);
+        const signedIn = Boolean(s && s.user);
+        const label = signedIn ? window.QR_PORTAL.roleShortLabel(s.user.role) : "Sign In";
+        if (els.accountNavLabel) els.accountNavLabel.textContent = label;
+        if (els.accountNavBtn) {
+            els.accountNavBtn.classList.toggle("signed-in", signedIn);
+        }
+        if (els.mbnAccountLabel) els.mbnAccountLabel.textContent = label;
+    }
+
+    function updateMobileBottomNav() {
+        if (!els.mobileBottomNav) return;
+        let activeTab = "home";
+        if (route.view.startsWith("service-") || route.view === "provider-detail") {
+            activeTab = "service";
+        } else if (route.view.startsWith("market-") || route.view === "shop-inventory") {
+            activeTab = "materials";
+        } else if (route.view === "login" || route.view === "portal") {
+            activeTab = "account";
+        }
+        els.mobileBottomNav.querySelectorAll(".mbn-item").forEach((btn) => {
+            btn.classList.toggle("active", btn.getAttribute("data-nav") === activeTab);
+        });
+    }
+
+    function getPortalContext() {
+        return {
+            isConfigured,
+            callRpc,
+            getDeviceId: () => data.deviceId || getOrCreateDeviceId(),
+            navigate,
+            render,
+            refreshDirectory: loadAllProviders,
+            openSimpleModal,
+            onAuthChanged: (session) => {
+                updateAuthUi(session);
+            }
+        };
+    }
+
+    function updateOfflineBanner() {
+        if (!els.offlineBanner) return;
+        els.offlineBanner.hidden = navigator.onLine !== false;
+    }
+
+    function setupPwa() {
+        window.addEventListener("beforeinstallprompt", (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            if (els.installAppBtn) els.installAppBtn.hidden = false;
+        });
+        window.addEventListener("appinstalled", () => {
+            deferredInstallPrompt = null;
+            if (els.installAppBtn) els.installAppBtn.hidden = true;
+        });
+        if (els.installAppBtn) {
+            els.installAppBtn.addEventListener("click", async () => {
+                if (!deferredInstallPrompt) return;
+                deferredInstallPrompt.prompt();
+                try {
+                    await deferredInstallPrompt.userChoice;
+                } catch (_e) {
+                    // ignore
+                }
+                deferredInstallPrompt = null;
+                els.installAppBtn.hidden = true;
+            });
+        }
+        window.addEventListener("online", updateOfflineBanner);
+        window.addEventListener("offline", updateOfflineBanner);
+        updateOfflineBanner();
+
+        if ("serviceWorker" in navigator) {
+            const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+            if (window.location.protocol === "https:" || isLocal) {
+                navigator.serviceWorker.register("./sw.js").catch(() => {
+                    // ignore SW registration failure in restricted environments
+                });
+            }
+        }
+    }
+
     function render() {
         destroyActiveMaps();
         renderNavChrome();
+        updateAuthUi();
+        updateMobileBottomNav();
         clearNode(els.viewRoot);
 
-        if (data.loading && route.view !== "home" && route.view !== "service-verticals" && route.view !== "market-states") {
+        if (data.loading && route.view !== "home" && route.view !== "service-verticals" && route.view !== "market-states" && route.view !== "login" && route.view !== "portal") {
             els.viewRoot.appendChild(el("div", "loading-card", "Loading directory listings…"));
             return;
         }
@@ -2919,6 +3080,14 @@
             case "market-categories": renderMarketCategories(); break;
             case "market-shops": renderMarketShops(); break;
             case "shop-inventory": renderShopInventory(); break;
+            case "login":
+                if (window.QR_PORTAL) window.QR_PORTAL.renderLoginView(els.viewRoot, getPortalContext());
+                else renderHome();
+                break;
+            case "portal":
+                if (window.QR_PORTAL) window.QR_PORTAL.renderDashboardView(els.viewRoot, getPortalContext());
+                else renderHome();
+                break;
             case "home":
             default: renderHome(); break;
         }
@@ -2930,6 +3099,29 @@
         });
         if (els.ratingProfileBtn) {
             els.ratingProfileBtn.addEventListener("click", openRatingProfileModal);
+        }
+        if (els.accountNavBtn) {
+            els.accountNavBtn.addEventListener("click", () => {
+                const signedIn = window.QR_PORTAL && window.QR_PORTAL.isLoggedIn();
+                navigate({ view: signedIn ? "portal" : "login" });
+            });
+        }
+        if (els.mobileBottomNav) {
+            els.mobileBottomNav.querySelectorAll(".mbn-item").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const target = btn.getAttribute("data-nav");
+                    if (target === "home") {
+                        navigate({ view: "home", vertical: "", providerId: "", stateName: "", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
+                    } else if (target === "service") {
+                        navigate({ view: "service-verticals", vertical: "", providerId: "" });
+                    } else if (target === "materials") {
+                        navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
+                    } else if (target === "account") {
+                        const signedIn = window.QR_PORTAL && window.QR_PORTAL.isLoggedIn();
+                        navigate({ view: signedIn ? "portal" : "login" });
+                    }
+                });
+            });
         }
         els.backBtn.addEventListener("click", goBack);
         els.refreshBtn.addEventListener("click", async () => {
@@ -2974,8 +3166,10 @@
         data.deviceId = getOrCreateDeviceId();
         data.raterName = getSavedRaterName();
         updateRatingProfilePill();
+        updateAuthUi();
         readUrlState();
         wireEvents();
+        setupPwa();
         render();
         syncDeviceRaterProfile();
         loadAllProviders().then(() => {

@@ -1,47 +1,61 @@
 <!-- AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification. -->
-# Quote Ridge Public Directory Website
+# Quote Ridge Market Place — Web App & PWA
 
-A zero-build static web directory styled like the Quote Ridge Android app with guided card-by-card navigation, breadcrumbs, and a persistent **Back** button.
+A mobile-first, installable Progressive Web App (PWA) wired to Supabase RPCs with automatic **Vercel environment-variable builds**, compact cards sized so 2–3 cards fit on a mobile screen without scrolling, and a built-in **Sign In & Role Portal** for **Admin**, **Sellers**, **Artisans**, and **Site Engineers**.
+
+## Landing Screen (Market Place Hub)
+Three compact horizontal cards on mobile (3-column grid on desktop) all fit cleanly on one screen under **Quote Ridge Market Place**:
+1. **Service Place** — Artisans & Site Engineers by trade vertical (25 trades), phone, and map pin.
+2. **Materials Place** — Building material shops filtered State → LGA → Market/Plaza → Category → Inventory & negotiable prices.
+3. **Account Sign In / My Portal** — Sign in as Admin (Owner), Seller / Shop, Artisan, or Site Engineer.
+
+A compact mobile bottom navigation bar (`Market`, `Services`, `Materials`, `Sign In` / role) and persistent sticky branded header (`+ Install`, `★ Rate Name`, `Sign In`) make navigation effortless.
 
 ## Navigation Flows
 
-### Landing Page
-Two entry cards greet every visitor:
-1. **Service Place** — Artisans & Site Engineers
-2. **Market Place** — Building Material Shops & Live Inventory
-
 ### Service Place (3 Steps)
 1. **Vertical Cards** — One card per trade vertical (25 verticals) showing Artisan & Site Engineer counts.
-2. **Service Providers** — Clicking a vertical shows all providers in that trade, with role/state/LGA/area/search filters, toggleable **Map View (OpenStreetMap + Leaflet)** showing pinned providers, GPS chips, and quick `Call` / `WhatsApp` / `Email` buttons.
-3. **Full Provider Details** — Clicking any provider card opens a dedicated full-detail page with all contact numbers, email, full location, address, GPS coordinates, embedded free-tier OpenStreetMap pin card with `Open in OpenStreetMap` & `Directions` links, clickable trade verticals, and last updated date.
+2. **Service Providers** — Filtered by role, state, LGA, area, and search, with toggleable **OpenStreetMap + Leaflet** map view and quick `Call` / `WhatsApp` / `Email` actions.
+3. **Full Provider Details** — Contact details, address, GPS coordinates, embedded free-tier OpenStreetMap pin card, directions link, ratings/reviews panel, and clickable trade verticals.
 
-### Market Place (5 Steps)
-1. **Select State Cards** — All 36 Nigerian states + FCT Abuja with live shop, market, and product counts.
-2. **LGA Dropdown & Market / Plaza Cards** — Filter LGAs via dropdown, pick any Market/Plaza card, choose **General / Unspecified Area** (if any shops lack a market name), or tap **View All Markets & Shops**.
-3. **Category / Vertical Cards** — Pick a specific product category card or tap **View All Categories**.
-4. **Seller Shop Cards** — Displays business/shop name, alphanumeric shop number, owner, sales attendant, phones, email, address, location, GPS coordinates, toggleable **Map View (OpenStreetMap + Leaflet)** for pinned shops, categories, stock summary, and quick contact actions.
-5. **Full Shop Inventory** — Clicking any shop card opens its full inventory with hero shop header, embedded OpenStreetMap pin card (`Open in OpenStreetMap` & `Directions`), KPI counters (`Total`, `In Stock`, `Out of Stock`, `Negotiable`), search/category/stock/negotiable filters, product pricing, MOQ, SKU, brand/spec, and product inquiry modal with GPS links & prefilled WhatsApp message.
+### Materials Place (5 Steps)
+1. **Select State Cards** — All 36 Nigerian states + FCT Abuja with live shop, market, and item counts.
+2. **LGA Dropdown & Market / Plaza Cards** — Filter LGAs via dropdown, pick any Market/Plaza card, or view all markets & shops.
+3. **Category / Vertical Cards** — Pick a specific product category card or view all categories.
+4. **Seller Shop Cards** — Business/shop name, alphanumeric shop number, owner, sales attendant, phones, email, address, GPS coordinates, map view toggle, categories, stock summary, and quick contact actions.
+5. **Full Shop Inventory** — Hero shop header, embedded OpenStreetMap pin card, KPI counters (`Total`, `In Stock`, `Out of Stock`, `Negotiable`), search/category/stock/negotiable filters, **Best (Highest Rated + Cheapest)** default ranking, product ratings, and inquiry modal.
 
-## Guest Device-ID Ratings & BEST Sorting (No Account Needed)
-- Visitors without an account can rate **Service Providers** (Artisans & Site Engineers), **Seller Shops**, and **Individual Materials**.
-- A persistent browser Device ID (`qr_device_id`) and required display name (`qr_rater_name`) are stored locally and linked on the server via `device_rater_profiles` / `directory_ratings` so guests can update their rating per item without spamming duplicates.
-- Use the **Set Rating Name** button in the header anytime to view your short Device ID and manage your display name.
-- Shop inventory defaults to **Best (Highest Rated + Cheapest)** ranking (`p_sort_by = 'BEST'`) with options for **Cheapest First**, **Highest Rated**, and **Newest**.
+### Account Sign In & Role Dashboards (`portal.js`)
+- **Admin (Owner)** — View/filter accounts, create new users, update subscriptions & plan status, reset passwords, revoke user devices, and update owner payment/pricing settings.
+- **Seller / Shop** — Manage live shop inventory (`list_my_seller_products`, `upsert_my_seller_product`, `delete_my_seller_product`), edit shop profile + GPS pin, and change password.
+- **Artisan & Site Engineer** — View subscription/plan status KPIs, jump into Service Place or Materials Place, edit profile + GPS pin, and change password.
 
-## Free-Tier Maps (Zero API Key)
-- Uses **Leaflet 1.9.4** + **OpenStreetMap** raster tiles (`© OpenStreetMap contributors`) — no paid key, no billing setup, and no secrets in `config.js`.
-- If a device is offline or the Leaflet CDN is unreachable, maps degrade gracefully to direct `Open in OpenStreetMap` and Google Maps `Directions` links.
+## Ratings (Guest Device-ID & Verified Accounts)
+- Visitors without an account can rate Service Providers, Seller Shops, and Materials using their persistent browser Device ID (`qr_device_id`) and required display name (`qr_rater_name`).
+- Signed-in users automatically rate as **Verified** accounts (`p_user_id` + `p_session_token`), strictly enforcing **1 rating per user and 1 rating per device** (`get_my_directory_rating` + `submit_directory_rating`).
 
-## Setup
-1. Run `../supabase/schema.sql` in your Supabase SQL Editor to install/update the `artisan_accounts` columns (including `latitude`, `longitude`, `location_updated_at`), `seller_products`, `device_rater_profiles`, `directory_ratings`, and directory RPCs:
-   - `public_directory_providers` (returns coordinates + `avg_rating`, `rating_count`)
-   - `public_directory_products` (returns shop coordinates + product/seller ratings + optional `p_seller_user_id` and `p_sort_by`; website falls back cleanly to 8-param and 7-param deployments)
-   - `public_directory_locations`
-   - `get_device_rater_profile`, `submit_directory_rating`, `list_directory_ratings`
-2. Open `config.js` and fill in your Supabase **Project URL** and public **`anon` key** (never put your `service_role` key here).
-3. Serve the `website/` folder with any static host (Netlify, Vercel, GitHub Pages, Cloudflare Pages, or `python3 -m http.server 8080`).
+## Progressive Web App (PWA)
+- Branded icons in `website/icons/` (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`).
+- `manifest.webmanifest` + `sw.js` caches the app shell for fast loads and offline access while **never caching** `config.js`, `/rest/v1/`, or external map tiles.
+- Native **+ Install** prompt button appears automatically in the header on supported browsers.
+
+## Vercel Deployment (Environment Variables)
+`website/vercel.json` and `website/package.json` run `node build-config.mjs` automatically on every deploy to generate `website/config.js` safely from Vercel Environment Variables:
+
+| Variable (any one supported prefix) | Purpose |
+|---|---|
+| `SUPABASE_URL` (or `NEXT_PUBLIC_SUPABASE_URL` / `VITE_SUPABASE_URL` / `PUBLIC_SUPABASE_URL`) | Your Supabase Project URL |
+| `SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `VITE_SUPABASE_ANON_KEY` / `PUBLIC_SUPABASE_ANON_KEY`) | Your Supabase public **`anon`** key (never `service_role`) |
+
+1. Set the Vercel Project **Root Directory** to `website`.
+2. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Vercel → **Settings → Environment Variables**.
+3. Push to GitHub — Vercel runs `npm run build` (`node build-config.mjs`) and deploys automatically.
+4. Ensure `../supabase/schema.sql` has been executed in your Supabase SQL Editor.
+
+For local testing without Vercel, you may fill in `website/config.js` locally (do not commit real keys) and run `python3 -m http.server 8080` inside `website/`.
 
 ## Security Notes
-- Directory listing RPCs are strictly read-only (`SECURITY DEFINER`), return only **active, non-expired** subscribers (`is_active = true and subscription_end > now()`), and never expose passwords, session tokens, admin notes, or subscription fees.
-- Rating tables have RLS enabled with no direct anonymous table access — all reads/writes pass through validated `SECURITY DEFINER` RPCs enforcing unique `(rater_device_id, target_type, target_id)` per visitor.
-- `app.js` renders all server data, reviews, and Leaflet popups via safe DOM APIs (`createElement` / `textContent`) with zero `innerHTML` string interpolation.
+- Never put your Supabase `service_role` key in Vercel client env vars or `config.js`.
+- `build-config.mjs` serializes values via `JSON.stringify` and skips overwriting a populated local `config.js` when env vars are unset.
+- `app.js` and `portal.js` render all server data, reviews, and popups via safe DOM APIs (`createElement` / `textContent`) with zero `innerHTML` string interpolation.
+- `vercel.json` disables caching on `/sw.js` and `/config.js` so deploys update immediately.

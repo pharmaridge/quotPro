@@ -3,9 +3,17 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Quote Ridge Directory — Service Place &amp; Market Place</title>
-    <meta name="description" content="Explore Service Place (Artisans & Site Engineers by trade vertical) and Market Place (Building Material Shops & live inventory by State, LGA, Market/Plaza, and category)." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Quote Ridge Market Place — Service Place &amp; Materials Place</title>
+    <meta name="description" content="Quote Ridge Market Place: Find verified Artisans & Site Engineers in Service Place, browse Materials Place shops & prices, rate providers, and sign in as Admin, Seller, Artisan, or Engineer." />
+    <meta name="theme-color" content="#0b3b2c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Quote Ridge" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link rel="stylesheet" href="styles.css" />
 </head>
@@ -13,30 +21,40 @@
     <header class="site-header">
         <div class="container header-inner">
             <div class="brand-row">
-                <button id="brandHomeBtn" type="button" class="brand-mark brand-home-btn" aria-label="Return to Quote Ridge Directory Home">
-                    <span class="brand-badge" aria-hidden="true">QR</span>
+                <button id="brandHomeBtn" type="button" class="brand-mark brand-home-btn" aria-label="Return to Quote Ridge Market Place Home">
+                    <img src="icons/icon-192.png" alt="Quote Ridge Logo" class="brand-logo-img" width="38" height="38" />
                     <span class="brand-text">
-                        <span class="brand-title">Quote Ridge Directory</span>
-                        <span class="brand-subtitle">Service Place • Market Place</span>
+                        <span class="brand-title">Quote Ridge</span>
+                        <span class="brand-subtitle">Market Place</span>
                     </span>
                 </button>
                 <div class="header-right">
-                    <button id="ratingProfileBtn" type="button" class="rating-profile-btn" aria-label="Manage Guest Rating Name and Device ID">
-                        ★ <span id="ratingProfileLabel">Set Rating Name</span>
+                    <button id="installAppBtn" type="button" class="header-chip-btn install-btn" hidden aria-label="Install Quote Ridge App">
+                        + Install
                     </button>
-                    <span id="connectionPill" class="conn-pill">Connecting…</span>
+                    <button id="ratingProfileBtn" type="button" class="header-chip-btn rating-profile-btn" aria-label="Manage Guest Rating Name and Device ID">
+                        ★ <span id="ratingProfileLabel">Rate Name</span>
+                    </button>
+                    <button id="accountNavBtn" type="button" class="header-chip-btn account-btn" aria-label="Sign in or open account portal">
+                        <span id="accountNavLabel">Sign In</span>
+                    </button>
+                    <span id="connectionPill" class="conn-pill" title="Directory Connection Status">Live</span>
                 </div>
             </div>
         </div>
     </header>
 
     <main class="container main-content">
-        <div id="setupBanner" class="notice-banner" hidden>
-            <strong>Directory connection not configured yet.</strong>
-            You can preview the full Service Place &amp; Market Place navigation cards now. To load live listings and submit ratings, run <code>supabase/schema.sql</code> in your Supabase SQL Editor and add your Project URL and public <code>anon</code> key to <code>website/config.js</code>.
+        <div id="setupBanner" class="notice-banner compact-banner" hidden>
+            <strong>Supabase not connected.</strong>
+            Set <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> in Vercel Environment Variables and redeploy (or fill <code>config.js</code> locally).
         </div>
 
-        <div id="errorBanner" class="notice-banner error" hidden></div>
+        <div id="offlineBanner" class="notice-banner compact-banner" hidden>
+            <strong>You’re offline.</strong> Cached pages are available. Reconnect for live listings, logins, and ratings.
+        </div>
+
+        <div id="errorBanner" class="notice-banner error compact-banner" hidden></div>
 
         <nav id="navBar" class="nav-bar" aria-label="Directory navigation" hidden>
             <div class="nav-bar-top">
@@ -44,8 +62,8 @@
                     ← Back
                 </button>
                 <span id="stepBadge" class="step-pill"></span>
-                <button id="refreshBtn" type="button" class="btn btn-ghost nav-refresh" aria-label="Refresh directory">
-                    ↻ Refresh
+                <button id="refreshBtn" type="button" class="btn btn-ghost nav-refresh" aria-label="Refresh">
+                    ↻
                 </button>
             </div>
             <ol id="breadcrumbList" class="breadcrumbs" aria-label="Breadcrumb"></ol>
@@ -53,6 +71,25 @@
 
         <section id="viewRoot" class="view-root" aria-live="polite"></section>
     </main>
+
+    <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Quick navigation">
+        <button type="button" class="mbn-item" data-nav="home" aria-label="Market Place Home">
+            <span class="mbn-dot" aria-hidden="true">⌂</span>
+            <span class="mbn-label">Market</span>
+        </button>
+        <button type="button" class="mbn-item" data-nav="service" aria-label="Service Place">
+            <span class="mbn-dot" aria-hidden="true">⚒</span>
+            <span class="mbn-label">Services</span>
+        </button>
+        <button type="button" class="mbn-item" data-nav="materials" aria-label="Materials Place">
+            <span class="mbn-dot" aria-hidden="true">▤</span>
+            <span class="mbn-label">Materials</span>
+        </button>
+        <button type="button" class="mbn-item" data-nav="account" aria-label="Account or Sign In">
+            <span class="mbn-dot" aria-hidden="true">◉</span>
+            <span id="mbnAccountLabel" class="mbn-label">Sign In</span>
+        </button>
+    </nav>
 
     <div id="detailModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
         <div class="modal-card">
@@ -82,13 +119,14 @@
 
     <footer class="site-footer">
         <div class="container">
-            <span id="footerNote">Powered by Quote Ridge</span> • Active subscribed listings synced from Quote Ridge mobile app.
+            <span id="footerNote">Powered by Quote Ridge</span> • Active listings synced live with the Quote Ridge app.
         </div>
     </footer>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="config.js"></script>
     <script src="locations.js"></script>
+    <script src="portal.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
