@@ -887,13 +887,48 @@
         return "far";
     }
 
+    const icons = window.QR_ICONS || null;
+
+    function makeIcon(name, size, extraClass) {
+        return icons ? icons.create(name, size, extraClass) : null;
+    }
+
+    function makeIllus(kind, size) {
+        return icons ? icons.illustration(kind, size) : null;
+    }
+
+    function setButtonIconLabel(btn, iconName, label, size) {
+        clearNode(btn);
+        btn.classList.add("btn-with-icon");
+        const ic = makeIcon(iconName, size || 15);
+        if (ic) btn.appendChild(ic);
+        btn.appendChild(el("span", "", label));
+        return btn;
+    }
+
+    function buildEmptyState(kind, title, subtitle) {
+        const empty = el("div", "empty-state");
+        const illus = makeIllus(kind, 56);
+        if (illus) {
+            const wrap = el("div", "empty-illus");
+            wrap.appendChild(illus);
+            empty.appendChild(wrap);
+        }
+        empty.appendChild(el("h3", "", title));
+        empty.appendChild(el("p", "", subtitle));
+        return empty;
+    }
+
     function buildDistanceChip(row, options) {
         const km = distanceToItemKm(row);
         if (km === null) return null;
         const opts = options || {};
         const cls = opts.onDark ? "dist-chip on-dark" : "dist-chip " + distanceTier(km);
-        const prefix = opts.prefix || "↗ ";
-        return el("span", cls, prefix + formatDistance(km));
+        const chip = el("span", cls);
+        const ic = makeIcon("directions", 13);
+        if (ic) chip.appendChild(ic);
+        chip.appendChild(document.createTextNode(formatDistance(km)));
+        return chip;
     }
 
     function requestUserLocation(onDone) {
@@ -994,9 +1029,14 @@
         const locBtn = el("button", "btn btn-location");
         locBtn.type = "button";
         locBtn.disabled = data.userLocationStatus === "loading";
-        locBtn.textContent = data.userLocationStatus === "loading"
-            ? "Locating…"
-            : (hasUserLocation() ? "Refresh GPS" : "Use My Location");
+        setButtonIconLabel(
+            locBtn,
+            "locate",
+            data.userLocationStatus === "loading"
+                ? "Locating…"
+                : (hasUserLocation() ? "Refresh GPS" : "Use My Location"),
+            15
+        );
         locBtn.addEventListener("click", () => {
             requestUserLocation(() => {
                 if (typeof opts.onChange === "function") opts.onChange();
@@ -1006,8 +1046,9 @@
 
         if (opts.sortKey) {
             const isNearest = filters[opts.sortKey] === "NEAREST" && hasUserLocation();
-            const sortBtn = el("button", isNearest ? "btn btn-primary" : "btn", isNearest ? "Sorted: Nearest ✓" : "Sort Nearest");
+            const sortBtn = el("button", isNearest ? "btn btn-primary" : "btn");
             sortBtn.type = "button";
+            setButtonIconLabel(sortBtn, isNearest ? "check" : "sort_near", isNearest ? "Sorted: Nearest" : "Sort Nearest", 15);
             sortBtn.addEventListener("click", () => {
                 if (!hasUserLocation()) {
                     requestUserLocation((ok) => {
@@ -1068,7 +1109,10 @@
         };
         const gmaps = gmapsDirectionsUrl(lat, lng);
         if (gmaps) {
-            const dirLink = stop(el("a", "btn btn-directions", "Get Directions"));
+            const dirLink = stop(el("a", "btn btn-directions btn-with-icon"));
+            const dIc = makeIcon("directions", 15);
+            if (dIc) dirLink.appendChild(dIc);
+            dirLink.appendChild(el("span", "", "Get Directions"));
             dirLink.href = gmaps;
             dirLink.target = "_blank";
             dirLink.rel = "noopener noreferrer";
@@ -1076,7 +1120,10 @@
         }
         const osm = osmUrl(lat, lng);
         if (osm) {
-            const osmLink = stop(el("a", "btn", "OpenStreetMap"));
+            const osmLink = stop(el("a", "btn btn-with-icon"));
+            const mIc = makeIcon("map_pin_line", 15);
+            if (mIc) osmLink.appendChild(mIc);
+            osmLink.appendChild(el("span", "", "OpenStreetMap"));
             osmLink.href = osm;
             osmLink.target = "_blank";
             osmLink.rel = "noopener noreferrer";
@@ -1110,7 +1157,10 @@
         }
         const dirHref = gmapsDirectionsUrl(item.latitude, item.longitude);
         if (dirHref) {
-            const dir = el("a", "btn btn-directions", "Get Directions");
+            const dir = el("a", "btn btn-directions btn-with-icon");
+            const dIc = makeIcon("directions", 14);
+            if (dIc) dir.appendChild(dIc);
+            dir.appendChild(el("span", "", "Get Directions"));
             dir.href = dirHref;
             dir.target = "_blank";
             dir.rel = "noopener noreferrer";
@@ -1272,9 +1322,14 @@
             const measureBtn = el("button", "btn btn-location");
             measureBtn.type = "button";
             measureBtn.disabled = data.userLocationStatus === "loading";
-            measureBtn.textContent = data.userLocationStatus === "loading"
-                ? "Locating…"
-                : (hasUserLocation() ? "Refresh Distance" : "Distance From Me");
+            setButtonIconLabel(
+                measureBtn,
+                "locate",
+                data.userLocationStatus === "loading"
+                    ? "Locating…"
+                    : (hasUserLocation() ? "Refresh Distance" : "Distance From Me"),
+                15
+            );
             measureBtn.addEventListener("click", () => {
                 requestUserLocation(() => {
                     destroyActiveMaps();
@@ -1360,13 +1415,19 @@
         const phone = extractFirstPhone(primaryPhone, extraPhones);
         const telHref = toTelHref(phone);
         if (telHref) {
-            const callLink = stop(el("a", "btn btn-primary", "Call"));
+            const callLink = stop(el("a", "btn btn-primary btn-with-icon"));
+            const cIc = makeIcon("phone", 15);
+            if (cIc) callLink.appendChild(cIc);
+            callLink.appendChild(el("span", "", "Call"));
             callLink.href = telHref;
             container.appendChild(callLink);
         }
         const waHref = toWhatsAppHref(phone, "Hello, I found " + labelPrefix + " on Quote Ridge Directory.");
         if (waHref) {
-            const waLink = stop(el("a", "btn btn-whatsapp", "WhatsApp"));
+            const waLink = stop(el("a", "btn btn-whatsapp btn-with-icon"));
+            const wIc = makeIcon("whatsapp", 15);
+            if (wIc) waLink.appendChild(wIc);
+            waLink.appendChild(el("span", "", "WhatsApp"));
             waLink.href = waHref;
             waLink.target = "_blank";
             waLink.rel = "noopener noreferrer";
@@ -1374,7 +1435,10 @@
         }
         const mailHref = toMailHref(email, "Inquiry via Quote Ridge Directory - " + labelPrefix);
         if (mailHref) {
-            const mailLink = stop(el("a", "btn", "Email"));
+            const mailLink = stop(el("a", "btn btn-with-icon"));
+            const eIc = makeIcon("mail", 15);
+            if (eIc) mailLink.appendChild(eIc);
+            mailLink.appendChild(el("span", "", "Email"));
             mailLink.href = mailHref;
             container.appendChild(mailLink);
         }
@@ -1803,7 +1867,9 @@
 
         // Card 1: Service Place (under Market Place)
         const serviceCard = el("article", "portal-card service");
-        serviceCard.appendChild(el("div", "portal-icon", "SP"));
+        const sIcon = el("div", "portal-icon illus-badge");
+        sIcon.appendChild(makeIllus("service_hero", 52) || document.createTextNode("SP"));
+        serviceCard.appendChild(sIcon);
         const sBody = el("div", "portal-card-body");
         sBody.appendChild(el("h2", "", "Service Place"));
         sBody.appendChild(el("p", "", "Artisans & Site Engineers by trade vertical, phone & map pin."));
@@ -1815,13 +1881,17 @@
         );
         sBody.appendChild(sMeta);
         serviceCard.appendChild(sBody);
-        serviceCard.appendChild(el("span", "portal-arrow-badge", "→"));
+        const sArrow = el("span", "portal-arrow-badge");
+        sArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
+        serviceCard.appendChild(sArrow);
         makeInteractive(serviceCard, () => navigate({ view: "service-verticals", vertical: "", providerId: "" }), "Open Service Place");
         grid.appendChild(serviceCard);
 
         // Card 2: Materials Place (under Market Place)
         const marketCard = el("article", "portal-card market");
-        marketCard.appendChild(el("div", "portal-icon", "MP"));
+        const mIcon = el("div", "portal-icon illus-badge");
+        mIcon.appendChild(makeIllus("materials_hero", 52) || document.createTextNode("MP"));
+        marketCard.appendChild(mIcon);
         const mBody = el("div", "portal-card-body");
         mBody.appendChild(el("h2", "", "Materials Place"));
         mBody.appendChild(el("p", "", "Building material shops by State, LGA, Market & live prices."));
@@ -1833,13 +1903,17 @@
         );
         mBody.appendChild(mMeta);
         marketCard.appendChild(mBody);
-        marketCard.appendChild(el("span", "portal-arrow-badge", "→"));
+        const mArrow = el("span", "portal-arrow-badge");
+        mArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
+        marketCard.appendChild(mArrow);
         makeInteractive(marketCard, () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }), "Open Materials Place");
         grid.appendChild(marketCard);
 
         // Card 3: Account Sign In / Role Portal
         const accountCard = el("article", "portal-card account");
-        accountCard.appendChild(el("div", "portal-icon", session ? "✓" : "IN"));
+        const aIcon = el("div", "portal-icon illus-badge");
+        aIcon.appendChild(makeIllus(session ? "account_active_hero" : "account_hero", 52) || document.createTextNode(session ? "✓" : "IN"));
+        accountCard.appendChild(aIcon);
         const aBody = el("div", "portal-card-body");
         aBody.appendChild(el("h2", "", session ? window.QR_PORTAL.roleLabel(session.user.role) + " Portal" : "Account Sign In"));
         aBody.appendChild(el("p", "", session
@@ -1849,7 +1923,9 @@
         aMeta.appendChild(el("span", "chip neutral", session ? "Open Dashboard" : "Admin • Seller • Pro"));
         aBody.appendChild(aMeta);
         accountCard.appendChild(aBody);
-        accountCard.appendChild(el("span", "portal-arrow-badge", "→"));
+        const aArrow = el("span", "portal-arrow-badge");
+        aArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
+        accountCard.appendChild(aArrow);
         makeInteractive(accountCard, () => navigate({ view: session ? "portal" : "login" }), session ? "Open Account Dashboard" : "Open Sign In Page");
         grid.appendChild(accountCard);
 
@@ -1927,10 +2003,8 @@
 
             countSpan.textContent = items.length + " vertical" + (items.length === 1 ? "" : "s") + " shown";
             if (items.length === 0) {
-                const empty = el("div", "empty-state");
+                const empty = buildEmptyState("empty_search", "No matching verticals", "Try clearing your vertical search or turn off 'Active verticals only'.");
                 empty.style.gridColumn = "1 / -1";
-                empty.appendChild(el("h3", "", "No matching verticals"));
-                empty.appendChild(el("p", "", "Try clearing your vertical search or turn off 'Active verticals only'."));
                 gridContainer.appendChild(empty);
                 return;
             }
@@ -1938,7 +2012,10 @@
             items.forEach((v) => {
                 const card = el("article", "choice-card" + (v.total === 0 && isConfigured() ? " muted-card" : ""));
                 const top = el("div", "choice-top");
-                top.appendChild(el("div", "choice-icon", initials(v.label)));
+                const vIconWrap = el("div", "choice-icon");
+                const vIconKey = icons ? icons.iconKeyForVertical(v.key) : "";
+                vIconWrap.appendChild(makeIcon(vIconKey, 22) || document.createTextNode(initials(v.label)));
+                top.appendChild(vIconWrap);
                 top.appendChild(el("span", v.total > 0 ? "chip" : "chip neutral", v.total + (v.total === 1 ? " provider" : " providers")));
                 card.appendChild(top);
                 card.appendChild(el("h3", "choice-title", v.label));
@@ -2117,10 +2194,12 @@
             }
 
             if (list.length === 0) {
-                const empty = el("div", "empty-state");
+                const empty = buildEmptyState(
+                    "empty_search",
+                    isConfigured() ? "No matching providers in " + vLabel : "Connect Supabase to view providers",
+                    isConfigured() ? "Try clearing your state/LGA/search filters or choose another vertical." : "Configure website/config.js with your Supabase URL and public anon key."
+                );
                 empty.style.gridColumn = "1 / -1";
-                empty.appendChild(el("h3", "", isConfigured() ? "No matching providers in " + vLabel : "Connect Supabase to view providers"));
-                empty.appendChild(el("p", "", isConfigured() ? "Try clearing your state/LGA/search filters or choose another vertical." : "Configure website/config.js with your Supabase URL and public anon key."));
                 results.appendChild(empty);
                 return;
             }
@@ -2129,10 +2208,15 @@
                 const card = el("article", "card clickable stagger-in");
                 card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
+                const headLead = el("div", "card-head-lead");
+                const avatar = el("div", "card-icon-badge" + (p.role === "SITE_ENGINEER" ? " engineer" : ""));
+                avatar.appendChild(makeIcon(p.role === "SITE_ENGINEER" ? "SITE_ENGINEERING" : (icons ? icons.iconKeyForVertical(route.vertical) : "user"), 20) || document.createTextNode(initials(p.business_name || p.full_name)));
+                headLead.appendChild(avatar);
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", p.business_name || p.full_name || "Service Provider"));
                 if (p.full_name) titleWrap.appendChild(el("p", "card-subtitle", p.full_name));
-                head.appendChild(titleWrap);
+                headLead.appendChild(titleWrap);
+                head.appendChild(headLead);
                 head.appendChild(el("span", "chip", roleLabel(p.role)));
                 card.appendChild(head);
 
@@ -2191,7 +2275,10 @@
                 if (hasValidCoords(p)) {
                     const dirHref = gmapsDirectionsUrl(p.latitude, p.longitude);
                     if (dirHref) {
-                        const dirLink = el("a", "btn btn-directions", "Get Directions");
+                        const dirLink = el("a", "btn btn-directions btn-with-icon");
+                        const dIc = makeIcon("directions", 15);
+                        if (dIc) dirLink.appendChild(dIc);
+                        dirLink.appendChild(el("span", "", "Get Directions"));
                         dirLink.href = dirHref;
                         dirLink.target = "_blank";
                         dirLink.rel = "noopener noreferrer";
@@ -2260,9 +2347,7 @@
     function renderProviderDetail() {
         const p = data.pros.find((item) => String(item.id) === String(route.providerId));
         if (!p) {
-            const empty = el("div", "empty-state");
-            empty.appendChild(el("h3", "", data.loading ? "Loading provider details…" : "Service provider not found"));
-            empty.appendChild(el("p", "", "This listing may have expired or been removed. Use Back to pick another provider."));
+            const empty = buildEmptyState("empty_pin", data.loading ? "Loading provider details…" : "Service provider not found", "This listing may have expired or been removed. Use Back to pick another provider.");
             els.viewRoot.appendChild(empty);
             return;
         }
@@ -2285,7 +2370,10 @@
         if (hasValidCoords(p)) {
             const heroDirHref = gmapsDirectionsUrl(p.latitude, p.longitude);
             if (heroDirHref) {
-                const heroDirLink = el("a", "btn btn-directions", "Get Directions");
+                const heroDirLink = el("a", "btn btn-directions btn-with-icon");
+                const dIc = makeIcon("directions", 15);
+                if (dIc) heroDirLink.appendChild(dIc);
+                heroDirLink.appendChild(el("span", "", "Get Directions"));
                 heroDirLink.href = heroDirHref;
                 heroDirLink.target = "_blank";
                 heroDirLink.rel = "noopener noreferrer";
@@ -2449,10 +2537,8 @@
 
             countSpan.textContent = items.length + " state" + (items.length === 1 ? "" : "s") + " shown";
             if (items.length === 0) {
-                const empty = el("div", "empty-state");
+                const empty = buildEmptyState("empty_pin", "No matching states", "Clear your search or turn off 'States with active shops only'.");
                 empty.style.gridColumn = "1 / -1";
-                empty.appendChild(el("h3", "", "No matching states"));
-                empty.appendChild(el("p", "", "Clear your search or turn off 'States with active shops only'."));
                 grid.appendChild(empty);
                 return;
             }
@@ -2460,7 +2546,9 @@
             items.forEach((st) => {
                 const card = el("article", "choice-card" + (st.shopCount === 0 && isConfigured() ? " muted-card" : ""));
                 const top = el("div", "choice-top");
-                top.appendChild(el("div", "choice-icon brass", initials(st.name)));
+                const stIcon = el("div", "choice-icon brass");
+                stIcon.appendChild(makeIcon("state_map", 21) || document.createTextNode(initials(st.name)));
+                top.appendChild(stIcon);
                 top.appendChild(el("span", st.shopCount > 0 ? "chip brass" : "chip neutral", st.shopCount + (st.shopCount === 1 ? " shop" : " shops")));
                 card.appendChild(top);
                 card.appendChild(el("h3", "choice-title", st.name));
@@ -2567,7 +2655,9 @@
             // Featured "View All Markets & Shops" card (always shown first)
             const allCard = el("article", "choice-card featured brass");
             const allTop = el("div", "choice-top");
-            allTop.appendChild(el("div", "choice-icon", "ALL"));
+            const allIcWrap = el("div", "choice-icon");
+            allIcWrap.appendChild(makeIcon("grid_all", 21) || document.createTextNode("ALL"));
+            allTop.appendChild(allIcWrap);
             allTop.appendChild(el("span", "chip on-dark", scopedSellers.length + (scopedSellers.length === 1 ? " shop" : " shops")));
             allCard.appendChild(allTop);
             allCard.appendChild(el("h3", "choice-title", "View All Markets & Shops"));
@@ -2584,7 +2674,9 @@
             marketCards.forEach((m) => {
                 const card = el("article", "choice-card");
                 const top = el("div", "choice-top");
-                top.appendChild(el("div", "choice-icon brass", initials(m.name)));
+                const mIcWrap = el("div", "choice-icon brass");
+                mIcWrap.appendChild(makeIcon("market_stall", 21) || document.createTextNode(initials(m.name)));
+                top.appendChild(mIcWrap);
                 top.appendChild(el("span", "chip brass", m.shopCount + (m.shopCount === 1 ? " shop" : " shops")));
                 card.appendChild(top);
                 card.appendChild(el("h3", "choice-title", m.name));
@@ -2603,7 +2695,9 @@
             if (unspecifiedCount > 0 && (!q || "general unspecified other area".includes(q))) {
                 const uCard = el("article", "choice-card");
                 const top = el("div", "choice-top");
-                top.appendChild(el("div", "choice-icon", "GEN"));
+                const uIcWrap = el("div", "choice-icon");
+                uIcWrap.appendChild(makeIcon("store", 21) || document.createTextNode("GEN"));
+                top.appendChild(uIcWrap);
                 top.appendChild(el("span", "chip neutral", unspecifiedCount + (unspecifiedCount === 1 ? " shop" : " shops")));
                 uCard.appendChild(top);
                 uCard.appendChild(el("h3", "choice-title", "General / Unspecified Area"));
@@ -2619,10 +2713,12 @@
             }
 
             if (marketCards.length === 0 && unspecifiedCount === 0) {
-                const note = el("div", "empty-state");
+                const note = buildEmptyState(
+                    "empty_shop",
+                    isConfigured() ? "No active shops listed in this LGA yet" : "Connect Supabase to view markets",
+                    isConfigured() ? "Select 'All LGAs' above or choose another state to explore registered shops." : "Once sellers add their State, LGA, and Market/Plaza in the app, each market card appears here automatically."
+                );
                 note.style.gridColumn = "1 / -1";
-                note.appendChild(el("h3", "", isConfigured() ? "No active shops listed in this LGA yet" : "Connect Supabase to view markets"));
-                note.appendChild(el("p", "", isConfigured() ? "Select 'All LGAs' above or choose another state to explore registered shops." : "Once sellers add their State, LGA, and Market/Plaza in the app, each market card appears here automatically."));
                 cardsGrid.appendChild(note);
             }
         }
@@ -2693,7 +2789,9 @@
             // Featured "View All Categories" card
             const allCard = el("article", "choice-card featured");
             const top = el("div", "choice-top");
-            top.appendChild(el("div", "choice-icon", "ALL"));
+            const allCatIc = el("div", "choice-icon");
+            allCatIc.appendChild(makeIcon("grid_all", 21) || document.createTextNode("ALL"));
+            top.appendChild(allCatIc);
             top.appendChild(el("span", "chip on-dark", scopedSellers.length + (scopedSellers.length === 1 ? " shop" : " shops")));
             allCard.appendChild(top);
             allCard.appendChild(el("h3", "choice-title", "View All Categories"));
@@ -2722,7 +2820,10 @@
             categories.forEach((cat) => {
                 const card = el("article", "choice-card" + (cat.shopCount === 0 && isConfigured() ? " muted-card" : ""));
                 const cTop = el("div", "choice-top");
-                cTop.appendChild(el("div", "choice-icon", initials(cat.name)));
+                const cIcWrap = el("div", "choice-icon");
+                const cKey = icons ? icons.iconKeyForCategory(cat.name) : "";
+                cIcWrap.appendChild(makeIcon(cKey, 22) || document.createTextNode(initials(cat.name)));
+                cTop.appendChild(cIcWrap);
                 cTop.appendChild(el("span", cat.shopCount > 0 ? "chip" : "chip neutral", cat.shopCount + (cat.shopCount === 1 ? " shop" : " shops")));
                 card.appendChild(cTop);
                 card.appendChild(el("h3", "choice-title", cat.name));
@@ -2814,10 +2915,12 @@
             }
 
             if (list.length === 0) {
-                const empty = el("div", "empty-state");
+                const empty = buildEmptyState(
+                    "empty_shop",
+                    isConfigured() ? "No matching shops found" : "Connect Supabase to view shops",
+                    isConfigured() ? "Try another category or clear your search query." : "Configure website/config.js with your Supabase URL and public anon key."
+                );
                 empty.style.gridColumn = "1 / -1";
-                empty.appendChild(el("h3", "", isConfigured() ? "No matching shops found" : "Connect Supabase to view shops"));
-                empty.appendChild(el("p", "", isConfigured() ? "Try another category or clear your search query." : "Configure website/config.js with your Supabase URL and public anon key."));
                 results.appendChild(empty);
                 return;
             }
@@ -2826,6 +2929,10 @@
                 const card = el("article", "card clickable stagger-in");
                 card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
+                const headLead = el("div", "card-head-lead");
+                const sAvatar = el("div", "card-icon-badge shop");
+                sAvatar.appendChild(makeIcon("market_stall", 20) || document.createTextNode(initials(s.business_name || s.full_name)));
+                headLead.appendChild(sAvatar);
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", s.business_name || s.full_name || "Shop"));
                 const subParts = [];
@@ -2834,7 +2941,8 @@
                     subParts.push("Attendant: " + s.attendant_name);
                 }
                 if (subParts.length > 0) titleWrap.appendChild(el("p", "card-subtitle", subParts.join(" • ")));
-                head.appendChild(titleWrap);
+                headLead.appendChild(titleWrap);
+                head.appendChild(headLead);
                 if (s.shop_number) {
                     head.appendChild(el("span", "chip brass", "Shop " + s.shop_number));
                 } else {
@@ -2902,7 +3010,10 @@
                 if (hasValidCoords(s)) {
                     const dirHref = gmapsDirectionsUrl(s.latitude, s.longitude);
                     if (dirHref) {
-                        const dirLink = el("a", "btn btn-directions", "Get Directions");
+                        const dirLink = el("a", "btn btn-directions btn-with-icon");
+                        const dIc = makeIcon("directions", 15);
+                        if (dIc) dirLink.appendChild(dIc);
+                        dirLink.appendChild(el("span", "", "Get Directions"));
                         dirLink.href = dirHref;
                         dirLink.target = "_blank";
                         dirLink.rel = "noopener noreferrer";
@@ -2994,7 +3105,10 @@
             if (hasValidCoords(seller)) {
                 const sDirHref = gmapsDirectionsUrl(seller.latitude, seller.longitude);
                 if (sDirHref) {
-                    const sDirLink = el("a", "btn btn-directions", "Get Directions");
+                    const sDirLink = el("a", "btn btn-directions btn-with-icon");
+                    const dIc = makeIcon("directions", 15);
+                    if (dIc) sDirLink.appendChild(dIc);
+                    sDirLink.appendChild(el("span", "", "Get Directions"));
                     sDirLink.href = sDirHref;
                     sDirLink.target = "_blank";
                     sDirLink.rel = "noopener noreferrer";
@@ -3149,23 +3263,32 @@
             countSpan.textContent = filtered.length + " of " + products.length + " product" + (products.length === 1 ? "" : "s") + " shown";
 
             if (filtered.length === 0) {
-                const empty = el("div", "empty-state");
+                const empty = buildEmptyState(
+                    "empty_shop",
+                    products.length === 0 ? "No products listed in this shop yet" : "No matching products",
+                    products.length === 0 ? "This seller has not synced any products yet. You can still call or message them directly above." : "Try clearing your search or stock/negotiable toggles."
+                );
                 empty.style.gridColumn = "1 / -1";
-                empty.appendChild(el("h3", "", products.length === 0 ? "No products listed in this shop yet" : "No matching products"));
-                empty.appendChild(el("p", "", products.length === 0 ? "This seller has not synced any products yet. You can still call or message them directly above." : "Try clearing your search or stock/negotiable toggles."));
                 results.appendChild(empty);
                 return;
             }
 
-            filtered.forEach((prod) => {
+            filtered.forEach((prod, idx) => {
                 const reallyInStock = prod.is_available && (Number(prod.stock_quantity) || 0) > 0;
                 const eff = effectiveProductRating(prod);
-                const card = el("article", "card clickable");
+                const card = el("article", "card clickable stagger-in");
+                card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
+                const headLead = el("div", "card-head-lead");
+                const pAvatar = el("div", "card-icon-badge product");
+                const pKey = icons ? icons.iconKeyForCategory(prod.category || prod.name) : "box";
+                pAvatar.appendChild(makeIcon(pKey, 19) || document.createTextNode(initials(prod.name)));
+                headLead.appendChild(pAvatar);
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", prod.name || "Product"));
                 if (prod.category) titleWrap.appendChild(el("p", "card-subtitle", prod.category));
-                head.appendChild(titleWrap);
+                headLead.appendChild(titleWrap);
+                head.appendChild(headLead);
                 head.appendChild(el("span", reallyInStock ? "chip" : "chip danger", reallyInStock ? "In Stock (" + (prod.stock_quantity || 0) + ")" : "Out of Stock"));
                 card.appendChild(head);
 

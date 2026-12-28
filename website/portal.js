@@ -552,8 +552,18 @@
         card.appendChild(top);
 
         const roles = el("div", "auth-role-chips");
-        ["Admin", "Seller / Shop", "Artisan", "Engineer"].forEach((r) => {
-            roles.appendChild(el("span", "chip neutral", r));
+        [
+            ["Admin", "shield"],
+            ["Seller / Shop", "market_stall"],
+            ["Artisan", "TOOLS_HARDWARE"],
+            ["Engineer", "SITE_ENGINEERING"]
+        ].forEach(([r, iconKey]) => {
+            const chip = el("span", "chip neutral chip-with-icon");
+            if (window.QR_ICONS && typeof window.QR_ICONS.create === "function") {
+                chip.appendChild(window.QR_ICONS.create(iconKey, 13));
+            }
+            chip.appendChild(document.createTextNode(r));
+            roles.appendChild(chip);
         });
         card.appendChild(roles);
 
@@ -672,7 +682,13 @@
 
         const head = el("section", "portal-hero-card");
         const headLeft = el("div", "portal-hero-left");
-        headLeft.appendChild(el("div", "portal-hero-badge", roleLabel(role)));
+        const heroBadge = el("div", "portal-hero-badge chip-with-icon");
+        if (window.QR_ICONS && typeof window.QR_ICONS.create === "function") {
+            const roleIcon = role === "ADMIN" ? "shield" : role === "SELLER" ? "market_stall" : role === "SITE_ENGINEER" ? "SITE_ENGINEERING" : "TOOLS_HARDWARE";
+            heroBadge.appendChild(window.QR_ICONS.create(roleIcon, 14));
+        }
+        heroBadge.appendChild(document.createTextNode(roleLabel(role)));
+        headLeft.appendChild(heroBadge);
         headLeft.appendChild(el("h1", "portal-hero-title", user.business_name || user.full_name || user.email));
         headLeft.appendChild(
             el("p", "portal-hero-sub", [user.full_name, user.email].filter(Boolean).join(" • "))

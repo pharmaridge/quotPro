@@ -2872,5 +2872,145 @@ textarea:focus-visible {
     }
 }
 
+/* ======================================================================
+   SVG ICONS & MULTI-TONE CARD ILLUSTRATIONS
+   ====================================================================== */
+
+.svg-icon {
+    display: inline-block;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+.svg-illus {
+    display: block;
+    flex-shrink: 0;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.portal-icon.illus-badge {
+    background: transparent !important;
+    padding: 0;
+    width: 54px;
+    height: 54px;
+    border-radius: 14px;
+    box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .portal-card:hover .svg-illus,
+    .choice-card:hover .choice-icon .svg-icon,
+    .card.clickable:hover .card-icon-badge .svg-icon {
+        transform: scale(1.08);
+    }
+}
+
+.choice-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.choice-icon .svg-icon {
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.choice-card.featured .choice-icon {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+
+.portal-arrow-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.card-head-lead {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.card-icon-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--emerald-soft);
+    color: var(--emerald-deep);
+    border: 1px solid rgba(15, 81, 60, 0.16);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.card-icon-badge .svg-icon {
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-icon-badge.engineer {
+    background: #e7f0fb;
+    color: #163d68;
+    border-color: rgba(31, 79, 130, 0.18);
+}
+
+.card-icon-badge.shop {
+    background: var(--brass-soft);
+    color: var(--brass-deep);
+    border-color: rgba(201, 151, 44, 0.32);
+}
+
+.card-icon-badge.product {
+    background: #f2f7f4;
+    color: var(--emerald);
+    border-color: rgba(15, 81, 60, 0.18);
+}
+
+.empty-illus {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.empty-illus .svg-illus {
+    width: 58px;
+    height: 58px;
+}
+
+.btn-with-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.chip-with-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.dist-chip .svg-icon {
+    width: 13px;
+    height: 13px;
+    margin-right: 2px;
+}
+
+.mbn-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.mbn-dot svg {
+    display: block;
+}
+
+
 
 
