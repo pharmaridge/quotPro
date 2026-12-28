@@ -8,6 +8,8 @@
     const DEVICE_ID_KEY = "qr_device_id";
     const RATER_NAME_KEY = "qr_rater_name";
     const RATED_TARGETS_KEY = "qr_rated_targets";
+    const USER_LOCATION_KEY = "qr_user_location";
+    const USER_LOCATION_TTL_MS = 30 * 60 * 1000;
 
     const cfg = window.QUOTE_RIDGE_CONFIG || {};
     const ref = window.QUOTE_RIDGE_DATA || {
@@ -36,6 +38,7 @@
         providerState: "",
         providerLga: "",
         providerMarket: "",
+        providerSort: "DEFAULT", // DEFAULT | NEAREST
         showProvidersMap: false,
         stateSearch: "",
         activeStatesOnly: false,
@@ -43,6 +46,7 @@
         categorySearch: "",
         activeCategoriesOnly: false,
         shopSearch: "",
+        shopSort: "DEFAULT", // DEFAULT | NEAREST
         showShopsMap: false,
         invSearch: "",
         invCategory: "",
@@ -66,7 +70,10 @@
         inventoryProducts: [],
         deviceId: "",
         raterName: "",
-        raterCount: 0
+        raterCount: 0,
+        userLocation: null,
+        userLocationStatus: "idle", // idle | loading | active | denied | error
+        userLocationError: ""
     };
 
     const els = {
@@ -787,12 +794,260 @@
             "#map=16/" + encodeURIComponent(a.toFixed(6)) + "/" + encodeURIComponent(b.toFixed(6));
     }
 
+    function hasUserLocation() {
+        const u = data.userLocation;
+        return !!(u && Number.isFinite(u.lat) && Number.isFinite(u.lng) && u.lat >= -90 && u.lat <= 90 && u.lng >= -180 && u.lng <= 180);
+    }
+
+    function loadCachedUserLocation() {
+        try {
+            const raw = window.sessionStorage.getItem(USER_LOCATION_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object") return null;
+            const lat = Number(parsed.lat);
+            const lng = Number(parsed.lng);
+            const updatedAt = Number(parsed.updatedAt) || 0;
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+            if (Date.now() - updatedAt > USER_LOCATION_TTL_MS) {
+                window.sessionStorage.removeItem(USER_LOCATION_KEY);
+                return null;
+            }
+            return {
+                lat,
+                lng,
+                accuracy: Number.isFinite(Number(parsed.accuracy)) ? Number(parsed.accuracy) : null,
+                updatedAt
+            };
+        } catch (_e) {
+            return null;
+        }
+    }
+
+    (function hydrateLocation() {
+        const cached = loadCachedUserLocation();
+        if (cached) {
+            data.userLocation = cached;
+            data.userLocationStatus = "active";
+        }
+    })();
+
+    function saveCachedUserLocation(loc) {
+        try {
+            if (!loc) {
+                window.sessionStorage.removeItem(USER_LOCATION_KEY);
+            } else {
+                window.sessionStorage.setItem(USER_LOCATION_KEY, JSON.stringify(loc));
+            }
+        } catch (_e) {
+            // Ignore private-browsing storage restrictions
+        }
+    }
+
+    function clearUserLocation(onDone) {
+        data.userLocation = null;
+        data.userLocationStatus = "idle";
+        data.userLocationError = "";
+        saveCachedUserLocation(null);
+        if (filters.providerSort === "NEAREST") filters.providerSort = "DEFAULT";
+        if (filters.shopSort === "NEAREST") filters.shopSort = "DEFAULT";
+        if (typeof onDone === "function") onDone();
+    }
+
+    function distanceKm(lat1, lng1, lat2, lng2) {
+        const R = 6371;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+        return R * c;
+    }
+
+    function distanceToItemKm(row) {
+        if (!hasUserLocation() || !hasValidCoords(row)) return null;
+        return distanceKm(data.userLocation.lat, data.userLocation.lng, parseCoord(row.latitude), parseCoord(row.longitude));
+    }
+
+    function formatDistance(km) {
+        if (km === null || !Number.isFinite(km)) return "";
+        if (km < 1) {
+            const meters = Math.max(10, Math.round(km * 1000));
+            return meters + " m away";
+        }
+        if (km < 100) return km.toFixed(1) + " km away";
+        return Math.round(km).toLocaleString("en-NG") + " km away";
+    }
+
+    function distanceTier(km) {
+        if (km <= 5) return "near";
+        if (km <= 25) return "mid";
+        return "far";
+    }
+
+    function buildDistanceChip(row, options) {
+        const km = distanceToItemKm(row);
+        if (km === null) return null;
+        const opts = options || {};
+        const cls = opts.onDark ? "dist-chip on-dark" : "dist-chip " + distanceTier(km);
+        const prefix = opts.prefix || "↗ ";
+        return el("span", cls, prefix + formatDistance(km));
+    }
+
+    function requestUserLocation(onDone) {
+        if (typeof navigator === "undefined" || !navigator.geolocation) {
+            data.userLocationStatus = "error";
+            data.userLocationError = "GPS location is not supported by this browser.";
+            if (typeof onDone === "function") onDone(false);
+            return;
+        }
+        data.userLocationStatus = "loading";
+        data.userLocationError = "";
+        if (typeof onDone === "function") onDone(null);
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                const loc = {
+                    lat: pos.coords.latitude,
+                    lng: pos.coords.longitude,
+                    accuracy: Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null,
+                    updatedAt: Date.now()
+                };
+                data.userLocation = loc;
+                data.userLocationStatus = "active";
+                data.userLocationError = "";
+                saveCachedUserLocation(loc);
+                if (typeof onDone === "function") onDone(true);
+            },
+            (err) => {
+                if (err && err.code === 1) {
+                    data.userLocationStatus = "denied";
+                    data.userLocationError = "Location access was denied. Enable GPS permission to see distance.";
+                } else if (err && err.code === 3) {
+                    data.userLocationStatus = "error";
+                    data.userLocationError = "Location lookup timed out. Please try again.";
+                } else {
+                    data.userLocationStatus = "error";
+                    data.userLocationError = "Could not detect your current position.";
+                }
+                if (typeof onDone === "function") onDone(false);
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 12000,
+                maximumAge: 60000
+            }
+        );
+    }
+
+    function sortByDistanceIfEnabled(list, sortMode) {
+        if (sortMode !== "NEAREST" || !hasUserLocation()) return list;
+        return list
+            .map((item, idx) => ({ item, idx, dist: distanceToItemKm(item) }))
+            .sort((a, b) => {
+                const aHas = a.dist !== null;
+                const bHas = b.dist !== null;
+                if (aHas && bHas) return a.dist - b.dist;
+                if (aHas) return -1;
+                if (bHas) return 1;
+                return a.idx - b.idx;
+            })
+            .map((entry) => entry.item);
+    }
+
+    function buildLocationBar(options) {
+        const opts = options || {};
+        const bar = el("div", "location-bar");
+        const statusWrap = el("div", "location-bar-status");
+
+        const pill = el("span", "location-pill");
+        let label = "GPS distance off";
+        if (data.userLocationStatus === "loading") {
+            pill.classList.add("loading");
+            label = "Finding your position…";
+        } else if (hasUserLocation()) {
+            pill.classList.add("active");
+            const acc = data.userLocation.accuracy ? " (±" + Math.round(data.userLocation.accuracy) + "m)" : "";
+            label = "Near Me Active" + acc;
+        } else if (data.userLocationStatus === "denied" || data.userLocationStatus === "error") {
+            pill.classList.add("warn");
+            label = "Location unavailable";
+        }
+        pill.textContent = label;
+        statusWrap.appendChild(pill);
+
+        const hint = el("span", "location-bar-hint");
+        if (data.userLocationError) {
+            hint.textContent = data.userLocationError;
+            hint.classList.add("warn");
+        } else if (hasUserLocation()) {
+            hint.textContent = "Distances & directions start from your current position.";
+        } else {
+            hint.textContent = "Tap Use My Location to see distances & nearest listings.";
+        }
+        statusWrap.appendChild(hint);
+        bar.appendChild(statusWrap);
+
+        const actions = el("div", "location-bar-actions");
+
+        const locBtn = el("button", "btn btn-location");
+        locBtn.type = "button";
+        locBtn.disabled = data.userLocationStatus === "loading";
+        locBtn.textContent = data.userLocationStatus === "loading"
+            ? "Locating…"
+            : (hasUserLocation() ? "Refresh GPS" : "Use My Location");
+        locBtn.addEventListener("click", () => {
+            requestUserLocation(() => {
+                if (typeof opts.onChange === "function") opts.onChange();
+            });
+        });
+        actions.appendChild(locBtn);
+
+        if (opts.sortKey) {
+            const isNearest = filters[opts.sortKey] === "NEAREST" && hasUserLocation();
+            const sortBtn = el("button", isNearest ? "btn btn-primary" : "btn", isNearest ? "Sorted: Nearest ✓" : "Sort Nearest");
+            sortBtn.type = "button";
+            sortBtn.addEventListener("click", () => {
+                if (!hasUserLocation()) {
+                    requestUserLocation((ok) => {
+                        if (ok === true) filters[opts.sortKey] = "NEAREST";
+                        if (typeof opts.onChange === "function") opts.onChange();
+                    });
+                    return;
+                }
+                filters[opts.sortKey] = filters[opts.sortKey] === "NEAREST" ? "DEFAULT" : "NEAREST";
+                if (typeof opts.onChange === "function") opts.onChange();
+            });
+            actions.appendChild(sortBtn);
+        }
+
+        if (hasUserLocation()) {
+            const clrBtn = el("button", "btn", "Clear");
+            clrBtn.type = "button";
+            clrBtn.addEventListener("click", () => {
+                clearUserLocation(() => {
+                    if (typeof opts.onChange === "function") opts.onChange();
+                });
+            });
+            actions.appendChild(clrBtn);
+        }
+
+        bar.appendChild(actions);
+        return bar;
+    }
+
     function gmapsDirectionsUrl(lat, lng) {
         const a = parseCoord(lat);
         const b = parseCoord(lng);
         if (a === null || b === null) return "";
-        return "https://www.google.com/maps/dir/?api=1&destination=" +
+        let url = "https://www.google.com/maps/dir/?api=1&destination=" +
             encodeURIComponent(a.toFixed(6) + "," + b.toFixed(6));
+        if (hasUserLocation()) {
+            url += "&origin=" + encodeURIComponent(data.userLocation.lat.toFixed(6) + "," + data.userLocation.lng.toFixed(6)) +
+                "&travelmode=driving";
+        }
+        return url;
     }
 
     function destroyActiveMaps() {
@@ -811,21 +1066,21 @@
             if (stopProp) link.addEventListener("click", (e) => e.stopPropagation());
             return link;
         };
-        const osm = osmUrl(lat, lng);
-        if (osm) {
-            const osmLink = stop(el("a", "btn", "Open in OpenStreetMap"));
-            osmLink.href = osm;
-            osmLink.target = "_blank";
-            osmLink.rel = "noopener noreferrer";
-            container.appendChild(osmLink);
-        }
         const gmaps = gmapsDirectionsUrl(lat, lng);
         if (gmaps) {
-            const dirLink = stop(el("a", "btn btn-primary", "Directions"));
+            const dirLink = stop(el("a", "btn btn-directions", "Get Directions"));
             dirLink.href = gmaps;
             dirLink.target = "_blank";
             dirLink.rel = "noopener noreferrer";
             container.appendChild(dirLink);
+        }
+        const osm = osmUrl(lat, lng);
+        if (osm) {
+            const osmLink = stop(el("a", "btn", "OpenStreetMap"));
+            osmLink.href = osm;
+            osmLink.target = "_blank";
+            osmLink.rel = "noopener noreferrer";
+            container.appendChild(osmLink);
         }
     }
 
@@ -840,6 +1095,10 @@
         if (loc) subParts.push(loc);
         if (subParts.length > 0) box.appendChild(el("p", "map-popup-meta", subParts.join(" • ")));
         if (item.business_address) box.appendChild(el("p", "map-popup-meta", item.business_address));
+        const km = distanceToItemKm(item);
+        if (km !== null) {
+            box.appendChild(el("p", "map-popup-dist", "↗ " + formatDistance(km) + " from you"));
+        }
         box.appendChild(el("p", "map-popup-meta", "GPS: " + formatCoords(item.latitude, item.longitude)));
 
         const actions = el("div", "map-popup-actions");
@@ -849,20 +1108,20 @@
             openBtn.addEventListener("click", () => options.onOpenItem(item));
             actions.appendChild(openBtn);
         }
+        const dirHref = gmapsDirectionsUrl(item.latitude, item.longitude);
+        if (dirHref) {
+            const dir = el("a", "btn btn-directions", "Get Directions");
+            dir.href = dirHref;
+            dir.target = "_blank";
+            dir.rel = "noopener noreferrer";
+            actions.appendChild(dir);
+        }
         const phone = extractFirstPhone(item.business_phone, item.contact_numbers);
         const telHref = toTelHref(phone);
         if (telHref) {
             const call = el("a", "btn btn-primary", "Call");
             call.href = telHref;
             actions.appendChild(call);
-        }
-        const dirHref = gmapsDirectionsUrl(item.latitude, item.longitude);
-        if (dirHref) {
-            const dir = el("a", "btn", "Directions");
-            dir.href = dirHref;
-            dir.target = "_blank";
-            dir.rel = "noopener noreferrer";
-            actions.appendChild(dir);
         }
         box.appendChild(actions);
         return box;
@@ -928,10 +1187,40 @@
             marker.bindPopup(createPopupNode(item, opts));
         });
 
+        if (hasUserLocation()) {
+            const uLat = data.userLocation.lat;
+            const uLng = data.userLocation.lng;
+            if (typeof window.L.circle === "function" && data.userLocation.accuracy) {
+                window.L.circle([uLat, uLng], {
+                    radius: Math.min(data.userLocation.accuracy, 2500),
+                    color: "#2563eb",
+                    weight: 1,
+                    fillColor: "#3b82f6",
+                    fillOpacity: 0.12
+                }).addTo(map);
+            }
+            if (typeof window.L.circleMarker === "function") {
+                const me = window.L.circleMarker([uLat, uLng], {
+                    radius: 8,
+                    color: "#ffffff",
+                    weight: 2.5,
+                    fillColor: "#2563eb",
+                    fillOpacity: 1
+                }).addTo(map);
+                me.bindPopup("Your current location");
+            }
+            const distToFirst = distanceKm(uLat, uLng, firstLat, firstLng);
+            if (pinned.length === 1 && distToFirst <= 120) {
+                bounds.push([uLat, uLng]);
+            } else if (opts.includeUserInBounds && distToFirst <= 200) {
+                bounds.push([uLat, uLng]);
+            }
+        }
+
         if (bounds.length === 1) {
             map.setView(bounds[0], 15);
         } else {
-            map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
+            map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
         }
 
         window.setTimeout(() => {
@@ -941,33 +1230,62 @@
 
     function buildSinglePinCard(row, headingText) {
         const panel = el("section", "map-panel");
-        const header = el("div", "map-header");
-        header.appendChild(el("h3", "", headingText || "Location Pin & Directions (OpenStreetMap)"));
-        if (hasValidCoords(row)) {
-            header.appendChild(el("span", "coord-chip", formatCoords(row.latitude, row.longitude)));
+
+        function paintPinCard() {
+            clearNode(panel);
+            const header = el("div", "map-header");
+            header.appendChild(el("h3", "", headingText || "Location Pin & Directions (OpenStreetMap)"));
+            const headerChips = el("div", "tag-row");
+            const distChip = buildDistanceChip(row);
+            if (distChip) headerChips.appendChild(distChip);
+            if (hasValidCoords(row)) {
+                headerChips.appendChild(el("span", "coord-chip", formatCoords(row.latitude, row.longitude)));
+            }
+            if (headerChips.childNodes.length > 0) header.appendChild(headerChips);
+            panel.appendChild(header);
+
+            if (!hasValidCoords(row)) {
+                panel.appendChild(el("div", "map-fallback", "No GPS coordinates have been pinned for this listing yet. Use the street address and phone actions above."));
+                return;
+            }
+
+            const updatedLoc = formatDate(row.location_updated_at);
+            if (updatedLoc) {
+                panel.appendChild(el("p", "meta-line", "Pin updated: " + updatedLoc));
+            }
+            if (data.userLocationError) {
+                panel.appendChild(el("p", "location-bar-hint warn", data.userLocationError));
+            } else if (hasUserLocation()) {
+                panel.appendChild(el("p", "meta-line", "Route & distance measured live from your current device position."));
+            }
+
+            const mapHolder = el("div");
+            panel.appendChild(mapHolder);
+            mountDirectoryMap(mapHolder, [row], {
+                hideHeader: true,
+                compact: true,
+                includeUserInBounds: true
+            });
+
+            const btnRow = el("div", "coord-actions");
+            appendExternalMapLinks(btnRow, row.latitude, row.longitude, false);
+            const measureBtn = el("button", "btn btn-location");
+            measureBtn.type = "button";
+            measureBtn.disabled = data.userLocationStatus === "loading";
+            measureBtn.textContent = data.userLocationStatus === "loading"
+                ? "Locating…"
+                : (hasUserLocation() ? "Refresh Distance" : "Distance From Me");
+            measureBtn.addEventListener("click", () => {
+                requestUserLocation(() => {
+                    destroyActiveMaps();
+                    paintPinCard();
+                });
+            });
+            btnRow.appendChild(measureBtn);
+            panel.appendChild(btnRow);
         }
-        panel.appendChild(header);
 
-        if (!hasValidCoords(row)) {
-            panel.appendChild(el("div", "map-fallback", "No GPS coordinates have been pinned for this listing yet. Use the street address and phone actions above."));
-            return panel;
-        }
-
-        const updatedLoc = formatDate(row.location_updated_at);
-        if (updatedLoc) {
-            panel.appendChild(el("p", "meta-line", "Pin updated: " + updatedLoc));
-        }
-
-        const mapHolder = el("div");
-        panel.appendChild(mapHolder);
-        mountDirectoryMap(mapHolder, [row], {
-            hideHeader: true,
-            compact: true
-        });
-
-        const btnRow = el("div", "coord-actions");
-        appendExternalMapLinks(btnRow, row.latitude, row.longitude, false);
-        panel.appendChild(btnRow);
+        paintPinCard();
         return panel;
     }
 
@@ -1743,6 +2061,9 @@
         panel.appendChild(bar);
         els.viewRoot.appendChild(panel);
 
+        const locBarHolder = el("div");
+        els.viewRoot.appendChild(locBarHolder);
+
         const statusBar = el("div", "status-bar");
         const countSpan = el("span");
         statusBar.appendChild(countSpan);
@@ -1761,10 +2082,13 @@
         els.viewRoot.appendChild(results);
 
         function paintProviders() {
+            clearNode(locBarHolder);
+            locBarHolder.appendChild(buildLocationBar({ sortKey: "providerSort", onChange: paintProviders }));
+
             clearNode(results);
             const q = norm(filters.providerSearch);
             const mQ = norm(filters.providerMarket);
-            const list = data.pros
+            const filtered = data.pros
                 .filter((p) => proHasVertical(p, route.vertical))
                 .filter((p) => filters.providerRole === "PROS" || p.role === filters.providerRole)
                 .filter((p) => !filters.providerState || norm(p.state) === norm(filters.providerState))
@@ -1775,9 +2099,11 @@
                     const blob = [p.business_name, p.full_name, p.business_phone, p.contact_numbers, p.contact_email, p.business_address, p.state, p.lga, p.market_or_plaza].join(" ").toLowerCase();
                     return blob.includes(q);
                 });
+            const list = sortByDistanceIfEnabled(filtered, filters.providerSort);
 
             const pinnedCount = list.filter(hasValidCoords).length;
-            countSpan.textContent = list.length + " service provider" + (list.length === 1 ? "" : "s") + " in " + vLabel;
+            const sortNote = filters.providerSort === "NEAREST" && hasUserLocation() ? " • nearest first" : "";
+            countSpan.textContent = list.length + " service provider" + (list.length === 1 ? "" : "s") + " in " + vLabel + sortNote;
             mapToggleBtn.textContent = (filters.showProvidersMap ? "Hide Map" : "Map View") + " (" + pinnedCount + " pin" + (pinnedCount === 1 ? "" : "s") + ")";
             mapPanel.hidden = !filters.showProvidersMap;
             if (filters.showProvidersMap) {
@@ -1799,8 +2125,9 @@
                 return;
             }
 
-            list.forEach((p) => {
-                const card = el("article", "card clickable");
+            list.forEach((p, idx) => {
+                const card = el("article", "card clickable stagger-in");
+                card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", p.business_name || p.full_name || "Service Provider"));
@@ -1824,6 +2151,8 @@
                 }
                 if (hasValidCoords(p)) {
                     const coordRow = el("div", "tag-row");
+                    const dChip = buildDistanceChip(p);
+                    if (dChip) coordRow.appendChild(dChip);
                     coordRow.appendChild(el("span", "coord-chip", "GPS: " + formatCoords(p.latitude, p.longitude)));
                     card.appendChild(coordRow);
                 }
@@ -1859,6 +2188,17 @@
                     navigate({ view: "provider-detail", providerId: p.id });
                 });
                 actions.appendChild(openBtn);
+                if (hasValidCoords(p)) {
+                    const dirHref = gmapsDirectionsUrl(p.latitude, p.longitude);
+                    if (dirHref) {
+                        const dirLink = el("a", "btn btn-directions", "Get Directions");
+                        dirLink.href = dirHref;
+                        dirLink.target = "_blank";
+                        dirLink.rel = "noopener noreferrer";
+                        dirLink.addEventListener("click", (e) => e.stopPropagation());
+                        actions.appendChild(dirLink);
+                    }
+                }
                 const rateBtn = el("button", "btn btn-rate", "★ Rate");
                 rateBtn.type = "button";
                 rateBtn.addEventListener("click", (e) => {
@@ -1931,6 +2271,8 @@
         const topRow = el("div", "tag-row");
         topRow.appendChild(el("span", "chip on-dark", roleLabel(p.role)));
         topRow.appendChild(buildRatingChip(p.avg_rating, p.rating_count, { onDark: true, emptyText: "☆ No ratings yet" }));
+        const heroDistChip = buildDistanceChip(p, { onDark: true });
+        if (heroDistChip) topRow.appendChild(heroDistChip);
         const updatedStr = formatDate(p.updated_at);
         if (updatedStr) topRow.appendChild(el("span", "chip on-dark", "Updated " + updatedStr));
         hero.appendChild(topRow);
@@ -1940,6 +2282,16 @@
         if (locSummary) hero.appendChild(el("p", "", "Location: " + locSummary));
         const heroBtns = el("div", "tag-row");
         heroBtns.style.marginTop = "4px";
+        if (hasValidCoords(p)) {
+            const heroDirHref = gmapsDirectionsUrl(p.latitude, p.longitude);
+            if (heroDirHref) {
+                const heroDirLink = el("a", "btn btn-directions", "Get Directions");
+                heroDirLink.href = heroDirHref;
+                heroDirLink.target = "_blank";
+                heroDirLink.rel = "noopener noreferrer";
+                heroBtns.appendChild(heroDirLink);
+            }
+        }
         const heroRateBtn = el("button", "btn btn-rate", "★ Rate This Provider");
         heroRateBtn.type = "button";
         heroRateBtn.addEventListener("click", () => {
@@ -2410,6 +2762,9 @@
         panel.appendChild(searchField);
         els.viewRoot.appendChild(panel);
 
+        const locBarHolder = el("div");
+        els.viewRoot.appendChild(locBarHolder);
+
         const statusBar = el("div", "status-bar");
         const countSpan = el("span");
         statusBar.appendChild(countSpan);
@@ -2428,9 +2783,12 @@
         els.viewRoot.appendChild(results);
 
         function paintShops() {
+            clearNode(locBarHolder);
+            locBarHolder.appendChild(buildLocationBar({ sortKey: "shopSort", onChange: paintShops }));
+
             clearNode(results);
             const q = norm(filters.shopSearch);
-            const list = data.sellers
+            const filtered = data.sellers
                 .filter((s) => sellerMatchesMarketScope(s, route.stateName, route.lga, route.market))
                 .filter((s) => sellerHasCategory(s, route.category))
                 .filter((s) => {
@@ -2438,9 +2796,11 @@
                     const blob = [s.business_name, s.full_name, s.attendant_name, s.shop_number, s.business_phone, s.contact_numbers, s.contact_email, s.business_address, s.market_or_plaza, s.lga, s.state, s.product_categories].join(" ").toLowerCase();
                     return blob.includes(q);
                 });
+            const list = sortByDistanceIfEnabled(filtered, filters.shopSort);
 
             const pinnedCount = list.filter(hasValidCoords).length;
-            countSpan.textContent = list.length + " seller shop" + (list.length === 1 ? "" : "s") + " found";
+            const sortNote = filters.shopSort === "NEAREST" && hasUserLocation() ? " • nearest first" : "";
+            countSpan.textContent = list.length + " seller shop" + (list.length === 1 ? "" : "s") + " found" + sortNote;
             mapToggleBtn.textContent = (filters.showShopsMap ? "Hide Map" : "Map View") + " (" + pinnedCount + " pin" + (pinnedCount === 1 ? "" : "s") + ")";
             mapPanel.hidden = !filters.showShopsMap;
             if (filters.showShopsMap) {
@@ -2462,8 +2822,9 @@
                 return;
             }
 
-            list.forEach((s) => {
-                const card = el("article", "card clickable");
+            list.forEach((s, idx) => {
+                const card = el("article", "card clickable stagger-in");
+                card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", s.business_name || s.full_name || "Shop"));
@@ -2496,6 +2857,8 @@
                 }
                 if (hasValidCoords(s)) {
                     const coordRow = el("div", "tag-row");
+                    const dChip = buildDistanceChip(s);
+                    if (dChip) coordRow.appendChild(dChip);
                     coordRow.appendChild(el("span", "coord-chip", "GPS: " + formatCoords(s.latitude, s.longitude)));
                     card.appendChild(coordRow);
                 }
@@ -2536,6 +2899,17 @@
                     openShopInventory(s);
                 });
                 actions.appendChild(invBtn);
+                if (hasValidCoords(s)) {
+                    const dirHref = gmapsDirectionsUrl(s.latitude, s.longitude);
+                    if (dirHref) {
+                        const dirLink = el("a", "btn btn-directions", "Get Directions");
+                        dirLink.href = dirHref;
+                        dirLink.target = "_blank";
+                        dirLink.rel = "noopener noreferrer";
+                        dirLink.addEventListener("click", (e) => e.stopPropagation());
+                        actions.appendChild(dirLink);
+                    }
+                }
                 const rateShopBtn = el("button", "btn btn-rate", "★ Rate Shop");
                 rateShopBtn.type = "button";
                 rateShopBtn.addEventListener("click", (e) => {
@@ -2594,7 +2968,11 @@
         const topBadges = el("div", "tag-row");
         if (seller && seller.shop_number) topBadges.appendChild(el("span", "chip on-dark", "Shop " + seller.shop_number));
         topBadges.appendChild(el("span", "chip on-dark", "Seller / Shop"));
-        if (seller) topBadges.appendChild(buildRatingChip(seller.avg_rating, seller.rating_count, { onDark: true, emptyText: "☆ No shop ratings yet" }));
+        if (seller) {
+            topBadges.appendChild(buildRatingChip(seller.avg_rating, seller.rating_count, { onDark: true, emptyText: "☆ No shop ratings yet" }));
+            const sDistChip = buildDistanceChip(seller, { onDark: true });
+            if (sDistChip) topBadges.appendChild(sDistChip);
+        }
         const updated = seller ? formatDate(seller.updated_at) : "";
         if (updated) topBadges.appendChild(el("span", "chip on-dark", "Updated " + updated));
         hero.appendChild(topBadges);
@@ -2613,6 +2991,16 @@
             if (contactLine) hero.appendChild(el("p", "", contactLine));
             const heroBtns = el("div", "tag-row");
             heroBtns.style.marginTop = "4px";
+            if (hasValidCoords(seller)) {
+                const sDirHref = gmapsDirectionsUrl(seller.latitude, seller.longitude);
+                if (sDirHref) {
+                    const sDirLink = el("a", "btn btn-directions", "Get Directions");
+                    sDirLink.href = sDirHref;
+                    sDirLink.target = "_blank";
+                    sDirLink.rel = "noopener noreferrer";
+                    heroBtns.appendChild(sDirLink);
+                }
+            }
             const rateHeroShopBtn = el("button", "btn btn-rate", "★ Rate This Shop");
             rateHeroShopBtn.type = "button";
             rateHeroShopBtn.addEventListener("click", () => {
@@ -2885,6 +3273,7 @@
         const detailsSec = el("div", "modal-section");
         detailsSec.appendChild(el("strong", "", "Product & Shop Details"));
         const locSource = hasValidCoords(prod) ? prod : (hasValidCoords(seller) ? seller : null);
+        const modalDistKm = locSource ? distanceToItemKm(locSource) : null;
         [
             ["Category", prod.category],
             ["Brand / Spec", prod.brand_or_spec],
@@ -2894,6 +3283,7 @@
             ["Attendant", prod.attendant_name || (seller && seller.attendant_name)],
             ["Location", formatLocation(prod.state || (seller && seller.state), prod.lga || (seller && seller.lga), prod.market_or_plaza || (seller && seller.market_or_plaza))],
             ["Address", prod.business_address || (seller && seller.business_address)],
+            ["Distance from You", modalDistKm !== null ? formatDistance(modalDistKm) : ""],
             ["GPS Coordinates", locSource ? formatCoords(locSource.latitude, locSource.longitude) : ""],
             ["Primary Phone", prod.business_phone || (seller && seller.business_phone)],
             ["Extra Numbers", prod.contact_numbers || (seller && seller.contact_numbers)],
