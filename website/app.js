@@ -73,7 +73,12 @@
         raterCount: 0,
         userLocation: null,
         userLocationStatus: "idle", // idle | loading | active | denied | error
-        userLocationError: ""
+        userLocationError: "",
+        adminContact: {
+            phone: String(cfg.ADMIN_PHONE || "").trim(),
+            whatsapp: String(cfg.ADMIN_WHATSAPP || "").trim(),
+            loaded: false
+        }
     };
 
     const els = {
@@ -105,6 +110,7 @@
         ratingModalSubtitle: document.getElementById("ratingModalSubtitle"),
         ratingModalBody: document.getElementById("ratingModalBody"),
         closeRatingModalBtn: document.getElementById("closeRatingModalBtn"),
+        footerAdminActions: document.getElementById("footerAdminActions"),
         footerNote: document.getElementById("footerNote")
     };
 
@@ -1847,6 +1853,126 @@
     // ------------------------------------------------------------------
     // VIEW: HOME (Compact 3-Card Market Place Hub — Fits 1 Mobile Screen)
     // ------------------------------------------------------------------
+    function getAdminNumbers() {
+        const wa = String((data.adminContact && data.adminContact.whatsapp) || cfg.ADMIN_WHATSAPP || "").trim();
+        const phone = String((data.adminContact && data.adminContact.phone) || cfg.ADMIN_PHONE || "").trim();
+        return {
+            whatsapp: wa || phone,
+            phone: phone || wa,
+            rawWhatsapp: wa,
+            rawPhone: phone
+        };
+    }
+
+    function updateFooterAdminContact() {
+        if (!els.footerAdminActions) return;
+        clearNode(els.footerAdminActions);
+        const nums = getAdminNumbers();
+        const waHref = toWhatsAppHref(nums.whatsapp, "Hello Quote Ridge Admin, I would like to open an account (Seller / Artisan / Engineer).");
+        const telHref = toTelHref(nums.phone);
+        if (!waHref && !telHref) {
+            els.footerAdminActions.hidden = true;
+            return;
+        }
+        els.footerAdminActions.hidden = false;
+        els.footerAdminActions.appendChild(el("span", "footer-admin-label", "Need an account? Contact Admin:"));
+        if (waHref) {
+            const waLink = el("a", "btn btn-sm btn-whatsapp btn-with-icon");
+            const wIc = makeIcon("whatsapp", 14);
+            if (wIc) waLink.appendChild(wIc);
+            waLink.appendChild(el("span", "", "WhatsApp " + nums.whatsapp));
+            waLink.href = waHref;
+            waLink.target = "_blank";
+            waLink.rel = "noopener noreferrer";
+            els.footerAdminActions.appendChild(waLink);
+        }
+        if (telHref) {
+            const callLink = el("a", "btn btn-sm btn-primary btn-with-icon");
+            const cIc = makeIcon("phone", 14);
+            if (cIc) callLink.appendChild(cIc);
+            callLink.appendChild(el("span", "", "Call " + nums.phone));
+            callLink.href = telHref;
+            els.footerAdminActions.appendChild(callLink);
+        }
+    }
+
+    function buildContactAdminCard(options) {
+        const opts = options || {};
+        const nums = getAdminNumbers();
+        const waHref = toWhatsAppHref(nums.whatsapp, opts.message || "Hello Quote Ridge Admin, I would like to open an account (Seller / Artisan / Engineer).");
+        const telHref = toTelHref(nums.phone);
+
+        const card = el("section", "admin-contact-card");
+        const lead = el("div", "admin-contact-lead");
+        const iconWrap = el("div", "admin-contact-icon");
+        iconWrap.appendChild(makeIcon("shield", 22) || document.createTextNode("QR"));
+        lead.appendChild(iconWrap);
+
+        const textWrap = el("div", "admin-contact-text");
+        textWrap.appendChild(el("h3", "", opts.title || "Want to open an account?"));
+        let desc = "Sellers, Artisans & Engineers can contact Admin to register, activate, or list on Quote Ridge.";
+        const numParts = [];
+        if (nums.rawWhatsapp) numParts.push("WhatsApp: " + nums.rawWhatsapp);
+        if (nums.rawPhone && nums.rawPhone !== nums.rawWhatsapp) numParts.push("Call: " + nums.rawPhone);
+        if (numParts.length > 0) desc = numParts.join(" • ") + " — " + desc;
+        textWrap.appendChild(el("p", "", desc));
+        lead.appendChild(textWrap);
+        card.appendChild(lead);
+
+        const actions = el("div", "admin-contact-actions");
+        if (waHref) {
+            const waBtn = el("a", "btn btn-whatsapp btn-with-icon");
+            const wIc = makeIcon("whatsapp", 16);
+            if (wIc) waBtn.appendChild(wIc);
+            waBtn.appendChild(el("span", "", "WhatsApp Admin"));
+            waBtn.href = waHref;
+            waBtn.target = "_blank";
+            waBtn.rel = "noopener noreferrer";
+            actions.appendChild(waBtn);
+        }
+        if (telHref) {
+            const callBtn = el("a", "btn btn-primary btn-with-icon");
+            const cIc = makeIcon("phone", 16);
+            if (cIc) callBtn.appendChild(cIc);
+            callBtn.appendChild(el("span", "", "Call Admin"));
+            callBtn.href = telHref;
+            actions.appendChild(callBtn);
+        }
+        if (!waHref && !telHref) {
+            const hint = el("span", "admin-contact-pending", data.adminContact.loaded
+                ? "Admin contact number will appear here once set in Admin Settings."
+                : (isConfigured() ? "Loading Admin contact number…" : "Connect Supabase to load Admin WhatsApp & phone."));
+            actions.appendChild(hint);
+        }
+        card.appendChild(actions);
+        return card;
+    }
+
+    async function loadAdminContact() {
+        if (!isConfigured()) {
+            data.adminContact.loaded = true;
+            updateFooterAdminContact();
+            return;
+        }
+        try {
+            const rows = await callRpc("get_subscription_payment_settings", {});
+            const s = Array.isArray(rows) ? rows[0] || null : null;
+            if (s) {
+                data.adminContact = {
+                    phone: String(s.owner_contact_phone || cfg.ADMIN_PHONE || "").trim(),
+                    whatsapp: String(s.owner_whatsapp_number || cfg.ADMIN_WHATSAPP || "").trim(),
+                    loaded: true
+                };
+            } else {
+                data.adminContact.loaded = true;
+            }
+        } catch (_err) {
+            data.adminContact.loaded = true;
+        }
+        updateFooterAdminContact();
+        if (route.view === "home") render();
+    }
+
     function renderHome() {
         const intro = el("div", "landing-intro");
         intro.appendChild(el("span", "landing-eyebrow", "Quote Ridge Market Place"));
@@ -1944,6 +2070,10 @@
         });
         quickStrip.appendChild(quickBtn);
         els.viewRoot.appendChild(quickStrip);
+
+        if (!session) {
+            els.viewRoot.appendChild(buildContactAdminCard());
+        }
     }
 
     // ------------------------------------------------------------------
@@ -3520,6 +3650,18 @@
             isConfigured,
             callRpc,
             getDeviceId: () => data.deviceId || getOrCreateDeviceId(),
+            toWhatsAppHref,
+            toTelHref,
+            getAdminContact: () => getAdminNumbers(),
+            onAdminContactUpdated: (settings) => {
+                if (!settings) return;
+                data.adminContact = {
+                    phone: String(settings.owner_contact_phone || cfg.ADMIN_PHONE || "").trim(),
+                    whatsapp: String(settings.owner_whatsapp_number || cfg.ADMIN_WHATSAPP || "").trim(),
+                    loaded: true
+                };
+                updateFooterAdminContact();
+            },
             navigate,
             render,
             refreshDirectory: loadAllProviders,
@@ -3680,11 +3822,13 @@
         data.raterName = getSavedRaterName();
         updateRatingProfilePill();
         updateAuthUi();
+        updateFooterAdminContact();
         readUrlState();
         wireEvents();
         setupPwa();
         render();
         syncDeviceRaterProfile();
+        loadAdminContact();
         loadAllProviders().then(() => {
             if (route.view === "shop-inventory" && route.sellerId) {
                 loadShopInventory(route.sellerId);

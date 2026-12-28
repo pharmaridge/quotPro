@@ -489,7 +489,7 @@
         return state.ownerSettings;
     }
 
-    function buildOwnerSupportCard(settings) {
+    function buildOwnerSupportCard(settings, ctxRef) {
         const s = settings || {};
         const card = el("div", "portal-panel");
         card.appendChild(el("h2", "panel-title", "Owner Contact & Payment Details"));
@@ -515,6 +515,42 @@
         }
         if (s.owner_payment_instructions) {
             card.appendChild(el("p", "device-hint", s.owner_payment_instructions));
+        }
+        const waNum = String(s.owner_whatsapp_number || s.owner_contact_phone || "").trim();
+        const callNum = String(s.owner_contact_phone || s.owner_whatsapp_number || "").trim();
+        const supportActions = el("div", "admin-contact-actions");
+        if (waNum) {
+            const waHref = (ctxRef && typeof ctxRef.toWhatsAppHref === "function")
+                ? ctxRef.toWhatsAppHref(waNum, "Hello Quote Ridge Admin, I need support or subscription renewal.")
+                : "https://wa.me/" + waNum.replace(/\D/g, "");
+            if (waHref) {
+                const waBtn = el("a", "btn btn-whatsapp btn-with-icon");
+                if (window.QR_ICONS && typeof window.QR_ICONS.create === "function") {
+                    waBtn.appendChild(window.QR_ICONS.create("whatsapp", 15));
+                }
+                waBtn.appendChild(el("span", "", "WhatsApp Admin"));
+                waBtn.href = waHref;
+                waBtn.target = "_blank";
+                waBtn.rel = "noopener noreferrer";
+                supportActions.appendChild(waBtn);
+            }
+        }
+        if (callNum) {
+            const telHref = (ctxRef && typeof ctxRef.toTelHref === "function")
+                ? ctxRef.toTelHref(callNum)
+                : "tel:" + callNum.replace(/[^0-9+]/g, "");
+            if (telHref) {
+                const callBtn = el("a", "btn btn-primary btn-with-icon");
+                if (window.QR_ICONS && typeof window.QR_ICONS.create === "function") {
+                    callBtn.appendChild(window.QR_ICONS.create("phone", 15));
+                }
+                callBtn.appendChild(el("span", "", "Call Admin"));
+                callBtn.href = telHref;
+                supportActions.appendChild(callBtn);
+            }
+        }
+        if (supportActions.childNodes.length > 0) {
+            card.appendChild(supportActions);
         }
         return card;
     }
@@ -646,21 +682,71 @@
 
         card.appendChild(form);
 
-        const footNote = el(
-            "p",
-            "auth-foot-note",
-            "Need an account or password reset? Contact your Quote Ridge Admin."
-        );
-        card.appendChild(footNote);
+        const contactBox = el("div", "auth-admin-contact");
+        const contactTitle = el("strong", "auth-admin-title", "Need to open an account or reset password?");
+        contactBox.appendChild(contactTitle);
+        const contactSub = el("p", "auth-foot-note", "Contact your Quote Ridge Admin on WhatsApp or phone to get registered.");
+        contactBox.appendChild(contactSub);
+        const contactActions = el("div", "admin-contact-actions");
+        contactBox.appendChild(contactActions);
+        card.appendChild(contactBox);
+
+        function paintLoginAdminContact(s) {
+            clearNode(contactActions);
+            const rawWa = String((s && s.owner_whatsapp_number) || "").trim();
+            const rawPhone = String((s && s.owner_contact_phone) || "").trim();
+            const waTarget = rawWa || rawPhone;
+            const phoneTarget = rawPhone || rawWa;
+
+            const parts = [];
+            if (rawWa) parts.push("WhatsApp: " + rawWa);
+            if (rawPhone && rawPhone !== rawWa) parts.push("Call: " + rawPhone);
+            if (parts.length > 0) {
+                contactSub.textContent = parts.join(" • ") + " — message or call Admin to open an account.";
+            }
+
+            if (waTarget) {
+                const waHref = typeof ctx.toWhatsAppHref === "function"
+                    ? ctx.toWhatsAppHref(waTarget, "Hello Quote Ridge Admin, I would like to open an account (Seller / Artisan / Engineer).")
+                    : "";
+                if (waHref) {
+                    const waBtn = el("a", "btn btn-whatsapp btn-with-icon");
+                    if (window.QR_ICONS && typeof window.QR_ICONS.create === "function") {
+                        waBtn.appendChild(window.QR_ICONS.create("whatsapp", 15));
+                    }
+                    waBtn.appendChild(el("span", "", "WhatsApp Admin"));
+                    waBtn.href = waHref;
+                    waBtn.target = "_blank";
+                    waBtn.rel = "noopener noreferrer";
+                    contactActions.appendChild(waBtn);
+                }
+            }
+            if (phoneTarget) {
+                const telHref = typeof ctx.toTelHref === "function" ? ctx.toTelHref(phoneTarget) : "";
+                if (telHref) {
+                    const callBtn = el("a", "btn btn-primary btn-with-icon");
+                    if (window.QR_ICONS && typeof window.QR_ICONS.create === "function") {
+                        callBtn.appendChild(window.QR_ICONS.create("phone", 15));
+                    }
+                    callBtn.appendChild(el("span", "", "Call Admin"));
+                    callBtn.href = telHref;
+                    contactActions.appendChild(callBtn);
+                }
+            }
+        }
+
+        const cachedContact = typeof ctx.getAdminContact === "function" ? ctx.getAdminContact() : null;
+        if (cachedContact && (cachedContact.whatsapp || cachedContact.phone)) {
+            paintLoginAdminContact({
+                owner_whatsapp_number: cachedContact.rawWhatsapp || cachedContact.whatsapp,
+                owner_contact_phone: cachedContact.rawPhone || cachedContact.phone
+            });
+        }
         if (ctx.isConfigured()) {
             loadOwnerSettingsOnce(ctx).then((s) => {
                 if (!s) return;
-                const parts = [];
-                if (s.owner_whatsapp_number) parts.push("WhatsApp: " + s.owner_whatsapp_number);
-                if (s.owner_contact_phone) parts.push("Call: " + s.owner_contact_phone);
-                if (parts.length > 0) {
-                    footNote.textContent = "Need an account or password reset? Contact Admin — " + parts.join(" • ");
-                }
+                if (typeof ctx.onAdminContactUpdated === "function") ctx.onAdminContactUpdated(s);
+                paintLoginAdminContact(s);
             });
         }
 
@@ -1561,6 +1647,9 @@
                 });
                 state.ownerSettings = Array.isArray(updated) ? updated[0] : s;
                 state.ownerSettingsLoaded = true;
+                if (typeof ctx.onAdminContactUpdated === "function") {
+                    ctx.onAdminContactUpdated(state.ownerSettings);
+                }
                 fb.show("Owner contact, payment & rate schedule saved.", false);
             } catch (err) {
                 fb.show(err.message || "Could not save settings.", true);
@@ -1988,7 +2077,7 @@
         }
 
         container.appendChild(card);
-        container.appendChild(buildOwnerSupportCard(state.ownerSettings));
+        container.appendChild(buildOwnerSupportCard(state.ownerSettings, ctx));
     }
 
     // ------------------------------------------------------------------
