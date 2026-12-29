@@ -19,3 +19,8 @@ debug.keystore
 *.jks
 *.keystore
 .build-outputs/
+website/dist/
+website/.env.local
+website/.wrangler/
+website/.vercel/
+website/.netlify/

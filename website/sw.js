@@ -1,5 +1,5 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
-const CACHE_NAME = "quote-ridge-pwa-v6";
+const CACHE_NAME = "quote-ridge-pwa-v7";
 const APP_SHELL = [
     "./",
     "./index.html",

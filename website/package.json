@@ -1,9 +1,11 @@
 {
   "name": "quote-ridge-market-place",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build-config.mjs"
+    "build": "node build-config.mjs --dist",
+    "build:config": "node build-config.mjs",
+    "build:static": "node build-config.mjs --dist"
   }
 }

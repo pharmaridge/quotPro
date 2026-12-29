@@ -445,7 +445,7 @@
 
         const formSec = el("div", "modal-section rating-form");
         if (!isConfigured()) {
-            formSec.appendChild(el("div", "rating-feedback error", "Connect Supabase in Vercel env vars (or website/config.js) and run supabase/schema.sql to submit and view live ratings."));
+            formSec.appendChild(el("div", "rating-feedback error", "Connect Supabase in your hosting env vars (Vercel, Cloudflare, Netlify, etc. — or website/config.js) and run supabase/schema.sql to submit and view live ratings."));
         }
 
         const existingNotice = el("div", "device-hint");

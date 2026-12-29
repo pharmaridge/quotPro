@@ -608,7 +608,7 @@
                 el(
                     "div",
                     "rating-feedback error",
-                    "Live Supabase credentials are missing. Add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel Environment Variables and redeploy."
+                    "Live Supabase credentials are missing. Add SUPABASE_URL and SUPABASE_ANON_KEY in your hosting Environment Variables (Vercel, Cloudflare, Netlify, etc.) and redeploy."
                 )
             );
         }

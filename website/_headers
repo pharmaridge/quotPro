@@ -1,0 +1,17 @@
+# AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+# Shared HTTP headers for Cloudflare Pages, Cloudflare Workers Static Assets, and Netlify.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+  Service-Worker-Allowed: /
+
+/config.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=3600
