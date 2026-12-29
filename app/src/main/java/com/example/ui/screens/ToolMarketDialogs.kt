@@ -24,6 +24,7 @@ import com.example.data.repository.ToolLeasePeriod
 import com.example.data.repository.ToolListingDraft
 import com.example.data.repository.ToolListingType
 import com.example.data.repository.validateToolListingDraft
+import com.example.ui.components.CloudinaryImageField
 import com.example.ui.components.NigeriaLocationSelector
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -58,6 +59,7 @@ fun ToolListingEditorDialog(
     var locationLga by remember(existing?.listingUid) { mutableStateOf(existing?.locationLga?.ifBlank { session.lga } ?: session.lga) }
     var locationArea by remember(existing?.listingUid) { mutableStateOf(existing?.locationArea?.ifBlank { session.marketOrPlaza } ?: session.marketOrPlaza) }
     var contactPhone by remember(existing?.listingUid) { mutableStateOf(existing?.contactPhone?.ifBlank { session.businessPhone } ?: session.businessPhone) }
+    var imageUrl by remember(existing?.listingUid) { mutableStateOf(existing?.imageUrl.orEmpty()) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val showsLease = listingType == ToolListingType.LEASE.wireValue || listingType == ToolListingType.LEASE_OR_SALE.wireValue
@@ -252,6 +254,15 @@ fun ToolListingEditorDialog(
                     modifier = Modifier.fillMaxWidth().testTag("tool_form_description")
                 )
 
+                CloudinaryImageField(
+                    label = "Tool Photo (optional)",
+                    currentUrl = imageUrl,
+                    folder = "buildahia/tools",
+                    onUrlChange = { imageUrl = it; validationError = null },
+                    testTagPrefix = "tool_photo",
+                    previewHeight = 100.dp
+                )
+
                 NigeriaLocationSelector(
                     state = locationState,
                     lga = locationLga,
@@ -303,6 +314,7 @@ fun ToolListingEditorDialog(
                                 locationLga = locationLga,
                                 locationArea = locationArea,
                                 contactPhone = contactPhone,
+                                imageUrl = imageUrl.trim(),
                                 createdAt = existing?.createdAt ?: 0L
                             )
                             val err = validateToolListingDraft(draft)

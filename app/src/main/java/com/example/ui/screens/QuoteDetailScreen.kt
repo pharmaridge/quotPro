@@ -306,7 +306,7 @@ fun QuoteDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Prepared by: $activeBrandName • $tradeTitle • ${parsedMode.shortLabel} (${parsedCat.shortLabel}) • Powered by Quote Ridge",
+                                text = "Prepared by: $activeBrandName • $tradeTitle • ${parsedMode.shortLabel} (${parsedCat.shortLabel}) • Powered by BuildAhia",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f),
                                 maxLines = 2,

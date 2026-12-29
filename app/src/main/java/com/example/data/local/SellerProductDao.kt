@@ -53,6 +53,14 @@ interface SellerProductDao {
     @Query("UPDATE seller_products SET isSynced = 1, updatedAt = :updatedAt WHERE productUid = :productUid")
     suspend fun markProductSynced(productUid: String, updatedAt: Long)
 
+    @Query("UPDATE seller_products SET imageUrl = :imageUrl, updatedAt = :updatedAt, isSynced = :isSynced WHERE productUid = :productUid")
+    suspend fun updateProductImage(
+        productUid: String,
+        imageUrl: String,
+        updatedAt: Long = System.currentTimeMillis(),
+        isSynced: Boolean = false
+    )
+
     @Query("DELETE FROM seller_products WHERE id = :productId")
     suspend fun deleteProductById(productId: Long)
 

@@ -206,7 +206,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                             isLoading = false,
                             needsFirstRunSetup = false,
                             isSupabaseSchemaMissing = false,
-                            successMessage = "Quote Ridge App Owner account ready."
+                            successMessage = "BuildAhia App Owner account ready."
                         )
                     }
                 },
@@ -344,6 +344,51 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 onFailure = { err ->
                     _uiState.update {
                         it.copy(isLoading = false, errorMessage = err.message ?: "Failed to update profile")
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateMyLogo(logoUrl: String) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            authRepository.updateMyLogo(current, logoUrl).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(isLoading = false, successMessage = "Business / shop logo updated.")
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = err.message ?: "Failed to save logo.")
+                    }
+                }
+            )
+        }
+    }
+
+    fun adminSetUserPlanTier(targetUserId: String, targetName: String, planTier: String) {
+        val current = sessionState.value ?: return
+        if (!current.isAdmin) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAdminBusy = true, errorMessage = null, successMessage = null) }
+            authRepository.adminSetUserPlanTier(current, targetUserId, planTier).fold(
+                onSuccess = { savedTier ->
+                    _uiState.update { state ->
+                        state.copy(
+                            isAdminBusy = false,
+                            managedUsers = state.managedUsers.map { u ->
+                                if (u.id == targetUserId) u.copy(planTier = savedTier) else u
+                            },
+                            successMessage = "$targetName moved to $savedTier plan."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isAdminBusy = false, errorMessage = err.message ?: "Failed to update plan tier.")
                     }
                 }
             )

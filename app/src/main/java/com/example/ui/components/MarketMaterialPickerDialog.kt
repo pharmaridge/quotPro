@@ -249,15 +249,30 @@ private fun MarketPickerProductCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = product.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                if (product.imageUrl.isNotBlank()) {
+                    RemoteThumbnail(
+                        imageUrl = product.imageUrl,
+                        contentDescription = product.name,
+                        size = 48.dp,
+                        widthPx = 240
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = product.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        PlanTierBadge(planTier = product.planTier)
+                    }
                     Text(
                         text = listOf(product.category, product.brandOrSpec)
                             .filter { it.isNotBlank() }

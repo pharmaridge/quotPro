@@ -28,6 +28,7 @@ import com.example.data.remote.AdminCreateUserRpcRequest
 import com.example.data.remote.AdminListUsersRpcRequest
 import com.example.data.remote.AdminResetPasswordRpcRequest
 import com.example.data.remote.AdminRevokeDevicesRpcRequest
+import com.example.data.remote.AdminSetUserPlanTierRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionRpcRequest
 import com.example.data.remote.AdminUpdateSubscriptionSettingsRpcRequest
 import com.example.data.remote.BootstrapAdminRpcRequest
@@ -39,6 +40,7 @@ import com.example.data.remote.RefreshProfileRpcRequest
 import com.example.data.remote.SupabaseClient
 import com.example.data.remote.SupabaseUserDto
 import com.example.data.remote.UpdateBrandingRpcRequest
+import com.example.data.remote.UpdateMyLogoRpcRequest
 import java.util.Calendar
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.Flow
@@ -116,9 +118,12 @@ data class ManagedUserAccount(
     val productCategories: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val locationUpdatedAtEpoch: Long = 0L
+    val locationUpdatedAtEpoch: Long = 0L,
+    val planTier: String = "FREE", // FREE, PAID, PREMIUM
+    val logoUrl: String = ""
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
+    val isPremiumPlan: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
     val isSeller: Boolean get() = role.equals("SELLER", ignoreCase = true)
 
@@ -567,7 +572,7 @@ class AuthRepository(
         longitude: Double? = null
     ): Result<UserSession> {
         val cleanEmail = email.trim().lowercase(Locale.US)
-        val ownerOrg = businessName.trim().ifBlank { "Quote Ridge Administration" }
+        val ownerOrg = businessName.trim().ifBlank { "BuildAhia Administration" }
         if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 6 || fullName.isBlank()) {
             return Result.failure(IllegalArgumentException("Provide a valid email, owner name, and password (min 6 chars)."))
         }
@@ -834,7 +839,7 @@ class AuthRepository(
             ?: return Result.failure(
                 IllegalStateException(
                     if (api != null) "Cannot reach Supabase and no offline login cache exists for this email."
-                    else "Account not found. Check your email or ask the Quote Ridge Admin to create your account."
+                    else "Account not found. Check your email or ask the BuildAhia Admin to create your account."
                 )
             )
 
@@ -2127,7 +2132,9 @@ class AuthRepository(
             productCategories = productCategories.orEmpty(),
             latitude = latitude,
             longitude = longitude,
-            locationUpdatedAtEpoch = parseIsoUtc(locationUpdatedAtIso) ?: 0L
+            locationUpdatedAtEpoch = parseIsoUtc(locationUpdatedAtIso) ?: 0L,
+            planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
+            logoUrl = logoUrl.orEmpty()
         )
     }
 
@@ -2165,7 +2172,9 @@ class AuthRepository(
             productCategories = productCategories.orEmpty(),
             latitude = latitude,
             longitude = longitude,
-            locationUpdatedAtEpoch = parseIsoUtc(locationUpdatedAtIso) ?: 0L
+            locationUpdatedAtEpoch = parseIsoUtc(locationUpdatedAtIso) ?: 0L,
+            planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
+            logoUrl = logoUrl.orEmpty()
         )
     }
 
@@ -2204,7 +2213,9 @@ class AuthRepository(
             productCategories = productCategories,
             latitude = latitude,
             longitude = longitude,
-            locationUpdatedAtEpoch = locationUpdatedAt
+            locationUpdatedAtEpoch = locationUpdatedAt,
+            planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
+            logoUrl = logoUrl
         )
     }
 
@@ -2240,8 +2251,72 @@ class AuthRepository(
             productCategories = productCategories,
             latitude = latitude,
             longitude = longitude,
-            locationUpdatedAtEpoch = locationUpdatedAt
+            locationUpdatedAtEpoch = locationUpdatedAt,
+            planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
+            logoUrl = logoUrl
         )
+    }
+
+    suspend fun adminSetUserPlanTier(
+        adminSession: UserSession,
+        targetUserId: String,
+        planTier: String
+    ): Result<String> {
+        val cleanTier = SubscriptionPlanTier.fromWire(planTier).wireValue
+        val api = SupabaseClient.api
+        if (api != null && adminSession.authSource == "SUPABASE" && adminSession.sessionToken.isNotBlank()) {
+            return try {
+                val resp = api.adminSetUserPlanTier(
+                    AdminSetUserPlanTierRpcRequest(
+                        adminId = adminSession.userId,
+                        sessionToken = adminSession.sessionToken,
+                        targetUserId = targetUserId,
+                        planTier = cleanTier
+                    )
+                )
+                if (resp.isSuccessful) {
+                    dao.updateLocalAccountPlanTier(targetUserId, cleanTier)
+                    Result.success(cleanTier)
+                } else {
+                    Result.failure(IllegalStateException(parseSupabaseError(resp.errorBody()?.string())?.ifBlank { null } ?: "Unable to update plan tier (${resp.code()})."))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+        dao.updateLocalAccountPlanTier(targetUserId, cleanTier)
+        return Result.success(cleanTier)
+    }
+
+    suspend fun updateMyLogo(
+        session: UserSession,
+        logoUrl: String
+    ): Result<UserSession> {
+        val cleanUrl = logoUrl.trim()
+        if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("Logo URL must start with https://"))
+        }
+        val api = SupabaseClient.api
+        if (api != null && session.authSource == "SUPABASE" && session.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.updateMyLogo(
+                    UpdateMyLogoRpcRequest(
+                        userId = session.userId,
+                        sessionToken = session.sessionToken,
+                        logoUrl = cleanUrl
+                    )
+                )
+                if (!resp.isSuccessful) {
+                    return Result.failure(IllegalStateException(parseSupabaseError(resp.errorBody()?.string())?.ifBlank { null } ?: "Unable to update logo (${resp.code()})."))
+                }
+            } catch (e: Exception) {
+                return Result.failure(e)
+            }
+        }
+        dao.updateLocalAccountLogoUrl(session.userId, cleanUrl)
+        val updated = session.copy(logoUrl = cleanUrl)
+        sessionPrefs.saveSession(updated)
+        return Result.success(updated)
     }
 
     private fun PlatformSubscriptionSettingsDto.toConfig(): SubscriptionPaymentConfig {

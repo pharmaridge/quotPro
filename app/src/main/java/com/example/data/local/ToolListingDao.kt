@@ -50,6 +50,14 @@ interface ToolListingDao {
     @Query("UPDATE tool_listings SET isSynced = 1, updatedAt = :updatedAt WHERE listingUid = :listingUid")
     suspend fun markToolSynced(listingUid: String, updatedAt: Long)
 
+    @Query("UPDATE tool_listings SET imageUrl = :imageUrl, updatedAt = :updatedAt, isSynced = :isSynced WHERE listingUid = :listingUid")
+    suspend fun updateToolImage(
+        listingUid: String,
+        imageUrl: String,
+        updatedAt: Long = System.currentTimeMillis(),
+        isSynced: Boolean = false
+    )
+
     @Query("DELETE FROM tool_listings WHERE listingUid = :listingUid")
     suspend fun deleteToolByUid(listingUid: String)
 

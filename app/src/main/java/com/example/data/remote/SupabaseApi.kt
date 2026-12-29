@@ -142,4 +142,44 @@ interface SupabaseApi {
     suspend fun publicBrowseToolListings(
         @Body request: PublicBrowseToolListingsRpcRequest
     ): Response<List<PublicToolListingDto>>
+
+    @POST("rest/v1/rpc/admin_set_user_plan_tier")
+    suspend fun adminSetUserPlanTier(
+        @Body request: AdminSetUserPlanTierRpcRequest
+    ): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/update_my_logo")
+    suspend fun updateMyLogo(
+        @Body request: UpdateMyLogoRpcRequest
+    ): Response<List<SupabaseUserDto>>
+
+    @POST("rest/v1/rpc/update_seller_product_image")
+    suspend fun updateSellerProductImage(
+        @Body request: UpdateSellerProductImageRpcRequest
+    ): Response<List<SellerProductDto>>
+
+    @POST("rest/v1/rpc/update_tool_listing_image")
+    suspend fun updateToolListingImage(
+        @Body request: UpdateToolListingImageRpcRequest
+    ): Response<List<ToolListingDto>>
+
+    @POST("rest/v1/rpc/admin_list_adverts")
+    suspend fun adminListAdverts(
+        @Body request: AdminListAdvertsRpcRequest
+    ): Response<List<AdvertSubscriptionDto>>
+
+    @POST("rest/v1/rpc/admin_upsert_advert")
+    suspend fun adminUpsertAdvert(
+        @Body request: AdminUpsertAdvertRpcRequest
+    ): Response<List<AdvertSubscriptionDto>>
+
+    @POST("rest/v1/rpc/admin_delete_advert")
+    suspend fun adminDeleteAdvert(
+        @Body request: AdminDeleteAdvertRpcRequest
+    ): Response<Boolean>
+
+    @POST("rest/v1/rpc/public_list_active_adverts")
+    suspend fun publicListActiveAdverts(
+        @Body request: PublicListActiveAdvertsRpcRequest
+    ): Response<List<AdvertSubscriptionDto>>
 }

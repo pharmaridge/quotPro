@@ -11,7 +11,7 @@
     const USER_LOCATION_KEY = "qr_user_location";
     const USER_LOCATION_TTL_MS = 30 * 60 * 1000;
 
-    const cfg = window.QUOTE_RIDGE_CONFIG || {};
+    const cfg = window.BUILDAHIA_CONFIG || window.QUOTE_RIDGE_CONFIG || {};
     const ref = window.QUOTE_RIDGE_DATA || {
         TRADE_VERTICALS: [],
         PRODUCT_CATEGORIES: [],
@@ -71,6 +71,7 @@
         inventoryLoading: false,
         inventoryError: "",
         inventoryProducts: [],
+        adverts: [],
         deviceId: "",
         raterName: "",
         raterCount: 0,
@@ -200,10 +201,108 @@
         return { avg: 0, count: 0, isSellerFallback: false };
     }
 
+    function isPremiumTier(item) {
+        return String((item && (item.plan_tier || item.seller_plan_tier || item.owner_plan_tier)) || "FREE").toUpperCase() === "PREMIUM";
+    }
+
+    function normalizedPlanTier(item) {
+        const raw = String((item && (item.plan_tier || item.seller_plan_tier || item.owner_plan_tier)) || "FREE").toUpperCase();
+        if (raw === "PREMIUM" || raw === "PAID") return raw;
+        return "FREE";
+    }
+
+    function safeMediaUrl(url, width) {
+        const raw = String(url || "").trim();
+        if (!raw) return "";
+        if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.optimizedUrl === "function") {
+            return window.BUILDAHIA_MEDIA.optimizedUrl(raw, width || 240);
+        }
+        try {
+            const parsed = new URL(raw);
+            return parsed.protocol === "https:" || parsed.protocol === "http:" ? raw : "";
+        } catch (_e) {
+            return "";
+        }
+    }
+
+    function buildTierBadge(tier) {
+        const t = String(tier || "FREE").toUpperCase();
+        if (t === "PREMIUM") return el("span", "tier-pill tier-premium", "★ PREMIUM");
+        if (t === "PAID") return el("span", "tier-pill tier-paid", "PAID");
+        return null;
+    }
+
+    function buildMediaThumb(url, alt, width, className) {
+        const safe = safeMediaUrl(url, width || 240);
+        if (!safe) return null;
+        const img = document.createElement("img");
+        img.src = safe;
+        img.alt = alt || "BuildAhia image";
+        img.className = className || "brand-thumb";
+        img.loading = "lazy";
+        img.addEventListener("error", () => { img.hidden = true; });
+        return img;
+    }
+
+    function buildAdvertStrip(placement) {
+        const target = String(placement || "ALL").toUpperCase();
+        const matches = (data.adverts || []).filter((ad) => {
+            if (!ad || ad.is_active === false) return false;
+            const p = String(ad.placement || "ALL").toUpperCase();
+            return p === "ALL" || p === target;
+        });
+        if (matches.length === 0) return null;
+        const strip = el("div", "advert-banner-strip");
+        matches.slice(0, 3).forEach((ad) => {
+            const card = el("article", "advert-banner-card");
+            const img = buildMediaThumb(ad.banner_image_url, ad.title || "Sponsored Banner", 960, "advert-banner-img");
+            if (img) card.appendChild(img);
+            const body = el("div", "advert-banner-body");
+            const top = el("div", "advert-banner-meta");
+            top.appendChild(el("span", "tier-pill tier-sponsored", "SPONSORED"));
+            if (ad.business_name) top.appendChild(el("span", "card-subtitle", ad.business_name));
+            body.appendChild(top);
+            body.appendChild(el("h3", "advert-banner-title", ad.title || "Featured Promotion"));
+            if (ad.subtitle) body.appendChild(el("p", "advert-banner-sub", ad.subtitle));
+            const acts = el("div", "card-actions");
+            const rawTarget = String(ad.target_url || "").trim();
+            if (rawTarget) {
+                try {
+                    const u = new URL(rawTarget);
+                    if (u.protocol === "https:" || u.protocol === "http:") {
+                        const open = el("a", "btn btn-sm btn-primary", "Learn More →");
+                        open.href = u.href;
+                        open.target = "_blank";
+                        open.rel = "noopener noreferrer";
+                        acts.appendChild(open);
+                    }
+                } catch (_e) {
+                    // Ignore malformed advert link
+                }
+            }
+            const waHref = ad.contact_phone ? toWhatsAppHref(ad.contact_phone, "Hello, I saw your advert '" + (ad.title || "") + "' on BuildAhia.") : "";
+            if (waHref) {
+                const wa = el("a", "btn btn-sm btn-whatsapp", "WhatsApp");
+                wa.href = waHref;
+                wa.target = "_blank";
+                wa.rel = "noopener noreferrer";
+                acts.appendChild(wa);
+            }
+            if (acts.childNodes.length > 0) body.appendChild(acts);
+            card.appendChild(body);
+            strip.appendChild(card);
+        });
+        return strip;
+    }
+
     function sortMarketProducts(list, sortMode) {
         const copy = Array.isArray(list) ? list.slice() : [];
         const mode = String(sortMode || "BEST").toUpperCase();
         copy.sort((a, b) => {
+            const aPrem = isPremiumTier(a) ? 1 : 0;
+            const bPrem = isPremiumTier(b) ? 1 : 0;
+            if (aPrem !== bPrem) return bPrem - aPrem;
+
             const aInStock = a.is_available && (Number(a.stock_quantity) || 0) > 0 ? 1 : 0;
             const bInStock = b.is_available && (Number(b.stock_quantity) || 0) > 0 ? 1 : 0;
             if (aInStock !== bInStock) return bInStock - aInStock;
@@ -986,15 +1085,23 @@
     }
 
     function sortByDistanceIfEnabled(list, sortMode) {
-        if (sortMode !== "NEAREST" || !hasUserLocation()) return list;
+        const useDistance = sortMode === "NEAREST" && hasUserLocation();
         return list
-            .map((item, idx) => ({ item, idx, dist: distanceToItemKm(item) }))
+            .map((item, idx) => ({
+                item,
+                idx,
+                prem: isPremiumTier(item) ? 1 : 0,
+                dist: useDistance ? distanceToItemKm(item) : null
+            }))
             .sort((a, b) => {
-                const aHas = a.dist !== null;
-                const bHas = b.dist !== null;
-                if (aHas && bHas) return a.dist - b.dist;
-                if (aHas) return -1;
-                if (bHas) return 1;
+                if (a.prem !== b.prem) return b.prem - a.prem;
+                if (useDistance) {
+                    const aHas = a.dist !== null;
+                    const bHas = b.dist !== null;
+                    if (aHas && bHas) return a.dist - b.dist;
+                    if (aHas) return -1;
+                    if (bHas) return 1;
+                }
                 return a.idx - b.idx;
             })
             .map((entry) => entry.item);
@@ -1431,7 +1538,7 @@
             callLink.href = telHref;
             container.appendChild(callLink);
         }
-        const waHref = toWhatsAppHref(phone, "Hello, I found " + labelPrefix + " on Quote Ridge Directory.");
+        const waHref = toWhatsAppHref(phone, "Hello, I found " + labelPrefix + " on BuildAhia Directory.");
         if (waHref) {
             const waLink = stop(el("a", "btn btn-whatsapp btn-with-icon"));
             const wIc = makeIcon("whatsapp", 15);
@@ -1442,7 +1549,7 @@
             waLink.rel = "noopener noreferrer";
             container.appendChild(waLink);
         }
-        const mailHref = toMailHref(email, "Inquiry via Quote Ridge Directory - " + labelPrefix);
+        const mailHref = toMailHref(email, "Inquiry via BuildAhia Directory - " + labelPrefix);
         if (mailHref) {
             const mailLink = stop(el("a", "btn btn-with-icon"));
             const eIc = makeIcon("mail", 15);
@@ -1547,6 +1654,23 @@
         } else {
             els.connectionPill.textContent = "Live Directory";
             els.connectionPill.classList.add("live");
+        }
+    }
+
+    async function loadActiveAdverts() {
+        if (!isConfigured()) {
+            data.adverts = [];
+            return;
+        }
+        try {
+            const rows = await callRpc("public_list_active_adverts", { p_placement: null });
+            data.adverts = Array.isArray(rows) ? rows : [];
+        } catch (_err) {
+            // Non-blocking: older schema deployments may not yet have advert RPC
+            data.adverts = [];
+        }
+        if (["home", "service-verticals", "market-categories"].includes(route.view)) {
+            render();
         }
     }
 
@@ -1876,7 +2000,7 @@
         if (!els.footerAdminActions) return;
         clearNode(els.footerAdminActions);
         const nums = getAdminNumbers();
-        const waHref = toWhatsAppHref(nums.whatsapp, "Hello Quote Ridge Admin, I would like to open an account (Seller / Artisan / Engineer).");
+        const waHref = toWhatsAppHref(nums.whatsapp, "Hello BuildAhia Admin, I would like to open an account (Seller / Artisan / Engineer).");
         const telHref = toTelHref(nums.phone);
         if (!waHref && !telHref) {
             els.footerAdminActions.hidden = true;
@@ -1907,18 +2031,18 @@
     function buildContactAdminCard(options) {
         const opts = options || {};
         const nums = getAdminNumbers();
-        const waHref = toWhatsAppHref(nums.whatsapp, opts.message || "Hello Quote Ridge Admin, I would like to open an account (Seller / Artisan / Engineer).");
+        const waHref = toWhatsAppHref(nums.whatsapp, opts.message || "Hello BuildAhia Admin, I would like to open an account (Seller / Artisan / Engineer).");
         const telHref = toTelHref(nums.phone);
 
         const card = el("section", "admin-contact-card");
         const lead = el("div", "admin-contact-lead");
         const iconWrap = el("div", "admin-contact-icon");
-        iconWrap.appendChild(makeIcon("shield", 22) || document.createTextNode("QR"));
+        iconWrap.appendChild(makeIcon("shield", 22) || document.createTextNode("BA"));
         lead.appendChild(iconWrap);
 
         const textWrap = el("div", "admin-contact-text");
         textWrap.appendChild(el("h3", "", opts.title || "Want to open an account?"));
-        let desc = "Sellers, Artisans & Engineers can contact Admin to register, activate, or list on Quote Ridge.";
+        let desc = "Sellers, Artisans & Engineers can contact Admin to register, activate, or list on BuildAhia.";
         const numParts = [];
         if (nums.rawWhatsapp) numParts.push("WhatsApp: " + nums.rawWhatsapp);
         if (nums.rawPhone && nums.rawPhone !== nums.rawWhatsapp) numParts.push("Call: " + nums.rawPhone);
@@ -1983,10 +2107,12 @@
 
     function renderHome() {
         const intro = el("div", "landing-intro");
-        intro.appendChild(el("span", "landing-eyebrow", "Quote Ridge Market Place"));
+        intro.appendChild(el("span", "landing-eyebrow", "BuildAhia Market Place"));
         intro.appendChild(el("h1", "landing-title", "Choose where to start"));
         intro.appendChild(el("p", "landing-desc", "Service Place for trades, Materials Place for building shops & prices, or sign in to manage your account."));
         els.viewRoot.appendChild(intro);
+        const homeAds = buildAdvertStrip("HOME_HERO");
+        if (homeAds) els.viewRoot.appendChild(homeAds);
 
         const grid = el("div", "portal-grid");
 
@@ -2094,6 +2220,8 @@
                 "Tap any trade vertical card below to see all registered Artisans and Site Engineers offering that service."
             )
         );
+        const serviceAds = buildAdvertStrip("SERVICE_PLACE");
+        if (serviceAds) els.viewRoot.appendChild(serviceAds);
 
         const panel = el("section", "filter-panel");
         const row = el("div", "filter-bar-row");
@@ -2347,15 +2475,24 @@
                 card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
                 const headLead = el("div", "card-head-lead");
-                const avatar = el("div", "card-icon-badge" + (p.role === "SITE_ENGINEER" ? " engineer" : ""));
-                avatar.appendChild(makeIcon(p.role === "SITE_ENGINEER" ? "SITE_ENGINEERING" : (icons ? icons.iconKeyForVertical(route.vertical) : "user"), 20) || document.createTextNode(initials(p.business_name || p.full_name)));
-                headLead.appendChild(avatar);
+                const logoThumb = buildMediaThumb(p.logo_url, p.business_name || p.full_name || "Provider logo", 160, "brand-thumb");
+                if (logoThumb) {
+                    headLead.appendChild(logoThumb);
+                } else {
+                    const avatar = el("div", "card-icon-badge" + (p.role === "SITE_ENGINEER" ? " engineer" : ""));
+                    avatar.appendChild(makeIcon(p.role === "SITE_ENGINEER" ? "SITE_ENGINEERING" : (icons ? icons.iconKeyForVertical(route.vertical) : "user"), 20) || document.createTextNode(initials(p.business_name || p.full_name)));
+                    headLead.appendChild(avatar);
+                }
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", p.business_name || p.full_name || "Service Provider"));
                 if (p.full_name) titleWrap.appendChild(el("p", "card-subtitle", p.full_name));
                 headLead.appendChild(titleWrap);
                 head.appendChild(headLead);
-                head.appendChild(el("span", "chip", roleLabel(p.role)));
+                const chipGroup = el("div", "card-head-badges");
+                const tierBadge = buildTierBadge(normalizedPlanTier(p));
+                if (tierBadge) chipGroup.appendChild(tierBadge);
+                chipGroup.appendChild(el("span", "chip", roleLabel(p.role)));
+                head.appendChild(chipGroup);
                 card.appendChild(head);
 
                 const loc = formatLocation(p.state, p.lga, p.market_or_plaza);
@@ -2884,6 +3021,8 @@
                 "Tap any product category card below (or View All Categories), then filter seller shops by State, LGA & Market/Plaza."
             )
         );
+        const marketAds = buildAdvertStrip("MATERIALS_PLACE");
+        if (marketAds) els.viewRoot.appendChild(marketAds);
 
         const panel = el("section", "filter-panel");
         const row = el("div", "filter-bar-row");
@@ -3128,9 +3267,14 @@
                 card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
                 const headLead = el("div", "card-head-lead");
-                const sAvatar = el("div", "card-icon-badge shop");
-                sAvatar.appendChild(makeIcon("market_stall", 20) || document.createTextNode(initials(s.business_name || s.full_name)));
-                headLead.appendChild(sAvatar);
+                const sLogoThumb = buildMediaThumb(s.logo_url, s.business_name || s.full_name || "Shop logo", 160, "brand-thumb");
+                if (sLogoThumb) {
+                    headLead.appendChild(sLogoThumb);
+                } else {
+                    const sAvatar = el("div", "card-icon-badge shop");
+                    sAvatar.appendChild(makeIcon("market_stall", 20) || document.createTextNode(initials(s.business_name || s.full_name)));
+                    headLead.appendChild(sAvatar);
+                }
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", s.business_name || s.full_name || "Shop"));
                 const subParts = [];
@@ -3141,11 +3285,11 @@
                 if (subParts.length > 0) titleWrap.appendChild(el("p", "card-subtitle", subParts.join(" • ")));
                 headLead.appendChild(titleWrap);
                 head.appendChild(headLead);
-                if (s.shop_number) {
-                    head.appendChild(el("span", "chip brass", "Shop " + s.shop_number));
-                } else {
-                    head.appendChild(el("span", "chip brass", "Seller"));
-                }
+                const sBadges = el("div", "card-head-badges");
+                const sTier = buildTierBadge(normalizedPlanTier(s));
+                if (sTier) sBadges.appendChild(sTier);
+                sBadges.appendChild(el("span", "chip brass", s.shop_number ? "Shop " + s.shop_number : "Seller"));
+                head.appendChild(sBadges);
                 card.appendChild(head);
 
                 const loc = formatLocation(s.state, s.lga, s.market_or_plaza);
@@ -3507,16 +3651,25 @@
                 card.style.setProperty("--i", String(Math.min(idx, 10)));
                 const head = el("div", "card-head");
                 const headLead = el("div", "card-head-lead");
-                const pAvatar = el("div", "card-icon-badge product");
-                const pKey = icons ? icons.iconKeyForCategory(prod.category || prod.name) : "box";
-                pAvatar.appendChild(makeIcon(pKey, 19) || document.createTextNode(initials(prod.name)));
-                headLead.appendChild(pAvatar);
+                const pImgThumb = buildMediaThumb(prod.image_url, prod.name || "Product photo", 160, "product-thumb");
+                if (pImgThumb) {
+                    headLead.appendChild(pImgThumb);
+                } else {
+                    const pAvatar = el("div", "card-icon-badge product");
+                    const pKey = icons ? icons.iconKeyForCategory(prod.category || prod.name) : "box";
+                    pAvatar.appendChild(makeIcon(pKey, 19) || document.createTextNode(initials(prod.name)));
+                    headLead.appendChild(pAvatar);
+                }
                 const titleWrap = el("div");
                 titleWrap.appendChild(el("h3", "card-title", prod.name || "Product"));
                 if (prod.category) titleWrap.appendChild(el("p", "card-subtitle", prod.category));
                 headLead.appendChild(titleWrap);
                 head.appendChild(headLead);
-                head.appendChild(el("span", reallyInStock ? "chip" : "chip danger", reallyInStock ? "In Stock (" + (prod.stock_quantity || 0) + ")" : "Out of Stock"));
+                const pBadges = el("div", "card-head-badges");
+                const pTier = buildTierBadge(normalizedPlanTier(prod));
+                if (pTier) pBadges.appendChild(pTier);
+                pBadges.appendChild(el("span", reallyInStock ? "chip" : "chip danger", reallyInStock ? "In Stock (" + (prod.stock_quantity || 0) + ")" : "Out of Stock"));
+                head.appendChild(pBadges);
                 card.appendChild(head);
 
                 const priceRow = el("div", "tag-row");
@@ -3877,7 +4030,7 @@
         }
         els.backBtn.addEventListener("click", goBack);
         els.refreshBtn.addEventListener("click", async () => {
-            await loadAllProviders();
+            await Promise.all([loadAllProviders(), loadActiveAdverts()]);
             if (route.view === "shop-inventory" && route.sellerId) {
                 await loadShopInventory(route.sellerId);
             }
@@ -3926,6 +4079,7 @@
         render();
         syncDeviceRaterProfile();
         loadAdminContact();
+        loadActiveAdverts();
         loadAllProviders().then(() => {
             if (route.view === "shop-inventory" && route.sellerId) {
                 loadShopInventory(route.sellerId);

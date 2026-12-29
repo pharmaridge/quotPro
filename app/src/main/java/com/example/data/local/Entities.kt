@@ -223,6 +223,7 @@ data class SellerProductEntity(
     val isAvailable: Boolean = true,
     val isNegotiable: Boolean = false,
     val minOrderQuantity: Int = 1,
+    val imageUrl: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val isSynced: Boolean = false
@@ -283,6 +284,7 @@ data class ToolListingEntity(
     val locationLga: String = "",
     val locationArea: String = "",
     val contactPhone: String = "",
+    val imageUrl: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val isSynced: Boolean = false
@@ -325,7 +327,35 @@ data class LocalAccountEntity(
     val productCategories: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val locationUpdatedAt: Long = 0L
+    val locationUpdatedAt: Long = 0L,
+    val planTier: String = "FREE", // FREE, PAID, PREMIUM
+    val logoUrl: String = ""
+)
+
+@Entity(
+    tableName = "advert_subscriptions",
+    indices = [
+        Index(value = ["placement", "isActive"]),
+        Index(value = ["endEpoch"])
+    ]
+)
+data class AdvertSubscriptionEntity(
+    @PrimaryKey val id: String,
+    val advertiserUserId: String? = null,
+    val advertiserBusinessName: String = "",
+    val title: String,
+    val subtitle: String = "",
+    val bannerImageUrl: String = "",
+    val targetUrl: String = "",
+    val contactPhone: String = "",
+    val placement: String = "ALL", // ALL, HOME_HERO, SERVICE_PLACE, MATERIALS_PLACE, TOOL_MARKET
+    val priceNgn: Double = 0.0,
+    val startEpoch: Long = System.currentTimeMillis(),
+    val endEpoch: Long = System.currentTimeMillis() + 30L * 86_400_000L,
+    val priority: Int = 0,
+    val isActive: Boolean = true,
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "platform_settings")

@@ -81,7 +81,7 @@ fun AuthGateScreen(
 
     // First-run App Owner (Admin) fields
     var fullName by remember { mutableStateOf("") }
-    var businessName by remember { mutableStateOf("Quote Ridge") }
+    var businessName by remember { mutableStateOf("BuildAhia") }
     var businessPhone by remember { mutableStateOf("") }
     var businessAddress by remember { mutableStateOf("") }
     var contactNumbers by remember { mutableStateOf("") }
@@ -134,7 +134,7 @@ fun AuthGateScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_artisan_hero),
-                        contentDescription = "Quote Ridge engineering and artisan blueprints",
+                        contentDescription = "BuildAhia engineering and artisan blueprints",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -159,7 +159,7 @@ fun AuthGateScreen(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
-                            contentDescription = "Quote Ridge brand logo",
+                            contentDescription = "BuildAhia brand logo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(62.dp)
@@ -180,7 +180,7 @@ fun AuthGateScreen(
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Quote Ridge",
+                                text = "BuildAhia",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -336,7 +336,7 @@ fun AuthGateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "This Admin account belongs to the owner of Quote Ridge. It creates Artisan, Engineer & Seller accounts and sets their subscription limits. Each subscriber gets their own business/shop profile.",
+                                text = "This Admin account belongs to the owner of BuildAhia. It creates Artisan, Engineer & Seller accounts and sets their subscription limits. Each subscriber gets their own business/shop profile.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -485,12 +485,12 @@ fun AuthGateScreen(
                             }
                         } else {
                             Text(
-                                text = "Sign In to Quote Ridge",
+                                text = "Sign In to BuildAhia",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Log in with the credentials set up by the Quote Ridge Admin. Once signed in, you can also sign back in offline on this phone.",
+                                text = "Log in with the credentials set up by the BuildAhia Admin. Once signed in, you can also sign back in offline on this phone.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -634,7 +634,7 @@ fun SubscriptionExpiredScreen(
     val (headline, explanation, heroIcon) = when (reason) {
         SubscriptionBlockReason.SUSPENDED -> Triple(
             "Account Suspended",
-            "Your account access has been paused by the Quote Ridge Administrator. Contact the Admin to restore access, then tap Refresh Status.",
+            "Your account access has been paused by the BuildAhia Administrator. Contact the Admin to restore access, then tap Refresh Status.",
             Icons.Default.PauseCircle
         )
         SubscriptionBlockReason.CLOCK_TAMPERED -> Triple(
@@ -644,12 +644,12 @@ fun SubscriptionExpiredScreen(
         )
         SubscriptionBlockReason.DAYS_EXPIRED -> Triple(
             "Subscription Days Expired",
-            "Your subscription window ended on ${Formatters.formatDate(session.subscriptionEndEpoch)}. Ask the Quote Ridge Administrator to re-subscribe your account, then tap Refresh Status.",
+            "Your subscription window ended on ${Formatters.formatDate(session.subscriptionEndEpoch)}. Ask the BuildAhia Administrator to re-subscribe your account, then tap Refresh Status.",
             Icons.Default.EventBusy
         )
         SubscriptionBlockReason.QUOTA_REACHED -> Triple(
             "Quotation Limit Reached",
-            "You have used ${session.effectiveQuotesUsed(nowEpoch)} of ${session.maxQuotes} quotation(s) allowed ${session.quoteLimitPeriod.displaySuffix(session.quoteLimitCustomDays)}. Ask the Quote Ridge Administrator to re-subscribe your account, then tap Refresh Status.",
+            "You have used ${session.effectiveQuotesUsed(nowEpoch)} of ${session.maxQuotes} quotation(s) allowed ${session.quoteLimitPeriod.displaySuffix(session.quoteLimitCustomDays)}. Ask the BuildAhia Administrator to re-subscribe your account, then tap Refresh Status.",
             Icons.Default.Block
         )
         SubscriptionBlockReason.NONE -> Triple(

@@ -40,6 +40,7 @@ import com.example.data.local.SellerProductEntity
 import com.example.data.repository.SellerProductDraft
 import com.example.domain.model.ALL_SELLER_PRODUCT_CATEGORIES
 import com.example.domain.model.SELLER_PRODUCT_UNITS
+import com.example.ui.components.CloudinaryImageField
 import com.example.util.Formatters.formatNaira
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,6 +82,7 @@ fun AddEditSellerProductDialog(
     var minOrderText by remember { mutableStateOf(initial?.minOrderQuantity?.toString() ?: "1") }
     var isAvailable by remember { mutableStateOf(initial?.isAvailable ?: true) }
     var isNegotiable by remember { mutableStateOf(initial?.isNegotiable ?: false) }
+    var imageUrl by remember { mutableStateOf(initial?.imageUrl.orEmpty()) }
     var localError by remember { mutableStateOf<String?>(null) }
 
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.US) }
@@ -302,6 +304,15 @@ fun AddEditSellerProductDialog(
                         .testTag("seller_product_description_input")
                 )
 
+                CloudinaryImageField(
+                    label = "Product Photo (optional)",
+                    currentUrl = imageUrl,
+                    folder = "buildahia/products",
+                    onUrlChange = { imageUrl = it; localError = null },
+                    testTagPrefix = "seller_product_photo",
+                    previewHeight = 100.dp
+                )
+
                 if (initial != null) {
                     Text(
                         text = "Added: ${dateFmt.format(Date(initial.createdAt))} • Updated: ${dateFmt.format(Date(initial.updatedAt))}",
@@ -349,6 +360,7 @@ fun AddEditSellerProductDialog(
                             isAvailable = isAvailable,
                             isNegotiable = isNegotiable,
                             minOrderQuantity = parsedMoq,
+                            imageUrl = imageUrl.trim(),
                             createdAt = initial?.createdAt ?: 0L
                         )
                     )

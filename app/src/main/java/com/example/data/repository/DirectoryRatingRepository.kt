@@ -76,7 +76,14 @@ class DirectoryRatingRepository(
                     )
                 )
                 if (response.isSuccessful) {
-                    val items = response.body().orEmpty().map { it.toDomain() }
+                    val items = response.body().orEmpty()
+                        .map { it.toDomain() }
+                        .sortedWith(
+                            compareBy<DirectoryProvider> { if (it.isPremium) 0 else 1 }
+                                .thenByDescending { it.avgRating }
+                                .thenByDescending { it.ratingCount }
+                                .thenBy { it.displayTitle.lowercase(Locale.getDefault()) }
+                        )
                     return items to true
                 }
             } catch (_: Exception) {
@@ -151,10 +158,13 @@ class DirectoryRatingRepository(
                 productCount = sellerItems.size,
                 availableProductCount = sellerItems.count { it.isAvailable && it.stockQuantity > 0 },
                 avgRating = avg,
-                ratingCount = count
+                ratingCount = count,
+                planTier = account.planTier,
+                logoUrl = account.logoUrl
             )
         }.sortedWith(
-            compareByDescending<DirectoryProvider> { it.avgRating }
+            compareBy<DirectoryProvider> { if (it.isPremium) 0 else 1 }
+                .thenByDescending { it.avgRating }
                 .thenByDescending { it.ratingCount }
                 .thenBy { it.displayTitle.lowercase(Locale.getDefault()) }
         )
@@ -276,7 +286,10 @@ class DirectoryRatingRepository(
                 productRatingCount = prodRows.size,
                 sellerAvgRating = sellerAvg,
                 sellerRatingCount = sellerRows.size,
-                updatedAtEpoch = sp.updatedAt
+                updatedAtEpoch = sp.updatedAt,
+                planTier = seller?.planTier ?: "FREE",
+                sellerLogoUrl = seller?.logoUrl.orEmpty(),
+                imageUrl = sp.imageUrl
             )
         }
         return sortMarketProductsForPicker(mapped, sortMode) to false
@@ -641,7 +654,9 @@ class DirectoryRatingRepository(
         productCount = productCount,
         availableProductCount = availableProductCount,
         avgRating = avgRating,
-        ratingCount = ratingCount
+        ratingCount = ratingCount,
+        planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
+        logoUrl = logoUrl.orEmpty()
     )
 
     private fun PublicDirectoryProductDto.toDomain(): DirectoryMarketProduct = DirectoryMarketProduct(
@@ -674,7 +689,10 @@ class DirectoryRatingRepository(
         productRatingCount = productRatingCount,
         sellerAvgRating = sellerAvgRating,
         sellerRatingCount = sellerRatingCount,
-        updatedAtEpoch = parseIsoEpoch(updatedAtIso)
+        updatedAtEpoch = parseIsoEpoch(updatedAtIso),
+        planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
+        sellerLogoUrl = sellerLogoUrl.orEmpty(),
+        imageUrl = imageUrl.orEmpty()
     )
 
     private fun extractSupabaseMessage(rawJson: String): String? {

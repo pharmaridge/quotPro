@@ -31,6 +31,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.AppThemeMode
 import com.example.data.local.SessionPreferences
 import com.example.data.local.UserSession
+import com.example.data.repository.AdvertRepository
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.DirectoryRatingRepository
 import com.example.data.repository.QuotationRepository
@@ -46,6 +47,7 @@ import com.example.ui.components.MarketMaterialPickerDialog
 import com.example.ui.components.SubmitRatingDialog
 import com.example.ui.screens.*
 import com.example.ui.theme.QuoteRidgeTheme
+import com.example.ui.viewmodel.AdvertViewModel
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.DirectoryViewModel
 import com.example.ui.viewmodel.QuoteViewModel
@@ -79,12 +81,14 @@ class MainActivity : ComponentActivity() {
         val sellerProductDao = db.sellerProductDao()
         val directoryRatingDao = db.directoryRatingDao()
         val toolListingDao = db.toolListingDao()
+        val advertDao = db.advertDao()
         val sessionPrefs = SessionPreferences(applicationContext)
         val authRepo = AuthRepository(dao, sessionPrefs)
         val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao, authRepo)
         val sellerRepo = SellerRepository(sellerProductDao)
         val directoryRepo = DirectoryRatingRepository(directoryRatingDao, sessionPrefs)
         val toolRepo = ToolListingRepository(toolListingDao)
+        val advertRepo = AdvertRepository(advertDao)
 
         setContent {
             val themeMode by sessionPrefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
@@ -97,11 +101,17 @@ class MainActivity : ComponentActivity() {
                 val sellerViewModel: SellerViewModel = viewModel(factory = SellerViewModel.Factory(sellerRepo))
                 val directoryViewModel: DirectoryViewModel = viewModel(factory = DirectoryViewModel.Factory(directoryRepo))
                 val toolMarketViewModel: ToolMarketViewModel = viewModel(factory = ToolMarketViewModel.Factory(toolRepo))
+                val advertViewModel: AdvertViewModel = viewModel(factory = AdvertViewModel.Factory(advertRepo))
 
                 val session by authViewModel.sessionState.collectAsStateWithLifecycle()
                 val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
                 val directoryUiState by directoryViewModel.uiState.collectAsStateWithLifecycle()
+                val activeAdverts by advertViewModel.activeAdverts.collectAsStateWithLifecycle()
                 val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(Unit) {
+                    advertViewModel.refreshPublicAdverts()
+                }
                 val nowEpoch = authUiState.authoritativeNowEpoch
                 val isClockTampered = authUiState.isClockTampered
                 val lifecycleOwner = LocalLifecycleOwner.current
@@ -205,16 +215,19 @@ class MainActivity : ComponentActivity() {
                             onSubmitRating = { name, stars, comment ->
                                 directoryViewModel.submitRating(null, name, stars, comment)
                             },
-                            onClearMessages = directoryViewModel::clearMessages
+                            onClearMessages = directoryViewModel::clearMessages,
+                            activeAdverts = activeAdverts
                         )
                     }
 
                     session == null -> {
                         LaunchedEffect(Unit) {
                             authViewModel.refreshSubscriptionSettings()
+                            advertViewModel.refreshPublicAdverts()
                         }
                         PublicMarketplaceHomeScreen(
                             paymentConfig = authUiState.paymentConfig,
+                            activeAdverts = activeAdverts,
                             onOpenServicesMarket = { publicScreen = "SERVICE_PLACE" },
                             onOpenMaterialsMarket = { publicScreen = "MARKET_PLACE" },
                             onOpenLogin = { publicScreen = "LOGIN" }
@@ -261,7 +274,8 @@ class MainActivity : ComponentActivity() {
                             quoteViewModel = quoteViewModel,
                             sellerViewModel = sellerViewModel,
                             directoryViewModel = directoryViewModel,
-                            toolMarketViewModel = toolMarketViewModel
+                            toolMarketViewModel = toolMarketViewModel,
+                            advertViewModel = advertViewModel
                         )
                     }
                 }
@@ -292,7 +306,8 @@ private fun AuthenticatedAppShell(
     quoteViewModel: QuoteViewModel,
     sellerViewModel: SellerViewModel,
     directoryViewModel: DirectoryViewModel,
-    toolMarketViewModel: ToolMarketViewModel
+    toolMarketViewModel: ToolMarketViewModel,
+    advertViewModel: AdvertViewModel
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -315,6 +330,10 @@ private fun AuthenticatedAppShell(
     val directoryUiState by directoryViewModel.uiState.collectAsStateWithLifecycle()
     val myTools by toolMarketViewModel.myTools.collectAsStateWithLifecycle()
     val toolMarketUiState by toolMarketViewModel.uiState.collectAsStateWithLifecycle()
+    val activeAdverts by advertViewModel.activeAdverts.collectAsStateWithLifecycle()
+    val allAdverts by advertViewModel.allAdverts.collectAsStateWithLifecycle()
+    val advertsBusy by advertViewModel.busy.collectAsStateWithLifecycle()
+    val advertMessage by advertViewModel.message.collectAsStateWithLifecycle()
     var showSellerAddDialog by rememberSaveable(session.userId) { mutableStateOf(false) }
     var marketPickerMode by remember { mutableStateOf<String?>(null) } // "MANUAL", "DRAFT", or "DETAIL:<quoteId>"
 
@@ -322,6 +341,13 @@ private fun AuthenticatedAppShell(
         quoteToast?.let {
             snackbarHostState.showSnackbar(it)
             quoteViewModel.clearToast()
+        }
+    }
+
+    LaunchedEffect(advertMessage) {
+        advertMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            advertViewModel.clearMessage()
         }
     }
 
@@ -501,11 +527,14 @@ private fun AuthenticatedAppShell(
                             session = session,
                             myTools = myTools,
                             uiState = toolMarketUiState,
-                            onRefreshMarket = { type, state, lga, search ->
+                            activeAdverts = activeAdverts,
+                            onRefreshMarket = { type, category, state, lga, availableOnly, search ->
                                 toolMarketViewModel.refreshMarketplace(
                                     typeFilter = type,
+                                    categoryFilter = category,
                                     stateFilter = state,
                                     lgaFilter = lga,
+                                    availableOnly = availableOnly,
                                     searchQuery = search
                                 )
                             },
@@ -567,7 +596,8 @@ private fun AuthenticatedAppShell(
                             onSubmitRating = { name, stars, comment ->
                                 directoryViewModel.submitRating(session, name, stars, comment)
                             },
-                            onClearMessages = directoryViewModel::clearMessages
+                            onClearMessages = directoryViewModel::clearMessages,
+                            activeAdverts = activeAdverts
                         )
                     }
 
@@ -754,7 +784,13 @@ private fun AuthenticatedAppShell(
                                 onUpdatePaymentSettings = authViewModel::updateSubscriptionSettings,
                                 onRefreshPaymentSettings = authViewModel::refreshSubscriptionSettings,
                                 onResetUserPassword = authViewModel::resetManagedUserPassword,
-                                onRevokeUserDevices = authViewModel::revokeManagedUserDevices
+                                onRevokeUserDevices = authViewModel::revokeManagedUserDevices,
+                                onSetUserPlanTier = authViewModel::adminSetUserPlanTier,
+                                adverts = allAdverts,
+                                advertsBusy = advertsBusy,
+                                onRefreshAdverts = { advertViewModel.adminLoadAdverts(session) },
+                                onSaveAdvert = { draft, onDone -> advertViewModel.adminSaveAdvert(session, draft, onDone) },
+                                onDeleteAdvert = { advertId -> advertViewModel.adminDeleteAdvert(session, advertId) }
                             )
                         }
                     }
@@ -801,6 +837,7 @@ private fun AuthenticatedAppShell(
                                     clearLocationCoordinates = payload.clearLocationCoordinates
                                 )
                             },
+                            onUpdateLogo = authViewModel::updateMyLogo,
                             onChangePassword = authViewModel::changeMyPassword,
                             onLogout = authViewModel::logout
                         )

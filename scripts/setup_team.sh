@@ -3,7 +3,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# Quote Ridge Automated Team Setup & Multi-Variant Build Script
+# BuildAhia Automated Team Setup & Multi-Variant Build Script
 # ==============================================================================
 # Usage:
 #   ./scripts/setup_team.sh [all|debug|staging|release|test]
@@ -51,11 +51,11 @@ if [ "$VARIANT" = "release" ] || [ "$VARIANT" = "all" ]; then
   KS_PATH="${KEYSTORE_PATH:-${ROOT_DIR}/my-upload-key.jks}"
   if [ ! -f "$KS_PATH" ]; then
     echo "Generating local upload keystore at $KS_PATH..."
-    export STORE_PASSWORD="${STORE_PASSWORD:-QuoteRidgeUpload2026!}"
+    export STORE_PASSWORD="${STORE_PASSWORD:-BuildAhiaUpload2026!}"
     export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
     keytool -genkey -v -keystore "$KS_PATH" -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
       -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
-      -dname "CN=Quote Ridge Release,O=Quote Ridge,C=NG"
+      -dname "CN=BuildAhia Release,O=BuildAhia,C=NG"
   fi
 fi
 

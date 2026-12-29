@@ -849,7 +849,7 @@ object QuotePdfGenerator {
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, displayFileName)
                     put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Quote Ridge")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/BuildAhia")
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
@@ -866,13 +866,13 @@ object QuotePdfGenerator {
                     resolver.delete(itemUri, null, null)
                     throw t
                 }
-                "Saved to Downloads/Quote Ridge/$displayFileName"
+                "Saved to Downloads/BuildAhia/$displayFileName"
             } else {
                 val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir
-                val targetDir = File(baseDir, "Quote Ridge").apply { mkdirs() }
+                val targetDir = File(baseDir, "BuildAhia").apply { mkdirs() }
                 val destFile = File(targetDir, displayFileName)
                 sourceFile.copyTo(destFile, overwrite = true)
-                "Saved to Quote Ridge/${destFile.name}"
+                "Saved to BuildAhia/${destFile.name}"
             }
         }
     }
@@ -1847,7 +1847,7 @@ object QuotePdfGenerator {
         val leftLabel = stripBrackets("$businessName  •  Prepared by $artisanName")
         val clippedLeft = if (leftLabel.length > 52) leftLabel.take(49) + "..." else leftLabel
         canvas.drawText(clippedLeft, MARGIN_X, y, p)
-        canvas.drawText("Powered by Quote Ridge  •  Page $pageNumber", PAGE_WIDTH - MARGIN_X, y, pPowered)
+        canvas.drawText("Powered by BuildAhia  •  Page $pageNumber", PAGE_WIDTH - MARGIN_X, y, pPowered)
     }
 
     private fun drawWrappedText(canvas: Canvas, text: String, x: Float, y: Float, maxWidth: Float, paint: TextPaint) {

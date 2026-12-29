@@ -8,6 +8,7 @@ import com.example.data.remote.DeleteSellerProductRpcRequest
 import com.example.data.remote.ListSellerProductsRpcRequest
 import com.example.data.remote.SellerProductDto
 import com.example.data.remote.SupabaseClient
+import com.example.data.remote.UpdateSellerProductImageRpcRequest
 import com.example.data.remote.UpsertSellerProductRpcRequest
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
@@ -103,6 +104,7 @@ data class SellerProductDraft(
     val isAvailable: Boolean = true,
     val isNegotiable: Boolean = false,
     val minOrderQuantity: Int = 1,
+    val imageUrl: String = "",
     val createdAt: Long = 0L
 )
 
@@ -140,6 +142,7 @@ class SellerRepository(private val dao: SellerProductDao) {
             isAvailable = draft.isAvailable,
             isNegotiable = draft.isNegotiable,
             minOrderQuantity = draft.minOrderQuantity.coerceAtLeast(1),
+            imageUrl = draft.imageUrl.trim().ifBlank { existing?.imageUrl.orEmpty() },
             createdAt = existing?.createdAt ?: if (draft.createdAt > 0L) draft.createdAt else now,
             updatedAt = now,
             isSynced = false
@@ -148,6 +151,40 @@ class SellerRepository(private val dao: SellerProductDao) {
         val saved = localEntity.copy(id = if (localEntity.id > 0L) localEntity.id else insertedId)
         val synced = pushProductToSupabase(session, saved)
         return Result.success(synced)
+    }
+
+    suspend fun updateProductImage(
+        session: UserSession,
+        productUid: String,
+        imageUrl: String
+    ): Result<String> {
+        val cleanUrl = imageUrl.trim()
+        if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("Image URL must start with https://"))
+        }
+        val now = System.currentTimeMillis()
+        dao.updateProductImage(productUid, cleanUrl, now, isSynced = false)
+        val api = SupabaseClient.api
+        if (api != null && session.authSource == "SUPABASE" && session.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.updateSellerProductImage(
+                    UpdateSellerProductImageRpcRequest(
+                        userId = session.userId,
+                        sessionToken = session.sessionToken,
+                        productUid = productUid,
+                        imageUrl = cleanUrl
+                    )
+                )
+                if (resp.isSuccessful) {
+                    dao.markProductSynced(productUid, now)
+                } else {
+                    return Result.failure(IllegalStateException(parseError(resp.errorBody()?.string()).ifBlank { "Saved locally; cloud photo sync failed." }))
+                }
+            } catch (_: Exception) {
+                return Result.success(cleanUrl)
+            }
+        }
+        return Result.success(cleanUrl)
     }
 
     suspend fun quickUpdateProduct(
@@ -273,6 +310,18 @@ class SellerRepository(private val dao: SellerProductDao) {
             val dto = resp.body()?.firstOrNull()
             if (resp.isSuccessful && dto != null) {
                 val syncedAt = parseIsoUtc(dto.updatedAtIso) ?: product.updatedAt
+                if (product.imageUrl.isNotBlank() && product.imageUrl != dto.imageUrl.orEmpty()) {
+                    runCatching {
+                        api.updateSellerProductImage(
+                            UpdateSellerProductImageRpcRequest(
+                                userId = session.userId,
+                                sessionToken = session.sessionToken,
+                                productUid = product.productUid,
+                                imageUrl = product.imageUrl
+                            )
+                        )
+                    }
+                }
                 dao.markProductSynced(product.productUid, syncedAt)
                 product.copy(isSynced = true, updatedAt = syncedAt)
             } else {
@@ -302,6 +351,7 @@ class SellerRepository(private val dao: SellerProductDao) {
             isAvailable = isAvailable,
             isNegotiable = isNegotiable,
             minOrderQuantity = minOrderQuantity.coerceAtLeast(1),
+            imageUrl = imageUrl.orEmpty(),
             createdAt = created,
             updatedAt = updated,
             isSynced = true

@@ -1,7 +1,7 @@
 # AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 """
 Generates the hand-held A5 (148mm x 210mm = 420 x 595 pt) two-face (Front & Back)
-Quote Ridge marketing flyer directly into /public/Quote_Ridge_Marketing_Flyer.pdf
+BuildAhia marketing flyer directly into /public/Quote_Ridge_Marketing_Flyer.pdf
 using Ghostscript vector PDF output with embedded DejaVuSans fonts.
 """
 
@@ -253,7 +253,7 @@ def build_front_face() -> list[str]:
     hero_h = 92.0
     c.rounded_rect(MARGIN_X, hero_y, CONTENT_W, hero_h, r=5.5, fill=C_NAVY_SLATE)
     c.rounded_rect(MARGIN_X + 12.0, hero_y + 10.0, 162.0, 13.5, r=2.5, fill=(0.18, 0.27, 0.37))
-    c.text(MARGIN_X + 18.0, hero_y + 19.0, "QUOTE RIDGE * APP + WEB DIRECTORY", size=5.7, bold=True, color=C_WHITE)
+    c.text(MARGIN_X + 18.0, hero_y + 19.0, "BUILDAHIA * APP + WEB DIRECTORY", size=5.7, bold=True, color=C_WHITE)
     c.text(PAGE_W - MARGIN_X - 12.0, hero_y + 19.0, "FRONT / FACE 1 (A5)", size=6.0, bold=True, color=(0.76, 0.83, 0.90), align="right")
 
     c.text(MARGIN_X + 12.0, hero_y + 39.0, "Quote Faster. Buy Smarter.", size=15.0, bold=True, color=C_WHITE)
@@ -322,7 +322,7 @@ def build_front_face() -> list[str]:
 
     # 3. 6-Step Quick Usage Guide
     y_guide = y + 3 * (card_h + gap_y) + 6.0
-    y_steps = c.section_heading("HOW TO USE QUOTE RIDGE IN 6 STEPS", y_guide, badge="SIMPLE WORKFLOW")
+    y_steps = c.section_heading("HOW TO USE BUILDAHIA IN 6 STEPS", y_guide, badge="SIMPLE WORKFLOW")
 
     steps = [
         ("1. SET UP & PIN GPS", "Sign in once, add State/LGA/Plaza, shop # & free GPS map pin. Works offline anytime."),
@@ -375,7 +375,7 @@ def build_back_face() -> list[str]:
     hero_y = 18.0
     hero_h = 44.0
     c.rounded_rect(MARGIN_X, hero_y, CONTENT_W, hero_h, r=5.5, fill=C_NAVY_SLATE)
-    c.text(MARGIN_X + 12.0, hero_y + 13.5, "QUOTE RIDGE * 25 VERTICALS, SELLERS & PLANS", size=5.9, bold=True, color=(0.76, 0.83, 0.90))
+    c.text(MARGIN_X + 12.0, hero_y + 13.5, "BUILDAHIA * 25 VERTICALS, SELLERS & PLANS", size=5.9, bold=True, color=(0.76, 0.83, 0.90))
     c.text(PAGE_W - MARGIN_X - 12.0, hero_y + 13.5, "BACK / FACE 2 (A5)", size=5.9, bold=True, color=(0.76, 0.83, 0.90), align="right")
     c.text(MARGIN_X + 12.0, hero_y + 28.5, "Every Trade, Engineering Discipline & Material Shop", size=9.9, bold=True, color=C_WHITE)
     c.text(MARGIN_X + 12.0, hero_y + 39.0, "Subscribe to your exact vertical(s) or list your building-material shop in Market Place.", size=6.0, color=(0.84, 0.89, 0.94))

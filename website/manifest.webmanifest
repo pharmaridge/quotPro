@@ -1,7 +1,7 @@
 {
-  "name": "Quote Ridge Market Place",
-  "short_name": "Quote Ridge",
-  "description": "Find verified Artisans & Site Engineers in Service Place, browse Materials Place shops & prices, rate providers, and manage your Quote Ridge account.",
+  "name": "BuildAhia Market Place",
+  "short_name": "BuildAhia",
+  "description": "Find verified Artisans & Engineers in Service Place, browse Materials Place shops & prices, view featured adverts, rate providers, and manage your BuildAhia account.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

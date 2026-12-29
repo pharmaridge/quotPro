@@ -238,7 +238,9 @@ data class SupabaseUserDto(
     @Json(name = "product_categories") val productCategories: String? = "",
     @Json(name = "latitude") val latitude: Double? = null,
     @Json(name = "longitude") val longitude: Double? = null,
-    @Json(name = "location_updated_at") val locationUpdatedAtIso: String? = null
+    @Json(name = "location_updated_at") val locationUpdatedAtIso: String? = null,
+    @Json(name = "plan_tier") val planTier: String? = "FREE",
+    @Json(name = "logo_url") val logoUrl: String? = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -287,6 +289,7 @@ data class SellerProductDto(
     @Json(name = "is_available") val isAvailable: Boolean = true,
     @Json(name = "is_negotiable") val isNegotiable: Boolean = false,
     @Json(name = "min_order_quantity") val minOrderQuantity: Int = 1,
+    @Json(name = "image_url") val imageUrl: String? = "",
     @Json(name = "created_at") val createdAtIso: String? = null,
     @Json(name = "updated_at") val updatedAtIso: String? = null
 )
@@ -325,7 +328,9 @@ data class PublicDirectoryProviderDto(
     @Json(name = "available_product_count") val availableProductCount: Int = 0,
     @Json(name = "avg_rating") val avgRating: Double = 0.0,
     @Json(name = "rating_count") val ratingCount: Int = 0,
-    @Json(name = "updated_at") val updatedAtIso: String? = null
+    @Json(name = "updated_at") val updatedAtIso: String? = null,
+    @Json(name = "plan_tier") val planTier: String? = "FREE",
+    @Json(name = "logo_url") val logoUrl: String? = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -373,7 +378,10 @@ data class PublicDirectoryProductDto(
     @Json(name = "product_rating_count") val productRatingCount: Int = 0,
     @Json(name = "seller_avg_rating") val sellerAvgRating: Double = 0.0,
     @Json(name = "seller_rating_count") val sellerRatingCount: Int = 0,
-    @Json(name = "updated_at") val updatedAtIso: String? = null
+    @Json(name = "updated_at") val updatedAtIso: String? = null,
+    @Json(name = "plan_tier") val planTier: String? = "FREE",
+    @Json(name = "seller_logo_url") val sellerLogoUrl: String? = "",
+    @Json(name = "image_url") val imageUrl: String? = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -531,6 +539,7 @@ data class ToolListingDto(
     @Json(name = "location_lga") val locationLga: String? = "",
     @Json(name = "location_area") val locationArea: String? = "",
     @Json(name = "contact_phone") val contactPhone: String? = "",
+    @Json(name = "image_url") val imageUrl: String? = "",
     @Json(name = "created_at") val createdAtIso: String? = null,
     @Json(name = "updated_at") val updatedAtIso: String? = null
 )
@@ -563,5 +572,98 @@ data class PublicToolListingDto(
     @Json(name = "location_lga") val locationLga: String? = "",
     @Json(name = "location_area") val locationArea: String? = "",
     @Json(name = "contact_phone") val contactPhone: String? = "",
+    @Json(name = "updated_at") val updatedAtIso: String? = null,
+    @Json(name = "plan_tier") val planTier: String? = "FREE",
+    @Json(name = "owner_logo_url") val ownerLogoUrl: String? = "",
+    @Json(name = "image_url") val imageUrl: String? = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminSetUserPlanTierRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_target_user_id") val targetUserId: String,
+    @Json(name = "p_plan_tier") val planTier: String
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateMyLogoRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_logo_url") val logoUrl: String
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateSellerProductImageRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_product_uid") val productUid: String,
+    @Json(name = "p_image_url") val imageUrl: String
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateToolListingImageRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_listing_uid") val listingUid: String,
+    @Json(name = "p_image_url") val imageUrl: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminListAdvertsRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminUpsertAdvertRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_advert_uid") val id: String,
+    @Json(name = "p_owner_user_id") val advertiserUserId: String? = null,
+    @Json(name = "p_business_name") val advertiserBusinessName: String = "",
+    @Json(name = "p_title") val title: String,
+    @Json(name = "p_subtitle") val subtitle: String = "",
+    @Json(name = "p_placement") val placement: String = "ALL",
+    @Json(name = "p_banner_image_url") val bannerImageUrl: String = "",
+    @Json(name = "p_target_url") val targetUrl: String = "",
+    @Json(name = "p_contact_phone") val contactPhone: String = "",
+    @Json(name = "p_plan_price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "p_start_iso") val startIso: String,
+    @Json(name = "p_end_iso") val endIso: String,
+    @Json(name = "p_priority") val priority: Int = 0,
+    @Json(name = "p_is_active") val isActive: Boolean = true,
+    @Json(name = "p_notes") val notes: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminDeleteAdvertRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_advert_uid") val id: String
+)
+
+@JsonClass(generateAdapter = true)
+data class PublicListActiveAdvertsRpcRequest(
+    @Json(name = "p_placement") val placement: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class AdvertSubscriptionDto(
+    @Json(name = "advert_uid") val id: String,
+    @Json(name = "owner_user_id") val advertiserUserId: String? = null,
+    @Json(name = "business_name") val advertiserBusinessName: String? = "",
+    @Json(name = "title") val title: String,
+    @Json(name = "subtitle") val subtitle: String? = "",
+    @Json(name = "placement") val placement: String? = "ALL",
+    @Json(name = "banner_image_url") val bannerImageUrl: String? = "",
+    @Json(name = "target_url") val targetUrl: String? = "",
+    @Json(name = "contact_phone") val contactPhone: String? = "",
+    @Json(name = "plan_price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "start_at") val startIso: String? = null,
+    @Json(name = "end_at") val endIso: String? = null,
+    @Json(name = "priority") val priority: Int = 0,
+    @Json(name = "is_active") val isActive: Boolean = true,
+    @Json(name = "notes") val notes: String? = "",
     @Json(name = "updated_at") val updatedAtIso: String? = null
 )

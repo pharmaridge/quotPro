@@ -32,12 +32,17 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.ToolListingEntity
 import com.example.data.local.UserSession
 import com.example.data.repository.PublicToolListingItem
+import com.example.data.repository.TOOL_LISTING_CATEGORIES
 import com.example.data.repository.ToolCondition
 import com.example.data.repository.ToolLeasePeriod
 import com.example.data.repository.ToolListingDraft
 import com.example.data.repository.ToolListingType
+import com.example.data.local.AdvertSubscriptionEntity
 import com.example.domain.model.NIGERIA_STATES
 import com.example.domain.model.lgasForState
+import com.example.ui.components.AdvertBannerStrip
+import com.example.ui.components.PlanTierBadge
+import com.example.ui.components.RemoteThumbnail
 import com.example.ui.components.formatWhatsAppDigits
 import com.example.ui.viewmodel.ToolMarketUiState
 import java.text.NumberFormat
@@ -49,7 +54,8 @@ fun ToolMarketScreen(
     session: UserSession,
     myTools: List<ToolListingEntity>,
     uiState: ToolMarketUiState,
-    onRefreshMarket: (type: String, state: String, lga: String, search: String) -> Unit,
+    activeAdverts: List<AdvertSubscriptionEntity> = emptyList(),
+    onRefreshMarket: (type: String, category: String, state: String, lga: String, availableOnly: Boolean, search: String) -> Unit,
     onSyncMyTools: () -> Unit,
     onSaveTool: (ToolListingDraft, onSuccess: () -> Unit) -> Unit,
     onToggleAvailability: (ToolListingEntity, Boolean) -> Unit,
@@ -60,9 +66,12 @@ fun ToolMarketScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Peer Market, 1 = My Tools
     var searchText by rememberSaveable { mutableStateOf(uiState.searchQuery) }
+    var categoryFilter by rememberSaveable { mutableStateOf(uiState.categoryFilter) }
     var stateFilter by rememberSaveable { mutableStateOf(uiState.stateFilter) }
     var lgaFilter by rememberSaveable { mutableStateOf(uiState.lgaFilter) }
     var typeFilter by rememberSaveable { mutableStateOf(uiState.typeFilter) }
+    var availableOnly by rememberSaveable { mutableStateOf(uiState.availableOnly) }
+    var categoryMenuOpen by remember { mutableStateOf(false) }
     var stateMenuOpen by remember { mutableStateOf(false) }
     var lgaMenuOpen by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
@@ -74,7 +83,7 @@ fun ToolMarketScreen(
     }
 
     LaunchedEffect(Unit) {
-        onRefreshMarket(typeFilter, stateFilter, lgaFilter, searchText)
+        onRefreshMarket(typeFilter, categoryFilter, stateFilter, lgaFilter, availableOnly, searchText)
     }
 
     LaunchedEffect(uiState.toastMessage, uiState.errorMessage) {
@@ -102,7 +111,7 @@ fun ToolMarketScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            if (activeTab == 0) onRefreshMarket(typeFilter, stateFilter, lgaFilter, searchText)
+                            if (activeTab == 0) onRefreshMarket(typeFilter, categoryFilter, stateFilter, lgaFilter, availableOnly, searchText)
                             else onSyncMyTools()
                         },
                         modifier = Modifier.testTag("tools_refresh_button")
@@ -155,7 +164,7 @@ fun ToolMarketScreen(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         TextButton(
-                            onClick = { onRefreshMarket(typeFilter, stateFilter, lgaFilter, searchText) },
+                            onClick = { onRefreshMarket(typeFilter, categoryFilter, stateFilter, lgaFilter, availableOnly, searchText) },
                             modifier = Modifier.testTag("tools_search_go")
                         ) { Text("Go") }
                     },
@@ -175,11 +184,63 @@ fun ToolMarketScreen(
                             selected = typeFilter == key,
                             onClick = {
                                 typeFilter = key
-                                onRefreshMarket(key, stateFilter, lgaFilter, searchText)
+                                onRefreshMarket(key, categoryFilter, stateFilter, lgaFilter, availableOnly, searchText)
                             },
                             label = { Text(label) },
                             modifier = Modifier.testTag("tools_filter_${key.lowercase()}")
                         )
+                    }
+                    FilterChip(
+                        selected = availableOnly,
+                        onClick = {
+                            val next = !availableOnly
+                            availableOnly = next
+                            onRefreshMarket(typeFilter, categoryFilter, stateFilter, lgaFilter, next, searchText)
+                        },
+                        label = { Text("Available only") },
+                        modifier = Modifier.testTag("tools_filter_available_only")
+                    )
+                }
+
+                ExposedDropdownMenuBox(
+                    expanded = categoryMenuOpen,
+                    onExpandedChange = { categoryMenuOpen = it },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = categoryFilter.ifBlank { "All Tool Categories" },
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenuOpen) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("tools_category_filter")
+                    )
+                    ExposedDropdownMenu(
+                        expanded = categoryMenuOpen,
+                        onDismissRequest = { categoryMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All Tool Categories") },
+                            onClick = {
+                                categoryFilter = ""
+                                categoryMenuOpen = false
+                                onRefreshMarket(typeFilter, "", stateFilter, lgaFilter, availableOnly, searchText)
+                            }
+                        )
+                        TOOL_LISTING_CATEGORIES.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(cat) },
+                                onClick = {
+                                    categoryFilter = cat
+                                    categoryMenuOpen = false
+                                    onRefreshMarket(typeFilter, cat, stateFilter, lgaFilter, availableOnly, searchText)
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -214,7 +275,7 @@ fun ToolMarketScreen(
                                     stateFilter = ""
                                     lgaFilter = ""
                                     stateMenuOpen = false
-                                    onRefreshMarket(typeFilter, "", "", searchText)
+                                    onRefreshMarket(typeFilter, categoryFilter, "", "", availableOnly, searchText)
                                 }
                             )
                             NIGERIA_STATES.forEach { st ->
@@ -224,7 +285,7 @@ fun ToolMarketScreen(
                                         stateFilter = st
                                         lgaFilter = ""
                                         stateMenuOpen = false
-                                        onRefreshMarket(typeFilter, st, "", searchText)
+                                        onRefreshMarket(typeFilter, categoryFilter, st, "", availableOnly, searchText)
                                     }
                                 )
                             }
@@ -259,7 +320,7 @@ fun ToolMarketScreen(
                                 onClick = {
                                     lgaFilter = ""
                                     lgaMenuOpen = false
-                                    onRefreshMarket(typeFilter, stateFilter, "", searchText)
+                                    onRefreshMarket(typeFilter, categoryFilter, stateFilter, "", availableOnly, searchText)
                                 }
                             )
                             lgaOptions.forEach { lga ->
@@ -268,7 +329,7 @@ fun ToolMarketScreen(
                                     onClick = {
                                         lgaFilter = lga
                                         lgaMenuOpen = false
-                                        onRefreshMarket(typeFilter, stateFilter, lga, searchText)
+                                        onRefreshMarket(typeFilter, categoryFilter, stateFilter, lga, availableOnly, searchText)
                                     }
                                 )
                             }
@@ -291,6 +352,12 @@ fun ToolMarketScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 96.dp)
                     ) {
+                        item {
+                            AdvertBannerStrip(
+                                adverts = activeAdverts,
+                                placement = "TOOL_MARKET"
+                            )
+                        }
                         items(uiState.marketItems, key = { it.listingUid }) { item ->
                             PublicToolCard(
                                 item = item,
@@ -305,7 +372,7 @@ fun ToolMarketScreen(
                                 onWhatsApp = {
                                     val digits = formatWhatsAppDigits(item.effectivePhone)
                                     if (digits.isNotBlank()) {
-                                        val msg = Uri.encode("Hello ${item.ownerDisplayName}, I saw your tool '${item.toolName}' on Quote Ridge Tools Exchange. Is it available?")
+                                        val msg = Uri.encode("Hello ${item.ownerDisplayName}, I saw your tool '${item.toolName}' on BuildAhia Tools Exchange. Is it available?")
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg"))) }
                                     }
                                 }
@@ -400,11 +467,30 @@ private fun PublicToolCard(
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
+                if (item.imageUrl.isNotBlank()) {
+                    RemoteThumbnail(
+                        imageUrl = item.imageUrl,
+                        contentDescription = item.toolName,
+                        size = 56.dp,
+                        widthPx = 280
+                    )
+                }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(item.toolName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = item.toolName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        PlanTierBadge(planTier = item.planTier)
+                    }
                     Text(
                         text = "${item.category} • ${item.conditionEnum.label}",
                         style = MaterialTheme.typography.bodySmall,

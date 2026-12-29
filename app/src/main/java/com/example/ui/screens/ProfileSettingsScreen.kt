@@ -49,6 +49,7 @@ import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.domain.model.parseCoordinatePair
 import com.example.pdf.PdfStylePreset
+import com.example.ui.components.CloudinaryImageField
 import com.example.ui.components.LocationCoordinatePickerSection
 import com.example.ui.components.LocationPinSummaryCard
 import com.example.ui.components.NigeriaLocationSelector
@@ -56,7 +57,9 @@ import com.example.ui.components.OfflineStorageBanner
 import com.example.ui.components.OwnerPaymentAndRatesCard
 import com.example.ui.components.PasswordOutlinedTextField
 import com.example.ui.components.PdfStyleSelectorStrip
+import com.example.ui.components.PlanTierBadge
 import com.example.ui.components.ProductCategoryMultiSelector
+import com.example.ui.components.RemoteThumbnail
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.util.Formatters
@@ -97,6 +100,7 @@ fun ProfileSettingsScreen(
     onRefreshPaymentSettings: () -> Unit = onSyncProfile,
     onOpenAdminOwnerSettings: (() -> Unit)? = null,
     onUpdateBranding: (ProfileBrandingPayload) -> Unit,
+    onUpdateLogo: (String) -> Unit = {},
     onChangePassword: (currentPassword: String, newPassword: String) -> Unit = { _, _ -> },
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
@@ -104,6 +108,7 @@ fun ProfileSettingsScreen(
     var profileTab by remember { mutableIntStateOf(0) }
     var showBrandingDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var logoUrlDraft by remember(session.logoUrl) { mutableStateOf(session.logoUrl) }
 
     Box(
         modifier = modifier
@@ -168,17 +173,26 @@ fun ProfileSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.size(52.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (session.isAdmin) Icons.Default.AdminPanelSettings else Icons.Default.Business,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
+                            if (session.logoUrl.isNotBlank()) {
+                                RemoteThumbnail(
+                                    imageUrl = session.logoUrl,
+                                    contentDescription = "${session.businessName} logo",
+                                    size = 52.dp,
+                                    circular = false
+                                )
+                            } else {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.size(52.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (session.isAdmin) Icons.Default.AdminPanelSettings else Icons.Default.Business,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -186,11 +200,17 @@ fun ProfileSettingsScreen(
                                 Text(session.businessName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                 Text(session.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            StatusPill(
-                                text = session.roleDisplayLabel(),
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                StatusPill(
+                                    text = session.roleDisplayLabel(),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                PlanTierBadge(planTier = session.planTier, showFree = !session.isAdmin)
+                            }
                         }
 
                         HorizontalDivider()
@@ -202,7 +222,7 @@ fun ProfileSettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "You are signed in as the Quote Ridge App Owner. You create Artisan and Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Engineers use their own business branding on printed PDFs.",
+                                text = "You are signed in as the BuildAhia App Owner. You create Artisan and Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Engineers use their own business branding on printed PDFs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -230,11 +250,29 @@ fun ProfileSettingsScreen(
                                 text = if (session.isSeller) {
                                     "Clients browsing the directory see \"${session.businessName}\", your shop number, attendant, contact details, location, and live product listings."
                                 } else {
-                                    "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by Quote Ridge\" in the footer."
+                                    "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by BuildAhia\" in the footer."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            CloudinaryImageField(
+                                label = "Business / Shop Logo",
+                                currentUrl = logoUrlDraft,
+                                folder = "buildahia/logos",
+                                onUrlChange = { logoUrlDraft = it },
+                                testTagPrefix = "profile_logo",
+                                previewHeight = 92.dp
+                            )
+                            if (logoUrlDraft.trim() != session.logoUrl.trim()) {
+                                Button(
+                                    onClick = { onUpdateLogo(logoUrlDraft.trim()) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("profile_save_logo_btn")
+                                ) {
+                                    Text("Save Logo")
+                                }
+                            }
                             if (session.isSeller && session.attendantName.isNotBlank()) {
                                 Text("Attendant / Contact Person: ${session.attendantName}", style = MaterialTheme.typography.bodySmall)
                             }
@@ -578,7 +616,7 @@ fun ProfileSettingsScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
-                        contentDescription = "Quote Ridge logo",
+                        contentDescription = "BuildAhia logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(40.dp)
@@ -586,12 +624,12 @@ fun ProfileSettingsScreen(
                     )
                     Column {
                         Text(
-                            text = "Quote Ridge",
+                            text = "BuildAhia",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Version ${BuildConfig.VERSION_NAME} • Powered by Quote Ridge",
+                            text = "Version ${BuildConfig.VERSION_NAME} • Powered by BuildAhia",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

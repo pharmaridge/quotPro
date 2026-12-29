@@ -40,6 +40,8 @@ import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.BrassSoft
 import com.example.ui.theme.EmeraldDeep
+import com.example.data.local.AdvertSubscriptionEntity
+import com.example.data.repository.AdvertDraft
 import com.example.ui.viewmodel.AuthUiState
 import com.example.util.Formatters
 import com.example.util.paginateItems
@@ -65,6 +67,12 @@ fun AdminUsersScreen(
         targetUserId: String,
         targetName: String
     ) -> Unit = { _, _ -> },
+    onSetUserPlanTier: (targetUserId: String, targetName: String, planTier: String) -> Unit = { _, _, _ -> },
+    adverts: List<AdvertSubscriptionEntity> = emptyList(),
+    advertsBusy: Boolean = false,
+    onRefreshAdverts: () -> Unit = {},
+    onSaveAdvert: (AdvertDraft, () -> Unit) -> Unit = { _, _ -> },
+    onDeleteAdvert: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(session.userId) {
@@ -171,7 +179,7 @@ fun AdminUsersScreen(
                             onClick = { adminTab = 2 },
                             text = {
                                 Text(
-                                    text = "Owner & Rates",
+                                    text = "Rates",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (adminTab == 2) FontWeight.Bold else FontWeight.Medium
@@ -180,6 +188,24 @@ fun AdminUsersScreen(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("admin_tab_settings")
+                        )
+                        Tab(
+                            selected = adminTab == 3,
+                            onClick = {
+                                adminTab = 3
+                                onRefreshAdverts()
+                            },
+                            text = {
+                                Text(
+                                    text = "Adverts",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (adminTab == 3) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("admin_tab_adverts")
                         )
                     }
                 }
@@ -282,7 +308,10 @@ fun AdminUsersScreen(
                                 )
                             },
                             onOpenManage = { editingSubUser = user },
-                            onOpenResetPassword = { resetPasswordUser = user }
+                            onOpenResetPassword = { resetPasswordUser = user },
+                            onChangePlanTier = { tier ->
+                                onSetUserPlanTier(user.id, user.fullName, tier)
+                            }
                         )
                     }
 
@@ -327,7 +356,7 @@ fun AdminUsersScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Tap any KPI card above to jump straight to that account group. Quote Ridge enforces cycle quote quotas, expiry dates, and active device caps centrally across all ${TradeType.entries.size} trades (${TradeType.entries.joinToString(", ") { it.shortTitle }}).",
+                                text = "Tap any KPI card above to jump straight to that account group. BuildAhia enforces cycle quote quotas, expiry dates, and active device caps centrally across all ${TradeType.entries.size} trades (${TradeType.entries.joinToString(", ") { it.shortTitle }}).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -350,13 +379,23 @@ fun AdminUsersScreen(
                         }
                     }
                 }
-            } else {
+            } else if (adminTab == 2) {
                 item {
                     OwnerPaymentAndRatesEditorCard(
                         config = authUiState.paymentConfig,
                         isBusy = authUiState.isUpdatingPaymentSettings,
                         onRefresh = onRefreshPaymentSettings,
                         onSave = onUpdatePaymentSettings
+                    )
+                }
+            } else {
+                item {
+                    AdminAdvertsSection(
+                        adverts = adverts,
+                        busy = advertsBusy,
+                        onRefresh = onRefreshAdverts,
+                        onSave = onSaveAdvert,
+                        onDelete = onDeleteAdvert
                     )
                 }
             }
@@ -463,7 +502,7 @@ private fun AdminConsoleHeroCard(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
-                        contentDescription = "Quote Ridge brand logo",
+                        contentDescription = "BuildAhia brand logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(46.dp)
@@ -471,7 +510,7 @@ private fun AdminConsoleHeroCard(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "QUOTE RIDGE OWNER CONSOLE",
+                            text = "BUILDAHIA OWNER CONSOLE",
                             style = MaterialTheme.typography.labelMedium,
                             color = BrassGold,
                             fontWeight = FontWeight.Bold

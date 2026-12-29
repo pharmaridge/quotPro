@@ -401,4 +401,10 @@ interface QuotationDao {
         passwordHash: String,
         passwordSalt: String
     )
+
+    @Query("UPDATE local_accounts SET planTier = :planTier WHERE id = :userId")
+    suspend fun updateLocalAccountPlanTier(userId: String, planTier: String)
+
+    @Query("UPDATE local_accounts SET logoUrl = :logoUrl WHERE id = :userId")
+    suspend fun updateLocalAccountLogoUrl(userId: String, logoUrl: String)
 }

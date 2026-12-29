@@ -267,7 +267,7 @@ class QuotationRepository(
                 IllegalStateException(
                     when (blockReason) {
                         SubscriptionBlockReason.SUSPENDED ->
-                            "Your account is suspended. Contact Quote Ridge Admin to restore access."
+                            "Your account is suspended. Contact BuildAhia Admin to restore access."
                         SubscriptionBlockReason.CLOCK_TAMPERED ->
                             "Device clock rollback detected. Turn on Automatic Date & Time and refresh your account."
                         SubscriptionBlockReason.DAYS_EXPIRED ->

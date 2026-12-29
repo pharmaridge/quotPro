@@ -1,6 +1,6 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
- * Safe-DOM inline SVG icon & illustration library for Quote Ridge Market Place.
+ * Safe-DOM inline SVG icon & illustration library for BuildAhia Market Place.
  * Strictly uses document.createElementNS (zero innerHTML / string injection).
  */
 (function () {

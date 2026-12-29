@@ -10,6 +10,7 @@ import com.example.data.remote.PublicBrowseToolListingsRpcRequest
 import com.example.data.remote.PublicToolListingDto
 import com.example.data.remote.SupabaseClient
 import com.example.data.remote.ToolListingDto
+import com.example.data.remote.UpdateToolListingImageRpcRequest
 import com.example.data.remote.UpsertToolListingRpcRequest
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
@@ -95,8 +96,12 @@ data class PublicToolListingItem(
     val locationLga: String,
     val locationArea: String,
     val contactPhone: String,
-    val updatedAtEpoch: Long
+    val updatedAtEpoch: Long,
+    val planTier: String = "FREE",
+    val ownerLogoUrl: String = "",
+    val imageUrl: String = ""
 ) {
+    val isPremium: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
     val ownerDisplayName: String
         get() = ownerBusinessName.ifBlank { ownerFullName.ifBlank { "Peer Provider" } }
 
@@ -133,6 +138,7 @@ data class ToolListingDraft(
     val locationLga: String = "",
     val locationArea: String = "",
     val contactPhone: String = "",
+    val imageUrl: String = "",
     val createdAt: Long = 0L
 )
 
@@ -186,7 +192,8 @@ fun filterPublicToolListings(
                 item.ownerDisplayName.lowercase(Locale.getDefault()).contains(q)
         }
         .sortedWith(
-            compareByDescending<PublicToolListingItem> { it.isAvailable && it.quantityAvailable > 0 }
+            compareBy<PublicToolListingItem> { if (it.isPremium) 0 else 1 }
+                .thenByDescending { it.isAvailable && it.quantityAvailable > 0 }
                 .thenByDescending { it.updatedAtEpoch }
                 .thenBy { it.toolName.lowercase(Locale.getDefault()) }
         )
@@ -230,6 +237,7 @@ class ToolListingRepository(private val dao: ToolListingDao) {
             locationLga = draft.locationLga.trim().ifBlank { session.lga },
             locationArea = draft.locationArea.trim().ifBlank { session.marketOrPlaza },
             contactPhone = draft.contactPhone.trim().ifBlank { session.businessPhone },
+            imageUrl = draft.imageUrl.trim().ifBlank { existing?.imageUrl.orEmpty() },
             createdAt = existing?.createdAt ?: if (draft.createdAt > 0L) draft.createdAt else now,
             updatedAt = now,
             isSynced = false
@@ -238,6 +246,40 @@ class ToolListingRepository(private val dao: ToolListingDao) {
         val saved = entity.copy(id = if (entity.id > 0L) entity.id else rowId)
         val synced = pushToolToSupabase(session, saved)
         return Result.success(synced)
+    }
+
+    suspend fun updateToolImage(
+        session: UserSession,
+        listingUid: String,
+        imageUrl: String
+    ): Result<String> {
+        val cleanUrl = imageUrl.trim()
+        if (cleanUrl.isNotEmpty() && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("Image URL must start with https://"))
+        }
+        val now = System.currentTimeMillis()
+        dao.updateToolImage(listingUid, cleanUrl, now, isSynced = false)
+        val api = SupabaseClient.api
+        if (api != null && session.authSource == "SUPABASE" && session.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.updateToolListingImage(
+                    UpdateToolListingImageRpcRequest(
+                        userId = session.userId,
+                        sessionToken = session.sessionToken,
+                        listingUid = listingUid,
+                        imageUrl = cleanUrl
+                    )
+                )
+                if (resp.isSuccessful) {
+                    dao.markToolSynced(listingUid, now)
+                } else {
+                    return Result.failure(IllegalStateException(parseError(resp.errorBody()?.string()).ifBlank { "Saved locally; cloud photo sync failed." }))
+                }
+            } catch (_: Exception) {
+                return Result.success(cleanUrl)
+            }
+        }
+        return Result.success(cleanUrl)
     }
 
     suspend fun toggleAvailability(
@@ -337,7 +379,14 @@ class ToolListingRepository(private val dao: ToolListingDao) {
                     )
                 )
                 if (resp.isSuccessful) {
-                    val items = resp.body().orEmpty().map { it.toPublicItem() }
+                    val items = resp.body().orEmpty()
+                        .map { it.toPublicItem() }
+                        .sortedWith(
+                            compareBy<PublicToolListingItem> { if (it.isPremium) 0 else 1 }
+                                .thenByDescending { it.isAvailable && it.quantityAvailable > 0 }
+                                .thenByDescending { it.updatedAtEpoch }
+                                .thenBy { it.toolName.lowercase(Locale.getDefault()) }
+                        )
                     return items to true
                 }
             } catch (_: Exception) {
@@ -375,7 +424,10 @@ class ToolListingRepository(private val dao: ToolListingDao) {
                 locationLga = entity.locationLga.ifBlank { owner?.lga.orEmpty() },
                 locationArea = entity.locationArea.ifBlank { owner?.marketOrPlaza.orEmpty() },
                 contactPhone = entity.contactPhone.ifBlank { owner?.businessPhone.orEmpty() },
-                updatedAtEpoch = entity.updatedAt
+                updatedAtEpoch = entity.updatedAt,
+                planTier = owner?.planTier ?: "FREE",
+                ownerLogoUrl = owner?.logoUrl.orEmpty(),
+                imageUrl = entity.imageUrl
             )
         }
         return filterPublicToolListings(
@@ -422,6 +474,18 @@ class ToolListingRepository(private val dao: ToolListingDao) {
             val dto = resp.body()?.firstOrNull()
             if (resp.isSuccessful && dto != null) {
                 val syncedAt = parseIsoUtc(dto.updatedAtIso) ?: tool.updatedAt
+                if (tool.imageUrl.isNotBlank() && tool.imageUrl != dto.imageUrl.orEmpty()) {
+                    runCatching {
+                        api.updateToolListingImage(
+                            UpdateToolListingImageRpcRequest(
+                                userId = session.userId,
+                                sessionToken = session.sessionToken,
+                                listingUid = tool.listingUid,
+                                imageUrl = tool.imageUrl
+                            )
+                        )
+                    }
+                }
                 dao.markToolSynced(tool.listingUid, syncedAt)
                 tool.copy(isSynced = true, updatedAt = syncedAt)
             } else {
@@ -456,6 +520,7 @@ class ToolListingRepository(private val dao: ToolListingDao) {
             locationLga = locationLga.orEmpty(),
             locationArea = locationArea.orEmpty(),
             contactPhone = contactPhone.orEmpty(),
+            imageUrl = imageUrl.orEmpty(),
             createdAt = created,
             updatedAt = updated,
             isSynced = true
@@ -489,7 +554,10 @@ class ToolListingRepository(private val dao: ToolListingDao) {
         locationLga = locationLga.orEmpty(),
         locationArea = locationArea.orEmpty(),
         contactPhone = contactPhone.orEmpty(),
-        updatedAtEpoch = parseIsoUtc(updatedAtIso) ?: System.currentTimeMillis()
+        updatedAtEpoch = parseIsoUtc(updatedAtIso) ?: System.currentTimeMillis(),
+        planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
+        ownerLogoUrl = ownerLogoUrl.orEmpty(),
+        imageUrl = imageUrl.orEmpty()
     )
 
     private fun parseError(rawBody: String?): String {

@@ -23,6 +23,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Quote Ridge"
+rootProject.name = "BuildAhia"
 
 include(":app")

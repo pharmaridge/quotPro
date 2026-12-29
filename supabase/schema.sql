@@ -1,6 +1,6 @@
 -- AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 -- ============================================================================
--- Quote Ridge Supabase Schema (USER ACCOUNTS, DEVICES & QUOTA ENFORCEMENT)
+-- BuildAhia Supabase Schema (USER ACCOUNTS, DEVICES & QUOTA ENFORCEMENT)
 -- ============================================================================
 -- PRIVACY & ARCHITECTURE:
 -- Client projects, quotations, measurements, material lists, artisan services,
@@ -48,11 +48,13 @@ create table if not exists public.artisan_accounts (
     latitude double precision default null,
     longitude double precision default null,
     location_updated_at timestamptz default null,
+    plan_tier text not null default 'FREE' check (plan_tier in ('FREE', 'PAID', 'PREMIUM')),
+    logo_url text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
 
--- Safe idempotent upgrades if upgrading an existing Quote Ridge / NaijaQuote schema
+-- Safe idempotent upgrades if upgrading an existing BuildAhia / QuoteRidge schema
 alter table public.artisan_accounts add column if not exists max_quotes integer not null default -1;
 alter table public.artisan_accounts add column if not exists quotes_used integer not null default 0;
 alter table public.artisan_accounts add column if not exists max_devices integer not null default 1;
@@ -73,6 +75,10 @@ alter table public.artisan_accounts add column if not exists product_categories 
 alter table public.artisan_accounts add column if not exists latitude double precision default null;
 alter table public.artisan_accounts add column if not exists longitude double precision default null;
 alter table public.artisan_accounts add column if not exists location_updated_at timestamptz default null;
+alter table public.artisan_accounts add column if not exists plan_tier text not null default 'FREE';
+alter table public.artisan_accounts add column if not exists logo_url text not null default '';
+alter table public.artisan_accounts drop constraint if exists artisan_accounts_plan_tier_check;
+alter table public.artisan_accounts add constraint artisan_accounts_plan_tier_check check (plan_tier in ('FREE', 'PAID', 'PREMIUM'));
 alter table public.artisan_accounts drop constraint if exists artisan_accounts_role_check;
 alter table public.artisan_accounts add constraint artisan_accounts_role_check check (role in ('ADMIN', 'ARTISAN', 'SITE_ENGINEER', 'SELLER'));
 
@@ -166,12 +172,16 @@ create table if not exists public.seller_products (
     is_available boolean not null default true,
     is_negotiable boolean not null default false,
     min_order_quantity integer not null default 1 check (min_order_quantity >= 1),
+    image_url text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
 
+alter table public.seller_products add column if not exists image_url text not null default '';
+
 -- Production query indexes for fast admin listing, directory filtering, device checks, & quota lookups
 create index if not exists idx_artisan_accounts_role_active on public.artisan_accounts (role, is_active);
+create index if not exists idx_artisan_accounts_plan_tier on public.artisan_accounts (plan_tier, is_active);
 create index if not exists idx_artisan_accounts_created_at on public.artisan_accounts (created_at desc);
 create index if not exists idx_artisan_accounts_directory_loc on public.artisan_accounts (role, state, lga, market_or_plaza);
 create index if not exists idx_subscriber_devices_token on public.subscriber_devices (user_id, session_token) where is_revoked = false;
@@ -285,7 +295,7 @@ create or replace function public.bootstrap_first_admin(
     p_email text,
     p_password text,
     p_full_name text,
-    p_business_name text default 'Quote Ridge Owner',
+    p_business_name text default 'BuildAhia Owner',
     p_business_phone text default '',
     p_business_address text default '',
     p_device_id text default 'owner-primary',
@@ -382,7 +392,7 @@ begin
         v_clean_email,
         crypt(p_password, gen_salt('bf', 10)),
         v_clean_name,
-        coalesce(nullif(trim(p_business_name), ''), 'Quote Ridge Owner'),
+        coalesce(nullif(trim(p_business_name), ''), 'BuildAhia Owner'),
         coalesce(trim(p_business_phone), ''),
         coalesce(trim(p_business_address), ''),
         'ADMIN',
@@ -473,7 +483,9 @@ returns table (
     product_categories text,
     latitude double precision,
     longitude double precision,
-    location_updated_at timestamptz
+    location_updated_at timestamptz,
+    plan_tier text,
+    logo_url text
 )
 language plpgsql
 security definer
@@ -554,7 +566,8 @@ begin
            a.quote_limit_period, a.quote_limit_custom_days, a.quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
            a.state, a.lga, a.market_or_plaza, a.product_categories,
-           a.latitude, a.longitude, a.location_updated_at
+           a.latitude, a.longitude, a.location_updated_at,
+           coalesce(a.plan_tier, 'FREE'), coalesce(a.logo_url, '')
     from public.artisan_accounts a
     where a.id = v_user.id;
 end;
@@ -599,7 +612,9 @@ returns table (
     product_categories text,
     latitude double precision,
     longitude double precision,
-    location_updated_at timestamptz
+    location_updated_at timestamptz,
+    plan_tier text,
+    logo_url text
 )
 language plpgsql
 security definer
@@ -657,7 +672,8 @@ begin
            public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
            a.state, a.lga, a.market_or_plaza, a.product_categories,
-           a.latitude, a.longitude, a.location_updated_at
+           a.latitude, a.longitude, a.location_updated_at,
+           coalesce(a.plan_tier, 'FREE'), coalesce(a.logo_url, '')
     from public.artisan_accounts a
     where a.id = p_user_id;
 end;
@@ -919,7 +935,9 @@ returns table (
     product_categories text,
     latitude double precision,
     longitude double precision,
-    location_updated_at timestamptz
+    location_updated_at timestamptz,
+    plan_tier text,
+    logo_url text
 )
 language plpgsql
 security definer
@@ -963,9 +981,10 @@ begin
            public.qr_compute_window_start(a.subscription_start, a.quote_limit_period, a.quote_limit_custom_days, now()) as quote_window_start,
            a.attendant_name, a.contact_numbers, a.contact_email, a.shop_number,
            a.state, a.lga, a.market_or_plaza, a.product_categories,
-           a.latitude, a.longitude, a.location_updated_at
+           a.latitude, a.longitude, a.location_updated_at,
+           coalesce(a.plan_tier, 'FREE'), coalesce(a.logo_url, '')
     from public.artisan_accounts a
-    order by a.created_at desc;
+    order by case when a.plan_tier = 'PREMIUM' then 0 when a.plan_tier = 'PAID' then 1 else 2 end asc, a.created_at desc;
 end;
 $$;
 
@@ -1611,7 +1630,7 @@ begin
 
     if v_user.role not in ('ADMIN', 'SELLER') and v_safe_delta > 0 then
         if v_user.subscription_end <= now() then
-            raise exception 'Subscription days expired. Contact Quote Ridge Admin to re-subscribe.';
+            raise exception 'Subscription days expired. Contact BuildAhia Admin to re-subscribe.';
         end if;
 
         if v_clean_uid is not null then
@@ -1635,7 +1654,7 @@ begin
         end if;
 
         if v_user.max_quotes = 0 or (v_user.max_quotes > 0 and v_user.quotes_used >= v_user.max_quotes) then
-            raise exception 'Quotation quota reached for the active limit period. Contact Quote Ridge Admin to re-subscribe.';
+            raise exception 'Quotation quota reached for the active limit period. Contact BuildAhia Admin to re-subscribe.';
         end if;
 
         if v_clean_uid is not null then
@@ -2055,7 +2074,7 @@ begin
     end if;
 
     if v_user.role <> 'ADMIN' and v_user.subscription_end <= now() then
-        raise exception 'Subscription expired. Contact Quote Ridge Admin to re-subscribe.';
+        raise exception 'Subscription expired. Contact BuildAhia Admin to re-subscribe.';
     end if;
 
     v_clean_uid := trim(coalesce(p_product_uid, ''));
@@ -2677,6 +2696,8 @@ returns table (
     available_product_count integer,
     avg_rating double precision,
     rating_count integer,
+    plan_tier text,
+    logo_url text,
     updated_at timestamptz
 )
 language sql
@@ -2715,6 +2736,8 @@ as $$
                where dr.target_type = case when a.role = 'SELLER' then 'SELLER' else 'PROVIDER' end
                  and dr.target_id = a.id::text
            ), 0) as rating_count,
+           coalesce(a.plan_tier, 'FREE') as plan_tier,
+           coalesce(a.logo_url, '') as logo_url,
            a.updated_at
     from public.artisan_accounts a
     where a.role in ('ARTISAN', 'SITE_ENGINEER', 'SELLER')
@@ -2746,7 +2769,12 @@ as $$
           or a.product_categories ilike '%' || trim(p_search) || '%'
           or a.allowed_verticals ilike '%' || trim(p_search) || '%'
       )
-    order by avg_rating desc, rating_count desc, a.business_name asc, a.updated_at desc;
+    order by
+        case when upper(coalesce(a.plan_tier, 'FREE')) = 'PREMIUM' then 0 else 1 end asc,
+        avg_rating desc,
+        rating_count desc,
+        a.business_name asc,
+        a.updated_at desc;
 $$;
 
 -- 19. Public Directory RPC: Active Seller Products with shop, location, rating aggregates & BEST ranking
@@ -2795,6 +2823,9 @@ returns table (
     product_rating_count integer,
     seller_avg_rating double precision,
     seller_rating_count integer,
+    plan_tier text,
+    seller_logo_url text,
+    image_url text,
     updated_at timestamptz
 )
 language sql
@@ -2852,6 +2883,9 @@ as $$
                    where dr.target_type = 'SELLER'
                      and dr.target_id = a.id::text
                ), 0) as seller_rating_count,
+               coalesce(a.plan_tier, 'FREE') as plan_tier,
+               coalesce(a.logo_url, '') as seller_logo_url,
+               coalesce(sp.image_url, '') as image_url,
                sp.updated_at
         from public.seller_products sp
         join public.artisan_accounts a on a.id = sp.seller_user_id
@@ -2879,6 +2913,7 @@ as $$
     select e.*
     from enriched e
     order by
+        case when upper(coalesce(e.plan_tier, 'FREE')) = 'PREMIUM' then 0 else 1 end asc,
         (e.is_available and e.stock_quantity > 0) desc,
         case
             when upper(trim(coalesce(p_sort_by, 'BEST'))) = 'CHEAPEST' then e.price_ngn
@@ -2978,9 +3013,12 @@ create table if not exists public.tool_listings (
     location_lga text not null default '',
     location_area text not null default '',
     contact_phone text not null default '',
+    image_url text not null default '',
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
+
+alter table public.tool_listings add column if not exists image_url text not null default '';
 
 create index if not exists idx_tool_listings_owner on public.tool_listings (owner_user_id, updated_at desc);
 create index if not exists idx_tool_listings_public_filter on public.tool_listings (is_available, listing_type, location_state, location_lga);
@@ -3319,6 +3357,9 @@ returns table (
     location_lga text,
     location_area text,
     contact_phone text,
+    plan_tier text,
+    owner_logo_url text,
+    image_url text,
     updated_at timestamptz
 )
 language sql
@@ -3351,6 +3392,9 @@ as $$
            coalesce(nullif(trim(t.location_lga), ''), a.lga) as location_lga,
            coalesce(nullif(trim(t.location_area), ''), a.market_or_plaza) as location_area,
            coalesce(nullif(trim(t.contact_phone), ''), a.business_phone) as contact_phone,
+           coalesce(a.plan_tier, 'FREE') as plan_tier,
+           coalesce(a.logo_url, '') as owner_logo_url,
+           coalesce(t.image_url, '') as image_url,
            t.updated_at
     from public.tool_listings t
     join public.artisan_accounts a on a.id = t.owner_user_id
@@ -3380,13 +3424,481 @@ as $$
           or a.business_name ilike '%' || trim(p_search) || '%'
           or a.full_name ilike '%' || trim(p_search) || '%'
       )
-    order by (t.is_available and t.quantity_available > 0) desc, t.updated_at desc, t.tool_name asc;
+    order by
+        case when upper(coalesce(a.plan_tier, 'FREE')) = 'PREMIUM' then 0 else 1 end asc,
+        (t.is_available and t.quantity_available > 0) desc,
+        t.updated_at desc,
+        t.tool_name asc;
 $$;
 
 grant execute on function public.list_my_tool_listings(uuid, text) to anon, authenticated;
 grant execute on function public.upsert_tool_listing(uuid, text, text, text, text, text, text, double precision, text, double precision, double precision, integer, boolean, boolean, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.delete_tool_listing(uuid, text, text) to anon, authenticated;
 grant execute on function public.public_browse_tool_listings(text, text, text, text, boolean, text) to anon, authenticated;
+
+-- ============================================================================
+-- 22. BUILD AHIA: PLAN TIERS (FREE/PAID/PREMIUM), CLOUDINARY MEDIA & ADVERTS
+-- ============================================================================
+create table if not exists public.advert_subscriptions (
+    advert_uid text primary key,
+    owner_user_id uuid references public.artisan_accounts(id) on delete set null,
+    business_name text not null,
+    title text not null,
+    subtitle text not null default '',
+    placement text not null default 'ALL' check (placement in ('ALL', 'HOME_HERO', 'SERVICE_PLACE', 'MATERIALS_PLACE', 'TOOL_MARKET')),
+    banner_image_url text not null default '',
+    target_url text not null default '',
+    contact_phone text not null default '',
+    plan_price_ngn double precision not null default 0 check (plan_price_ngn >= 0),
+    start_at timestamptz not null default now(),
+    end_at timestamptz not null default (now() + interval '30 days'),
+    priority integer not null default 0,
+    is_active boolean not null default true,
+    notes text not null default '',
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_advert_subscriptions_active on public.advert_subscriptions (is_active, placement, start_at, end_at, priority desc);
+
+alter table public.advert_subscriptions enable row level security;
+revoke all on public.advert_subscriptions from anon, authenticated;
+
+-- 22a. Admin: Set user subscription tier (FREE, PAID, PREMIUM)
+drop function if exists public.admin_set_user_plan_tier(uuid, text, uuid, text);
+create or replace function public.admin_set_user_plan_tier(
+    p_admin_id uuid,
+    p_session_token text,
+    p_target_user_id uuid,
+    p_plan_tier text
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_tier text := upper(trim(coalesce(p_plan_tier, 'FREE')));
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.role = 'ADMIN'
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id and sd.session_token = p_session_token and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized: Admin access required.';
+    end if;
+
+    if v_tier not in ('FREE', 'PAID', 'PREMIUM') then
+        raise exception 'Invalid plan tier. Choose FREE, PAID, or PREMIUM.';
+    end if;
+
+    update public.artisan_accounts
+    set plan_tier = v_tier,
+        updated_at = now()
+    where id = p_target_user_id;
+
+    return v_tier;
+end;
+$$;
+
+-- 22b. Authenticated user: Update business/shop logo URL (Cloudinary HTTPS)
+drop function if exists public.update_my_logo(uuid, text, text);
+create or replace function public.update_my_logo(
+    p_user_id uuid,
+    p_session_token text,
+    p_logo_url text
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_url text := trim(coalesce(p_logo_url, ''));
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_user_id
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id and sd.session_token = p_session_token and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    if v_url <> '' and v_url !~* '^https?://' then
+        raise exception 'Logo URL must start with https:// or http://';
+    end if;
+
+    update public.artisan_accounts
+    set logo_url = v_url,
+        updated_at = now()
+    where id = p_user_id;
+
+    return v_url;
+end;
+$$;
+
+-- 22c. Seller: Update product image URL (Cloudinary HTTPS)
+drop function if exists public.update_seller_product_image(uuid, text, text, text);
+create or replace function public.update_seller_product_image(
+    p_user_id uuid,
+    p_session_token text,
+    p_product_uid text,
+    p_image_url text
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_url text := trim(coalesce(p_image_url, ''));
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_user_id
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id and sd.session_token = p_session_token and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    if v_url <> '' and v_url !~* '^https?://' then
+        raise exception 'Product image URL must start with https:// or http://';
+    end if;
+
+    update public.seller_products
+    set image_url = v_url,
+        updated_at = now()
+    where product_uid = trim(coalesce(p_product_uid, ''))
+      and seller_user_id = p_user_id;
+
+    return v_url;
+end;
+$$;
+
+-- 22d. Artisan/Engineer: Update tool listing photo URL (Cloudinary HTTPS)
+drop function if exists public.update_tool_listing_image(uuid, text, text, text);
+create or replace function public.update_tool_listing_image(
+    p_user_id uuid,
+    p_session_token text,
+    p_listing_uid text,
+    p_image_url text
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_url text := trim(coalesce(p_image_url, ''));
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_user_id
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id and sd.session_token = p_session_token and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    if v_url <> '' and v_url !~* '^https?://' then
+        raise exception 'Tool image URL must start with https:// or http://';
+    end if;
+
+    update public.tool_listings
+    set image_url = v_url,
+        updated_at = now()
+    where listing_uid = trim(coalesce(p_listing_uid, ''))
+      and owner_user_id = p_user_id;
+
+    return v_url;
+end;
+$$;
+
+-- 22e. Admin: List all advert subscriptions
+drop function if exists public.admin_list_adverts(uuid, text);
+create or replace function public.admin_list_adverts(
+    p_admin_id uuid,
+    p_session_token text
+)
+returns table (
+    advert_uid text,
+    owner_user_id uuid,
+    business_name text,
+    title text,
+    subtitle text,
+    placement text,
+    banner_image_url text,
+    target_url text,
+    contact_phone text,
+    plan_price_ngn double precision,
+    start_at timestamptz,
+    end_at timestamptz,
+    priority integer,
+    is_active boolean,
+    notes text,
+    created_at timestamptz,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.role = 'ADMIN'
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id and sd.session_token = p_session_token and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized: Admin access required.';
+    end if;
+
+    return query
+    select ad.advert_uid, ad.owner_user_id, ad.business_name, ad.title, ad.subtitle,
+           ad.placement, ad.banner_image_url, ad.target_url, ad.contact_phone,
+           ad.plan_price_ngn, ad.start_at, ad.end_at, ad.priority, ad.is_active,
+           ad.notes, ad.created_at, ad.updated_at
+    from public.advert_subscriptions ad
+    order by ad.is_active desc, ad.priority desc, ad.updated_at desc;
+end;
+$$;
+
+-- 22f. Admin: Create or update an advert subscription
+drop function if exists public.admin_upsert_advert(uuid, text, text, uuid, text, text, text, text, text, text, text, double precision, text, text, integer, boolean, text);
+create or replace function public.admin_upsert_advert(
+    p_admin_id uuid,
+    p_session_token text,
+    p_advert_uid text,
+    p_owner_user_id uuid default null,
+    p_business_name text default '',
+    p_title text default '',
+    p_subtitle text default '',
+    p_placement text default 'ALL',
+    p_banner_image_url text default '',
+    p_target_url text default '',
+    p_contact_phone text default '',
+    p_plan_price_ngn double precision default 0,
+    p_start_iso text default null,
+    p_end_iso text default null,
+    p_priority integer default 0,
+    p_is_active boolean default true,
+    p_notes text default ''
+)
+returns table (
+    advert_uid text,
+    owner_user_id uuid,
+    business_name text,
+    title text,
+    subtitle text,
+    placement text,
+    banner_image_url text,
+    target_url text,
+    contact_phone text,
+    plan_price_ngn double precision,
+    start_at timestamptz,
+    end_at timestamptz,
+    priority integer,
+    is_active boolean,
+    notes text,
+    created_at timestamptz,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_uid text := coalesce(nullif(trim(p_advert_uid), ''), gen_random_uuid()::text);
+    v_place text := upper(trim(coalesce(p_placement, 'ALL')));
+    v_start timestamptz := coalesce(nullif(trim(p_start_iso), '')::timestamptz, now());
+    v_end timestamptz := coalesce(nullif(trim(p_end_iso), '')::timestamptz, now() + interval '30 days');
+    v_banner text := trim(coalesce(p_banner_image_url, ''));
+    v_target text := trim(coalesce(p_target_url, ''));
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.role = 'ADMIN'
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id and sd.session_token = p_session_token and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized: Admin access required.';
+    end if;
+
+    if trim(coalesce(p_business_name, '')) = '' or trim(coalesce(p_title, '')) = '' then
+        raise exception 'Business name and advert title are required.';
+    end if;
+
+    if v_place not in ('ALL', 'HOME_HERO', 'SERVICE_PLACE', 'MATERIALS_PLACE', 'TOOL_MARKET') then
+        v_place := 'ALL';
+    end if;
+
+    if v_banner <> '' and v_banner !~* '^https?://' then
+        raise exception 'Banner image URL must start with https:// or http://';
+    end if;
+    if v_target <> '' and v_target !~* '^https?://' then
+        raise exception 'Target URL must start with https:// or http://';
+    end if;
+
+    insert into public.advert_subscriptions as ad (
+        advert_uid, owner_user_id, business_name, title, subtitle, placement,
+        banner_image_url, target_url, contact_phone, plan_price_ngn,
+        start_at, end_at, priority, is_active, notes, created_at, updated_at
+    )
+    values (
+        v_uid, p_owner_user_id, trim(p_business_name), trim(p_title), trim(coalesce(p_subtitle, '')),
+        v_place, v_banner, v_target, trim(coalesce(p_contact_phone, '')),
+        greatest(0, coalesce(p_plan_price_ngn, 0)),
+        v_start, v_end, coalesce(p_priority, 0), coalesce(p_is_active, true),
+        trim(coalesce(p_notes, '')), now(), now()
+    )
+    on conflict (advert_uid) do update
+    set owner_user_id = excluded.owner_user_id,
+        business_name = excluded.business_name,
+        title = excluded.title,
+        subtitle = excluded.subtitle,
+        placement = excluded.placement,
+        banner_image_url = excluded.banner_image_url,
+        target_url = excluded.target_url,
+        contact_phone = excluded.contact_phone,
+        plan_price_ngn = excluded.plan_price_ngn,
+        start_at = excluded.start_at,
+        end_at = excluded.end_at,
+        priority = excluded.priority,
+        is_active = excluded.is_active,
+        notes = excluded.notes,
+        updated_at = now();
+
+    return query
+    select ad.advert_uid, ad.owner_user_id, ad.business_name, ad.title, ad.subtitle,
+           ad.placement, ad.banner_image_url, ad.target_url, ad.contact_phone,
+           ad.plan_price_ngn, ad.start_at, ad.end_at, ad.priority, ad.is_active,
+           ad.notes, ad.created_at, ad.updated_at
+    from public.advert_subscriptions ad
+    where ad.advert_uid = v_uid;
+end;
+$$;
+
+-- 22g. Admin: Delete an advert subscription
+drop function if exists public.admin_delete_advert(uuid, text, text);
+create or replace function public.admin_delete_advert(
+    p_admin_id uuid,
+    p_session_token text,
+    p_advert_uid text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+    if not exists(
+        select 1 from public.artisan_accounts a
+        where a.id = p_admin_id
+          and a.role = 'ADMIN'
+          and a.is_active = true
+          and (
+              a.session_token = p_session_token
+              or exists(
+                  select 1 from public.subscriber_devices sd
+                  where sd.user_id = a.id and sd.session_token = p_session_token and sd.is_revoked = false
+              )
+          )
+    ) then
+        raise exception 'Unauthorized: Admin access required.';
+    end if;
+
+    delete from public.advert_subscriptions
+    where advert_uid = trim(coalesce(p_advert_uid, ''));
+
+    return true;
+end;
+$$;
+
+-- 22h. Public: List active, non-expired adverts for a given placement
+drop function if exists public.public_list_active_adverts(text);
+create or replace function public.public_list_active_adverts(
+    p_placement text default null
+)
+returns table (
+    advert_uid text,
+    business_name text,
+    title text,
+    subtitle text,
+    placement text,
+    banner_image_url text,
+    target_url text,
+    contact_phone text,
+    priority integer,
+    end_at timestamptz
+)
+language sql
+security definer
+set search_path = public, extensions
+as $$
+    select ad.advert_uid, ad.business_name, ad.title, ad.subtitle, ad.placement,
+           ad.banner_image_url, ad.target_url, ad.contact_phone, ad.priority, ad.end_at
+    from public.advert_subscriptions ad
+    where ad.is_active = true
+      and ad.start_at <= now()
+      and ad.end_at > now()
+      and (
+          p_placement is null or trim(p_placement) = '' or upper(trim(p_placement)) = 'ALL'
+          or ad.placement = 'ALL'
+          or ad.placement = upper(trim(p_placement))
+      )
+    order by ad.priority desc, ad.updated_at desc;
+$$;
+
+grant execute on function public.admin_set_user_plan_tier(uuid, text, uuid, text) to anon, authenticated;
+grant execute on function public.update_my_logo(uuid, text, text) to anon, authenticated;
+grant execute on function public.update_seller_product_image(uuid, text, text, text) to anon, authenticated;
+grant execute on function public.update_tool_listing_image(uuid, text, text, text) to anon, authenticated;
+grant execute on function public.admin_list_adverts(uuid, text) to anon, authenticated;
+grant execute on function public.admin_upsert_advert(uuid, text, text, uuid, text, text, text, text, text, text, text, double precision, text, text, integer, boolean, text) to anon, authenticated;
+grant execute on function public.admin_delete_advert(uuid, text, text) to anon, authenticated;
+grant execute on function public.public_list_active_adverts(text) to anon, authenticated;
 
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

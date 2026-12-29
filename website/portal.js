@@ -1,6 +1,6 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
- * Quote Ridge Web Account Portal
+ * BuildAhia Web Account Portal
  * - Sign In page for Admin (Owner), Seller / Shop, Artisan, and Site Engineer
  * - Full schema-to-UI parity across all Supabase SECURITY DEFINER account,
  *   subscription governance, payment/rate settings, seller inventory, and
@@ -55,10 +55,12 @@
     ];
 
     const state = {
-        adminTab: "users", // users | create | owner
+        adminTab: "users", // users | create | adverts | owner
         adminUsers: [],
         adminUsersLoading: false,
         adminLoadedOnce: false,
+        adminAdverts: [],
+        adminAdvertsLoading: false,
         adminSearch: "",
         adminRoleFilter: "ALL",
         adminError: "",
@@ -509,7 +511,7 @@
         }
         if (s.updated_at) list.appendChild(makeDetailRow("Last Updated", formatDate(s.updated_at)));
         if (list.childNodes.length === 0) {
-            card.appendChild(el("p", "panel-sub", "Contact your Quote Ridge Admin for account activation or renewal details."));
+            card.appendChild(el("p", "panel-sub", "Contact your BuildAhia Admin for account activation or renewal details."));
         } else {
             card.appendChild(list);
         }
@@ -521,7 +523,7 @@
         const supportActions = el("div", "admin-contact-actions");
         if (waNum) {
             const waHref = (ctxRef && typeof ctxRef.toWhatsAppHref === "function")
-                ? ctxRef.toWhatsAppHref(waNum, "Hello Quote Ridge Admin, I need support or subscription renewal.")
+                ? ctxRef.toWhatsAppHref(waNum, "Hello BuildAhia Admin, I need support or subscription renewal.")
                 : "https://wa.me/" + waNum.replace(/\D/g, "");
             if (waHref) {
                 const waBtn = el("a", "btn btn-whatsapp btn-with-icon");
@@ -577,12 +579,12 @@
         const top = el("div", "auth-head");
         const logo = el("img", "auth-logo");
         logo.src = "icons/icon-192.png";
-        logo.alt = "Quote Ridge";
+        logo.alt = "BuildAhia";
         logo.width = 48;
         logo.height = 48;
         top.appendChild(logo);
         const hWrap = el("div");
-        hWrap.appendChild(el("h1", "auth-title", "Sign In to Quote Ridge"));
+        hWrap.appendChild(el("h1", "auth-title", "Sign In to BuildAhia"));
         hWrap.appendChild(el("p", "auth-sub", "Admin, Sellers, Artisans & Engineers"));
         top.appendChild(hWrap);
         card.appendChild(top);
@@ -652,7 +654,7 @@
                         p_email: email,
                         p_password: password,
                         p_device_id: deviceId,
-                        p_device_name: "Quote Ridge Web PWA"
+                        p_device_name: "BuildAhia Web PWA"
                     });
                 } catch (err4) {
                     const msg4 = String((err4 && err4.message) || "").toLowerCase();
@@ -685,7 +687,7 @@
         const contactBox = el("div", "auth-admin-contact");
         const contactTitle = el("strong", "auth-admin-title", "Need to open an account or reset password?");
         contactBox.appendChild(contactTitle);
-        const contactSub = el("p", "auth-foot-note", "Contact your Quote Ridge Admin on WhatsApp or phone to get registered.");
+        const contactSub = el("p", "auth-foot-note", "Contact your BuildAhia Admin on WhatsApp or phone to get registered.");
         contactBox.appendChild(contactSub);
         const contactActions = el("div", "admin-contact-actions");
         contactBox.appendChild(contactActions);
@@ -707,7 +709,7 @@
 
             if (waTarget) {
                 const waHref = typeof ctx.toWhatsAppHref === "function"
-                    ? ctx.toWhatsAppHref(waTarget, "Hello Quote Ridge Admin, I would like to open an account (Seller / Artisan / Engineer).")
+                    ? ctx.toWhatsAppHref(waTarget, "Hello BuildAhia Admin, I would like to open an account (Seller / Artisan / Engineer).")
                     : "";
                 if (waHref) {
                     const waBtn = el("a", "btn btn-whatsapp btn-with-icon");
@@ -887,11 +889,15 @@
                 [
                     { key: "users", label: "Accounts (" + total + ")" },
                     { key: "create", label: "+ Create User" },
+                    { key: "adverts", label: "Adverts (" + state.adminAdverts.length + ")" },
                     { key: "owner", label: "Owner & Rates" }
                 ],
                 state.adminTab,
                 (key) => {
                     state.adminTab = key;
+                    if (key === "adverts" && state.adminAdverts.length === 0 && !state.adminAdvertsLoading) {
+                        loadAdminAdverts(ctx, session);
+                    }
                     ctx.render();
                 }
             )
@@ -908,6 +914,10 @@
 
         if (state.adminTab === "create") {
             renderAdminCreateUser(container, ctx, session);
+            return;
+        }
+        if (state.adminTab === "adverts") {
+            renderAdminAdvertsTab(container, ctx, session);
             return;
         }
         if (state.adminTab === "owner") {
@@ -1031,6 +1041,37 @@
 
             if (u.role !== "ADMIN") {
                 const actions = el("div", "compact-actions");
+                const curTier = String(u.plan_tier || "FREE").toUpperCase();
+                const tierSel = makeSelect(
+                    [
+                        ["FREE", "Plan: FREE"],
+                        ["PAID", "Plan: PAID"],
+                        ["PREMIUM", "Plan: PREMIUM ★"]
+                    ],
+                    curTier === "PREMIUM" || curTier === "PAID" ? curTier : "FREE"
+                );
+                tierSel.className = "tier-select-inline";
+                tierSel.addEventListener("change", async () => {
+                    const nextTier = tierSel.value;
+                    tierSel.disabled = true;
+                    try {
+                        await ctx.callRpc("admin_set_user_plan_tier", {
+                            p_admin_id: session.user.id,
+                            p_session_token: session.sessionToken,
+                            p_target_user_id: u.id,
+                            p_plan_tier: nextTier
+                        });
+                        u.plan_tier = nextTier;
+                        state.adminNotice = (u.business_name || u.email) + " set to " + nextTier + " plan.";
+                        if (typeof ctx.refreshDirectory === "function") ctx.refreshDirectory();
+                        ctx.render();
+                    } catch (err) {
+                        state.adminError = err && err.message ? err.message : "Could not update plan tier.";
+                        tierSel.value = curTier;
+                        tierSel.disabled = false;
+                        ctx.render();
+                    }
+                });
                 const manageBtn = el("button", "btn btn-sm btn-primary", "Manage");
                 manageBtn.type = "button";
                 manageBtn.addEventListener("click", () => openAdminManageModal(u, ctx, session));
@@ -1054,6 +1095,7 @@
                         ctx.render();
                     }
                 });
+                actions.appendChild(tierSel);
                 actions.appendChild(manageBtn);
                 actions.appendChild(pwBtn);
                 actions.appendChild(revBtn);
@@ -1517,6 +1559,225 @@
         container.appendChild(card);
     }
 
+    async function loadAdminAdverts(ctx, session) {
+        if (!ctx.isConfigured() || state.adminAdvertsLoading) return;
+        state.adminAdvertsLoading = true;
+        try {
+            const rows = await ctx.callRpc("admin_list_adverts", {
+                p_admin_id: session.user.id,
+                p_session_token: session.sessionToken
+            });
+            state.adminAdverts = Array.isArray(rows) ? rows : [];
+        } catch (err) {
+            state.adminError = err && err.message ? err.message : "Could not load advert subscriptions.";
+        } finally {
+            state.adminAdvertsLoading = false;
+            ctx.render();
+        }
+    }
+
+    function openAdvertEditorModal(advert, ctx, session) {
+        const isEdit = Boolean(advert);
+        ctx.openSimpleModal(isEdit ? "Edit Advert Subscription" : "New Advert Subscription", "Sponsored banner placement on Home, Service Place, Materials Place & Tool Market", (body, close) => {
+            const form = el("form", "portal-form");
+            const titleIn = el("input");
+            titleIn.required = true;
+            titleIn.value = (advert && advert.title) || "";
+            form.appendChild(makeField("Advert Headline *", titleIn));
+
+            const subIn = el("input");
+            subIn.value = (advert && advert.subtitle) || "";
+            form.appendChild(makeField("Short Subtitle / Offer", subIn));
+
+            const advNameIn = el("input");
+            advNameIn.required = true;
+            advNameIn.value = (advert && advert.business_name) || "";
+            form.appendChild(makeField("Advertiser / Business Name *", advNameIn));
+
+            const g1 = el("div", "form-grid-2");
+            const placementSel = makeSelect(
+                [
+                    ["ALL", "All Placements"],
+                    ["HOME_HERO", "Home Hero"],
+                    ["SERVICE_PLACE", "Service Place"],
+                    ["MATERIALS_PLACE", "Materials Place"],
+                    ["TOOL_MARKET", "Tool Market"]
+                ],
+                (advert && advert.placement) || "ALL"
+            );
+            g1.appendChild(makeField("Placement", placementSel));
+            const priceIn = el("input");
+            priceIn.type = "number";
+            priceIn.min = "0";
+            priceIn.value = advert ? String(advert.plan_price_ngn || 0) : "0";
+            g1.appendChild(makeField("Fee (NGN)", priceIn));
+            form.appendChild(g1);
+
+            let bannerField = null;
+            let fallbackBannerInput = null;
+            if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.createUploadField === "function") {
+                bannerField = window.BUILDAHIA_MEDIA.createUploadField({
+                    label: "Banner Image (Cloudinary / HTTPS URL)",
+                    initialUrl: (advert && advert.banner_image_url) || "",
+                    folder: "buildahia/adverts"
+                });
+                form.appendChild(bannerField.el);
+            } else {
+                fallbackBannerInput = el("input");
+                fallbackBannerInput.type = "url";
+                fallbackBannerInput.value = (advert && advert.banner_image_url) || "";
+                form.appendChild(makeField("Banner Image URL (HTTPS)", fallbackBannerInput));
+            }
+
+            const g2 = el("div", "form-grid-2");
+            const targetUrlIn = el("input");
+            targetUrlIn.type = "url";
+            targetUrlIn.placeholder = "https://...";
+            targetUrlIn.value = (advert && advert.target_url) || "";
+            g2.appendChild(makeField("Target Link (Optional)", targetUrlIn));
+            const phoneIn = el("input");
+            phoneIn.value = (advert && advert.contact_phone) || "";
+            g2.appendChild(makeField("WhatsApp / Phone", phoneIn));
+            form.appendChild(g2);
+
+            const g3 = el("div", "form-grid-2");
+            const startIn = el("input");
+            startIn.type = "date";
+            startIn.value = advert && advert.start_at ? String(advert.start_at).slice(0, 10) : new Date().toISOString().slice(0, 10);
+            g3.appendChild(makeField("Start Date", startIn));
+            const endIn = el("input");
+            endIn.type = "date";
+            endIn.value = advert && advert.end_at ? String(advert.end_at).slice(0, 10) : new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+            g3.appendChild(makeField("End Date", endIn));
+            form.appendChild(g3);
+
+            const g4 = el("div", "form-grid-2");
+            const prioIn = el("input");
+            prioIn.type = "number";
+            prioIn.value = advert ? String(advert.priority || 0) : "10";
+            g4.appendChild(makeField("Priority (higher = first)", prioIn));
+            const activeWrap = el("label", "check-row");
+            activeWrap.style.marginTop = "22px";
+            const activeChk = el("input");
+            activeChk.type = "checkbox";
+            activeChk.checked = advert ? Boolean(advert.is_active) : true;
+            activeWrap.appendChild(activeChk);
+            activeWrap.appendChild(el("span", "", "Active"));
+            g4.appendChild(activeWrap);
+            form.appendChild(g4);
+
+            const notesIn = el("input");
+            notesIn.value = (advert && advert.notes) || "";
+            form.appendChild(makeField("Admin Notes (Optional)", notesIn));
+
+            const fb = makeFeedback();
+            form.appendChild(fb.node);
+            const saveBtn = el("button", "btn btn-primary btn-block", isEdit ? "Update Advert" : "Create Advert");
+            saveBtn.type = "submit";
+            form.appendChild(saveBtn);
+
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                saveBtn.disabled = true;
+                try {
+                    const startIso = startIn.value ? new Date(startIn.value + "T00:00:00Z").toISOString() : new Date().toISOString();
+                    const endIso = endIn.value ? new Date(endIn.value + "T23:59:59Z").toISOString() : new Date(Date.now() + 30 * 86400000).toISOString();
+                    await ctx.callRpc("admin_upsert_advert", {
+                        p_admin_id: session.user.id,
+                        p_session_token: session.sessionToken,
+                        p_advert_uid: isEdit ? advert.advert_uid : ("ad-" + Date.now() + "-" + Math.random().toString(16).slice(2, 7)),
+                        p_owner_user_id: (advert && advert.owner_user_id) || null,
+                        p_business_name: advNameIn.value.trim(),
+                        p_title: titleIn.value.trim(),
+                        p_subtitle: subIn.value.trim(),
+                        p_placement: placementSel.value,
+                        p_banner_image_url: bannerField ? bannerField.getValue() : fallbackBannerInput.value.trim(),
+                        p_target_url: targetUrlIn.value.trim(),
+                        p_contact_phone: phoneIn.value.trim(),
+                        p_plan_price_ngn: Math.max(0, Number(priceIn.value) || 0),
+                        p_start_iso: startIso,
+                        p_end_iso: endIso,
+                        p_priority: Number(prioIn.value) || 0,
+                        p_is_active: activeChk.checked,
+                        p_notes: notesIn.value.trim()
+                    });
+                    state.adminNotice = isEdit ? "Advert subscription updated." : "Advert subscription created.";
+                    close();
+                    await loadAdminAdverts(ctx, session);
+                } catch (err) {
+                    fb.show(err.message || "Could not save advert.", true);
+                    saveBtn.disabled = false;
+                }
+            });
+            body.appendChild(form);
+        });
+    }
+
+    function renderAdminAdvertsTab(container, ctx, session) {
+        const topRow = el("div", "compact-filter-row");
+        const addBtn = el("button", "btn btn-primary btn-sm", "+ New Advert Subscription");
+        addBtn.type = "button";
+        addBtn.addEventListener("click", () => openAdvertEditorModal(null, ctx, session));
+        const refBtn = el("button", "btn btn-sm", "↻ Refresh");
+        refBtn.type = "button";
+        refBtn.addEventListener("click", () => loadAdminAdverts(ctx, session));
+        topRow.appendChild(addBtn);
+        topRow.appendChild(refBtn);
+        container.appendChild(topRow);
+
+        const list = el("div", "compact-card-list");
+        if (state.adminAdvertsLoading && state.adminAdverts.length === 0) {
+            list.appendChild(el("div", "loading-card", "Loading advert subscriptions…"));
+            container.appendChild(list);
+            return;
+        }
+        if (state.adminAdverts.length === 0) {
+            list.appendChild(el("div", "empty-card", "No advert subscriptions yet. Tap + New Advert Subscription to publish a banner."));
+            container.appendChild(list);
+            return;
+        }
+        state.adminAdverts.forEach((ad) => {
+            const card = el("div", "compact-card");
+            const head = el("div", "compact-card-top");
+            const info = el("div");
+            info.appendChild(el("strong", "", ad.title || "Advert"));
+            info.appendChild(el("div", "dir-card-sub", [ad.business_name || "Sponsor", ad.placement || "ALL", formatNaira(ad.plan_price_ngn || 0)].join(" • ")));
+            head.appendChild(info);
+            head.appendChild(el("span", ad.is_active ? "chip" : "chip danger", ad.is_active ? "Active" : "Paused"));
+            card.appendChild(head);
+            const meta = el("div", "tag-row");
+            meta.appendChild(el("span", "chip neutral", formatDate(ad.start_at) + " → " + formatDate(ad.end_at)));
+            meta.appendChild(el("span", "chip neutral", "Priority " + (ad.priority || 0)));
+            card.appendChild(meta);
+            const actions = el("div", "compact-actions");
+            const editBtn = el("button", "btn btn-sm btn-primary", "Edit");
+            editBtn.type = "button";
+            editBtn.addEventListener("click", () => openAdvertEditorModal(ad, ctx, session));
+            const delBtn = el("button", "btn btn-sm btn-ghost", "Delete");
+            delBtn.type = "button";
+            delBtn.addEventListener("click", async () => {
+                delBtn.disabled = true;
+                try {
+                    await ctx.callRpc("admin_delete_advert", {
+                        p_admin_id: session.user.id,
+                        p_session_token: session.sessionToken,
+                        p_advert_uid: ad.advert_uid
+                    });
+                    state.adminNotice = "Advert deleted.";
+                    await loadAdminAdverts(ctx, session);
+                } catch (err) {
+                    state.adminError = err && err.message ? err.message : "Could not delete advert.";
+                    ctx.render();
+                }
+            });
+            actions.appendChild(editBtn);
+            actions.appendChild(delBtn);
+            card.appendChild(actions);
+            list.appendChild(card);
+        });
+        container.appendChild(list);
+    }
+
     function renderAdminOwnerSettings(container, ctx, session) {
         const s = state.ownerSettings || {};
         const card = el("div", "portal-panel");
@@ -1920,6 +2181,22 @@
             descIn.value = (product && product.description) || "";
             form.appendChild(makeField("Short Description", descIn));
 
+            let imageField = null;
+            let fallbackImageIn = null;
+            if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.createUploadField === "function") {
+                imageField = window.BUILDAHIA_MEDIA.createUploadField({
+                    label: "Product Photo (Cloudinary / HTTPS URL)",
+                    initialUrl: (product && product.image_url) || "",
+                    folder: "buildahia/products"
+                });
+                form.appendChild(imageField.el);
+            } else {
+                fallbackImageIn = el("input");
+                fallbackImageIn.type = "url";
+                fallbackImageIn.value = (product && product.image_url) || "";
+                form.appendChild(makeField("Product Photo URL (HTTPS)", fallbackImageIn));
+            }
+
             const fb = makeFeedback();
             form.appendChild(fb.node);
             const btn = el("button", "btn btn-primary btn-block", isEdit ? "Update Product" : "Publish Product");
@@ -1947,6 +2224,15 @@
                         p_is_negotiable: negChk.checked,
                         p_min_order_quantity: Math.max(1, Number(moqIn.value) || 1)
                     });
+                    const imgUrl = imageField ? imageField.getValue() : fallbackImageIn.value.trim();
+                    if (imgUrl || (product && product.image_url)) {
+                        await ctx.callRpc("update_seller_product_image", {
+                            p_user_id: session.user.id,
+                            p_session_token: session.sessionToken,
+                            p_product_uid: uid,
+                            p_image_url: imgUrl
+                        });
+                    }
                     state.sellerNotice = isEdit ? "Product updated." : "Product published to Materials Place.";
                     close();
                     await loadSellerProducts(ctx, session);
@@ -2152,6 +2438,22 @@
         const gps = buildGpsFields(u.latitude, u.longitude, true);
         form.appendChild(gps.wrap);
 
+        let logoField = null;
+        let fallbackLogoIn = null;
+        if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.createUploadField === "function") {
+            logoField = window.BUILDAHIA_MEDIA.createUploadField({
+                label: "Shop / Business Logo (Cloudinary / HTTPS URL)",
+                initialUrl: u.logo_url || "",
+                folder: "buildahia/logos"
+            });
+            form.appendChild(logoField.el);
+        } else {
+            fallbackLogoIn = el("input");
+            fallbackLogoIn.type = "url";
+            fallbackLogoIn.value = u.logo_url || "";
+            form.appendChild(makeField("Shop / Business Logo URL (HTTPS)", fallbackLogoIn));
+        }
+
         const fb = makeFeedback();
         form.appendChild(fb.node);
         const saveBtn = el("button", "btn btn-primary btn-block", "Save Profile");
@@ -2186,12 +2488,21 @@
                     p_longitude: gpsRes.lng,
                     p_clear_location_coordinates: gpsRes.clear
                 });
-                const updated = Array.isArray(rows) ? rows[0] : null;
+                const nextLogo = logoField ? logoField.getValue() : fallbackLogoIn.value.trim();
+                let updated = Array.isArray(rows) ? rows[0] : null;
+                if (nextLogo !== String(u.logo_url || "")) {
+                    await ctx.callRpc("update_my_logo", {
+                        p_user_id: session.user.id,
+                        p_session_token: session.sessionToken,
+                        p_logo_url: nextLogo
+                    });
+                    if (updated) updated.logo_url = nextLogo;
+                }
                 if (updated) {
                     const nextSession = saveSession(updated, updated.session_token || session.sessionToken);
                     if (typeof ctx.onAuthChanged === "function") ctx.onAuthChanged(nextSession);
                 }
-                fb.show("Profile & location updated.", false);
+                fb.show("Profile, logo & location updated.", false);
                 if (typeof ctx.refreshDirectory === "function") ctx.refreshDirectory();
             } catch (err) {
                 fb.show(err.message || "Could not update profile.", true);

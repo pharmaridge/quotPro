@@ -53,7 +53,7 @@ class SupabaseRpcSerializationTest {
             email = "owner@quoteridge.app",
             password = "secretPassword123",
             fullName = "Ada Owner",
-            businessName = "Quote Ridge",
+            businessName = "BuildAhia",
             businessPhone = "+2348012345678",
             businessAddress = "Lagos"
         )
@@ -67,7 +67,7 @@ class SupabaseRpcSerializationTest {
         assertTrue(map.containsKey("p_business_phone"))
         assertTrue(map.containsKey("p_business_address"))
         assertEquals("owner@quoteridge.app", map["p_email"])
-        assertEquals("Quote Ridge", map["p_business_name"])
+        assertEquals("BuildAhia", map["p_business_name"])
         assertEquals("+2348012345678", map["p_business_phone"])
         assertEquals("Lagos", map["p_business_address"])
     }
@@ -369,7 +369,7 @@ class SupabaseRpcSerializationTest {
             ownerWhatsAppNumber = "+2348098765432",
             ownerBankName = "GTBank",
             ownerAccountNumber = "0123456789",
-            ownerAccountName = "Quote Ridge Nig Ltd",
+            ownerAccountName = "BuildAhia Nig Ltd",
             ownerPaymentInstructions = "1. Calculate fee\n2. Pay & send receipt",
             ratePerDayNgn = 250.0,
             ratePerVerticalNgn = 1500.0,
@@ -382,7 +382,7 @@ class SupabaseRpcSerializationTest {
         assertEquals("+2348098765432", reqMap["p_owner_whatsapp_number"])
         assertEquals("GTBank", reqMap["p_owner_bank_name"])
         assertEquals("0123456789", reqMap["p_owner_account_number"])
-        assertEquals("Quote Ridge Nig Ltd", reqMap["p_owner_account_name"])
+        assertEquals("BuildAhia Nig Ltd", reqMap["p_owner_account_name"])
         assertEquals(250.0, reqMap["p_rate_per_day_ngn"])
         assertEquals(1500.0, reqMap["p_rate_per_vertical_ngn"])
         assertEquals(2000.0, reqMap["p_rate_per_quote_ngn"])
@@ -394,7 +394,7 @@ class SupabaseRpcSerializationTest {
               "owner_whatsapp_number": "+2348098765432",
               "owner_bank_name": "GTBank",
               "owner_account_number": "0123456789",
-              "owner_account_name": "Quote Ridge Nig Ltd",
+              "owner_account_name": "BuildAhia Nig Ltd",
               "owner_payment_instructions": "1. Transfer\n2. WhatsApp receipt",
               "rate_per_day_ngn": 250.0,
               "rate_per_vertical_ngn": 1500.0,
@@ -547,7 +547,7 @@ class SupabaseRpcSerializationTest {
                     email = "owner@quoteridge.app",
                     password = "pw123456",
                     fullName = "Ada",
-                    businessName = "Quote Ridge",
+                    businessName = "BuildAhia",
                     businessPhone = "0801",
                     businessAddress = "Abuja",
                     contactNumbers = "0802,0803",
@@ -661,7 +661,7 @@ class SupabaseRpcSerializationTest {
                     email = "owner@quoteridge.app",
                     password = "pw123456",
                     fullName = "Ada",
-                    businessName = "Quote Ridge",
+                    businessName = "BuildAhia",
                     businessPhone = "0801",
                     businessAddress = "Abuja",
                     latitude = 9.076479,

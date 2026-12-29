@@ -30,18 +30,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.AdvertSubscriptionEntity
 import com.example.data.local.SubscriptionPaymentConfig
+import com.example.ui.components.AdvertBannerStrip
 import com.example.ui.components.formatWhatsAppDigits
 
 /**
  * Compact, web-style public first screen shown when signed out (and after confirming
  * at least one App Owner/Admin exists — never bypasses First-Run Setup).
- * Displays 3 portal cards (Services Market, Materials Market, Log In) plus the
- * Contact Admin card (WhatsApp & Call from live platform settings).
+ * Displays 3 portal cards (Services Market, Materials Market, Log In) plus active
+ * HOME_HERO advert banners and the Contact Admin card (WhatsApp & Call).
  */
 @Composable
 fun PublicMarketplaceHomeScreen(
     paymentConfig: SubscriptionPaymentConfig,
+    activeAdverts: List<AdvertSubscriptionEntity> = emptyList(),
     onOpenServicesMarket: () -> Unit,
     onOpenMaterialsMarket: () -> Unit,
     onOpenLogin: () -> Unit
@@ -86,7 +89,7 @@ fun PublicMarketplaceHomeScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "QUOTE RIDGE MARKET PLACE",
+                            text = "BUILDAHIA MARKET PLACE",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
@@ -104,6 +107,11 @@ fun PublicMarketplaceHomeScreen(
                         )
                     }
                 }
+
+                AdvertBannerStrip(
+                    adverts = activeAdverts,
+                    placement = "HOME_HERO"
+                )
 
                 // Card 1: Services Market
                 PortalLaunchCard(
@@ -210,7 +218,7 @@ fun PublicMarketplaceHomeScreen(
                                 if (waDigits.isNotBlank()) {
                                     Button(
                                         onClick = {
-                                            val text = Uri.encode("Hello Quote Ridge Admin, I would like to open an account (Seller / Artisan / Engineer).")
+                                            val text = Uri.encode("Hello BuildAhia Admin, I would like to open an account (Seller / Artisan / Engineer).")
                                             runCatching {
                                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$waDigits?text=$text")))
                                             }

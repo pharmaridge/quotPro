@@ -25,9 +25,10 @@ import kotlinx.coroutines.launch
         PlatformSettingsEntity::class,
         SellerProductEntity::class,
         DirectoryRatingEntity::class,
-        ToolListingEntity::class
+        ToolListingEntity::class,
+        AdvertSubscriptionEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,6 +39,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sellerProductDao(): SellerProductDao
     abstract fun directoryRatingDao(): DirectoryRatingDao
     abstract fun toolListingDao(): ToolListingDao
+    abstract fun advertDao(): AdvertDao
 
     companion object {
         @Volatile
@@ -436,6 +438,39 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `planTier` TEXT NOT NULL DEFAULT 'FREE'")
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `logoUrl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `seller_products` ADD COLUMN `imageUrl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `tool_listings` ADD COLUMN `imageUrl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `advert_subscriptions` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `advertiserUserId` TEXT DEFAULT NULL,
+                        `advertiserBusinessName` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `subtitle` TEXT NOT NULL,
+                        `bannerImageUrl` TEXT NOT NULL,
+                        `targetUrl` TEXT NOT NULL,
+                        `contactPhone` TEXT NOT NULL,
+                        `placement` TEXT NOT NULL,
+                        `priceNgn` REAL NOT NULL,
+                        `startEpoch` INTEGER NOT NULL,
+                        `endEpoch` INTEGER NOT NULL,
+                        `priority` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_advert_subscriptions_placement_isActive` ON `advert_subscriptions` (`placement`, `isActive`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_advert_subscriptions_endEpoch` ON `advert_subscriptions` (`endEpoch`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -463,7 +498,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_17_18,
                         MIGRATION_18_19,
                         MIGRATION_19_20,
-                        MIGRATION_20_21
+                        MIGRATION_20_21,
+                        MIGRATION_21_22
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

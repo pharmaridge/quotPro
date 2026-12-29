@@ -44,8 +44,12 @@ data class DirectoryProvider(
     val productCount: Int = 0,
     val availableProductCount: Int = 0,
     val avgRating: Double = 0.0,
-    val ratingCount: Int = 0
+    val ratingCount: Int = 0,
+    val planTier: String = "FREE",
+    val logoUrl: String = ""
 ) {
+    val isPremium: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
+    val isPaidOrHigher: Boolean get() = planTier.equals("PAID", ignoreCase = true) || isPremium
     val isSeller: Boolean get() = role.equals("SELLER", ignoreCase = true)
     val ratingTargetType: RatingTargetType
         get() = if (isSeller) RatingTargetType.SELLER else RatingTargetType.PROVIDER
@@ -87,8 +91,13 @@ data class DirectoryMarketProduct(
     val productRatingCount: Int = 0,
     val sellerAvgRating: Double = 0.0,
     val sellerRatingCount: Int = 0,
-    val updatedAtEpoch: Long = 0L
+    val updatedAtEpoch: Long = 0L,
+    val planTier: String = "FREE",
+    val sellerLogoUrl: String = "",
+    val imageUrl: String = ""
 ) {
+    val isPremium: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
+    val isPaidOrHigher: Boolean get() = planTier.equals("PAID", ignoreCase = true) || isPremium
     val inStock: Boolean get() = isAvailable && stockQuantity > 0
     val effectiveRating: Double
         get() = if (productRatingCount > 0) productAvgRating else sellerAvgRating
@@ -175,7 +184,8 @@ fun sortMarketProductsForPicker(
 ): List<DirectoryMarketProduct> {
     return when (sortMode) {
         MarketProductSortMode.BEST_VALUE -> products.sortedWith(
-            compareByDescending<DirectoryMarketProduct> { it.inStock }
+            compareBy<DirectoryMarketProduct> { if (it.isPremium) 0 else 1 }
+                .thenByDescending { it.inStock }
                 .thenByDescending { it.effectiveRating }
                 .thenBy { it.priceNgn }
                 .thenByDescending { it.effectiveRatingCount }
@@ -183,7 +193,8 @@ fun sortMarketProductsForPicker(
         )
 
         MarketProductSortMode.CHEAPEST -> products.sortedWith(
-            compareByDescending<DirectoryMarketProduct> { it.inStock }
+            compareBy<DirectoryMarketProduct> { if (it.isPremium) 0 else 1 }
+                .thenByDescending { it.inStock }
                 .thenBy { it.priceNgn }
                 .thenByDescending { it.effectiveRating }
                 .thenByDescending { it.effectiveRatingCount }
@@ -191,7 +202,8 @@ fun sortMarketProductsForPicker(
         )
 
         MarketProductSortMode.HIGHEST_RATED -> products.sortedWith(
-            compareByDescending<DirectoryMarketProduct> { it.inStock }
+            compareBy<DirectoryMarketProduct> { if (it.isPremium) 0 else 1 }
+                .thenByDescending { it.inStock }
                 .thenByDescending { it.effectiveRating }
                 .thenByDescending { it.effectiveRatingCount }
                 .thenBy { it.priceNgn }

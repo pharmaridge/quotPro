@@ -1,11 +1,12 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
-const CACHE_NAME = "quote-ridge-pwa-v7";
+const CACHE_NAME = "buildahia-pwa-v9";
 const APP_SHELL = [
     "./",
     "./index.html",
     "./styles.css",
     "./locations.js",
     "./icons.js",
+    "./cloudinary.js",
     "./portal.js",
     "./app.js",
     "./manifest.webmanifest",

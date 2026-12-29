@@ -24,7 +24,9 @@ import com.example.data.repository.AdminAccountFilter
 import com.example.data.repository.AdminAccountStatus
 import com.example.data.repository.AdminDashboardStats
 import com.example.data.repository.ManagedUserAccount
+import com.example.data.repository.SubscriptionPlanTier
 import com.example.ui.components.LocationPinSummaryCard
+import com.example.ui.components.PlanTierBadge
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.ui.theme.BrassGold
@@ -222,7 +224,8 @@ fun RegisteredAccountCard(
     onToggleActive: (Boolean) -> Unit,
     onQuickExtend30Days: () -> Unit,
     onOpenManage: () -> Unit,
-    onOpenResetPassword: () -> Unit = {}
+    onOpenResetPassword: () -> Unit = {},
+    onChangePlanTier: (String) -> Unit = {}
 ) {
     val accountStatus = user.status(nowEpoch)
     val daysLeft = user.daysRemaining(nowEpoch)
@@ -283,6 +286,7 @@ fun RegisteredAccountCard(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        PlanTierBadge(planTier = user.planTier, showFree = true)
                     }
                     Text(
                         text = if (user.isSeller) "Shop: ${user.businessName}" else "PDF Brand: ${user.businessName}",
@@ -362,6 +366,31 @@ fun RegisteredAccountCard(
                     containerColor = statusContainer,
                     contentColor = statusContent
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Tier:",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SubscriptionPlanTier.entries.forEach { tier ->
+                    val selected = SubscriptionPlanTier.fromWire(user.planTier) == tier
+                    FilterChip(
+                        selected = selected,
+                        onClick = { if (!selected) onChangePlanTier(tier.wireValue) },
+                        enabled = !isBusy,
+                        label = { Text(tier.shortLabel) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_user_tier_${user.id}_${tier.wireValue.lowercase()}")
+                    )
+                }
             }
 
             FlowRow(

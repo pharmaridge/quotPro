@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
 import com.example.ui.components.LocationPinSummaryCard
+import com.example.ui.components.RemoteThumbnail
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -584,9 +585,17 @@ private fun SellerProductCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
+                if (product.imageUrl.isNotBlank()) {
+                    RemoteThumbnail(
+                        imageUrl = product.imageUrl,
+                        contentDescription = product.name,
+                        size = 52.dp,
+                        widthPx = 240
+                    )
+                }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = product.name,

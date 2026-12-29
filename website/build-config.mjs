@@ -1,21 +1,12 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
- * Cross-platform build-time config & static bundle generator.
+ * BuildAhia cross-platform build-time config & static bundle generator.
  * Works on Vercel, Cloudflare Pages, Cloudflare Workers (Static Assets),
  * Netlify, Render, Firebase Hosting, GitHub Pages, and local dev.
  *
- * Reads public Supabase values from process.env (never service_role!)
+ * Reads ONLY public values from process.env (never service_role or API secrets!)
  * and writes `website/config.js` safely via JSON.stringify.
- * Pass `--dist` to also emit a clean deploy-only bundle in `website/dist/`.
- *
- * Supported env var names (first non-empty wins):
- *   URL: SUPABASE_URL | NEXT_PUBLIC_SUPABASE_URL | VITE_SUPABASE_URL |
- *        PUBLIC_SUPABASE_URL | NUXT_PUBLIC_SUPABASE_URL |
- *        REACT_APP_SUPABASE_URL | CF_PAGES_SUPABASE_URL
- *   Key: SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY | VITE_SUPABASE_ANON_KEY |
- *        PUBLIC_SUPABASE_ANON_KEY | NUXT_PUBLIC_SUPABASE_ANON_KEY |
- *        REACT_APP_SUPABASE_ANON_KEY | CF_PAGES_SUPABASE_ANON_KEY
- *   Optional: DEFAULT_COUNTRY_CALL_PREFIX, APP_DOWNLOAD_NOTE, ADMIN_PHONE, ADMIN_WHATSAPP
+ * Pass `--dist` to emit a clean deploy-only bundle in `website/dist/`.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -31,6 +22,7 @@ const RUNTIME_FILES = [
     "styles.css",
     "locations.js",
     "icons.js",
+    "cloudinary.js",
     "portal.js",
     "app.js",
     "config.js",
@@ -123,29 +115,45 @@ const supabaseAnonKey = pickEnv([
 
 assertNotServiceRoleKey(supabaseAnonKey);
 
+const cloudinaryCloudName = pickEnv([
+    "CLOUDINARY_CLOUD_NAME",
+    "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
+    "VITE_CLOUDINARY_CLOUD_NAME",
+    "PUBLIC_CLOUDINARY_CLOUD_NAME"
+]);
+const cloudinaryUploadPreset = pickEnv([
+    "CLOUDINARY_UPLOAD_PRESET",
+    "NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET",
+    "VITE_CLOUDINARY_UPLOAD_PRESET",
+    "PUBLIC_CLOUDINARY_UPLOAD_PRESET"
+]);
+
 const defaultCallPrefix = pickEnv(["DEFAULT_COUNTRY_CALL_PREFIX"]) || "+234";
-const appNote = pickEnv(["APP_DOWNLOAD_NOTE"]) || "Powered by Quote Ridge";
+const appNote = pickEnv(["APP_DOWNLOAD_NOTE"]) || "Powered by BuildAhia";
 const adminPhone = pickEnv(["ADMIN_PHONE"]);
 const adminWhatsApp = pickEnv(["ADMIN_WHATSAPP"]);
 
 const configObj = {
     SUPABASE_URL: supabaseUrl,
     SUPABASE_ANON_KEY: supabaseAnonKey,
+    CLOUDINARY_CLOUD_NAME: cloudinaryCloudName,
+    CLOUDINARY_UPLOAD_PRESET: cloudinaryUploadPreset,
     DEFAULT_COUNTRY_CALL_PREFIX: defaultCallPrefix,
     APP_DOWNLOAD_NOTE: appNote
 };
 if (adminPhone) configObj.ADMIN_PHONE = adminPhone;
 if (adminWhatsApp) configObj.ADMIN_WHATSAPP = adminWhatsApp;
 
+const json = JSON.stringify(configObj, null, 4);
 const banner = [
     "// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.",
     "// Generated at build time by build-config.mjs from deployment environment variables.",
-    "// Only public Supabase anon values belong here — never expose service_role.",
-    `window.QUOTE_RIDGE_CONFIG = ${JSON.stringify(configObj, null, 4)};`,
+    "// Only public Supabase anon & Cloudinary unsigned values belong here — never expose secrets.",
+    `window.BUILDAHIA_CONFIG = ${json};`,
+    "window.QUOTE_RIDGE_CONFIG = window.BUILDAHIA_CONFIG;",
     ""
 ].join("\n");
 
-// When running locally with no env vars, keep an existing populated config.js intact.
 let preservedExisting = false;
 if (!supabaseUrl && !supabaseAnonKey && fs.existsSync(outFile)) {
     const existing = fs.readFileSync(outFile, "utf8");

@@ -44,7 +44,11 @@ import com.example.domain.model.NIGERIA_STATES
 import com.example.domain.model.RatingTargetType
 import com.example.domain.model.lgasForState
 import com.example.domain.model.ratingTargetKey
+import com.example.data.local.AdvertSubscriptionEntity
+import com.example.ui.components.AdvertBannerStrip
+import com.example.ui.components.PlanTierBadge
 import com.example.ui.components.RatingBadgeChip
+import com.example.ui.components.RemoteThumbnail
 import com.example.ui.components.SubmitRatingDialog
 import com.example.ui.viewmodel.DirectoryUiState
 import java.text.NumberFormat
@@ -70,7 +74,8 @@ fun DirectoryAndRatingsScreen(
     onSubmitRating: (raterName: String, stars: Int, comment: String) -> Unit,
     onClearMessages: () -> Unit,
     initialPortal: String = "HOME",
-    exitOnBackFromInitial: Boolean = false
+    exitOnBackFromInitial: Boolean = false,
+    activeAdverts: List<AdvertSubscriptionEntity> = emptyList()
 ) {
     val context = LocalContext.current
     var portalName by rememberSaveable(initialPortal) { mutableStateOf(initialPortal) }
@@ -487,6 +492,12 @@ fun DirectoryAndRatingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(bottom = 24.dp)
                         ) {
+                            item {
+                                AdvertBannerStrip(
+                                    adverts = activeAdverts,
+                                    placement = "MATERIALS_PLACE"
+                                )
+                            }
                             items(uiState.products, key = { it.productUid }) { product ->
                                 val priceText = currencyFormat.format(product.priceNgn)
                                 val myProductRating = uiState.myRatingsByKey[ratingTargetKey(RatingTargetType.PRODUCT, product.productUid)]
@@ -537,6 +548,12 @@ fun DirectoryAndRatingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(bottom = 24.dp)
                         ) {
+                            item {
+                                AdvertBannerStrip(
+                                    adverts = activeAdverts,
+                                    placement = if (isSellerView) "MATERIALS_PLACE" else "SERVICE_PLACE"
+                                )
+                            }
                             items(filteredProviders, key = { it.id }) { provider ->
                                 val myRating = uiState.myRatingsByKey[ratingTargetKey(provider.ratingTargetType, provider.id)]
                                 DirectoryProviderCard(
@@ -618,7 +635,7 @@ private fun DirectoryPortalHomeView(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Same two-card flow as Quote Ridge Directory. Each user or device can submit strictly 1 rating per artisan, engineer, shop, or material.",
+            text = "Same two-card flow as BuildAhia Directory. Each user or device can submit strictly 1 rating per artisan, engineer, shop, or material.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -796,15 +813,31 @@ private fun DirectoryProviderCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = provider.displayTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                if (provider.logoUrl.isNotBlank()) {
+                    RemoteThumbnail(
+                        imageUrl = provider.logoUrl,
+                        contentDescription = "${provider.displayTitle} logo",
+                        size = 46.dp,
+                        circular = false,
+                        widthPx = 220
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = provider.displayTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        PlanTierBadge(planTier = provider.planTier)
+                    }
                     Text(
                         text = buildString {
                             append(provider.role.replace('_', ' '))
@@ -908,15 +941,30 @@ private fun DirectoryMaterialCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = product.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                if (product.imageUrl.isNotBlank()) {
+                    RemoteThumbnail(
+                        imageUrl = product.imageUrl,
+                        contentDescription = product.name,
+                        size = 50.dp,
+                        widthPx = 240
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = product.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        PlanTierBadge(planTier = product.planTier)
+                    }
                     Text(
                         text = listOf(product.category, product.brandOrSpec).filter { it.isNotBlank() }.joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,

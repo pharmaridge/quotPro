@@ -375,9 +375,13 @@ data class UserSession(
     val productCategories: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val locationUpdatedAtEpoch: Long = 0L
+    val locationUpdatedAtEpoch: Long = 0L,
+    val planTier: String = "FREE", // FREE, PAID, PREMIUM
+    val logoUrl: String = ""
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
+    val isPremiumPlan: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
+    val isPaidOrHigher: Boolean get() = planTier.equals("PAID", ignoreCase = true) || isPremiumPlan
     val isSiteEngineer: Boolean get() = role.equals("SITE_ENGINEER", ignoreCase = true)
     val isSeller: Boolean get() = role.equals("SELLER", ignoreCase = true)
 
@@ -546,6 +550,8 @@ class SessionPreferences(private val context: Context) {
         val LONGITUDE = doublePreferencesKey("profile_longitude")
         val LOCATION_UPDATED_AT = longPreferencesKey("profile_location_updated_at")
         val RATER_DISPLAY_NAME = stringPreferencesKey("rater_display_name")
+        val PLAN_TIER = stringPreferencesKey("plan_tier")
+        val LOGO_URL = stringPreferencesKey("logo_url")
     }
 
     private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
@@ -712,7 +718,9 @@ class SessionPreferences(private val context: Context) {
             productCategories = prefs[Keys.PRODUCT_CATEGORIES].orEmpty(),
             latitude = if (prefs[Keys.HAS_LATITUDE] == true) prefs[Keys.LATITUDE] else null,
             longitude = if (prefs[Keys.HAS_LONGITUDE] == true) prefs[Keys.LONGITUDE] else null,
-            locationUpdatedAtEpoch = prefs[Keys.LOCATION_UPDATED_AT] ?: 0L
+            locationUpdatedAtEpoch = prefs[Keys.LOCATION_UPDATED_AT] ?: 0L,
+            planTier = prefs[Keys.PLAN_TIER]?.trim()?.uppercase()?.takeIf { it in setOf("FREE", "PAID", "PREMIUM") } ?: "FREE",
+            logoUrl = prefs[Keys.LOGO_URL].orEmpty()
         )
     }
 
@@ -837,6 +845,8 @@ class SessionPreferences(private val context: Context) {
                 prefs.remove(Keys.LONGITUDE)
                 prefs.remove(Keys.LOCATION_UPDATED_AT)
             }
+            prefs[Keys.PLAN_TIER] = session.planTier.trim().uppercase().takeIf { it in setOf("FREE", "PAID", "PREMIUM") } ?: "FREE"
+            prefs[Keys.LOGO_URL] = session.logoUrl.trim()
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
             prefs.remove(Keys.FORCED_LOGOUT_REASON)
         }
@@ -926,6 +936,8 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.HAS_LONGITUDE)
             prefs.remove(Keys.LONGITUDE)
             prefs.remove(Keys.LOCATION_UPDATED_AT)
+            prefs.remove(Keys.PLAN_TIER)
+            prefs.remove(Keys.LOGO_URL)
         }
     }
 }
