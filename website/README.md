@@ -57,7 +57,7 @@ Set these in your host's Environment Variables dashboard (see `.env.example`):
 ### Quick Platform Notes
 - **Vercel**: Connect your GitHub repo, set **Root Directory** to `website`, add `SUPABASE_URL` & `SUPABASE_ANON_KEY`, deploy. `vercel.json` handles build, output (`dist`), headers, and SPA fallback automatically.
 - **Cloudflare Pages**: Connect your GitHub repo, set **Root directory** to `website`, **Framework preset** `None`, **Build command** `npm run build`, **Build output directory** `dist`, add `SUPABASE_URL` & `SUPABASE_ANON_KEY` under **Settings → Environment variables**, and deploy. `_headers` is applied automatically.
-- **Cloudflare Workers (Static Assets)**: From `website/`, run `npx wrangler deploy` (or connect GitHub to Workers Builds with Root directory `website`). Add `SUPABASE_URL` & `SUPABASE_ANON_KEY` as Build Variables in Cloudflare so `npm run build` bakes `dist/config.js` at deploy time.
+- **Cloudflare Workers (Static Assets)**: From `website/`, run `npx wrangler deploy` (Worker name: `quoteridge`, or connect GitHub to Workers Builds with Root directory `website`). Add `SUPABASE_URL` & `SUPABASE_ANON_KEY` as Build Variables in Cloudflare so `npm run build` bakes `dist/config.js` at deploy time.
 - **Netlify**: Connect your GitHub repo, set **Base directory** to `website` (auto-reads `netlify.toml`), add `SUPABASE_URL` & `SUPABASE_ANON_KEY`, deploy.
 - **Render**: Create a **Static Site**, Root Directory `website`, Build Command `npm run build`, Publish Directory `dist`, add env vars, deploy.
 - **Firebase Hosting**: From `website/`, run `SUPABASE_URL=... SUPABASE_ANON_KEY=... npm run build && firebase deploy --only hosting`.
