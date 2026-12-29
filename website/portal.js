@@ -2037,7 +2037,7 @@
         spBtn.addEventListener("click", () => ctx.navigate({ view: "service-verticals" }));
         const mpBtn = el("button", "btn", "Browse Materials Place");
         mpBtn.type = "button";
-        mpBtn.addEventListener("click", () => ctx.navigate({ view: "market-states" }));
+        mpBtn.addEventListener("click", () => ctx.navigate({ view: "market-categories" }));
         quick.appendChild(spBtn);
         quick.appendChild(mpBtn);
         card.appendChild(quick);

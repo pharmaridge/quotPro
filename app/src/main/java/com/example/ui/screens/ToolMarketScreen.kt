@@ -1,0 +1,585 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.local.ToolListingEntity
+import com.example.data.local.UserSession
+import com.example.data.repository.PublicToolListingItem
+import com.example.data.repository.ToolCondition
+import com.example.data.repository.ToolLeasePeriod
+import com.example.data.repository.ToolListingDraft
+import com.example.data.repository.ToolListingType
+import com.example.domain.model.NIGERIA_STATES
+import com.example.domain.model.lgasForState
+import com.example.ui.components.formatWhatsAppDigits
+import com.example.ui.viewmodel.ToolMarketUiState
+import java.text.NumberFormat
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ToolMarketScreen(
+    session: UserSession,
+    myTools: List<ToolListingEntity>,
+    uiState: ToolMarketUiState,
+    onRefreshMarket: (type: String, state: String, lga: String, search: String) -> Unit,
+    onSyncMyTools: () -> Unit,
+    onSaveTool: (ToolListingDraft, onSuccess: () -> Unit) -> Unit,
+    onToggleAvailability: (ToolListingEntity, Boolean) -> Unit,
+    onDeleteTool: (ToolListingEntity) -> Unit,
+    onClearMessages: () -> Unit
+) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Peer Market, 1 = My Tools
+    var searchText by rememberSaveable { mutableStateOf(uiState.searchQuery) }
+    var stateFilter by rememberSaveable { mutableStateOf(uiState.stateFilter) }
+    var lgaFilter by rememberSaveable { mutableStateOf(uiState.lgaFilter) }
+    var typeFilter by rememberSaveable { mutableStateOf(uiState.typeFilter) }
+    var stateMenuOpen by remember { mutableStateOf(false) }
+    var lgaMenuOpen by remember { mutableStateOf(false) }
+    var showEditor by remember { mutableStateOf(false) }
+    var editingTool by remember { mutableStateOf<ToolListingEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<ToolListingEntity?>(null) }
+
+    val ngn = remember {
+        NumberFormat.getCurrencyInstance(Locale("en", "NG")).apply { maximumFractionDigits = 0 }
+    }
+
+    LaunchedEffect(Unit) {
+        onRefreshMarket(typeFilter, stateFilter, lgaFilter, searchText)
+    }
+
+    LaunchedEffect(uiState.toastMessage, uiState.errorMessage) {
+        val msg = uiState.toastMessage ?: uiState.errorMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            onClearMessages()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Tools Exchange", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Peer-to-peer tool lease & sale",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            if (activeTab == 0) onRefreshMarket(typeFilter, stateFilter, lgaFilter, searchText)
+                            else onSyncMyTools()
+                        },
+                        modifier = Modifier.testTag("tools_refresh_button")
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh tools")
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    editingTool = null
+                    showEditor = true
+                },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("List Tool") },
+                modifier = Modifier.testTag("fab_add_tool")
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .widthIn(max = 840.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PrimaryTabRow(selectedTabIndex = activeTab) {
+                Tab(
+                    selected = activeTab == 0,
+                    onClick = { activeTab = 0 },
+                    text = { Text("Peer Market (${uiState.marketItems.size})") },
+                    modifier = Modifier.testTag("tools_tab_market")
+                )
+                Tab(
+                    selected = activeTab == 1,
+                    onClick = { activeTab = 1 },
+                    text = { Text("My Tools (${myTools.size})") },
+                    modifier = Modifier.testTag("tools_tab_mine")
+                )
+            }
+
+            if (activeTab == 0) {
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    placeholder = { Text("Search drill, scaffold, generator, owner…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        TextButton(
+                            onClick = { onRefreshMarket(typeFilter, stateFilter, lgaFilter, searchText) },
+                            modifier = Modifier.testTag("tools_search_go")
+                        ) { Text("Go") }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("tools_search_input")
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("ALL" to "All", "LEASE" to "For Lease", "SALE" to "For Sale").forEach { (key, label) ->
+                        FilterChip(
+                            selected = typeFilter == key,
+                            onClick = {
+                                typeFilter = key
+                                onRefreshMarket(key, stateFilter, lgaFilter, searchText)
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("tools_filter_${key.lowercase()}")
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ExposedDropdownMenuBox(
+                        expanded = stateMenuOpen,
+                        onExpandedChange = { stateMenuOpen = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = stateFilter.ifBlank { "All States" },
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("State") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateMenuOpen) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("tools_state_filter")
+                        )
+                        ExposedDropdownMenu(
+                            expanded = stateMenuOpen,
+                            onDismissRequest = { stateMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All States") },
+                                onClick = {
+                                    stateFilter = ""
+                                    lgaFilter = ""
+                                    stateMenuOpen = false
+                                    onRefreshMarket(typeFilter, "", "", searchText)
+                                }
+                            )
+                            NIGERIA_STATES.forEach { st ->
+                                DropdownMenuItem(
+                                    text = { Text(st) },
+                                    onClick = {
+                                        stateFilter = st
+                                        lgaFilter = ""
+                                        stateMenuOpen = false
+                                        onRefreshMarket(typeFilter, st, "", searchText)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    val lgaOptions = remember(stateFilter) { lgasForState(stateFilter) }
+                    ExposedDropdownMenuBox(
+                        expanded = lgaMenuOpen && lgaOptions.isNotEmpty(),
+                        onExpandedChange = { if (lgaOptions.isNotEmpty()) lgaMenuOpen = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = lgaFilter.ifBlank { "All LGAs" },
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = lgaOptions.isNotEmpty(),
+                            label = { Text("LGA") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = lgaMenuOpen) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("tools_lga_filter")
+                        )
+                        ExposedDropdownMenu(
+                            expanded = lgaMenuOpen && lgaOptions.isNotEmpty(),
+                            onDismissRequest = { lgaMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All LGAs") },
+                                onClick = {
+                                    lgaFilter = ""
+                                    lgaMenuOpen = false
+                                    onRefreshMarket(typeFilter, stateFilter, "", searchText)
+                                }
+                            )
+                            lgaOptions.forEach { lga ->
+                                DropdownMenuItem(
+                                    text = { Text(lga) },
+                                    onClick = {
+                                        lgaFilter = lga
+                                        lgaMenuOpen = false
+                                        onRefreshMarket(typeFilter, stateFilter, lga, searchText)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.isLoadingMarket) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (uiState.marketItems.isEmpty()) {
+                    ToolEmptyCard(
+                        title = "No tools listed yet",
+                        subtitle = "Be the first peer to lease or sell tools in this area. Tap 'List Tool' below."
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 96.dp)
+                    ) {
+                        items(uiState.marketItems, key = { it.listingUid }) { item ->
+                            PublicToolCard(
+                                item = item,
+                                isMine = item.ownerUserId == session.userId,
+                                formatMoney = ngn::format,
+                                onCall = {
+                                    val phone = item.effectivePhone
+                                    if (phone.isNotBlank()) {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+                                    }
+                                },
+                                onWhatsApp = {
+                                    val digits = formatWhatsAppDigits(item.effectivePhone)
+                                    if (digits.isNotBlank()) {
+                                        val msg = Uri.encode("Hello ${item.ownerDisplayName}, I saw your tool '${item.toolName}' on Quote Ridge Tools Exchange. Is it available?")
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg"))) }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                if (myTools.isEmpty()) {
+                    ToolEmptyCard(
+                        title = "You haven't listed any tools yet",
+                        subtitle = "Earn extra income by leasing or selling idle drills, generators, scaffolds, and survey gear to fellow pros."
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 96.dp)
+                    ) {
+                        items(myTools, key = { it.listingUid }) { tool ->
+                            MyToolCard(
+                                tool = tool,
+                                formatMoney = ngn::format,
+                                onToggleAvailable = { avail -> onToggleAvailability(tool, avail) },
+                                onEdit = {
+                                    editingTool = tool
+                                    showEditor = true
+                                },
+                                onDelete = { pendingDelete = tool }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditor) {
+        ToolListingEditorDialog(
+            session = session,
+            existing = editingTool,
+            isSaving = uiState.isSaving,
+            onDismiss = { showEditor = false },
+            onSave = { draft ->
+                onSaveTool(draft) {
+                    showEditor = false
+                    editingTool = null
+                }
+            }
+        )
+    }
+
+    val toDelete = pendingDelete
+    if (toDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Remove Tool Listing?") },
+            text = { Text("Remove '${toDelete.toolName}' from the Peer Tools Exchange?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteTool(toDelete)
+                        pendingDelete = null
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PublicToolCard(
+    item: PublicToolListingItem,
+    isMine: Boolean,
+    formatMoney: (Double) -> String,
+    onCall: () -> Unit,
+    onWhatsApp: () -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(item.toolName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "${item.category} • ${item.conditionEnum.label}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = item.typeEnum.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (item.typeEnum != ToolListingType.SALE && item.leaseRateNgn > 0.0) {
+                    Text(
+                        text = "${formatMoney(item.leaseRateNgn)}/${item.leasePeriodEnum.shortLabel}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                if (item.typeEnum != ToolListingType.LEASE && item.salePriceNgn > 0.0) {
+                    Text(
+                        text = "Buy ${formatMoney(item.salePriceNgn)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                if (item.isNegotiable) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                        Text("Negotiable", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                }
+            }
+
+            if (item.depositNgn > 0.0) {
+                Text(
+                    text = "Refundable deposit: ${formatMoney(item.depositNgn)} • Qty: ${item.quantityAvailable}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = "Qty available: ${item.quantityAvailable}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (item.description.isNotBlank()) {
+                Text(item.description, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = buildString {
+                        append(item.ownerDisplayName)
+                        if (isMine) append(" (You)")
+                        if (item.locationLine.isNotBlank()) append(" • ${item.locationLine}")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (item.effectivePhone.isNotBlank() && !isMine) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    OutlinedButton(
+                        onClick = onCall,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("tool_call_${item.listingUid}")
+                    ) {
+                        Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Call")
+                    }
+                    Button(
+                        onClick = onWhatsApp,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("tool_wa_${item.listingUid}")
+                    ) {
+                        Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("WhatsApp")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyToolCard(
+    tool: ToolListingEntity,
+    formatMoney: (Double) -> String,
+    onToggleAvailable: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val type = ToolListingType.fromWire(tool.listingType)
+    val cond = ToolCondition.fromWire(tool.toolCondition)
+    val period = ToolLeasePeriod.fromWire(tool.leasePeriod)
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, if (tool.isAvailable) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(tool.toolName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("${tool.category} • ${type.label} • ${cond.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = tool.isAvailable,
+                    onCheckedChange = onToggleAvailable,
+                    modifier = Modifier.testTag("my_tool_toggle_${tool.listingUid}")
+                )
+            }
+            val priceParts = buildList {
+                if (type != ToolListingType.SALE && tool.leaseRateNgn > 0.0) add("${formatMoney(tool.leaseRateNgn)}/${period.shortLabel}")
+                if (type != ToolListingType.LEASE && tool.salePriceNgn > 0.0) add("Buy ${formatMoney(tool.salePriceNgn)}")
+            }
+            Text(
+                text = (priceParts.joinToString(" • ").ifBlank { "No price set" }) + " • Qty ${tool.quantityAvailable}" + (if (tool.isSynced) " • Synced" else " • Pending sync"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp).testTag("my_tool_edit_${tool.listingUid}")) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Edit")
+                }
+                TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp).testTag("my_tool_delete_${tool.listingUid}")) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolEmptyCard(title: String, subtitle: String) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Handyman,
+                contentDescription = null,
+                modifier = Modifier.size(40.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

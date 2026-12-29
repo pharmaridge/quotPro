@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
@@ -33,11 +35,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.UserSession
+import com.example.domain.model.ALL_SELLER_PRODUCT_CATEGORIES
 import com.example.domain.model.DirectoryMarketProduct
 import com.example.domain.model.DirectoryProvider
 import com.example.domain.model.MarketProductSortMode
 import com.example.domain.model.MyExistingRating
+import com.example.domain.model.NIGERIA_STATES
 import com.example.domain.model.RatingTargetType
+import com.example.domain.model.lgasForState
 import com.example.domain.model.ratingTargetKey
 import com.example.ui.components.RatingBadgeChip
 import com.example.ui.components.SubmitRatingDialog
@@ -54,30 +59,55 @@ private enum class DirectoryPortal {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DirectoryAndRatingsScreen(
-    session: UserSession,
+    session: UserSession?,
     uiState: DirectoryUiState,
     onBack: () -> Unit,
-    onLoadProviders: (roleFilter: String, search: String) -> Unit,
-    onLoadProducts: (search: String, sortMode: MarketProductSortMode) -> Unit,
+    onLoadProviders: (roleFilter: String, search: String, category: String, state: String, lga: String, market: String) -> Unit,
+    onLoadProducts: (search: String, category: String, state: String, lga: String, market: String, sortMode: MarketProductSortMode) -> Unit,
     onChangeSort: (MarketProductSortMode) -> Unit,
     onOpenRating: (RatingTargetType, String, String, String, Double, Int) -> Unit,
     onCloseRating: () -> Unit,
     onSubmitRating: (raterName: String, stars: Int, comment: String) -> Unit,
-    onClearMessages: () -> Unit
+    onClearMessages: () -> Unit,
+    initialPortal: String = "HOME",
+    exitOnBackFromInitial: Boolean = false
 ) {
     val context = LocalContext.current
-    var portalName by rememberSaveable { mutableStateOf(DirectoryPortal.HOME.name) }
+    var portalName by rememberSaveable(initialPortal) { mutableStateOf(initialPortal) }
     val portal = remember(portalName) {
         runCatching { DirectoryPortal.valueOf(portalName) }.getOrDefault(DirectoryPortal.HOME)
     }
     var marketSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Shops, 1 = Materials
     var searchText by rememberSaveable { mutableStateOf("") }
+    var stateFilter by rememberSaveable { mutableStateOf("") }
+    var lgaFilter by rememberSaveable { mutableStateOf("") }
+    var marketFilter by rememberSaveable { mutableStateOf("") }
+    var categoryFilter by rememberSaveable { mutableStateOf("") }
+    var showFilters by rememberSaveable { mutableStateOf(true) }
+    var stateMenuOpen by remember { mutableStateOf(false) }
+    var lgaMenuOpen by remember { mutableStateOf(false) }
+    var categoryMenuOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val triggerReload: () -> Unit = {
+        when {
+            portal == DirectoryPortal.SERVICE_PLACE ->
+                onLoadProviders("PRO", searchText.trim(), categoryFilter.trim(), stateFilter.trim(), lgaFilter.trim(), marketFilter.trim())
+            portal == DirectoryPortal.MARKET_PLACE && marketSubTab == 0 ->
+                onLoadProviders("SELLER", searchText.trim(), categoryFilter.trim(), stateFilter.trim(), lgaFilter.trim(), marketFilter.trim())
+            portal == DirectoryPortal.MARKET_PLACE ->
+                onLoadProducts(searchText.trim(), categoryFilter.trim(), stateFilter.trim(), lgaFilter.trim(), marketFilter.trim(), uiState.sortMode)
+        }
+    }
+
     val navigateBack: () -> Unit = {
-        if (portal != DirectoryPortal.HOME) {
+        if (portal != DirectoryPortal.HOME && !exitOnBackFromInitial) {
             portalName = DirectoryPortal.HOME.name
             searchText = ""
+            stateFilter = ""
+            lgaFilter = ""
+            marketFilter = ""
+            categoryFilter = ""
         } else {
             onBack()
         }
@@ -92,14 +122,7 @@ fun DirectoryAndRatingsScreen(
     }
 
     LaunchedEffect(portal, marketSubTab) {
-        when (portal) {
-            DirectoryPortal.HOME -> Unit
-            DirectoryPortal.SERVICE_PLACE -> onLoadProviders("PRO", searchText.trim())
-            DirectoryPortal.MARKET_PLACE -> {
-                if (marketSubTab == 0) onLoadProviders("SELLER", searchText.trim())
-                else onLoadProducts(searchText.trim(), uiState.sortMode)
-            }
-        }
+        triggerReload()
     }
 
     LaunchedEffect(uiState.statusMessage, uiState.errorMessage) {
@@ -134,13 +157,16 @@ fun DirectoryAndRatingsScreen(
                 actions = {
                     if (portal != DirectoryPortal.HOME) {
                         IconButton(
-                            onClick = {
-                                when {
-                                    portal == DirectoryPortal.SERVICE_PLACE -> onLoadProviders("PRO", searchText.trim())
-                                    marketSubTab == 0 -> onLoadProviders("SELLER", searchText.trim())
-                                    else -> onLoadProducts(searchText.trim(), uiState.sortMode)
-                                }
-                            },
+                            onClick = { showFilters = !showFilters },
+                            modifier = Modifier.testTag("directory_toggle_filters_button")
+                        ) {
+                            Icon(
+                                if (showFilters) Icons.Filled.Close else Icons.Filled.FilterList,
+                                contentDescription = if (showFilters) "Hide filters" else "Show filters"
+                            )
+                        }
+                        IconButton(
+                            onClick = triggerReload,
                             modifier = Modifier.testTag("directory_refresh_button")
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh directory")
@@ -213,18 +239,202 @@ fun DirectoryAndRatingsScreen(
                             .testTag("directory_search_input")
                     )
                     Button(
-                        onClick = {
-                            when {
-                                portal == DirectoryPortal.SERVICE_PLACE -> onLoadProviders("PRO", searchText.trim())
-                                marketSubTab == 0 -> onLoadProviders("SELLER", searchText.trim())
-                                else -> onLoadProducts(searchText.trim(), uiState.sortMode)
-                            }
-                        },
+                        onClick = triggerReload,
                         modifier = Modifier
                             .heightIn(min = 52.dp)
                             .testTag("directory_search_button")
                     ) {
                         Text("Go")
+                    }
+                }
+
+                // Service-Place-style Filter Panel (State dropdown, LGA dropdown, Market/Plaza, Category — no State cards!)
+                if (showFilters) {
+                    val lgaOptions = remember(stateFilter) { lgasForState(stateFilter) }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ExposedDropdownMenuBox(
+                                    expanded = stateMenuOpen,
+                                    onExpandedChange = { stateMenuOpen = it },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    OutlinedTextField(
+                                        value = stateFilter.ifBlank { "All States" },
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("State") },
+                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateMenuOpen) },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                            .fillMaxWidth()
+                                            .testTag("directory_filter_state")
+                                    )
+                                    ExposedDropdownMenu(
+                                        expanded = stateMenuOpen,
+                                        onDismissRequest = { stateMenuOpen = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("All States") },
+                                            onClick = {
+                                                stateFilter = ""
+                                                lgaFilter = ""
+                                                stateMenuOpen = false
+                                                triggerReload()
+                                            }
+                                        )
+                                        NIGERIA_STATES.forEach { st ->
+                                            DropdownMenuItem(
+                                                text = { Text(st) },
+                                                onClick = {
+                                                    stateFilter = st
+                                                    lgaFilter = ""
+                                                    stateMenuOpen = false
+                                                    triggerReload()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                ExposedDropdownMenuBox(
+                                    expanded = lgaMenuOpen && lgaOptions.isNotEmpty(),
+                                    onExpandedChange = { if (lgaOptions.isNotEmpty()) lgaMenuOpen = it },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    OutlinedTextField(
+                                        value = lgaFilter.ifBlank { "All LGAs" },
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        enabled = lgaOptions.isNotEmpty(),
+                                        label = { Text("LGA") },
+                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = lgaMenuOpen) },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                            .fillMaxWidth()
+                                            .testTag("directory_filter_lga")
+                                    )
+                                    ExposedDropdownMenu(
+                                        expanded = lgaMenuOpen && lgaOptions.isNotEmpty(),
+                                        onDismissRequest = { lgaMenuOpen = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("All LGAs") },
+                                            onClick = {
+                                                lgaFilter = ""
+                                                lgaMenuOpen = false
+                                                triggerReload()
+                                            }
+                                        )
+                                        lgaOptions.forEach { lga ->
+                                            DropdownMenuItem(
+                                                text = { Text(lga) },
+                                                onClick = {
+                                                    lgaFilter = lga
+                                                    lgaMenuOpen = false
+                                                    triggerReload()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = marketFilter,
+                                    onValueChange = { marketFilter = it },
+                                    label = { Text("Market / Plaza / Area") },
+                                    placeholder = { Text("e.g. Dei-Dei, Alaba") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("directory_filter_market")
+                                )
+                                if (portal == DirectoryPortal.MARKET_PLACE) {
+                                    ExposedDropdownMenuBox(
+                                        expanded = categoryMenuOpen,
+                                        onExpandedChange = { categoryMenuOpen = it },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = categoryFilter.ifBlank { "All Categories" },
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            label = { Text("Category") },
+                                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenuOpen) },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                                .fillMaxWidth()
+                                                .testTag("directory_filter_category")
+                                        )
+                                        ExposedDropdownMenu(
+                                            expanded = categoryMenuOpen,
+                                            onDismissRequest = { categoryMenuOpen = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("All Categories") },
+                                                onClick = {
+                                                    categoryFilter = ""
+                                                    categoryMenuOpen = false
+                                                    triggerReload()
+                                                }
+                                            )
+                                            ALL_SELLER_PRODUCT_CATEGORIES.forEach { cat ->
+                                                DropdownMenuItem(
+                                                    text = { Text(cat) },
+                                                    onClick = {
+                                                        categoryFilter = cat
+                                                        categoryMenuOpen = false
+                                                        triggerReload()
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (stateFilter.isNotBlank() || lgaFilter.isNotBlank() || marketFilter.isNotBlank() || categoryFilter.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            stateFilter = ""
+                                            lgaFilter = ""
+                                            marketFilter = ""
+                                            categoryFilter = ""
+                                            searchText = ""
+                                            triggerReload()
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("directory_clear_filters")
+                                    ) {
+                                        Text("Clear Filters")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -284,7 +494,7 @@ fun DirectoryAndRatingsScreen(
                                 DirectoryMaterialCard(
                                     product = product,
                                     priceText = priceText,
-                                    canRate = product.sellerUserId != session.userId,
+                                    canRate = session == null || product.sellerUserId != session.userId,
                                     myProductRating = myProductRating,
                                     myShopRating = myShopRating,
                                     onRate = {
@@ -331,7 +541,7 @@ fun DirectoryAndRatingsScreen(
                                 val myRating = uiState.myRatingsByKey[ratingTargetKey(provider.ratingTargetType, provider.id)]
                                 DirectoryProviderCard(
                                     provider = provider,
-                                    isSelf = provider.id == session.userId,
+                                    isSelf = session != null && provider.id == session.userId,
                                     myRating = myRating,
                                     onCall = {
                                         val phone = provider.primaryPhone

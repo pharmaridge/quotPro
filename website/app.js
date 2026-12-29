@@ -20,7 +20,7 @@
     };
 
     const route = {
-        view: "home", // home | service-verticals | service-providers | provider-detail | market-states | market-markets | market-categories | market-shops | shop-inventory | login | portal
+        view: "home", // home | service-verticals | service-providers | provider-detail | market-categories | market-shops | shop-inventory | login | portal
         vertical: "",
         providerId: "",
         stateName: "",
@@ -46,6 +46,9 @@
         categorySearch: "",
         activeCategoriesOnly: false,
         shopSearch: "",
+        shopState: "",
+        shopLga: "",
+        shopMarket: "",
         shopSort: "DEFAULT", // DEFAULT | NEAREST
         showShopsMap: false,
         invSearch: "",
@@ -1671,7 +1674,16 @@
 
     function navigate(nextPatch, options) {
         const opts = options || {};
-        Object.assign(route, nextPatch);
+        const patch = Object.assign({}, nextPatch);
+        if (patch.view === "market-states" || patch.view === "market-markets") {
+            if (patch.stateName !== undefined) filters.shopState = patch.stateName || "";
+            if (patch.lga !== undefined) filters.shopLga = patch.lga || "";
+            if (patch.market !== undefined) {
+                filters.shopMarket = (patch.market && patch.market !== MARKET_ALL && patch.market !== MARKET_UNSPECIFIED) ? patch.market : "";
+            }
+            patch.view = "market-categories";
+        }
+        Object.assign(route, patch);
         if (opts.clearModal !== false) closeModal();
         syncUrl(opts.replace ? "replace" : "push");
         if (route.view === "shop-inventory" && route.sellerId) {
@@ -1705,14 +1717,10 @@
                 navigate({ view: "market-categories", sellerId: "" });
                 break;
             case "market-categories":
-                navigate({ view: "market-markets", category: CAT_ALL, sellerId: "" });
-                break;
-            case "market-markets":
-                navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
+                navigate({ view: "home", category: CAT_ALL, sellerId: "" });
                 break;
             case "login":
             case "portal":
-            case "market-states":
             default:
                 navigate({ view: "home", stateName: "", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
                 break;
@@ -1724,9 +1732,12 @@
         if (route.view !== "home") params.set("view", route.view);
         if (route.vertical) params.set("vertical", route.vertical);
         if (route.providerId) params.set("provider", route.providerId);
-        if (route.stateName) params.set("state", route.stateName);
-        if (route.lga) params.set("lga", route.lga);
-        if (route.market && route.market !== MARKET_ALL) params.set("market", route.market);
+        const effState = route.view === "market-shops" ? filters.shopState : route.stateName;
+        const effLga = route.view === "market-shops" ? filters.shopLga : route.lga;
+        const effMarket = route.view === "market-shops" ? (filters.shopMarket || "") : (route.market && route.market !== MARKET_ALL ? route.market : "");
+        if (effState) params.set("state", effState);
+        if (effLga) params.set("lga", effLga);
+        if (effMarket) params.set("market", effMarket);
         if (route.category && route.category !== CAT_ALL) params.set("cat", route.category);
         if (route.sellerId) params.set("seller", route.sellerId);
         const qs = params.toString();
@@ -1755,12 +1766,24 @@
         route.category = params.get("cat") || CAT_ALL;
         route.sellerId = params.get("seller") || "";
 
+        // Seed Materials Place location filters from URL params so legacy links keep working
+        if (route.stateName) filters.shopState = route.stateName;
+        if (route.lga) filters.shopLga = route.lga;
+        if (route.market && route.market !== MARKET_ALL && route.market !== MARKET_UNSPECIFIED) {
+            filters.shopMarket = route.market;
+        }
+
+        // Redirect removed state/market card steps directly to the Service-Place-style flow
+        if (route.view === "market-states" || route.view === "market-markets") {
+            route.view = (route.category && route.category !== CAT_ALL) ? "market-shops" : "market-categories";
+        }
+
         // Keep legacy URL params working seamlessly
         if (route.view === "home") {
             const legacyTab = params.get("tab");
             if (legacyTab === "providers") route.view = "service-verticals";
             if (legacyTab === "sellers" || legacyTab === "products") {
-                route.view = route.stateName ? "market-markets" : "market-states";
+                route.view = "market-categories";
             }
         }
     }
@@ -1791,33 +1814,18 @@
                 crumbs.push({ label: tradeLabel(route.vertical), action: () => navigate({ view: "service-providers", providerId: "" }) });
             }
             crumbs.push({ label: pro ? (pro.business_name || pro.full_name) : "Provider Details" });
-        } else if (route.view === "market-states") {
-            stepLabel = "Materials Place • Step 1 of 5";
-            crumbs.push({ label: "Materials Place" });
-        } else if (route.view === "market-markets") {
-            stepLabel = "Materials Place • Step 2 of 5";
-            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
-            crumbs.push({ label: route.stateName || "State" });
         } else if (route.view === "market-categories") {
-            stepLabel = "Materials Place • Step 3 of 5";
-            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
-            crumbs.push({ label: route.stateName || "State", action: () => navigate({ view: "market-markets", category: CAT_ALL }) });
-            crumbs.push({ label: marketDisplayLabel(route.market) });
+            stepLabel = "Materials Place • Step 1 of 3";
+            crumbs.push({ label: "Materials Place" });
         } else if (route.view === "market-shops") {
-            stepLabel = "Materials Place • Step 4 of 5";
-            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL }) });
-            crumbs.push({ label: route.stateName || "State", action: () => navigate({ view: "market-markets", category: CAT_ALL }) });
-            crumbs.push({ label: marketDisplayLabel(route.market), action: () => navigate({ view: "market-categories" }) });
+            stepLabel = "Materials Place • Step 2 of 3";
+            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }) });
             crumbs.push({ label: categoryDisplayLabel(route.category) });
         } else if (route.view === "shop-inventory") {
-            stepLabel = "Materials Place • Step 5 of 5";
+            stepLabel = "Materials Place • Step 3 of 3";
             const seller = data.sellers.find((s) => String(s.id) === String(route.sellerId));
-            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }) });
-            if (route.stateName) {
-                crumbs.push({ label: route.stateName, action: () => navigate({ view: "market-markets", category: CAT_ALL, sellerId: "" }) });
-                crumbs.push({ label: marketDisplayLabel(route.market), action: () => navigate({ view: "market-categories", sellerId: "" }) });
-                crumbs.push({ label: categoryDisplayLabel(route.category), action: () => navigate({ view: "market-shops", sellerId: "" }) });
-            }
+            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }) });
+            crumbs.push({ label: categoryDisplayLabel(route.category), action: () => navigate({ view: "market-shops", sellerId: "" }) });
             crumbs.push({ label: seller ? (seller.business_name || seller.full_name) : "Shop Inventory" });
         } else if (route.view === "login") {
             stepLabel = "Account Sign In";
@@ -2020,19 +2028,19 @@
         marketCard.appendChild(mIcon);
         const mBody = el("div", "portal-card-body");
         mBody.appendChild(el("h2", "", "Materials Place"));
-        mBody.appendChild(el("p", "", "Building material shops by State, LGA, Market & live prices."));
+        mBody.appendChild(el("p", "", "Browse product categories, then filter shops by State, LGA & Market/Plaza."));
         const mMeta = el("div", "portal-meta");
         mMeta.appendChild(
             el("span", "chip brass", isConfigured()
                 ? data.sellers.length + " shops • " + totalListedProducts + " items • " + activeStateSet.size + " states"
-                : allNigeriaStates().length + " States & FCT")
+                : ref.PRODUCT_CATEGORIES.length + " product categories")
         );
         mBody.appendChild(mMeta);
         marketCard.appendChild(mBody);
         const mArrow = el("span", "portal-arrow-badge");
         mArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
         marketCard.appendChild(mArrow);
-        makeInteractive(marketCard, () => navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" }), "Open Materials Place");
+        makeInteractive(marketCard, () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }), "Open Materials Place");
         grid.appendChild(marketCard);
 
         // Card 3: Account Sign In / Role Portal
@@ -2867,14 +2875,13 @@
     }
 
     // ------------------------------------------------------------------
-    // MARKET PLACE — STEP 3: CATEGORY / VERTICAL CARDS
+    // MATERIALS PLACE — STEP 1: PRODUCT CATEGORY CARDS (mirrors Service Place)
     // ------------------------------------------------------------------
     function renderMarketCategories() {
-        const scopeLabel = marketDisplayLabel(route.market) + " • " + (route.lga ? route.lga + ", " : "") + route.stateName;
         els.viewRoot.appendChild(
             viewHeader(
-                "Choose Product Category / Vertical",
-                "Showing categories available in " + scopeLabel + ". Tap a category card (or View All Categories) to browse seller shops."
+                "Materials Place — Choose a Category",
+                "Tap any product category card below (or View All Categories), then filter seller shops by State, LGA & Market/Plaza."
             )
         );
 
@@ -2912,7 +2919,10 @@
 
         function paintCategories() {
             clearNode(grid);
-            const scopedSellers = data.sellers.filter((s) => sellerMatchesMarketScope(s, route.stateName, route.lga, route.market));
+            const scopedSellers = data.sellers.filter((s) =>
+                (!filters.shopState || norm(s.state) === norm(filters.shopState)) &&
+                (!filters.shopLga || norm(s.lga) === norm(filters.shopLga))
+            );
             const totalItems = scopedSellers.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
             const q = norm(filters.categorySearch);
 
@@ -2925,7 +2935,7 @@
             top.appendChild(el("span", "chip on-dark", scopedSellers.length + (scopedSellers.length === 1 ? " shop" : " shops")));
             allCard.appendChild(top);
             allCard.appendChild(el("h3", "choice-title", "View All Categories"));
-            allCard.appendChild(el("p", "choice-subtitle", "See all " + scopedSellers.length + " shop" + (scopedSellers.length === 1 ? "" : "s") + " and " + totalItems + " products in this market area."));
+            allCard.appendChild(el("p", "choice-subtitle", "See all " + scopedSellers.length + " shop" + (scopedSellers.length === 1 ? "" : "s") + " and " + totalItems + " listed products, then filter by State & LGA."));
             const foot = el("div", "choice-foot");
             foot.appendChild(el("span", "choice-arrow", "View Shops →"));
             allCard.appendChild(foot);
@@ -2975,14 +2985,16 @@
     }
 
     // ------------------------------------------------------------------
-    // MARKET PLACE — STEP 4: SELLER SHOP CARDS
+    // MATERIALS PLACE — STEP 2: SELLER SHOP CARDS (Service Place Filters)
     // ------------------------------------------------------------------
     function renderMarketShops() {
         const title = categoryDisplayLabel(route.category) + " — Shops";
-        const subtitle = marketDisplayLabel(route.market) + " • " + (route.lga ? route.lga + ", " : "") + route.stateName + ". Tap any shop card to open its full inventory, prices & stock quantities.";
+        const subtitle = "Filter building material shops by State, LGA & Market/Plaza — just like Service Place. Tap any shop card to open its full inventory, prices & stock quantities.";
         els.viewRoot.appendChild(viewHeader(title, subtitle));
 
         const panel = el("section", "filter-panel");
+        const fGrid = el("div", "filter-grid cols-3");
+
         const searchField = el("div", "field");
         searchField.appendChild(el("label", "", "Search Shops"));
         const searchInput = el("input");
@@ -2990,7 +3002,59 @@
         searchInput.placeholder = "Shop name, shop #, attendant, owner, phone, address…";
         searchInput.value = filters.shopSearch;
         searchField.appendChild(searchInput);
-        panel.appendChild(searchField);
+        fGrid.appendChild(searchField);
+
+        const stField = el("div", "field");
+        stField.appendChild(el("label", "", "State"));
+        const stSelect = el("select");
+        stSelect.appendChild(el("option", "", "All States")).value = "";
+        allNigeriaStates().forEach((st) => {
+            const opt = el("option", "", st);
+            opt.value = st;
+            stSelect.appendChild(opt);
+        });
+        stSelect.value = filters.shopState;
+        stField.appendChild(stSelect);
+        fGrid.appendChild(stField);
+
+        const lgaField = el("div", "field");
+        lgaField.appendChild(el("label", "", "LGA / Area Council"));
+        const lgaSelect = el("select");
+        lgaField.appendChild(lgaSelect);
+        fGrid.appendChild(lgaField);
+        panel.appendChild(fGrid);
+
+        function refillShopLgas() {
+            clearNode(lgaSelect);
+            lgaSelect.appendChild(el("option", "", filters.shopState ? "All LGAs in " + filters.shopState : "All LGAs")).value = "";
+            if (filters.shopState) {
+                lgasForState(filters.shopState).forEach((l) => {
+                    const opt = el("option", "", l);
+                    opt.value = l;
+                    lgaSelect.appendChild(opt);
+                });
+            }
+            lgaSelect.value = filters.shopLga;
+        }
+        refillShopLgas();
+
+        const bar = el("div", "filter-bar-row");
+        const mktField = el("div", "field");
+        mktField.style.minWidth = "220px";
+        mktField.style.flex = "1";
+        mktField.appendChild(el("label", "", "Market / Plaza / Area"));
+        const mktInput = el("input");
+        mktInput.type = "text";
+        mktInput.placeholder = "e.g. Dei-Dei, Alaba, Utako, Wuse…";
+        mktInput.value = filters.shopMarket;
+        mktField.appendChild(mktInput);
+        bar.appendChild(mktField);
+
+        const clearBtn = el("button", "btn", "Clear Filters");
+        clearBtn.type = "button";
+        clearBtn.style.marginTop = "18px";
+        bar.appendChild(clearBtn);
+        panel.appendChild(bar);
         els.viewRoot.appendChild(panel);
 
         const locBarHolder = el("div");
@@ -3019,9 +3083,12 @@
 
             clearNode(results);
             const q = norm(filters.shopSearch);
+            const mQ = norm(filters.shopMarket);
             const filtered = data.sellers
-                .filter((s) => sellerMatchesMarketScope(s, route.stateName, route.lga, route.market))
                 .filter((s) => sellerHasCategory(s, route.category))
+                .filter((s) => !filters.shopState || norm(s.state) === norm(filters.shopState))
+                .filter((s) => !filters.shopLga || norm(s.lga) === norm(filters.shopLga))
+                .filter((s) => !mQ || norm(s.market_or_plaza).includes(mQ) || norm(s.business_address).includes(mQ))
                 .filter((s) => {
                     if (!q) return true;
                     const blob = [s.business_name, s.full_name, s.attendant_name, s.shop_number, s.business_phone, s.contact_numbers, s.contact_email, s.business_address, s.market_or_plaza, s.lga, s.state, s.product_categories].join(" ").toLowerCase();
@@ -3031,7 +3098,8 @@
 
             const pinnedCount = list.filter(hasValidCoords).length;
             const sortNote = filters.shopSort === "NEAREST" && hasUserLocation() ? " • nearest first" : "";
-            countSpan.textContent = list.length + " seller shop" + (list.length === 1 ? "" : "s") + " found" + sortNote;
+            const locNote = filters.shopState ? " in " + (filters.shopLga ? filters.shopLga + ", " : "") + filters.shopState : "";
+            countSpan.textContent = list.length + " seller shop" + (list.length === 1 ? "" : "s") + " found" + locNote + sortNote;
             mapToggleBtn.textContent = (filters.showShopsMap ? "Hide Map" : "Map View") + " (" + pinnedCount + " pin" + (pinnedCount === 1 ? "" : "s") + ")";
             mapPanel.hidden = !filters.showShopsMap;
             if (filters.showShopsMap) {
@@ -3192,11 +3260,40 @@
             paintShops();
         });
         searchInput.addEventListener("input", () => { filters.shopSearch = searchInput.value; paintShops(); });
+        stSelect.addEventListener("change", () => {
+            filters.shopState = stSelect.value;
+            filters.shopLga = "";
+            refillShopLgas();
+            syncUrl("replace");
+            paintShops();
+        });
+        lgaSelect.addEventListener("change", () => {
+            filters.shopLga = lgaSelect.value;
+            syncUrl("replace");
+            paintShops();
+        });
+        mktInput.addEventListener("input", () => {
+            filters.shopMarket = mktInput.value;
+            paintShops();
+        });
+        clearBtn.addEventListener("click", () => {
+            filters.shopSearch = "";
+            filters.shopState = "";
+            filters.shopLga = "";
+            filters.shopMarket = "";
+            filters.shopSort = "DEFAULT";
+            searchInput.value = "";
+            stSelect.value = "";
+            refillShopLgas();
+            mktInput.value = "";
+            syncUrl("replace");
+            paintShops();
+        });
         paintShops();
     }
 
     // ------------------------------------------------------------------
-    // MARKET PLACE — STEP 5: FULL SHOP INVENTORY
+    // MATERIALS PLACE — STEP 3: FULL SHOP INVENTORY
     // ------------------------------------------------------------------
     function renderShopInventory() {
         const seller = data.sellers.find((s) => String(s.id) === String(route.sellerId));
@@ -3721,7 +3818,7 @@
         updateMobileBottomNav();
         clearNode(els.viewRoot);
 
-        if (data.loading && route.view !== "home" && route.view !== "service-verticals" && route.view !== "market-states" && route.view !== "login" && route.view !== "portal") {
+        if (data.loading && route.view !== "home" && route.view !== "service-verticals" && route.view !== "market-categories" && route.view !== "login" && route.view !== "portal") {
             els.viewRoot.appendChild(el("div", "loading-card", "Loading directory listings…"));
             return;
         }
@@ -3730,8 +3827,8 @@
             case "service-verticals": renderServiceVerticals(); break;
             case "service-providers": renderServiceProviders(); break;
             case "provider-detail": renderProviderDetail(); break;
-            case "market-states": renderMarketStates(); break;
-            case "market-markets": renderMarketMarkets(); break;
+            case "market-states":
+            case "market-markets":
             case "market-categories": renderMarketCategories(); break;
             case "market-shops": renderMarketShops(); break;
             case "shop-inventory": renderShopInventory(); break;
@@ -3770,7 +3867,7 @@
                     } else if (target === "service") {
                         navigate({ view: "service-verticals", vertical: "", providerId: "" });
                     } else if (target === "materials") {
-                        navigate({ view: "market-states", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
+                        navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" });
                     } else if (target === "account") {
                         const signedIn = window.QR_PORTAL && window.QR_PORTAL.isLoggedIn();
                         navigate({ view: signedIn ? "portal" : "login" });

@@ -12,7 +12,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,8 +70,12 @@ fun AuthGateScreen(
     onClearMessages: () -> Unit,
     onDismissForcedLogout: () -> Unit = {},
     onRecheckSetup: () -> Unit = {},
-    onRemoveRememberedAccount: (String) -> Unit = {}
+    onRemoveRememberedAccount: (String) -> Unit = {},
+    onBackToHome: (() -> Unit)? = null
 ) {
+    if (onBackToHome != null && !uiState.needsFirstRunSetup && !uiState.isCheckingSetup) {
+        BackHandler(onBack = onBackToHome)
+    }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
@@ -104,6 +110,21 @@ fun AuthGateScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (onBackToHome != null && !uiState.needsFirstRunSetup && !uiState.isCheckingSetup) {
+                    TextButton(
+                        onClick = onBackToHome,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("auth_back_to_home_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Market Place"
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Back to Market Place")
+                    }
+                }
                 // Hero Card
                 Box(
                     modifier = Modifier

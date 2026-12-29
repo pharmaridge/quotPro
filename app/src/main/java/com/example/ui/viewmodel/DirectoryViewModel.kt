@@ -42,6 +42,9 @@ data class DirectoryUiState(
     val searchQuery: String = "",
     val roleFilter: String = "ALL",
     val categoryFilter: String = "",
+    val stateFilter: String = "",
+    val lgaFilter: String = "",
+    val marketFilter: String = "",
     val availableOnly: Boolean = false,
     val negotiableOnly: Boolean = false,
     val sortMode: MarketProductSortMode = MarketProductSortMode.BEST_VALUE,
@@ -79,7 +82,10 @@ class DirectoryViewModel(
     fun loadProviders(
         roleFilter: String = _uiState.value.roleFilter,
         search: String = _uiState.value.searchQuery,
-        category: String = _uiState.value.categoryFilter
+        category: String = _uiState.value.categoryFilter,
+        state: String = _uiState.value.stateFilter,
+        lga: String = _uiState.value.lgaFilter,
+        marketOrPlaza: String = _uiState.value.marketFilter
     ) {
         _uiState.update {
             it.copy(
@@ -87,12 +93,18 @@ class DirectoryViewModel(
                 roleFilter = roleFilter,
                 searchQuery = search,
                 categoryFilter = category,
+                stateFilter = state,
+                lgaFilter = lga,
+                marketFilter = marketOrPlaza,
                 errorMessage = null
             )
         }
         viewModelScope.launch {
             val (items, isLive) = repository.fetchProviders(
                 roleFilter = roleFilter,
+                state = state.takeIf { it.isNotBlank() },
+                lga = lga.takeIf { it.isNotBlank() },
+                marketOrPlaza = marketOrPlaza.takeIf { it.isNotBlank() },
                 category = category.takeIf { it.isNotBlank() },
                 search = search.takeIf { it.isNotBlank() }
             )
@@ -109,6 +121,9 @@ class DirectoryViewModel(
     fun loadProducts(
         search: String = _uiState.value.searchQuery,
         category: String = _uiState.value.categoryFilter,
+        state: String = _uiState.value.stateFilter,
+        lga: String = _uiState.value.lgaFilter,
+        marketOrPlaza: String = _uiState.value.marketFilter,
         availableOnly: Boolean = _uiState.value.availableOnly,
         negotiableOnly: Boolean = _uiState.value.negotiableOnly,
         sortMode: MarketProductSortMode = _uiState.value.sortMode
@@ -118,6 +133,9 @@ class DirectoryViewModel(
                 isLoadingProducts = true,
                 searchQuery = search,
                 categoryFilter = category,
+                stateFilter = state,
+                lgaFilter = lga,
+                marketFilter = marketOrPlaza,
                 availableOnly = availableOnly,
                 negotiableOnly = negotiableOnly,
                 sortMode = sortMode,
@@ -126,6 +144,9 @@ class DirectoryViewModel(
         }
         viewModelScope.launch {
             val (items, isLive) = repository.fetchMarketProducts(
+                state = state.takeIf { it.isNotBlank() },
+                lga = lga.takeIf { it.isNotBlank() },
+                marketOrPlaza = marketOrPlaza.takeIf { it.isNotBlank() },
                 category = category.takeIf { it.isNotBlank() },
                 availableOnly = availableOnly,
                 negotiableOnly = negotiableOnly,

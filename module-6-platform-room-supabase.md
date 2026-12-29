@@ -13,10 +13,11 @@
   - `app/src/main/java/com/example/ui/components/RatingComponents.kt`
   - `app/src/main/java/com/example/ui/components/MarketMaterialPickerDialog.kt`
 - **Local Database & Preferences**:
-  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 20`, `MIGRATION_3_4` through `MIGRATION_19_20`)
+  - `app/src/main/java/com/example/data/local/AppDatabase.kt` (`version = 21`, `MIGRATION_3_4` through `MIGRATION_20_21`)
   - `app/src/main/java/com/example/data/local/Entities.kt`
   - `app/src/main/java/com/example/data/local/SellerProductDao.kt`
   - `app/src/main/java/com/example/data/local/DirectoryRatingDao.kt`
+  - `app/src/main/java/com/example/data/local/ToolListingDao.kt`
   - `app/src/main/java/com/example/data/local/SessionPreferences.kt`
   - `app/src/main/java/com/example/domain/model/NigeriaLocations.kt`
   - `app/src/main/java/com/example/domain/model/DirectoryRatingModels.kt`
@@ -30,6 +31,13 @@
   - `app/src/main/java/com/example/data/repository/AuthRepository.kt`
   - `app/src/main/java/com/example/data/repository/SellerRepository.kt`
   - `app/src/main/java/com/example/data/repository/DirectoryRatingRepository.kt`
+  - `app/src/main/java/com/example/data/repository/ToolListingRepository.kt`
+- **Peer Tool Exchange UI, ViewModel & Tests**:
+  - `app/src/main/java/com/example/ui/viewmodel/ToolMarketViewModel.kt`
+  - `app/src/main/java/com/example/ui/screens/ToolMarketScreen.kt`
+  - `app/src/main/java/com/example/ui/screens/ToolMarketDialogs.kt`
+  - `app/src/main/java/com/example/ui/screens/PublicMarketplaceHomeScreen.kt`
+  - `app/src/test/java/com/example/ToolListingLogicTest.kt`
 - **Public Web Directory & PWA (`website/`)**:
   - `website/index.html`, `website/styles.css`, `website/icons.js`, `website/app.js`, `website/portal.js`, `website/locations.js`, `website/config.js`, `website/build-config.mjs`, `website/package.json`, `website/vercel.json`, `website/manifest.webmanifest`, `website/sw.js`, `website/icons/*`, `website/README.md`
 
@@ -78,6 +86,7 @@
 | 2026-12-28 | Upgraded `/website/` with user-initiated live device geolocation (`sessionStorage` 30-min TTL, no auto-prompt), Haversine distance badges (`.dist-chip.near/.mid/.far`), `"Nearest First"` sorting, origin-aware `"Get Directions"` links (`&origin=lat,lng&travelmode=driving`) across provider/shop cards, detail heroes, Leaflet popups, single-pin cards, and product modal, `"You are here"` circle marker + accuracy halo on OpenStreetMap, refined ambient emerald/brass styling, responsive mobile/tablet/desktop card grids, subtle CSS animations (`qrFadeUp`, `qrModalIn`, `qrPulseDot`, `qrShimmer`, honoring `prefers-reduced-motion`), and bumped SW cache to `quote-ridge-pwa-v3` | `website/app.js`, `website/styles.css`, `website/sw.js`, `module-6-platform-room-supabase.md` | Deliver more premium, easy-to-use, animated UI and live device distance + directions to seller shops and service providers | Worked |
 | 2026-12-28 | Added safe-DOM inline SVG icon & multi-tone illustration library (`website/icons.js`, zero `innerHTML`) covering all 25 trade verticals, 28 product categories, hero portal cards (`service_hero`, `materials_hero`, `account_hero`/`account_active_hero`), empty states (`empty_search`, `empty_shop`, `empty_pin`), role/shop/product card icon badges, action buttons (`Get Directions`, `OpenStreetMap`, `Call`, `WhatsApp`, `Email`, `Use My Location`, `Sort Nearest`), bottom nav bar SVGs, and portal role badges; cached `icons.js` in SW `quote-ridge-pwa-v4` | `website/icons.js`, `website/index.html`, `website/app.js`, `website/portal.js`, `website/styles.css`, `website/sw.js`, `module-6-platform-room-supabase.md` | Replace plain letter/unicode placeholders on cards and navigation with crisp custom vector SVG icons and illustrations | Worked |
 | 2026-12-28 | Added live Contact Admin to Open an Account (clickable **WhatsApp Admin** & **Call Admin** buttons powered dynamically by `get_subscription_payment_settings` RPC — zero hardcoded numbers, optional `cfg.ADMIN_PHONE`/`cfg.ADMIN_WHATSAPP` fallback) on the Home screen (`.admin-contact-card`), Login page (`.auth-admin-contact`), persistent Footer (`#footerAdminActions`), and logged-in Owner Support Card (`buildOwnerSupportCard`), plus live footer/home sync when Admin saves Owner Settings; bumped SW cache to `quote-ridge-pwa-v5` | `website/index.html`, `website/app.js`, `website/portal.js`, `website/styles.css`, `website/sw.js`, `module-6-platform-room-supabase.md` | Allow website visitors to easily reach Admin on WhatsApp or phone to open an account | Worked |
+| 2026-12-29 | Replaced website Materials Place State/Market card steps with Service-Place-style filter flow (`market-categories` → `market-shops` with Search, State, cascading LGA, Market/Plaza, Clear Filters, GPS/Nearest/Map → `shop-inventory`, redirecting legacy URLs, SW `quote-ridge-pwa-v6`); added signed-out mobile `PublicMarketplaceHomeScreen` + Materials Place filters in `DirectoryAndRatingsScreen`; upgraded Room `AppDatabase` to `version = 21` (`MIGRATION_20_21` adding `tool_listings` table + `ToolListingDao`); added Supabase `public.tool_listings` (FK `artisan_accounts(id)`) + 4 RLS `SECURITY DEFINER` RPCs (`list_my_tool_listings`, `upsert_tool_listing`, `delete_tool_listing`, `public_browse_tool_listings`) + DTOs/API/Repo/ViewModel/`ToolMarketScreen`/`ToolMarketDialogs` (`Routes.TOOL_MARKET`, `Tools` tab for Artisans & Engineers); added `ToolListingLogicTest`; verified `compile_applet`, all 7 pure-JVM test suites, `node --check`, zero unsafe DOM sinks, CSS brace balance, and `AGENT PROTOCOL` headers | `supabase/schema.sql`, `Entities.kt`, `ToolListingDao.kt`, `AppDatabase.kt`, `SupabaseModels.kt`, `SupabaseApi.kt`, `ToolListingRepository.kt`, `ToolMarketViewModel.kt`, `ToolMarketScreen.kt`, `ToolMarketDialogs.kt`, `PublicMarketplaceHomeScreen.kt`, `DirectoryViewModel.kt`, `DirectoryAndRatingsScreen.kt`, `AuthScreens.kt`, `MainActivity.kt`, `ToolListingLogicTest.kt`, `website/app.js`, `website/portal.js`, `website/sw.js`, `module-4-auth-admin-subscriptions.md`, `module-6-platform-room-supabase.md` | Unify Materials Place filters across web & mobile, match web landing screen on mobile, and deliver end-to-end peer-to-peer tool lease & sale for Artisans & Engineers with full schema-to-UI parity | Worked |
 
 ## 4. Protected Fixes
 - **Offline Delta Accounting**: `pending_offline_quote_count` only increments when a quote is actually saved without network confirmation and decrements atomically per synced quote.

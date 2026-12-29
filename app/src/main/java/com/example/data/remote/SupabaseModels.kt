@@ -464,3 +464,104 @@ data class DirectoryRatingDto(
     @Json(name = "rating_count") val ratingCount: Int = 0,
     @Json(name = "updated_at") val updatedAtIso: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class ListMyToolListingsRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String
+)
+
+@JsonClass(generateAdapter = true)
+data class UpsertToolListingRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_listing_uid") val listingUid: String,
+    @Json(name = "p_tool_name") val toolName: String,
+    @Json(name = "p_category") val category: String = "Tools & Hardware",
+    @Json(name = "p_listing_type") val listingType: String = "LEASE",
+    @Json(name = "p_tool_condition") val toolCondition: String = "GOOD",
+    @Json(name = "p_lease_rate_ngn") val leaseRateNgn: Double = 0.0,
+    @Json(name = "p_lease_period") val leasePeriod: String = "DAY",
+    @Json(name = "p_sale_price_ngn") val salePriceNgn: Double = 0.0,
+    @Json(name = "p_deposit_ngn") val depositNgn: Double = 0.0,
+    @Json(name = "p_quantity_available") val quantityAvailable: Int = 1,
+    @Json(name = "p_is_available") val isAvailable: Boolean = true,
+    @Json(name = "p_is_negotiable") val isNegotiable: Boolean = false,
+    @Json(name = "p_description") val description: String = "",
+    @Json(name = "p_location_state") val locationState: String = "",
+    @Json(name = "p_location_lga") val locationLga: String = "",
+    @Json(name = "p_location_area") val locationArea: String = "",
+    @Json(name = "p_contact_phone") val contactPhone: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class DeleteToolListingRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_listing_uid") val listingUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class PublicBrowseToolListingsRpcRequest(
+    @Json(name = "p_listing_type") val listingType: String? = null,
+    @Json(name = "p_category") val category: String? = null,
+    @Json(name = "p_state") val state: String? = null,
+    @Json(name = "p_lga") val lga: String? = null,
+    @Json(name = "p_available_only") val availableOnly: Boolean = true,
+    @Json(name = "p_search") val search: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ToolListingDto(
+    @Json(name = "listing_uid") val listingUid: String,
+    @Json(name = "owner_user_id") val ownerUserId: String,
+    @Json(name = "tool_name") val toolName: String,
+    @Json(name = "category") val category: String? = "Tools & Hardware",
+    @Json(name = "listing_type") val listingType: String? = "LEASE",
+    @Json(name = "tool_condition") val toolCondition: String? = "GOOD",
+    @Json(name = "lease_rate_ngn") val leaseRateNgn: Double = 0.0,
+    @Json(name = "lease_period") val leasePeriod: String? = "DAY",
+    @Json(name = "sale_price_ngn") val salePriceNgn: Double = 0.0,
+    @Json(name = "deposit_ngn") val depositNgn: Double = 0.0,
+    @Json(name = "quantity_available") val quantityAvailable: Int = 1,
+    @Json(name = "is_available") val isAvailable: Boolean = true,
+    @Json(name = "is_negotiable") val isNegotiable: Boolean = false,
+    @Json(name = "description") val description: String? = "",
+    @Json(name = "location_state") val locationState: String? = "",
+    @Json(name = "location_lga") val locationLga: String? = "",
+    @Json(name = "location_area") val locationArea: String? = "",
+    @Json(name = "contact_phone") val contactPhone: String? = "",
+    @Json(name = "created_at") val createdAtIso: String? = null,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PublicToolListingDto(
+    @Json(name = "listing_uid") val listingUid: String,
+    @Json(name = "owner_user_id") val ownerUserId: String,
+    @Json(name = "owner_business_name") val ownerBusinessName: String? = "",
+    @Json(name = "owner_full_name") val ownerFullName: String? = "",
+    @Json(name = "owner_role") val ownerRole: String? = "ARTISAN",
+    @Json(name = "owner_phone") val ownerPhone: String? = "",
+    @Json(name = "owner_email") val ownerEmail: String? = "",
+    @Json(name = "owner_market_or_plaza") val ownerMarketOrPlaza: String? = "",
+    @Json(name = "owner_latitude") val ownerLatitude: Double? = null,
+    @Json(name = "owner_longitude") val ownerLongitude: Double? = null,
+    @Json(name = "tool_name") val toolName: String,
+    @Json(name = "category") val category: String? = "Tools & Hardware",
+    @Json(name = "listing_type") val listingType: String? = "LEASE",
+    @Json(name = "tool_condition") val toolCondition: String? = "GOOD",
+    @Json(name = "lease_rate_ngn") val leaseRateNgn: Double = 0.0,
+    @Json(name = "lease_period") val leasePeriod: String? = "DAY",
+    @Json(name = "sale_price_ngn") val salePriceNgn: Double = 0.0,
+    @Json(name = "deposit_ngn") val depositNgn: Double = 0.0,
+    @Json(name = "quantity_available") val quantityAvailable: Int = 1,
+    @Json(name = "is_available") val isAvailable: Boolean = true,
+    @Json(name = "is_negotiable") val isNegotiable: Boolean = false,
+    @Json(name = "description") val description: String? = "",
+    @Json(name = "location_state") val locationState: String? = "",
+    @Json(name = "location_lga") val locationLga: String? = "",
+    @Json(name = "location_area") val locationArea: String? = "",
+    @Json(name = "contact_phone") val contactPhone: String? = "",
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)

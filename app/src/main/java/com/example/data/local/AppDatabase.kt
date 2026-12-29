@@ -24,9 +24,10 @@ import kotlinx.coroutines.launch
         LocalAccountEntity::class,
         PlatformSettingsEntity::class,
         SellerProductEntity::class,
-        DirectoryRatingEntity::class
+        DirectoryRatingEntity::class,
+        ToolListingEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,6 +37,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun artisanServiceDao(): ArtisanServiceDao
     abstract fun sellerProductDao(): SellerProductDao
     abstract fun directoryRatingDao(): DirectoryRatingDao
+    abstract fun toolListingDao(): ToolListingDao
 
     companion object {
         @Volatile
@@ -397,6 +399,43 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `tool_listings` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `listingUid` TEXT NOT NULL,
+                        `ownerUserId` TEXT NOT NULL,
+                        `toolName` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `listingType` TEXT NOT NULL,
+                        `toolCondition` TEXT NOT NULL,
+                        `leaseRateNgn` REAL NOT NULL,
+                        `leasePeriod` TEXT NOT NULL,
+                        `salePriceNgn` REAL NOT NULL,
+                        `depositNgn` REAL NOT NULL,
+                        `quantityAvailable` INTEGER NOT NULL,
+                        `isAvailable` INTEGER NOT NULL,
+                        `isNegotiable` INTEGER NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `locationState` TEXT NOT NULL,
+                        `locationLga` TEXT NOT NULL,
+                        `locationArea` TEXT NOT NULL,
+                        `contactPhone` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isSynced` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_listings_ownerUserId` ON `tool_listings` (`ownerUserId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_tool_listings_listingUid` ON `tool_listings` (`listingUid`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_listings_listingType_isAvailable` ON `tool_listings` (`listingType`, `isAvailable`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_listings_locationState_locationLga` ON `tool_listings` (`locationState`, `locationLga`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -423,7 +462,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_16_17,
                         MIGRATION_17_18,
                         MIGRATION_18_19,
-                        MIGRATION_19_20
+                        MIGRATION_19_20,
+                        MIGRATION_20_21
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

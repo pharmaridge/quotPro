@@ -122,4 +122,24 @@ interface SupabaseApi {
     suspend fun listDirectoryRatings(
         @Body request: ListDirectoryRatingsRpcRequest
     ): Response<List<DirectoryRatingDto>>
+
+    @POST("rest/v1/rpc/list_my_tool_listings")
+    suspend fun listMyToolListings(
+        @Body request: ListMyToolListingsRpcRequest
+    ): Response<List<ToolListingDto>>
+
+    @POST("rest/v1/rpc/upsert_tool_listing")
+    suspend fun upsertToolListing(
+        @Body request: UpsertToolListingRpcRequest
+    ): Response<List<ToolListingDto>>
+
+    @POST("rest/v1/rpc/delete_tool_listing")
+    suspend fun deleteToolListing(
+        @Body request: DeleteToolListingRpcRequest
+    ): Response<Boolean>
+
+    @POST("rest/v1/rpc/public_browse_tool_listings")
+    suspend fun publicBrowseToolListings(
+        @Body request: PublicBrowseToolListingsRpcRequest
+    ): Response<List<PublicToolListingDto>>
 }

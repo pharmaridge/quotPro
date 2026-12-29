@@ -35,6 +35,7 @@ import com.example.data.repository.AuthRepository
 import com.example.data.repository.DirectoryRatingRepository
 import com.example.data.repository.QuotationRepository
 import com.example.data.repository.SellerRepository
+import com.example.data.repository.ToolListingRepository
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.RatingTargetType
@@ -49,11 +50,13 @@ import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.DirectoryViewModel
 import com.example.ui.viewmodel.QuoteViewModel
 import com.example.ui.viewmodel.SellerViewModel
+import com.example.ui.viewmodel.ToolMarketViewModel
 import kotlinx.coroutines.launch
 
 object Routes {
     const val DASHBOARD = "dashboard"
     const val SELLER_HOME = "seller_home"
+    const val TOOL_MARKET = "tool_market"
     const val DIRECTORY = "directory"
     const val MARKET_RATES = "market_rates"
     const val ADMIN_USERS = "admin_users"
@@ -75,11 +78,13 @@ class MainActivity : ComponentActivity() {
         val artisanServiceDao = db.artisanServiceDao()
         val sellerProductDao = db.sellerProductDao()
         val directoryRatingDao = db.directoryRatingDao()
+        val toolListingDao = db.toolListingDao()
         val sessionPrefs = SessionPreferences(applicationContext)
         val authRepo = AuthRepository(dao, sessionPrefs)
         val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao, authRepo)
         val sellerRepo = SellerRepository(sellerProductDao)
         val directoryRepo = DirectoryRatingRepository(directoryRatingDao, sessionPrefs)
+        val toolRepo = ToolListingRepository(toolListingDao)
 
         setContent {
             val themeMode by sessionPrefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
@@ -91,9 +96,11 @@ class MainActivity : ComponentActivity() {
                 val quoteViewModel: QuoteViewModel = viewModel(factory = QuoteViewModel.Factory(quoteRepo))
                 val sellerViewModel: SellerViewModel = viewModel(factory = SellerViewModel.Factory(sellerRepo))
                 val directoryViewModel: DirectoryViewModel = viewModel(factory = DirectoryViewModel.Factory(directoryRepo))
+                val toolMarketViewModel: ToolMarketViewModel = viewModel(factory = ToolMarketViewModel.Factory(toolRepo))
 
                 val session by authViewModel.sessionState.collectAsStateWithLifecycle()
                 val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+                val directoryUiState by directoryViewModel.uiState.collectAsStateWithLifecycle()
                 val builderState by quoteViewModel.builderState.collectAsStateWithLifecycle()
                 val nowEpoch = authUiState.authoritativeNowEpoch
                 val isClockTampered = authUiState.isClockTampered
@@ -136,8 +143,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                var publicScreen by rememberSaveable { mutableStateOf("HOME") } // HOME | SERVICE_PLACE | MARKET_PLACE | LOGIN
+
                 when {
-                    session == null -> {
+                    session == null && (authUiState.isCheckingSetup || authUiState.needsFirstRunSetup || publicScreen == "LOGIN") -> {
                         AuthGateScreen(
                             uiState = authUiState,
                             onLogin = authViewModel::login,
@@ -145,7 +154,70 @@ class MainActivity : ComponentActivity() {
                             onClearMessages = authViewModel::clearMessages,
                             onDismissForcedLogout = authViewModel::dismissForcedLogoutMessage,
                             onRecheckSetup = authViewModel::checkInitialSetupAndSync,
-                            onRemoveRememberedAccount = authViewModel::removeRememberedAccount
+                            onRemoveRememberedAccount = authViewModel::removeRememberedAccount,
+                            onBackToHome = { publicScreen = "HOME" }
+                        )
+                    }
+
+                    session == null && (publicScreen == "SERVICE_PLACE" || publicScreen == "MARKET_PLACE") -> {
+                        LaunchedEffect(publicScreen) {
+                            directoryViewModel.loadMyRatings(null)
+                        }
+                        DirectoryAndRatingsScreen(
+                            session = null,
+                            uiState = directoryUiState,
+                            initialPortal = publicScreen,
+                            exitOnBackFromInitial = true,
+                            onBack = { publicScreen = "HOME" },
+                            onLoadProviders = { role, search, category, state, lga, market ->
+                                directoryViewModel.loadProviders(
+                                    roleFilter = role,
+                                    search = search,
+                                    category = category,
+                                    state = state,
+                                    lga = lga,
+                                    marketOrPlaza = market
+                                )
+                            },
+                            onLoadProducts = { search, category, state, lga, market, sortMode ->
+                                directoryViewModel.loadProducts(
+                                    search = search,
+                                    category = category,
+                                    state = state,
+                                    lga = lga,
+                                    marketOrPlaza = market,
+                                    sortMode = sortMode
+                                )
+                            },
+                            onChangeSort = directoryViewModel::setSortMode,
+                            onOpenRating = { type, id, title, subtitle, avg, count ->
+                                directoryViewModel.openRatingDialog(
+                                    targetType = type,
+                                    targetId = id,
+                                    targetTitle = title,
+                                    targetSubtitle = subtitle,
+                                    avgRating = avg,
+                                    ratingCount = count,
+                                    session = null
+                                )
+                            },
+                            onCloseRating = directoryViewModel::closeRatingDialog,
+                            onSubmitRating = { name, stars, comment ->
+                                directoryViewModel.submitRating(null, name, stars, comment)
+                            },
+                            onClearMessages = directoryViewModel::clearMessages
+                        )
+                    }
+
+                    session == null -> {
+                        LaunchedEffect(Unit) {
+                            authViewModel.refreshSubscriptionSettings()
+                        }
+                        PublicMarketplaceHomeScreen(
+                            paymentConfig = authUiState.paymentConfig,
+                            onOpenServicesMarket = { publicScreen = "SERVICE_PLACE" },
+                            onOpenMaterialsMarket = { publicScreen = "MARKET_PLACE" },
+                            onOpenLogin = { publicScreen = "LOGIN" }
                         )
                     }
 
@@ -171,6 +243,9 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(activeSession.userId, activeSession.role) {
                             quoteViewModel.setActiveUser(activeSession.userId)
                             sellerViewModel.bindSeller(activeSession)
+                            if (!activeSession.isAdmin && !activeSession.isSeller) {
+                                toolMarketViewModel.bindUser(activeSession)
+                            }
                         }
                         AuthenticatedAppShell(
                             session = activeSession,
@@ -185,7 +260,8 @@ class MainActivity : ComponentActivity() {
                             authViewModel = authViewModel,
                             quoteViewModel = quoteViewModel,
                             sellerViewModel = sellerViewModel,
-                            directoryViewModel = directoryViewModel
+                            directoryViewModel = directoryViewModel,
+                            toolMarketViewModel = toolMarketViewModel
                         )
                     }
                 }
@@ -215,7 +291,8 @@ private fun AuthenticatedAppShell(
     authViewModel: AuthViewModel,
     quoteViewModel: QuoteViewModel,
     sellerViewModel: SellerViewModel,
-    directoryViewModel: DirectoryViewModel
+    directoryViewModel: DirectoryViewModel,
+    toolMarketViewModel: ToolMarketViewModel
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -236,6 +313,8 @@ private fun AuthenticatedAppShell(
     val sellerProducts by sellerViewModel.products.collectAsStateWithLifecycle()
     val sellerUiState by sellerViewModel.uiState.collectAsStateWithLifecycle()
     val directoryUiState by directoryViewModel.uiState.collectAsStateWithLifecycle()
+    val myTools by toolMarketViewModel.myTools.collectAsStateWithLifecycle()
+    val toolMarketUiState by toolMarketViewModel.uiState.collectAsStateWithLifecycle()
     var showSellerAddDialog by rememberSaveable(session.userId) { mutableStateOf(false) }
     var marketPickerMode by remember { mutableStateOf<String?>(null) } // "MANUAL", "DRAFT", or "DETAIL:<quoteId>"
 
@@ -286,6 +365,7 @@ private fun AuthenticatedAppShell(
             else -> listOf(
                 TopTab(Routes.DASHBOARD, "Quotes", Icons.Default.Dashboard, "nav_dashboard"),
                 TopTab(Routes.MARKET_RATES, "Catalog", Icons.Default.Inventory2, "nav_rates"),
+                TopTab(Routes.TOOL_MARKET, "Tools", Icons.Default.Handyman, "nav_tools"),
                 TopTab(Routes.DIRECTORY, "Directory", Icons.Default.Star, "nav_directory"),
                 TopTab(Routes.PROFILE, "Account", Icons.Default.ManageAccounts, "nav_profile")
             )
@@ -416,6 +496,33 @@ private fun AuthenticatedAppShell(
                         )
                     }
 
+                    composable(Routes.TOOL_MARKET) {
+                        ToolMarketScreen(
+                            session = session,
+                            myTools = myTools,
+                            uiState = toolMarketUiState,
+                            onRefreshMarket = { type, state, lga, search ->
+                                toolMarketViewModel.refreshMarketplace(
+                                    typeFilter = type,
+                                    stateFilter = state,
+                                    lgaFilter = lga,
+                                    searchQuery = search
+                                )
+                            },
+                            onSyncMyTools = { toolMarketViewModel.syncMyTools(session, silent = false) },
+                            onSaveTool = { draft, onDone ->
+                                toolMarketViewModel.saveTool(session, draft, onDone)
+                            },
+                            onToggleAvailability = { tool, avail ->
+                                toolMarketViewModel.toggleAvailability(session, tool, avail)
+                            },
+                            onDeleteTool = { tool ->
+                                toolMarketViewModel.deleteTool(session, tool)
+                            },
+                            onClearMessages = toolMarketViewModel::clearMessages
+                        )
+                    }
+
                     composable(Routes.DIRECTORY) {
                         LaunchedEffect(session.userId) {
                             directoryViewModel.loadMyRatings(session)
@@ -424,11 +531,25 @@ private fun AuthenticatedAppShell(
                             session = session,
                             uiState = directoryUiState,
                             onBack = { navController.popBackStack() },
-                            onLoadProviders = { role, search ->
-                                directoryViewModel.loadProviders(roleFilter = role, search = search)
+                            onLoadProviders = { role, search, category, state, lga, market ->
+                                directoryViewModel.loadProviders(
+                                    roleFilter = role,
+                                    search = search,
+                                    category = category,
+                                    state = state,
+                                    lga = lga,
+                                    marketOrPlaza = market
+                                )
                             },
-                            onLoadProducts = { search, sortMode ->
-                                directoryViewModel.loadProducts(search = search, sortMode = sortMode)
+                            onLoadProducts = { search, category, state, lga, market, sortMode ->
+                                directoryViewModel.loadProducts(
+                                    search = search,
+                                    category = category,
+                                    state = state,
+                                    lga = lga,
+                                    marketOrPlaza = market,
+                                    sortMode = sortMode
+                                )
                             },
                             onChangeSort = directoryViewModel::setSortMode,
                             onOpenRating = { type, id, title, subtitle, avg, count ->

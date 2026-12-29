@@ -2955,5 +2955,438 @@ grant execute on function public.public_directory_providers(text, text, text, te
 grant execute on function public.public_directory_products(text, text, text, text, boolean, boolean, text, uuid, text) to anon, authenticated;
 grant execute on function public.public_directory_locations(text, text) to anon, authenticated;
 
+-- ============================================================================
+-- 21. PEER-TO-PEER TOOL LEASE & SALE (Artisans & Site Engineers)
+-- ============================================================================
+create table if not exists public.tool_listings (
+    id uuid primary key default gen_random_uuid(),
+    listing_uid text not null unique,
+    owner_user_id uuid not null references public.artisan_accounts(id) on delete cascade,
+    tool_name text not null,
+    category text not null default 'Tools & Hardware',
+    listing_type text not null default 'LEASE' check (listing_type in ('LEASE', 'SALE', 'LEASE_OR_SALE')),
+    tool_condition text not null default 'GOOD' check (tool_condition in ('NEW', 'LIKE_NEW', 'GOOD', 'FAIR')),
+    lease_rate_ngn double precision not null default 0 check (lease_rate_ngn >= 0),
+    lease_period text not null default 'DAY' check (lease_period in ('HOUR', 'DAY', 'WEEK', 'MONTH')),
+    sale_price_ngn double precision not null default 0 check (sale_price_ngn >= 0),
+    deposit_ngn double precision not null default 0 check (deposit_ngn >= 0),
+    quantity_available integer not null default 1 check (quantity_available >= 0),
+    is_available boolean not null default true,
+    is_negotiable boolean not null default false,
+    description text not null default '',
+    location_state text not null default '',
+    location_lga text not null default '',
+    location_area text not null default '',
+    contact_phone text not null default '',
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_tool_listings_owner on public.tool_listings (owner_user_id, updated_at desc);
+create index if not exists idx_tool_listings_public_filter on public.tool_listings (is_available, listing_type, location_state, location_lga);
+create index if not exists idx_tool_listings_category on public.tool_listings (category, is_available);
+
+alter table public.tool_listings enable row level security;
+revoke all on public.tool_listings from anon, authenticated;
+
+-- 21a. List my own tool listings (authenticated Artisan/Engineer/Admin session)
+drop function if exists public.list_my_tool_listings(uuid, text);
+create or replace function public.list_my_tool_listings(
+    p_user_id uuid,
+    p_session_token text
+)
+returns table (
+    listing_uid text,
+    owner_user_id uuid,
+    tool_name text,
+    category text,
+    listing_type text,
+    tool_condition text,
+    lease_rate_ngn double precision,
+    lease_period text,
+    sale_price_ngn double precision,
+    deposit_ngn double precision,
+    quantity_available integer,
+    is_available boolean,
+    is_negotiable boolean,
+    description text,
+    location_state text,
+    location_lga text,
+    location_area text,
+    contact_phone text,
+    created_at timestamptz,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+begin
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1
+            from public.artisan_accounts a
+            join public.subscriber_devices sd on sd.user_id = a.id
+            where a.id = p_user_id
+              and a.is_active = true
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_authorized;
+    else
+        select exists(
+            select 1 from public.artisan_accounts a
+            where a.id = p_user_id
+              and a.session_token = p_session_token
+              and a.is_active = true
+        ) into v_authorized;
+    end if;
+
+    if not v_authorized then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    return query
+    select t.listing_uid, t.owner_user_id, t.tool_name, t.category,
+           t.listing_type, t.tool_condition, t.lease_rate_ngn, t.lease_period,
+           t.sale_price_ngn, t.deposit_ngn, t.quantity_available, t.is_available,
+           t.is_negotiable, t.description, t.location_state, t.location_lga,
+           t.location_area, t.contact_phone, t.created_at, t.updated_at
+    from public.tool_listings t
+    where t.owner_user_id = p_user_id
+    order by t.updated_at desc, t.tool_name asc;
+end;
+$$;
+
+-- 21b. Create or update a peer-to-peer tool listing (Artisan / Site Engineer / Admin only)
+drop function if exists public.upsert_tool_listing(uuid, text, text, text, text, text, text, double precision, text, double precision, double precision, integer, boolean, boolean, text, text, text, text, text);
+create or replace function public.upsert_tool_listing(
+    p_user_id uuid,
+    p_session_token text,
+    p_listing_uid text,
+    p_tool_name text,
+    p_category text default 'Tools & Hardware',
+    p_listing_type text default 'LEASE',
+    p_tool_condition text default 'GOOD',
+    p_lease_rate_ngn double precision default 0,
+    p_lease_period text default 'DAY',
+    p_sale_price_ngn double precision default 0,
+    p_deposit_ngn double precision default 0,
+    p_quantity_available integer default 1,
+    p_is_available boolean default true,
+    p_is_negotiable boolean default false,
+    p_description text default '',
+    p_location_state text default '',
+    p_location_lga text default '',
+    p_location_area text default '',
+    p_contact_phone text default ''
+)
+returns table (
+    listing_uid text,
+    owner_user_id uuid,
+    tool_name text,
+    category text,
+    listing_type text,
+    tool_condition text,
+    lease_rate_ngn double precision,
+    lease_period text,
+    sale_price_ngn double precision,
+    deposit_ngn double precision,
+    quantity_available integer,
+    is_available boolean,
+    is_negotiable boolean,
+    description text,
+    location_state text,
+    location_lga text,
+    location_area text,
+    contact_phone text,
+    created_at timestamptz,
+    updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+    v_role text := '';
+    v_uid text;
+    v_name text;
+    v_type text;
+    v_cond text;
+    v_period text;
+begin
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select a.role into v_role
+        from public.artisan_accounts a
+        join public.subscriber_devices sd on sd.user_id = a.id
+        where a.id = p_user_id
+          and a.is_active = true
+          and sd.session_token = p_session_token
+          and sd.is_revoked = false
+        limit 1;
+        v_authorized := v_role is not null;
+    else
+        select a.role into v_role
+        from public.artisan_accounts a
+        where a.id = p_user_id
+          and a.session_token = p_session_token
+          and a.is_active = true
+        limit 1;
+        v_authorized := v_role is not null;
+    end if;
+
+    if not v_authorized then
+        raise exception 'Unauthorized session.';
+    end if;
+    if upper(coalesce(v_role, '')) not in ('ARTISAN', 'SITE_ENGINEER', 'ADMIN') then
+        raise exception 'Only Artisans and Site Engineers can publish peer-to-peer tool listings.';
+    end if;
+
+    v_uid := trim(coalesce(p_listing_uid, ''));
+    if v_uid = '' then
+        v_uid := gen_random_uuid()::text;
+    end if;
+    v_name := trim(coalesce(p_tool_name, ''));
+    if v_name = '' then
+        raise exception 'Tool name is required.';
+    end if;
+
+    v_type := upper(trim(coalesce(p_listing_type, 'LEASE')));
+    if v_type not in ('LEASE', 'SALE', 'LEASE_OR_SALE') then
+        v_type := 'LEASE';
+    end if;
+
+    v_cond := upper(trim(coalesce(p_tool_condition, 'GOOD')));
+    if v_cond not in ('NEW', 'LIKE_NEW', 'GOOD', 'FAIR') then
+        v_cond := 'GOOD';
+    end if;
+
+    v_period := upper(trim(coalesce(p_lease_period, 'DAY')));
+    if v_period not in ('HOUR', 'DAY', 'WEEK', 'MONTH') then
+        v_period := 'DAY';
+    end if;
+
+    insert into public.tool_listings as t (
+        listing_uid, owner_user_id, tool_name, category, listing_type, tool_condition,
+        lease_rate_ngn, lease_period, sale_price_ngn, deposit_ngn, quantity_available,
+        is_available, is_negotiable, description, location_state, location_lga,
+        location_area, contact_phone, created_at, updated_at
+    )
+    values (
+        v_uid, p_user_id, v_name,
+        coalesce(nullif(trim(p_category), ''), 'Tools & Hardware'),
+        v_type, v_cond,
+        greatest(0, coalesce(p_lease_rate_ngn, 0)),
+        v_period,
+        greatest(0, coalesce(p_sale_price_ngn, 0)),
+        greatest(0, coalesce(p_deposit_ngn, 0)),
+        greatest(0, coalesce(p_quantity_available, 1)),
+        coalesce(p_is_available, true),
+        coalesce(p_is_negotiable, false),
+        trim(coalesce(p_description, '')),
+        trim(coalesce(p_location_state, '')),
+        trim(coalesce(p_location_lga, '')),
+        trim(coalesce(p_location_area, '')),
+        trim(coalesce(p_contact_phone, '')),
+        now(), now()
+    )
+    on conflict (listing_uid) do update
+    set tool_name = excluded.tool_name,
+        category = excluded.category,
+        listing_type = excluded.listing_type,
+        tool_condition = excluded.tool_condition,
+        lease_rate_ngn = excluded.lease_rate_ngn,
+        lease_period = excluded.lease_period,
+        sale_price_ngn = excluded.sale_price_ngn,
+        deposit_ngn = excluded.deposit_ngn,
+        quantity_available = excluded.quantity_available,
+        is_available = excluded.is_available,
+        is_negotiable = excluded.is_negotiable,
+        description = excluded.description,
+        location_state = excluded.location_state,
+        location_lga = excluded.location_lga,
+        location_area = excluded.location_area,
+        contact_phone = excluded.contact_phone,
+        updated_at = now()
+    where t.owner_user_id = p_user_id;
+
+    return query
+    select t.listing_uid, t.owner_user_id, t.tool_name, t.category,
+           t.listing_type, t.tool_condition, t.lease_rate_ngn, t.lease_period,
+           t.sale_price_ngn, t.deposit_ngn, t.quantity_available, t.is_available,
+           t.is_negotiable, t.description, t.location_state, t.location_lga,
+           t.location_area, t.contact_phone, t.created_at, t.updated_at
+    from public.tool_listings t
+    where t.listing_uid = v_uid
+      and t.owner_user_id = p_user_id;
+end;
+$$;
+
+-- 21c. Delete my own tool listing
+drop function if exists public.delete_tool_listing(uuid, text, text);
+create or replace function public.delete_tool_listing(
+    p_user_id uuid,
+    p_session_token text,
+    p_listing_uid text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+    v_has_devices boolean := false;
+    v_authorized boolean := false;
+begin
+    select exists(select 1 from public.subscriber_devices sd where sd.user_id = p_user_id)
+    into v_has_devices;
+
+    if v_has_devices then
+        select exists(
+            select 1
+            from public.artisan_accounts a
+            join public.subscriber_devices sd on sd.user_id = a.id
+            where a.id = p_user_id
+              and a.is_active = true
+              and sd.session_token = p_session_token
+              and sd.is_revoked = false
+        ) into v_authorized;
+    else
+        select exists(
+            select 1 from public.artisan_accounts a
+            where a.id = p_user_id
+              and a.session_token = p_session_token
+              and a.is_active = true
+        ) into v_authorized;
+    end if;
+
+    if not v_authorized then
+        raise exception 'Unauthorized session.';
+    end if;
+
+    delete from public.tool_listings
+    where listing_uid = trim(coalesce(p_listing_uid, ''))
+      and owner_user_id = p_user_id;
+
+    return true;
+end;
+$$;
+
+-- 21d. Public Browse Peer-to-Peer Tool Listings (no sensitive fields exposed)
+drop function if exists public.public_browse_tool_listings(text, text, text, text, boolean, text);
+create or replace function public.public_browse_tool_listings(
+    p_listing_type text default null,
+    p_category text default null,
+    p_state text default null,
+    p_lga text default null,
+    p_available_only boolean default true,
+    p_search text default null
+)
+returns table (
+    listing_uid text,
+    owner_user_id uuid,
+    owner_business_name text,
+    owner_full_name text,
+    owner_role text,
+    owner_phone text,
+    owner_email text,
+    owner_market_or_plaza text,
+    owner_latitude double precision,
+    owner_longitude double precision,
+    tool_name text,
+    category text,
+    listing_type text,
+    tool_condition text,
+    lease_rate_ngn double precision,
+    lease_period text,
+    sale_price_ngn double precision,
+    deposit_ngn double precision,
+    quantity_available integer,
+    is_available boolean,
+    is_negotiable boolean,
+    description text,
+    location_state text,
+    location_lga text,
+    location_area text,
+    contact_phone text,
+    updated_at timestamptz
+)
+language sql
+security definer
+set search_path = public, extensions
+as $$
+    select t.listing_uid,
+           t.owner_user_id,
+           a.business_name as owner_business_name,
+           a.full_name as owner_full_name,
+           a.role as owner_role,
+           coalesce(nullif(trim(t.contact_phone), ''), a.business_phone) as owner_phone,
+           a.contact_email as owner_email,
+           a.market_or_plaza as owner_market_or_plaza,
+           a.latitude as owner_latitude,
+           a.longitude as owner_longitude,
+           t.tool_name,
+           t.category,
+           t.listing_type,
+           t.tool_condition,
+           t.lease_rate_ngn,
+           t.lease_period,
+           t.sale_price_ngn,
+           t.deposit_ngn,
+           t.quantity_available,
+           t.is_available,
+           t.is_negotiable,
+           t.description,
+           coalesce(nullif(trim(t.location_state), ''), a.state) as location_state,
+           coalesce(nullif(trim(t.location_lga), ''), a.lga) as location_lga,
+           coalesce(nullif(trim(t.location_area), ''), a.market_or_plaza) as location_area,
+           coalesce(nullif(trim(t.contact_phone), ''), a.business_phone) as contact_phone,
+           t.updated_at
+    from public.tool_listings t
+    join public.artisan_accounts a on a.id = t.owner_user_id
+    where a.is_active = true
+      and a.subscription_end > now()
+      and (not coalesce(p_available_only, true) or (t.is_available = true and t.quantity_available > 0))
+      and (
+          p_listing_type is null or trim(p_listing_type) = '' or upper(trim(p_listing_type)) = 'ALL'
+          or t.listing_type = upper(trim(p_listing_type))
+          or t.listing_type = 'LEASE_OR_SALE'
+      )
+      and (p_category is null or trim(p_category) = '' or lower(t.category) = lower(trim(p_category)))
+      and (
+          p_state is null or trim(p_state) = ''
+          or lower(coalesce(nullif(trim(t.location_state), ''), a.state)) = lower(trim(p_state))
+      )
+      and (
+          p_lga is null or trim(p_lga) = ''
+          or lower(coalesce(nullif(trim(t.location_lga), ''), a.lga)) = lower(trim(p_lga))
+      )
+      and (
+          p_search is null or trim(p_search) = ''
+          or t.tool_name ilike '%' || trim(p_search) || '%'
+          or t.category ilike '%' || trim(p_search) || '%'
+          or t.description ilike '%' || trim(p_search) || '%'
+          or t.location_area ilike '%' || trim(p_search) || '%'
+          or a.business_name ilike '%' || trim(p_search) || '%'
+          or a.full_name ilike '%' || trim(p_search) || '%'
+      )
+    order by (t.is_available and t.quantity_available > 0) desc, t.updated_at desc, t.tool_name asc;
+$$;
+
+grant execute on function public.list_my_tool_listings(uuid, text) to anon, authenticated;
+grant execute on function public.upsert_tool_listing(uuid, text, text, text, text, text, text, double precision, text, double precision, double precision, integer, boolean, boolean, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.delete_tool_listing(uuid, text, text) to anon, authenticated;
+grant execute on function public.public_browse_tool_listings(text, text, text, text, boolean, text) to anon, authenticated;
+
 -- Ensure PostgREST immediately refreshes its API schema cache
 notify pgrst, 'reload schema';

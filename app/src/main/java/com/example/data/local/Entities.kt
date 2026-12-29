@@ -254,6 +254,40 @@ data class DirectoryRatingEntity(
     val isSynced: Boolean = true
 )
 
+@Entity(
+    tableName = "tool_listings",
+    indices = [
+        Index(value = ["ownerUserId"]),
+        Index(value = ["listingUid"], unique = true),
+        Index(value = ["listingType", "isAvailable"]),
+        Index(value = ["locationState", "locationLga"])
+    ]
+)
+data class ToolListingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val listingUid: String = UUID.randomUUID().toString(),
+    val ownerUserId: String,
+    val toolName: String,
+    val category: String = "Tools & Hardware",
+    val listingType: String = "LEASE", // LEASE, SALE, LEASE_OR_SALE
+    val toolCondition: String = "GOOD", // NEW, LIKE_NEW, GOOD, FAIR
+    val leaseRateNgn: Double = 0.0,
+    val leasePeriod: String = "DAY", // HOUR, DAY, WEEK, MONTH
+    val salePriceNgn: Double = 0.0,
+    val depositNgn: Double = 0.0,
+    val quantityAvailable: Int = 1,
+    val isAvailable: Boolean = true,
+    val isNegotiable: Boolean = false,
+    val description: String = "",
+    val locationState: String = "",
+    val locationLga: String = "",
+    val locationArea: String = "",
+    val contactPhone: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isSynced: Boolean = false
+)
+
 @Entity(tableName = "local_accounts", indices = [Index(value = ["email"], unique = true)])
 data class LocalAccountEntity(
     @PrimaryKey val id: String,
