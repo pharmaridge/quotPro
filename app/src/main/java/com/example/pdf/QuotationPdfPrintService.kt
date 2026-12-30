@@ -46,7 +46,7 @@ object QuotationPdfPrintService {
         context: Context,
         quotationId: Long,
         activeSession: UserSession?,
-        fallbackTitle: String = "BuildAhia Estimate",
+        fallbackTitle: String = "SiteSabi Estimate",
         pdfStyle: PdfStylePreset = PdfStylePreset.CLASSIC_SLATE
     ): Boolean {
         val activity = context.findActivity() ?: return false

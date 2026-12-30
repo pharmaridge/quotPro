@@ -216,7 +216,9 @@ class MainActivity : ComponentActivity() {
                                 directoryViewModel.submitRating(null, name, stars, comment)
                             },
                             onClearMessages = directoryViewModel::clearMessages,
-                            activeAdverts = activeAdverts
+                            activeAdverts = activeAdverts,
+                            onSetUserCoordinates = { lat, lng -> directoryViewModel.setUserCoordinates(lat, lng) },
+                            onToggleNearestProviders = directoryViewModel::toggleSortProvidersByNearest
                         )
                     }
 
@@ -597,7 +599,9 @@ private fun AuthenticatedAppShell(
                                 directoryViewModel.submitRating(session, name, stars, comment)
                             },
                             onClearMessages = directoryViewModel::clearMessages,
-                            activeAdverts = activeAdverts
+                            activeAdverts = activeAdverts,
+                            onSetUserCoordinates = { lat, lng -> directoryViewModel.setUserCoordinates(lat, lng) },
+                            onToggleNearestProviders = directoryViewModel::toggleSortProvidersByNearest
                         )
                     }
 
@@ -838,6 +842,7 @@ private fun AuthenticatedAppShell(
                                 )
                             },
                             onUpdateLogo = authViewModel::updateMyLogo,
+                            onUpdateWhatsappNumber = authViewModel::updateMyWhatsappNumber,
                             onChangePassword = authViewModel::changeMyPassword,
                             onLogout = authViewModel::logout
                         )

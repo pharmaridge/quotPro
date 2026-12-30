@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,17 +43,43 @@ import coil.compose.AsyncImage
 import com.example.data.local.AdvertSubscriptionEntity
 import com.example.data.remote.CloudinaryUploader
 import com.example.data.repository.isAdvertActiveNow
+import com.example.domain.model.SiteSabiPlanEntitlements
 
 @Composable
 fun AdvertBannerStrip(
     adverts: List<AdvertSubscriptionEntity>,
     placement: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isRegistered: Boolean = false,
+    viewerRole: String? = null,
+    activeVertical: String? = null,
+    viewerState: String? = null,
+    viewerLga: String? = null,
+    viewerPlace: String? = null
 ) {
-    val matching = remember(adverts, placement) {
+    val matching = remember(adverts, placement, isRegistered, viewerRole, activeVertical, viewerState, viewerLga, viewerPlace) {
         val now = System.currentTimeMillis()
-        adverts.filter { isAdvertActiveNow(it, placement, now) }
-            .sortedWith(compareByDescending<AdvertSubscriptionEntity> { it.priority }.thenByDescending { it.updatedAt })
+        adverts.filter {
+            isAdvertActiveNow(it, placement, now) &&
+                SiteSabiPlanEntitlements.adMatchesViewer(
+                    advert = it,
+                    isRegistered = isRegistered,
+                    viewerRole = viewerRole,
+                    activeVertical = activeVertical,
+                    viewerState = viewerState,
+                    viewerLga = viewerLga,
+                    viewerPlace = viewerPlace
+                )
+        }
+            .sortedWith(
+                compareBy<AdvertSubscriptionEntity> {
+                    when (it.adTier.uppercase()) {
+                        "ALL_USERS" -> 0
+                        "TARGETED_LOCAL" -> 1
+                        else -> 2
+                    }
+                }.thenByDescending { it.priority }.thenByDescending { it.updatedAt }
+            )
             .take(3)
     }
     if (matching.isEmpty()) return
@@ -74,7 +101,7 @@ fun AdvertBannerCard(
 ) {
     val context = LocalContext.current
     val bannerUrl = remember(advert.bannerImageUrl) {
-        CloudinaryUploader.optimizedDeliveryUrl(advert.bannerImageUrl, 960)
+        CloudinaryUploader.optimizedDeliveryUrl(advert.bannerImageUrl, widthPx = 960)
     }
 
     Card(
@@ -179,21 +206,46 @@ fun AdvertBannerCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                val hasPhone = advert.contactPhone.isNotBlank()
+                val callNum = advert.contactPhone.trim()
+                val waRaw = SiteSabiPlanEntitlements.resolveWhatsappNumber(advert.contactWhatsapp, callNum)
+                val waDigits = waRaw.replace(Regex("[^0-9]"), "")
+                val hasPhone = callNum.isNotEmpty()
+                val hasWa = waDigits.isNotEmpty()
                 val hasTarget = advert.targetUrl.startsWith("https://", true) || advert.targetUrl.startsWith("http://", true)
-                if (hasPhone || hasTarget) {
+                if (hasWa || hasPhone || hasTarget) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (hasWa) {
+                            val normWa = if (waDigits.startsWith("0") && waDigits.length == 11) "234${waDigits.drop(1)}" else waDigits
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val msg = Uri.encode("Hello ${advert.advertiserBusinessName.ifBlank { advert.title }}, I saw your advert on SiteSabi.")
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$normWa?text=$msg"))
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("advert_whatsapp_${advert.id}")
+                            ) {
+                                Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("WhatsApp", maxLines = 1)
+                            }
+                        }
                         if (hasPhone) {
                             OutlinedButton(
                                 onClick = {
                                     runCatching {
                                         context.startActivity(
-                                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:${advert.contactPhone.trim()}"))
+                                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$callNum"))
                                         )
                                     }
                                 },
@@ -203,11 +255,11 @@ fun AdvertBannerCard(
                                     .testTag("advert_call_${advert.id}")
                             ) {
                                 Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Call")
+                                Spacer(Modifier.width(4.dp))
+                                Text("Call", maxLines = 1)
                             }
                         }
-                        if (hasTarget) {
+                        if (hasTarget && !(hasWa && hasPhone)) {
                             OutlinedButton(
                                 onClick = {
                                     runCatching {
@@ -222,9 +274,28 @@ fun AdvertBannerCard(
                                     .testTag("advert_open_${advert.id}")
                             ) {
                                 Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("View Offer")
+                                Spacer(Modifier.width(4.dp))
+                                Text("Offer", maxLines = 1)
                             }
+                        }
+                    }
+                    if (hasTarget && hasWa && hasPhone) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(advert.targetUrl.trim()))
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("advert_open_${advert.id}")
+                        ) {
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("View Offer")
                         }
                     }
                 }

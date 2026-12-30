@@ -93,7 +93,7 @@ class AdminDashboardLogicTest {
 
     @Test
     fun statusClassificationCoversOwnerActiveExpiringExpiredAndSuspended() {
-        val owner = sampleUser("admin", "Owner", "BuildAhia", role = "ADMIN", daysOffset = -10, isActive = true)
+        val owner = sampleUser("admin", "Owner", "SiteSabi", role = "ADMIN", daysOffset = -10, isActive = true)
         val active = sampleUser("u1", "Tunde", "Tunde Metals", daysOffset = 20, isActive = true)
         val expiring = sampleUser("u2", "Chidi", "Chidi Aluminum", daysOffset = 3, isActive = true)
         val expired = sampleUser("u3", "Bola", "Bola Blocks", daysOffset = -2, isActive = true)
@@ -113,7 +113,7 @@ class AdminDashboardLogicTest {
     @Test
     fun computeStatsExcludesAdminAndCountsRolesAndStatuses() {
         val accounts = listOf(
-            sampleUser("admin", "Owner", "BuildAhia", role = "ADMIN"),
+            sampleUser("admin", "Owner", "SiteSabi", role = "ADMIN"),
             sampleUser("u1", "Ayo", "Ayo Fab", role = "ARTISAN", daysOffset = 25, isActive = true),
             sampleUser("u2", "Ngozi", "Ngozi Civil", role = "SITE_ENGINEER", daysOffset = 4, isActive = true),
             sampleUser("u3", "Kemi", "Kemi Steel", role = "ARTISAN", daysOffset = -1, isActive = true),
@@ -132,7 +132,7 @@ class AdminDashboardLogicTest {
     @Test
     fun filterManagedAccountsMatchesQueryAndRoleStatusFilters() {
         val accounts = listOf(
-            sampleUser("admin", "Owner", "BuildAhia", role = "ADMIN"),
+            sampleUser("admin", "Owner", "SiteSabi", role = "ADMIN"),
             sampleUser("u1", "Ayo", "Ayo Aluminum Works", role = "ARTISAN", daysOffset = 25, isActive = true),
             sampleUser("u2", "Ngozi", "Ngozi Civil Eng", role = "SITE_ENGINEER", daysOffset = 4, isActive = true),
             sampleUser("u3", "Kemi", "Kemi Steel", role = "ARTISAN", daysOffset = -3, isActive = true),
@@ -510,7 +510,7 @@ class AdminDashboardLogicTest {
             ownerWhatsAppNumber = "+2348012345678",
             ownerBankName = "GTBank",
             ownerAccountNumber = "0123456789",
-            ownerAccountName = "BuildAhia Ltd",
+            ownerAccountName = "SiteSabi Ltd",
             ownerPaymentInstructions = "1. Transfer\n2. Send receipt",
             ratePerDayNgn = 200.0,
             ratePerVerticalNgn = 1500.0,

@@ -99,6 +99,15 @@ fun QuoteDetailScreen(
     var editingSavedItem by remember { mutableStateOf<QuotationItemEntity?>(null) }
     var pendingDeleteSavedItem by remember { mutableStateOf<QuotationItemEntity?>(null) }
     var editingStage by remember { mutableStateOf<ProjectStageEntity?>(null) }
+    var showPdfUpgradePrompt by remember { mutableStateOf(false) }
+    val canExportPdf = remember(session.role, session.planTier, session.subscriptionStartEpoch) {
+        com.example.domain.model.SiteSabiPlanEntitlements.canExportBrandedPdf(
+            role = session.role,
+            planTier = session.planTier,
+            subscriptionStartEpoch = session.subscriptionStartEpoch,
+            nowEpoch = System.currentTimeMillis()
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -169,8 +178,12 @@ fun QuoteDetailScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    onGeneratePdf()
-                                    showPdfPreview = true
+                                    if (canExportPdf) {
+                                        onGeneratePdf()
+                                        showPdfPreview = true
+                                    } else {
+                                        showPdfUpgradePrompt = true
+                                    }
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -179,10 +192,12 @@ fun QuoteDetailScreen(
                             ) {
                                 Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Preview", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (canExportPdf) "Preview" else "PDF (Pro)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             FilledTonalButton(
-                                onClick = onPrintPdf,
+                                onClick = {
+                                    if (canExportPdf) onPrintPdf() else showPdfUpgradePrompt = true
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -193,7 +208,9 @@ fun QuoteDetailScreen(
                                 Text("Print", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
-                                onClick = { showExportSheet = true },
+                                onClick = {
+                                    if (canExportPdf) showExportSheet = true else showPdfUpgradePrompt = true
+                                },
                                 modifier = Modifier
                                     .weight(1.15f)
                                     .height(48.dp)
@@ -306,7 +323,7 @@ fun QuoteDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Prepared by: $activeBrandName • $tradeTitle • ${parsedMode.shortLabel} (${parsedCat.shortLabel}) • Powered by BuildAhia",
+                                text = "Prepared by: $activeBrandName • $tradeTitle • ${parsedMode.shortLabel} (${parsedCat.shortLabel}) • Powered by SiteSabi",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.88f),
                                 maxLines = 2,
@@ -1257,6 +1274,14 @@ fun QuoteDetailScreen(
                 }
                 editingStage = null
             }
+        )
+    }
+
+    if (showPdfUpgradePrompt) {
+        com.example.ui.components.PlanUpgradePromptDialog(
+            title = "Upgrade to Pro for Branded PDFs",
+            message = "Your 60-day trial has ended. Free accounts include up to 2 active quotes per month. Upgrade to Pro for unlimited quotes, custom logo & branded PDF export, price-change alerts, priority search placement, and peer-to-peer tool leasing.",
+            onDismiss = { showPdfUpgradePrompt = false }
         )
     }
 }

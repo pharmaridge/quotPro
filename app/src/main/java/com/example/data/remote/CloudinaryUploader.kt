@@ -16,8 +16,8 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Free-tier unsigned Cloudinary uploader for BuildAhia images
- * (shop/business logos, product photos, tool photos, advert banners).
+ * Free-tier unsigned Cloudinary uploader for SiteSabi ADVERT BANNER images ONLY.
+ * Shop, seller, artisan, engineer, product, tool, and flash-deal images use Cloudflare R2 (`R2MediaUploader`).
  *
  * No API Secret is stored on the device: configure CLOUDINARY_CLOUD_NAME and
  * an unsigned CLOUDINARY_UPLOAD_PRESET in `.env` (or AI Studio Secrets panel).
@@ -49,10 +49,6 @@ object CloudinaryUploader {
         return clean.startsWith("https://", ignoreCase = true)
     }
 
-    /**
-     * Inserts Cloudinary auto-format/quality optimization transforms when serving
-     * a Cloudinary delivery URL to conserve free-tier bandwidth credits.
-     */
     fun optimizedDeliveryUrl(rawUrl: String?, widthPx: Int = 800): String {
         val clean = rawUrl?.trim().orEmpty()
         if (clean.isEmpty() || !clean.startsWith("https://", ignoreCase = true)) return ""
@@ -68,7 +64,7 @@ object CloudinaryUploader {
     suspend fun uploadImageUri(
         context: Context,
         uri: Uri,
-        folder: String = "buildahia"
+        folder: String = "sitesabi/adverts"
     ): Result<String> = withContext(Dispatchers.IO) {
         val cloud = cloudName()
         val preset = uploadPreset()
@@ -104,7 +100,7 @@ object CloudinaryUploader {
                 return@withContext Result.failure(IllegalStateException("Selected image is empty."))
             }
 
-            val safeFolder = folder.trim().replace(Regex("[^a-zA-Z0-9_/-]"), "").ifBlank { "buildahia" }
+            val safeFolder = folder.trim().replace(Regex("[^a-zA-Z0-9_/-]"), "").ifBlank { "sitesabi/adverts" }
             val fileBody = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
             val multipart = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)

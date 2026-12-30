@@ -1,0 +1,13 @@
+# AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+name = "sitesabi-turso-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "*"
+
+# Configure via `wrangler secret put` (NEVER commit values here):
+# - TURSO_DATABASE_URL  (https://your-db-org.turso.io)
+# - TURSO_AUTH_TOKEN    (Turso read/write token)
+# - SUPABASE_URL        (https://your-project.supabase.co)
+# - SUPABASE_ANON_KEY   (public anon key only)

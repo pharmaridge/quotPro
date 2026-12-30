@@ -206,7 +206,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                             isLoading = false,
                             needsFirstRunSetup = false,
                             isSupabaseSchemaMissing = false,
-                            successMessage = "BuildAhia App Owner account ready."
+                            successMessage = "SiteSabi App Owner account ready."
                         )
                     }
                 },
@@ -363,6 +363,25 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 onFailure = { err ->
                     _uiState.update {
                         it.copy(isLoading = false, errorMessage = err.message ?: "Failed to save logo.")
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateMyWhatsappNumber(whatsappNumber: String) {
+        val current = sessionState.value ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            authRepository.updateMyWhatsappNumber(current, whatsappNumber).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(isLoading = false, successMessage = "WhatsApp number saved.")
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = err.message ?: "Failed to save WhatsApp number.")
                     }
                 }
             )

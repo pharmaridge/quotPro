@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_launcher_badge_1797081889124"
+        android:drawable="@drawable/sitesabi_logo"
         android:gravity="center" />
 </layer-list>

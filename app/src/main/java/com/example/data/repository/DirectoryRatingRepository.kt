@@ -14,6 +14,7 @@ import com.example.data.remote.PublicDirectoryProviderDto
 import com.example.data.remote.PublicDirectoryProvidersRpcRequest
 import com.example.data.remote.SubmitDirectoryRatingRpcRequest
 import com.example.data.remote.SupabaseClient
+import com.example.data.remote.TursoDataClient
 import com.example.domain.model.DirectoryMarketProduct
 import com.example.domain.model.DirectoryProvider
 import com.example.domain.model.DirectoryRatingReview
@@ -160,7 +161,8 @@ class DirectoryRatingRepository(
                 avgRating = avg,
                 ratingCount = count,
                 planTier = account.planTier,
-                logoUrl = account.logoUrl
+                logoUrl = account.logoUrl,
+                whatsappNumber = account.whatsappNumber.ifBlank { account.businessPhone }
             )
         }.sortedWith(
             compareBy<DirectoryProvider> { if (it.isPremium) 0 else 1 }
@@ -182,6 +184,71 @@ class DirectoryRatingRepository(
         sellerUserId: String? = null,
         sortMode: MarketProductSortMode = MarketProductSortMode.BEST_VALUE
     ): Pair<List<DirectoryMarketProduct>, Boolean> {
+        if (TursoDataClient.isConfigured()) {
+            val tursoRes = TursoDataClient.getPublicProducts(
+                state = state,
+                lga = lga,
+                marketOrPlaza = marketOrPlaza,
+                category = category,
+                search = search,
+                availableOnly = availableOnly,
+                negotiableOnly = negotiableOnly,
+                sellerUserId = sellerUserId,
+                sortBy = sortMode.wireValue
+            )
+            val tursoArr = tursoRes?.getOrNull()
+            if (tursoArr != null) {
+                val mapped = buildList {
+                    for (i in 0 until tursoArr.length()) {
+                        val obj = tursoArr.optJSONObject(i) ?: continue
+                        val prodUid = obj.optString("product_uid").trim()
+                        val prodName = obj.optString("name").trim()
+                        if (prodUid.isEmpty() || prodName.isEmpty()) continue
+                        val phone = obj.optString("business_phone").trim()
+                        add(
+                            DirectoryMarketProduct(
+                                productUid = prodUid,
+                                sellerUserId = obj.optString("seller_user_id").trim(),
+                                sellerBusinessName = obj.optString("seller_business_name").trim(),
+                                attendantName = obj.optString("attendant_name").trim(),
+                                shopNumber = obj.optString("shop_number").trim(),
+                                businessPhone = phone,
+                                contactNumbers = obj.optString("contact_numbers").trim(),
+                                contactEmail = obj.optString("contact_email").trim(),
+                                businessAddress = obj.optString("business_address").trim(),
+                                state = obj.optString("state").trim(),
+                                lga = obj.optString("lga").trim(),
+                                marketOrPlaza = obj.optString("market_or_plaza").trim(),
+                                latitude = if (obj.isNull("latitude")) null else obj.optDouble("latitude"),
+                                longitude = if (obj.isNull("longitude")) null else obj.optDouble("longitude"),
+                                name = prodName,
+                                category = obj.optString("category", "General Building Materials").trim(),
+                                brandOrSpec = obj.optString("brand_or_spec").trim(),
+                                skuCode = obj.optString("sku_code").trim(),
+                                description = obj.optString("description").trim(),
+                                unitLabel = obj.optString("unit_label", "piece").trim().ifBlank { "piece" },
+                                priceNgn = obj.optDouble("price_ngn", 0.0),
+                                stockQuantity = obj.optInt("stock_quantity", 0),
+                                isAvailable = obj.optBoolean("is_available", true),
+                                isNegotiable = obj.optBoolean("is_negotiable", false),
+                                minOrderQuantity = obj.optInt("min_order_quantity", 1).coerceAtLeast(1),
+                                productAvgRating = obj.optDouble("product_avg_rating", 0.0),
+                                productRatingCount = obj.optInt("product_rating_count", 0),
+                                sellerAvgRating = obj.optDouble("seller_avg_rating", 0.0),
+                                sellerRatingCount = obj.optInt("seller_rating_count", 0),
+                                updatedAtEpoch = parseIsoEpoch(obj.optString("updated_at").takeIf { it.isNotBlank() }),
+                                planTier = SubscriptionPlanTier.fromWire(obj.optString("plan_tier")).wireValue,
+                                sellerLogoUrl = obj.optString("seller_logo_url").trim(),
+                                imageUrl = obj.optString("image_url").trim(),
+                                whatsappNumber = obj.optString("whatsapp_number").trim().ifBlank { phone }
+                            )
+                        )
+                    }
+                }
+                return sortMarketProductsForPicker(mapped, sortMode) to true
+            }
+        }
+
         val api = SupabaseClient.api
         if (api != null) {
             try {
@@ -289,7 +356,8 @@ class DirectoryRatingRepository(
                 updatedAtEpoch = sp.updatedAt,
                 planTier = seller?.planTier ?: "FREE",
                 sellerLogoUrl = seller?.logoUrl.orEmpty(),
-                imageUrl = sp.imageUrl
+                imageUrl = sp.imageUrl,
+                whatsappNumber = seller?.whatsappNumber?.ifBlank { seller.businessPhone }.orEmpty()
             )
         }
         return sortMarketProductsForPicker(mapped, sortMode) to false
@@ -299,6 +367,54 @@ class DirectoryRatingRepository(
         targetType: RatingTargetType,
         targetId: String
     ): List<DirectoryRatingReview> {
+        if (TursoDataClient.isConfigured()) {
+            val tursoArr = TursoDataClient.getRatings(targetType.wireValue, targetId, limit = 40)?.getOrNull()
+            if (tursoArr != null) {
+                ratingDao.clearSyncedRatingsForTarget(targetType.wireValue, targetId)
+                val entities = buildList {
+                    for (i in 0 until tursoArr.length()) {
+                        val o = tursoArr.optJSONObject(i) ?: continue
+                        val id = o.optString("id").trim()
+                        if (id.isEmpty()) continue
+                        add(
+                            DirectoryRatingEntity(
+                                id = id,
+                                targetType = o.optString("target_type", targetType.wireValue),
+                                targetId = o.optString("target_id", targetId),
+                                raterDeviceHint = o.optString("rater_device_hint").trim(),
+                                raterName = o.optString("rater_name").trim(),
+                                raterRole = o.optString("rater_role").trim().ifBlank { "GUEST" },
+                                rating = o.optInt("rating", 0),
+                                comment = o.optString("comment").trim(),
+                                avgRating = o.optDouble("avg_rating", 0.0),
+                                ratingCount = o.optInt("rating_count", 0),
+                                updatedAt = parseIsoEpoch(o.optString("updated_at").takeIf { it.isNotBlank() }),
+                                isSynced = true
+                            )
+                        )
+                    }
+                }
+                if (entities.isNotEmpty()) {
+                    ratingDao.upsertRatings(entities)
+                }
+                return entities.map { entity ->
+                    DirectoryRatingReview(
+                        id = entity.id,
+                        targetType = RatingTargetType.fromRaw(entity.targetType),
+                        targetId = entity.targetId,
+                        raterName = entity.raterName,
+                        raterRole = entity.raterRole,
+                        raterDeviceHint = entity.raterDeviceHint,
+                        rating = entity.rating,
+                        comment = entity.comment,
+                        avgRating = entity.avgRating,
+                        ratingCount = entity.ratingCount,
+                        updatedAtEpoch = entity.updatedAt
+                    )
+                }
+            }
+        }
+
         val api = SupabaseClient.api
         if (api != null) {
             try {
@@ -395,6 +511,49 @@ class DirectoryRatingRepository(
         targetId: String
     ): MyExistingRating? {
         val deviceId = sessionPrefs.getOrCreateDeviceId()
+        if (TursoDataClient.isConfigured()) {
+            val tursoArr = TursoDataClient.getMyRating(targetType.wireValue, targetId, deviceId, session)?.getOrNull()
+            if (tursoArr != null) {
+                val o = tursoArr.optJSONObject(0)
+                if (o != null && o.optString("rating_id").isNotBlank()) {
+                    val rid = o.optString("rating_id")
+                    val rType = o.optString("target_type", targetType.wireValue)
+                    val rTargetId = o.optString("target_id", targetId)
+                    val rDeviceId = o.optString("rater_device_id", deviceId)
+                    val rUserId = o.optString("rater_user_id").takeIf { it.isNotBlank() && it != "null" }
+                    val updatedAt = parseIsoEpoch(o.optString("updated_at").takeIf { it.isNotBlank() })
+                    ratingDao.deleteDuplicateRatingsForRater(rType, rTargetId, deviceId, session?.userId, rid)
+                    ratingDao.upsertRating(
+                        DirectoryRatingEntity(
+                            id = rid,
+                            targetType = rType,
+                            targetId = rTargetId,
+                            raterDeviceId = rDeviceId,
+                            raterUserId = rUserId,
+                            raterDeviceHint = rDeviceId.take(6),
+                            raterName = o.optString("rater_name").trim(),
+                            raterRole = o.optString("rater_role").trim().ifBlank { "GUEST" },
+                            rating = o.optInt("rating", 0),
+                            comment = o.optString("comment").trim(),
+                            updatedAt = updatedAt,
+                            isSynced = true
+                        )
+                    )
+                    return MyExistingRating(
+                        ratingId = rid,
+                        targetType = RatingTargetType.fromRaw(rType),
+                        targetId = rTargetId,
+                        raterName = o.optString("rater_name").trim(),
+                        raterRole = o.optString("rater_role").trim().ifBlank { "GUEST" },
+                        rating = o.optInt("rating", 0),
+                        comment = o.optString("comment").trim(),
+                        updatedAtEpoch = updatedAt,
+                        isAccountLocked = o.optBoolean("is_account_locked", false)
+                    )
+                }
+                return null
+            }
+        }
         val api = SupabaseClient.api
         if (api != null) {
             try {
@@ -486,6 +645,82 @@ class DirectoryRatingRepository(
         }
 
         sessionPrefs.saveRaterDisplayName(cleanName)
+
+        if (TursoDataClient.isConfigured()) {
+            val tursoRes = TursoDataClient.submitRating(
+                targetType = targetType.wireValue,
+                targetId = targetId,
+                deviceId = deviceId,
+                raterName = cleanName,
+                rating = ratingStars,
+                comment = cleanComment,
+                targetLabel = targetLabel.trim(),
+                session = session
+            )
+            if (tursoRes != null) {
+                val err = tursoRes.exceptionOrNull()
+                if (err is TursoDataClient.TursoHttpException && err.statusCode in 400..499) {
+                    return Result.failure(IllegalStateException(err.message ?: "Rating rejected."))
+                }
+                val saved = tursoRes.getOrNull()
+                if (saved != null && saved.optString("rating_id").isNotBlank()) {
+                    val rid = saved.optString("rating_id")
+                    val rType = saved.optString("target_type", targetType.wireValue)
+                    val rTargetId = saved.optString("target_id", targetId)
+                    val rDeviceId = saved.optString("rater_device_id", deviceId)
+                    val rName = saved.optString("rater_name", cleanName)
+                    val rRole = saved.optString("rater_role").ifBlank { session?.role ?: "GUEST" }
+                    val rStars = saved.optInt("rating", ratingStars)
+                    val rComment = saved.optString("comment", cleanComment)
+                    val avg = saved.optDouble("avg_rating", rStars.toDouble())
+                    val count = saved.optInt("rating_count", 1)
+                    val updatedAt = parseIsoEpoch(saved.optString("updated_at").takeIf { it.isNotBlank() })
+                    val isUpdated = saved.optBoolean("is_updated", false)
+                    ratingDao.deleteDuplicateRatingsForRater(rType, rTargetId, deviceId, session?.userId, rid)
+                    ratingDao.upsertRating(
+                        DirectoryRatingEntity(
+                            id = rid,
+                            targetType = rType,
+                            targetId = rTargetId,
+                            targetLabel = targetLabel.trim(),
+                            raterDeviceId = rDeviceId,
+                            raterUserId = session?.userId,
+                            raterDeviceHint = rDeviceId.take(6),
+                            raterName = rName,
+                            raterRole = rRole,
+                            rating = rStars,
+                            comment = rComment,
+                            avgRating = avg,
+                            ratingCount = count,
+                            updatedAt = updatedAt,
+                            isSynced = true
+                        )
+                    )
+                    val msg = if (isUpdated) {
+                        "Updated your single rating for $targetLabel (${rStars}★)."
+                    } else {
+                        "Rating saved for $targetLabel (${rStars}★)."
+                    }
+                    return Result.success(
+                        RatingSubmissionResult(
+                            ratingId = rid,
+                            targetType = RatingTargetType.fromRaw(rType),
+                            targetId = rTargetId,
+                            raterName = rName,
+                            raterRole = rRole,
+                            rating = rStars,
+                            comment = rComment,
+                            avgRating = avg,
+                            ratingCount = count,
+                            updatedAtEpoch = updatedAt,
+                            syncedToCloud = true,
+                            isUpdated = isUpdated,
+                            message = msg
+                        )
+                    )
+                }
+            }
+        }
 
         val api = SupabaseClient.api
         if (api != null) {
@@ -656,7 +891,8 @@ class DirectoryRatingRepository(
         avgRating = avgRating,
         ratingCount = ratingCount,
         planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
-        logoUrl = logoUrl.orEmpty()
+        logoUrl = logoUrl.orEmpty(),
+        whatsappNumber = whatsappNumber.orEmpty().ifBlank { businessPhone.orEmpty() }
     )
 
     private fun PublicDirectoryProductDto.toDomain(): DirectoryMarketProduct = DirectoryMarketProduct(
@@ -692,7 +928,8 @@ class DirectoryRatingRepository(
         updatedAtEpoch = parseIsoEpoch(updatedAtIso),
         planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
         sellerLogoUrl = sellerLogoUrl.orEmpty(),
-        imageUrl = imageUrl.orEmpty()
+        imageUrl = imageUrl.orEmpty(),
+        whatsappNumber = whatsappNumber.orEmpty().ifBlank { businessPhone.orEmpty() }
     )
 
     private fun extractSupabaseMessage(rawJson: String): String? {

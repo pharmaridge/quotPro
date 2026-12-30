@@ -54,8 +54,8 @@ enum class SubscriptionPlanTier(
 enum class AdvertPlacement(val wireValue: String, val label: String) {
     ALL("ALL", "All Screens"),
     HOME_HERO("HOME_HERO", "Home Screen"),
-    SERVICE_PLACE("SERVICE_PLACE", "Service Place"),
-    MATERIALS_PLACE("MATERIALS_PLACE", "Materials Place"),
+    SERVICE_PLACE("SERVICE_PLACE", "Service Space"),
+    MATERIALS_PLACE("MATERIALS_PLACE", "Materials Market"),
     TOOL_MARKET("TOOL_MARKET", "Tool Market");
 
     companion object {
@@ -73,7 +73,14 @@ data class AdvertDraft(
     val bannerImageUrl: String = "",
     val targetUrl: String = "",
     val contactPhone: String = "",
+    val contactWhatsapp: String = "",
     val placement: String = AdvertPlacement.ALL.wireValue,
+    val adTier: String = "ALL_USERS",
+    val targetAudience: String = "ALL",
+    val targetVertical: String = "",
+    val targetState: String = "",
+    val targetLga: String = "",
+    val targetPlace: String = "",
     val priceNgn: Double = 0.0,
     val startEpoch: Long = System.currentTimeMillis(),
     val endEpoch: Long = System.currentTimeMillis() + 30L * 86_400_000L,
@@ -115,8 +122,13 @@ fun <T> sortPremiumFirst(
     secondaryComparator: Comparator<T>
 ): List<T> {
     return items.sortedWith(
-        compareBy<T> { if (SubscriptionPlanTier.fromWire(tierSelector(it)) == SubscriptionPlanTier.PREMIUM) 0 else 1 }
-            .then(secondaryComparator)
+        compareBy<T> {
+            when (SubscriptionPlanTier.fromWire(tierSelector(it))) {
+                SubscriptionPlanTier.PREMIUM -> 0
+                SubscriptionPlanTier.PAID -> 1
+                SubscriptionPlanTier.FREE -> 2
+            }
+        }.then(secondaryComparator)
     )
 }
 
@@ -212,7 +224,14 @@ class AdvertRepository(private val dao: AdvertDao) {
                     bannerImageUrl = draft.bannerImageUrl.trim(),
                     targetUrl = draft.targetUrl.trim(),
                     contactPhone = draft.contactPhone.trim(),
+                    contactWhatsapp = draft.contactWhatsapp.trim().ifEmpty { draft.contactPhone.trim() },
                     placement = AdvertPlacement.fromWire(draft.placement).wireValue,
+                    adTier = draft.adTier.trim().uppercase(Locale.US).ifEmpty { "ALL_USERS" },
+                    targetAudience = draft.targetAudience.trim().uppercase(Locale.US).ifEmpty { "ALL" },
+                    targetVertical = draft.targetVertical.trim(),
+                    targetState = draft.targetState.trim(),
+                    targetLga = draft.targetLga.trim(),
+                    targetPlace = draft.targetPlace.trim(),
                     priceNgn = draft.priceNgn.coerceAtLeast(0.0),
                     startIso = formatIsoUtc(draft.startEpoch),
                     endIso = formatIsoUtc(draft.endEpoch),
@@ -273,7 +292,14 @@ class AdvertRepository(private val dao: AdvertDao) {
             bannerImageUrl = bannerImageUrl.orEmpty(),
             targetUrl = targetUrl.orEmpty(),
             contactPhone = contactPhone.orEmpty(),
+            contactWhatsapp = contactWhatsapp.orEmpty().ifBlank { contactPhone.orEmpty() },
             placement = AdvertPlacement.fromWire(placement).wireValue,
+            adTier = adTier.orEmpty().ifBlank { "ALL_USERS" }.uppercase(Locale.US),
+            targetAudience = targetAudience.orEmpty().ifBlank { "ALL" }.uppercase(Locale.US),
+            targetVertical = targetVertical.orEmpty(),
+            targetState = targetState.orEmpty(),
+            targetLga = targetLga.orEmpty(),
+            targetPlace = targetPlace.orEmpty(),
             priceNgn = priceNgn.coerceAtLeast(0.0),
             startEpoch = parseIsoUtc(startIso) ?: now,
             endEpoch = parseIsoUtc(endIso) ?: (now + 30L * 86_400_000L),

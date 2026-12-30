@@ -10,10 +10,14 @@ import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
 import com.example.domain.model.RatingTargetType
 import com.example.domain.model.TradeType
+import com.example.domain.model.DirectoryProvider
 import com.example.domain.model.checkSingleRatingOwnershipConflict
+import com.example.domain.model.formatDistanceKm
 import com.example.domain.model.formatLineItemSellerBadge
+import com.example.domain.model.haversineDistanceKm
 import com.example.domain.model.ratingTargetKey
 import com.example.domain.model.sortMarketProductsForPicker
+import com.example.domain.model.sortProvidersByTierAndDistance
 import com.example.domain.model.validateRatingSubmission
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -152,5 +156,38 @@ class DirectoryRatingLogicTest {
         assertEquals("PROVIDER:abc-1", ratingTargetKey(RatingTargetType.PROVIDER, "abc-1"))
         assertEquals("SELLER:sel-9", ratingTargetKey(RatingTargetType.SELLER, "sel-9"))
         assertEquals("PRODUCT:prod-4", ratingTargetKey(RatingTargetType.PRODUCT, "prod-4"))
+    }
+
+    @Test
+    fun nearestSortingAndHaversineDistanceKeepPremiumFirst() {
+        val originLat = 6.5244
+        val originLng = 3.3792
+
+        val kmSame = haversineDistanceKm(originLat, originLng, originLat, originLng)!!
+        assertEquals(0.0, kmSame, 0.001)
+        assertEquals("1 m", formatDistanceKm(0.0))
+        assertEquals("2.5 km", formatDistanceKm(2.5))
+        assertEquals("12 km", formatDistanceKm(12.4))
+        assertNull(haversineDistanceKm(null, originLng, 6.5, 3.3))
+
+        val providers = listOf(
+            DirectoryProvider(id = "far-free", role = "ARTISAN", fullName = "Far", businessName = "Far Pro", latitude = 9.0765, longitude = 7.3986, planTier = "FREE"),
+            DirectoryProvider(id = "near-free", role = "ARTISAN", fullName = "Near", businessName = "Near Pro", latitude = 6.5350, longitude = 3.3850, planTier = "FREE"),
+            DirectoryProvider(id = "far-prem", role = "SITE_ENGINEER", fullName = "Prem", businessName = "Prem Eng", latitude = 9.0765, longitude = 7.3986, planTier = "PREMIUM"),
+            DirectoryProvider(id = "nopin-free", role = "ARTISAN", fullName = "NoPin", businessName = "NoPin Pro", latitude = null, longitude = null, planTier = "FREE")
+        )
+        val sortedProviders = sortProvidersByTierAndDistance(providers, originLat, originLng, nearestFirst = true)
+        assertEquals(
+            listOf("far-prem", "near-free", "far-free", "nopin-free"),
+            sortedProviders.map { it.id }
+        )
+
+        val products = listOf(
+            product("p-far", "Rod Far", price = 5000.0).copy(latitude = 9.0765, longitude = 7.3986, planTier = "FREE"),
+            product("p-near", "Rod Near", price = 6000.0).copy(latitude = 6.5300, longitude = 3.3820, planTier = "FREE"),
+            product("p-prem", "Rod Prem", price = 9000.0).copy(latitude = 9.0765, longitude = 7.3986, planTier = "PREMIUM")
+        )
+        val sortedProducts = sortMarketProductsForPicker(products, MarketProductSortMode.NEAREST, originLat, originLng)
+        assertEquals(listOf("p-prem", "p-near", "p-far"), sortedProducts.map { it.productUid })
     }
 }

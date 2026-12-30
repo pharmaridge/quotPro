@@ -48,6 +48,9 @@ data class DirectoryUiState(
     val availableOnly: Boolean = false,
     val negotiableOnly: Boolean = false,
     val sortMode: MarketProductSortMode = MarketProductSortMode.BEST_VALUE,
+    val userLatitude: Double? = null,
+    val userLongitude: Double? = null,
+    val sortProvidersByNearest: Boolean = false,
     val deviceId: String = "",
     val savedRaterName: String = "",
     val myRatingsByKey: Map<String, MyExistingRating> = emptyMap(),
@@ -108,10 +111,16 @@ class DirectoryViewModel(
                 category = category.takeIf { it.isNotBlank() },
                 search = search.takeIf { it.isNotBlank() }
             )
-            _uiState.update {
-                it.copy(
-                    isLoadingProviders = false,
+            _uiState.update { st ->
+                val sorted = com.example.domain.model.sortProvidersByTierAndDistance(
                     providers = items,
+                    userLat = st.userLatitude,
+                    userLng = st.userLongitude,
+                    nearestFirst = st.sortProvidersByNearest
+                )
+                st.copy(
+                    isLoadingProviders = false,
+                    providers = sorted,
                     isProvidersLive = isLive
                 )
             }
@@ -153,10 +162,16 @@ class DirectoryViewModel(
                 search = search.takeIf { it.isNotBlank() },
                 sortMode = sortMode
             )
-            _uiState.update {
-                it.copy(
-                    isLoadingProducts = false,
+            _uiState.update { st ->
+                val resorted = sortMarketProductsForPicker(
                     products = items,
+                    sortMode = st.sortMode,
+                    userLat = st.userLatitude,
+                    userLng = st.userLongitude
+                )
+                st.copy(
+                    isLoadingProducts = false,
+                    products = resorted,
                     isProductsLive = isLive
                 )
             }
@@ -164,8 +179,52 @@ class DirectoryViewModel(
     }
 
     fun setSortMode(mode: MarketProductSortMode) {
-        val resorted = sortMarketProductsForPicker(_uiState.value.products, mode)
-        _uiState.update { it.copy(sortMode = mode, products = resorted) }
+        _uiState.update { st ->
+            val resorted = sortMarketProductsForPicker(
+                products = st.products,
+                sortMode = mode,
+                userLat = st.userLatitude,
+                userLng = st.userLongitude
+            )
+            st.copy(sortMode = mode, products = resorted)
+        }
+    }
+
+    fun setUserCoordinates(latitude: Double?, longitude: Double?, autoEnableNearest: Boolean = true) {
+        val valid = com.example.domain.model.isValidCoordinates(latitude, longitude)
+        val lat = if (valid) latitude else null
+        val lng = if (valid) longitude else null
+        _uiState.update { st ->
+            val nextNearest = if (valid && autoEnableNearest) true else if (!valid) false else st.sortProvidersByNearest
+            val nextSortMode = when {
+                valid && autoEnableNearest -> MarketProductSortMode.NEAREST
+                !valid && st.sortMode == MarketProductSortMode.NEAREST -> MarketProductSortMode.BEST_VALUE
+                else -> st.sortMode
+            }
+            st.copy(
+                userLatitude = lat,
+                userLongitude = lng,
+                sortProvidersByNearest = nextNearest,
+                sortMode = nextSortMode,
+                providers = com.example.domain.model.sortProvidersByTierAndDistance(st.providers, lat, lng, nextNearest),
+                products = sortMarketProductsForPicker(st.products, nextSortMode, lat, lng)
+            )
+        }
+    }
+
+    fun toggleSortProvidersByNearest(enabled: Boolean) {
+        _uiState.update { st ->
+            val active = enabled && com.example.domain.model.isValidCoordinates(st.userLatitude, st.userLongitude)
+            st.copy(
+                sortProvidersByNearest = active,
+                providers = com.example.domain.model.sortProvidersByTierAndDistance(
+                    st.providers,
+                    st.userLatitude,
+                    st.userLongitude,
+                    active
+                )
+            )
+        }
     }
 
     fun openRatingDialog(

@@ -2304,7 +2304,7 @@ class QuotationCalculatorTest {
         assertEquals(25_000.0, mergedTotals.totalLogisticsNgn, 0.01)
         assertEquals(600_000.0, mergedTotals.grandTotalNgn, 0.01)
 
-        // Ensure all 25 trade verticals remain intact across BuildAhia
+        // Ensure all 25 trade verticals remain intact across SiteSabi
         assertEquals(25, TradeType.entries.size)
     }
 

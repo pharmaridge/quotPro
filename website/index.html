@@ -4,13 +4,13 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>BuildAhia Market Place — Service Place &amp; Materials Place</title>
-    <meta name="description" content="BuildAhia Market Place: Find verified Artisans & Site Engineers in Service Place, browse Materials Place shops & prices, rate providers, and sign in as Admin, Seller, Artisan, or Engineer." />
+    <title>SiteSabi Market Place — Service Space &amp; Materials Market</title>
+    <meta name="description" content="SiteSabi Market Place: Find verified Artisans & Site Engineers in Service Space, browse Materials Market shops & prices, rate providers, and sign in as Admin, Seller, Artisan, or Engineer." />
     <meta name="theme-color" content="#0b3b2c" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="BuildAhia" />
+    <meta name="apple-mobile-web-app-title" content="SiteSabi" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
@@ -21,15 +21,15 @@
     <header class="site-header">
         <div class="container header-inner">
             <div class="brand-row">
-                <button id="brandHomeBtn" type="button" class="brand-mark brand-home-btn" aria-label="Return to BuildAhia Market Place Home">
-                    <img src="icons/icon-192.png" alt="BuildAhia Logo" class="brand-logo-img" width="38" height="38" />
+                <button id="brandHomeBtn" type="button" class="brand-mark brand-home-btn" aria-label="Return to SiteSabi Market Place Home">
+                    <img src="icons/icon-192.png" alt="SiteSabi Logo" class="brand-logo-img" width="38" height="38" />
                     <span class="brand-text">
-                        <span class="brand-title">BuildAhia</span>
+                        <span class="brand-title">SiteSabi</span>
                         <span class="brand-subtitle">Market Place</span>
                     </span>
                 </button>
                 <div class="header-right">
-                    <button id="installAppBtn" type="button" class="header-chip-btn install-btn" hidden aria-label="Install BuildAhia App">
+                    <button id="installAppBtn" type="button" class="header-chip-btn install-btn" hidden aria-label="Install SiteSabi App">
                         + Install
                     </button>
                     <button id="ratingProfileBtn" type="button" class="header-chip-btn rating-profile-btn" aria-label="Manage Guest Rating Name and Device ID">
@@ -79,13 +79,13 @@
             </span>
             <span class="mbn-label">Market</span>
         </button>
-        <button type="button" class="mbn-item" data-nav="service" aria-label="Service Place">
+        <button type="button" class="mbn-item" data-nav="service" aria-label="Service Space">
             <span class="mbn-dot" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 14a7.5 7.5 0 0115 0"/><path d="M2.5 14.5h19a1 1 0 011 1v1H1.5v-1a1 1 0 011-1z"/><path d="M10.5 6.5V10M13.5 6.5V10"/></svg>
             </span>
             <span class="mbn-label">Services</span>
         </button>
-        <button type="button" class="mbn-item" data-nav="materials" aria-label="Materials Place">
+        <button type="button" class="mbn-item" data-nav="materials" aria-label="Materials Market">
             <span class="mbn-dot" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9l1.2-4.5h13.6L20 9"/><path d="M3 9h18v1.5a2.5 2.5 0 01-5 0 2.5 2.5 0 01-5 0 2.5 2.5 0 01-5 0 2.5 2.5 0 01-3 2.4V9z"/><path d="M5 13v7h14v-7"/><path d="M10 20v-4h4v4"/></svg>
             </span>
@@ -129,7 +129,7 @@
         <div class="container footer-inner">
             <div id="footerAdminActions" class="footer-admin-actions" hidden></div>
             <div>
-                <span id="footerNote">Powered by BuildAhia</span> • Active listings synced live with the BuildAhia app.
+                <span id="footerNote">Powered by SiteSabi</span> • Active listings synced live with the SiteSabi app.
             </div>
         </div>
     </footer>
@@ -137,6 +137,8 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="config.js"></script>
     <script src="cloudinary.js"></script>
+    <script src="r2-media.js"></script>
+    <script src="turso-client.js"></script>
     <script src="locations.js"></script>
     <script src="icons.js"></script>
     <script src="portal.js"></script>

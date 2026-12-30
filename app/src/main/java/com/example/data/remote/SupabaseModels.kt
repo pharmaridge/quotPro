@@ -240,7 +240,8 @@ data class SupabaseUserDto(
     @Json(name = "longitude") val longitude: Double? = null,
     @Json(name = "location_updated_at") val locationUpdatedAtIso: String? = null,
     @Json(name = "plan_tier") val planTier: String? = "FREE",
-    @Json(name = "logo_url") val logoUrl: String? = ""
+    @Json(name = "logo_url") val logoUrl: String? = "",
+    @Json(name = "whatsapp_number") val whatsappNumber: String? = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -330,7 +331,8 @@ data class PublicDirectoryProviderDto(
     @Json(name = "rating_count") val ratingCount: Int = 0,
     @Json(name = "updated_at") val updatedAtIso: String? = null,
     @Json(name = "plan_tier") val planTier: String? = "FREE",
-    @Json(name = "logo_url") val logoUrl: String? = ""
+    @Json(name = "logo_url") val logoUrl: String? = "",
+    @Json(name = "whatsapp_number") val whatsappNumber: String? = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -381,7 +383,8 @@ data class PublicDirectoryProductDto(
     @Json(name = "updated_at") val updatedAtIso: String? = null,
     @Json(name = "plan_tier") val planTier: String? = "FREE",
     @Json(name = "seller_logo_url") val sellerLogoUrl: String? = "",
-    @Json(name = "image_url") val imageUrl: String? = ""
+    @Json(name = "image_url") val imageUrl: String? = "",
+    @Json(name = "whatsapp_number") val whatsappNumber: String? = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -575,7 +578,8 @@ data class PublicToolListingDto(
     @Json(name = "updated_at") val updatedAtIso: String? = null,
     @Json(name = "plan_tier") val planTier: String? = "FREE",
     @Json(name = "owner_logo_url") val ownerLogoUrl: String? = "",
-    @Json(name = "image_url") val imageUrl: String? = ""
+    @Json(name = "image_url") val imageUrl: String? = "",
+    @Json(name = "owner_whatsapp") val ownerWhatsapp: String? = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -591,6 +595,13 @@ data class UpdateMyLogoRpcRequest(
     @Json(name = "p_user_id") val userId: String,
     @Json(name = "p_session_token") val sessionToken: String,
     @Json(name = "p_logo_url") val logoUrl: String
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateMyWhatsappRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_whatsapp_number") val whatsappNumber: String
 )
 
 @JsonClass(generateAdapter = true)
@@ -633,7 +644,14 @@ data class AdminUpsertAdvertRpcRequest(
     @Json(name = "p_end_iso") val endIso: String,
     @Json(name = "p_priority") val priority: Int = 0,
     @Json(name = "p_is_active") val isActive: Boolean = true,
-    @Json(name = "p_notes") val notes: String = ""
+    @Json(name = "p_notes") val notes: String = "",
+    @Json(name = "p_ad_tier") val adTier: String = "ALL_USERS",
+    @Json(name = "p_target_audience") val targetAudience: String = "ALL",
+    @Json(name = "p_target_vertical") val targetVertical: String = "",
+    @Json(name = "p_target_state") val targetState: String = "",
+    @Json(name = "p_target_lga") val targetLga: String = "",
+    @Json(name = "p_target_place") val targetPlace: String = "",
+    @Json(name = "p_contact_whatsapp") val contactWhatsapp: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -645,7 +663,13 @@ data class AdminDeleteAdvertRpcRequest(
 
 @JsonClass(generateAdapter = true)
 data class PublicListActiveAdvertsRpcRequest(
-    @Json(name = "p_placement") val placement: String? = null
+    @Json(name = "p_placement") val placement: String? = null,
+    @Json(name = "p_is_registered") val isRegistered: Boolean = false,
+    @Json(name = "p_viewer_role") val viewerRole: String? = null,
+    @Json(name = "p_vertical") val vertical: String? = null,
+    @Json(name = "p_state") val state: String? = null,
+    @Json(name = "p_lga") val lga: String? = null,
+    @Json(name = "p_place") val place: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -656,9 +680,16 @@ data class AdvertSubscriptionDto(
     @Json(name = "title") val title: String,
     @Json(name = "subtitle") val subtitle: String? = "",
     @Json(name = "placement") val placement: String? = "ALL",
+    @Json(name = "ad_tier") val adTier: String? = "ALL_USERS",
+    @Json(name = "target_audience") val targetAudience: String? = "ALL",
+    @Json(name = "target_vertical") val targetVertical: String? = "",
+    @Json(name = "target_state") val targetState: String? = "",
+    @Json(name = "target_lga") val targetLga: String? = "",
+    @Json(name = "target_place") val targetPlace: String? = "",
     @Json(name = "banner_image_url") val bannerImageUrl: String? = "",
     @Json(name = "target_url") val targetUrl: String? = "",
     @Json(name = "contact_phone") val contactPhone: String? = "",
+    @Json(name = "contact_whatsapp") val contactWhatsapp: String? = "",
     @Json(name = "plan_price_ngn") val priceNgn: Double = 0.0,
     @Json(name = "start_at") val startIso: String? = null,
     @Json(name = "end_at") val endIso: String? = null,
@@ -667,3 +698,156 @@ data class AdvertSubscriptionDto(
     @Json(name = "notes") val notes: String? = "",
     @Json(name = "updated_at") val updatedAtIso: String? = null
 )
+
+// Section 23: Role-Based Plans (Bulk CSV Import, Price Alerts, Flash Deals — NO instant replies)
+
+@JsonClass(generateAdapter = true)
+data class BulkSellerProductItemDto(
+    @Json(name = "product_uid") val productUid: String = "",
+    @Json(name = "name") val name: String,
+    @Json(name = "category") val category: String = "General Building Materials",
+    @Json(name = "brand_or_spec") val brandOrSpec: String = "",
+    @Json(name = "sku_code") val skuCode: String = "",
+    @Json(name = "unit_label") val unitLabel: String = "piece",
+    @Json(name = "price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "stock_quantity") val stockQuantity: Int = 0,
+    @Json(name = "is_available") val isAvailable: Boolean = true,
+    @Json(name = "is_negotiable") val isNegotiable: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class BulkUpsertSellerProductsRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_items") val items: List<BulkSellerProductItemDto>
+)
+
+@JsonClass(generateAdapter = true)
+data class BulkUpsertSellerProductsResponseDto(
+    @Json(name = "imported_count") val importedCount: Int = 0,
+    @Json(name = "updated_count") val updatedCount: Int = 0,
+    @Json(name = "price_changes_logged") val priceChangesLogged: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class UpsertPriceAlertRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_alert_uid") val alertUid: String = "",
+    @Json(name = "p_material_keyword") val materialKeyword: String,
+    @Json(name = "p_category") val category: String = "",
+    @Json(name = "p_state") val state: String = "",
+    @Json(name = "p_lga") val lga: String = "",
+    @Json(name = "p_target_max_price_ngn") val targetMaxPriceNgn: Double? = null,
+    @Json(name = "p_is_active") val isActive: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+data class ListMyPriceAlertsRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String
+)
+
+@JsonClass(generateAdapter = true)
+data class DeletePriceAlertRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_alert_uid") val alertUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class ListMatchingPriceChangesRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_limit") val limit: Int = 30
+)
+
+@JsonClass(generateAdapter = true)
+data class PriceAlertDto(
+    @Json(name = "alert_uid") val alertUid: String,
+    @Json(name = "material_keyword") val materialKeyword: String? = "",
+    @Json(name = "category") val category: String? = "",
+    @Json(name = "state") val state: String? = "",
+    @Json(name = "lga") val lga: String? = "",
+    @Json(name = "target_max_price_ngn") val targetMaxPriceNgn: Double? = null,
+    @Json(name = "is_active") val isActive: Boolean = true,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PriceChangeEventDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "product_uid") val productUid: String,
+    @Json(name = "seller_user_id") val sellerUserId: String,
+    @Json(name = "seller_business_name") val sellerBusinessName: String? = "",
+    @Json(name = "product_name") val productName: String,
+    @Json(name = "category") val category: String? = "",
+    @Json(name = "state") val state: String? = "",
+    @Json(name = "lga") val lga: String? = "",
+    @Json(name = "old_price_ngn") val oldPriceNgn: Double = 0.0,
+    @Json(name = "new_price_ngn") val newPriceNgn: Double = 0.0,
+    @Json(name = "unit_label") val unitLabel: String? = "piece",
+    @Json(name = "changed_at") val changedAtIso: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UpsertFlashDealRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_deal_uid") val dealUid: String = "",
+    @Json(name = "p_title") val title: String,
+    @Json(name = "p_category") val category: String = "General Building Materials",
+    @Json(name = "p_original_price_ngn") val originalPriceNgn: Double = 0.0,
+    @Json(name = "p_promo_price_ngn") val promoPriceNgn: Double = 0.0,
+    @Json(name = "p_unit_label") val unitLabel: String = "unit",
+    @Json(name = "p_description") val description: String = "",
+    @Json(name = "p_image_url") val imageUrl: String = "",
+    @Json(name = "p_duration_days") val durationDays: Int = 7,
+    @Json(name = "p_is_active") val isActive: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+data class ListMyFlashDealsRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String
+)
+
+@JsonClass(generateAdapter = true)
+data class DeleteFlashDealRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_deal_uid") val dealUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class PublicListActiveFlashDealsRpcRequest(
+    @Json(name = "p_state") val state: String? = null,
+    @Json(name = "p_category") val category: String? = null,
+    @Json(name = "p_seller_user_id") val sellerUserId: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class FlashDealDto(
+    @Json(name = "deal_uid") val dealUid: String,
+    @Json(name = "seller_user_id") val sellerUserId: String,
+    @Json(name = "seller_business_name") val sellerBusinessName: String? = "",
+    @Json(name = "seller_phone") val sellerPhone: String? = "",
+    @Json(name = "seller_whatsapp") val sellerWhatsapp: String? = "",
+    @Json(name = "state") val state: String? = "",
+    @Json(name = "lga") val lga: String? = "",
+    @Json(name = "market_or_plaza") val marketOrPlaza: String? = "",
+    @Json(name = "plan_tier") val planTier: String? = "FREE",
+    @Json(name = "seller_logo_url") val sellerLogoUrl: String? = "",
+    @Json(name = "title") val title: String,
+    @Json(name = "category") val category: String? = "General Building Materials",
+    @Json(name = "original_price_ngn") val originalPriceNgn: Double = 0.0,
+    @Json(name = "promo_price_ngn") val promoPriceNgn: Double = 0.0,
+    @Json(name = "unit_label") val unitLabel: String? = "unit",
+    @Json(name = "description") val description: String? = "",
+    @Json(name = "image_url") val imageUrl: String? = "",
+    @Json(name = "start_at") val startAtIso: String? = null,
+    @Json(name = "end_at") val endAtIso: String? = null,
+    @Json(name = "is_active") val isActive: Boolean = true,
+    @Json(name = "updated_at") val updatedAtIso: String? = null
+)
+

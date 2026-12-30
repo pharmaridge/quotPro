@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
         ToolListingEntity::class,
         AdvertSubscriptionEntity::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -471,6 +471,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `local_accounts` ADD COLUMN `whatsappNumber` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `advert_subscriptions` ADD COLUMN `contactWhatsapp` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `advert_subscriptions` ADD COLUMN `adTier` TEXT NOT NULL DEFAULT 'ALL_USERS'")
+                db.execSQL("ALTER TABLE `advert_subscriptions` ADD COLUMN `targetAudience` TEXT NOT NULL DEFAULT 'ALL'")
+                db.execSQL("ALTER TABLE `advert_subscriptions` ADD COLUMN `targetVertical` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `advert_subscriptions` ADD COLUMN `targetState` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `advert_subscriptions` ADD COLUMN `targetLga` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `advert_subscriptions` ADD COLUMN `targetPlace` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -499,7 +512,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_18_19,
                         MIGRATION_19_20,
                         MIGRATION_20_21,
-                        MIGRATION_21_22
+                        MIGRATION_21_22,
+                        MIGRATION_22_23
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

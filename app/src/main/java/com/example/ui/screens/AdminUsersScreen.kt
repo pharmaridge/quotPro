@@ -356,7 +356,7 @@ fun AdminUsersScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Tap any KPI card above to jump straight to that account group. BuildAhia enforces cycle quote quotas, expiry dates, and active device caps centrally across all ${TradeType.entries.size} trades (${TradeType.entries.joinToString(", ") { it.shortTitle }}).",
+                                text = "Tap any KPI card above to jump straight to that account group. SiteSabi enforces cycle quote quotas, expiry dates, and active device caps centrally across all ${TradeType.entries.size} trades (${TradeType.entries.joinToString(", ") { it.shortTitle }}).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -393,6 +393,7 @@ fun AdminUsersScreen(
                     AdminAdvertsSection(
                         adverts = adverts,
                         busy = advertsBusy,
+                        session = session,
                         onRefresh = onRefreshAdverts,
                         onSave = onSaveAdvert,
                         onDelete = onDeleteAdvert
@@ -501,8 +502,8 @@ private fun AdminConsoleHeroCard(
                     verticalAlignment = Alignment.Top
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
-                        contentDescription = "BuildAhia brand logo",
+                        painter = painterResource(id = R.drawable.sitesabi_logo),
+                        contentDescription = "SiteSabi brand logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(46.dp)
@@ -510,7 +511,7 @@ private fun AdminConsoleHeroCard(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "BUILDAHIA OWNER CONSOLE",
+                            text = "SITESABI OWNER CONSOLE",
                             style = MaterialTheme.typography.labelMedium,
                             color = BrassGold,
                             fontWeight = FontWeight.Bold

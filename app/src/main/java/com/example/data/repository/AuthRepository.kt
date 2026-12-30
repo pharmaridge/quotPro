@@ -572,7 +572,7 @@ class AuthRepository(
         longitude: Double? = null
     ): Result<UserSession> {
         val cleanEmail = email.trim().lowercase(Locale.US)
-        val ownerOrg = businessName.trim().ifBlank { "BuildAhia Administration" }
+        val ownerOrg = businessName.trim().ifBlank { "SiteSabi Administration" }
         if (cleanEmail.isBlank() || !cleanEmail.contains("@") || password.length < 6 || fullName.isBlank()) {
             return Result.failure(IllegalArgumentException("Provide a valid email, owner name, and password (min 6 chars)."))
         }
@@ -839,7 +839,7 @@ class AuthRepository(
             ?: return Result.failure(
                 IllegalStateException(
                     if (api != null) "Cannot reach Supabase and no offline login cache exists for this email."
-                    else "Account not found. Check your email or ask the BuildAhia Admin to create your account."
+                    else "Account not found. Check your email or ask the SiteSabi Admin to create your account."
                 )
             )
 
@@ -2134,7 +2134,8 @@ class AuthRepository(
             longitude = longitude,
             locationUpdatedAtEpoch = parseIsoUtc(locationUpdatedAtIso) ?: 0L,
             planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
-            logoUrl = logoUrl.orEmpty()
+            logoUrl = logoUrl.orEmpty(),
+            whatsappNumber = whatsappNumber.orEmpty()
         )
     }
 
@@ -2215,7 +2216,8 @@ class AuthRepository(
             longitude = longitude,
             locationUpdatedAtEpoch = locationUpdatedAt,
             planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
-            logoUrl = logoUrl
+            logoUrl = logoUrl,
+            whatsappNumber = whatsappNumber
         )
     }
 
@@ -2315,6 +2317,39 @@ class AuthRepository(
         }
         dao.updateLocalAccountLogoUrl(session.userId, cleanUrl)
         val updated = session.copy(logoUrl = cleanUrl)
+        sessionPrefs.saveSession(updated)
+        return Result.success(updated)
+    }
+
+    suspend fun updateMyWhatsappNumber(
+        session: UserSession,
+        whatsappNumber: String
+    ): Result<UserSession> {
+        val cleanWa = whatsappNumber.trim().take(32)
+        val api = SupabaseClient.api
+        if (api != null && session.authSource == "SUPABASE" && session.sessionToken.isNotBlank()) {
+            try {
+                val resp = api.updateMyWhatsappNumber(
+                    com.example.data.remote.UpdateMyWhatsappRpcRequest(
+                        userId = session.userId,
+                        sessionToken = session.sessionToken,
+                        whatsappNumber = cleanWa
+                    )
+                )
+                if (!resp.isSuccessful) {
+                    return Result.failure(
+                        IllegalStateException(
+                            parseSupabaseError(resp.errorBody()?.string())?.ifBlank { null }
+                                ?: "Unable to update WhatsApp number (${resp.code()})."
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                return Result.failure(e)
+            }
+        }
+        dao.updateLocalAccountWhatsappNumber(session.userId, cleanWa)
+        val updated = session.copy(whatsappNumber = cleanWa)
         sessionPrefs.saveSession(updated)
         return Result.success(updated)
     }

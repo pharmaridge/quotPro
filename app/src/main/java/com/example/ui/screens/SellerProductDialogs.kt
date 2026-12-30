@@ -40,7 +40,8 @@ import com.example.data.local.SellerProductEntity
 import com.example.data.repository.SellerProductDraft
 import com.example.domain.model.ALL_SELLER_PRODUCT_CATEGORIES
 import com.example.domain.model.SELLER_PRODUCT_UNITS
-import com.example.ui.components.CloudinaryImageField
+import com.example.data.local.UserSession
+import com.example.ui.components.R2ImageField
 import com.example.util.Formatters.formatNaira
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -53,7 +54,8 @@ fun AddEditSellerProductDialog(
     sellerCategories: List<String>,
     isSaving: Boolean,
     onDismiss: () -> Unit,
-    onSave: (SellerProductDraft) -> Unit
+    onSave: (SellerProductDraft) -> Unit,
+    session: UserSession? = null
 ) {
     val preferredCategories = remember(sellerCategories) {
         (sellerCategories + ALL_SELLER_PRODUCT_CATEGORIES).distinctBy { it.lowercase(Locale.US) }
@@ -304,13 +306,31 @@ fun AddEditSellerProductDialog(
                         .testTag("seller_product_description_input")
                 )
 
-                CloudinaryImageField(
+                val productUploadLockReason = remember(
+                    session?.role,
+                    session?.planTier,
+                    session?.subscriptionStartEpoch,
+                    session?.subscriptionEndEpoch
+                ) {
+                    session?.let {
+                        com.example.domain.model.SiteSabiPlanEntitlements.mediaUploadLockReason(
+                            role = it.role,
+                            planTier = it.planTier,
+                            subscriptionStartEpoch = it.subscriptionStartEpoch,
+                            subscriptionEndEpoch = it.subscriptionEndEpoch,
+                            nowEpoch = System.currentTimeMillis()
+                        )
+                    }
+                }
+                R2ImageField(
                     label = "Product Photo (optional)",
                     currentUrl = imageUrl,
-                    folder = "buildahia/products",
+                    folder = "products",
+                    session = session,
                     onUrlChange = { imageUrl = it; localError = null },
                     testTagPrefix = "seller_product_photo",
-                    previewHeight = 100.dp
+                    previewHeight = 100.dp,
+                    lockedReason = productUploadLockReason
                 )
 
                 if (initial != null) {

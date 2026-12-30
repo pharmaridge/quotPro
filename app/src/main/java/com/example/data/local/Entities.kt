@@ -329,7 +329,8 @@ data class LocalAccountEntity(
     val longitude: Double? = null,
     val locationUpdatedAt: Long = 0L,
     val planTier: String = "FREE", // FREE, PAID, PREMIUM
-    val logoUrl: String = ""
+    val logoUrl: String = "",
+    val whatsappNumber: String = ""
 )
 
 @Entity(
@@ -348,7 +349,14 @@ data class AdvertSubscriptionEntity(
     val bannerImageUrl: String = "",
     val targetUrl: String = "",
     val contactPhone: String = "",
+    val contactWhatsapp: String = "",
     val placement: String = "ALL", // ALL, HOME_HERO, SERVICE_PLACE, MATERIALS_PLACE, TOOL_MARKET
+    val adTier: String = "ALL_USERS", // VERTICAL_GUEST, TARGETED_LOCAL, ALL_USERS
+    val targetAudience: String = "ALL", // ALL, UNREGISTERED, ARTISAN, SITE_ENGINEER, SELLER, CLIENT
+    val targetVertical: String = "",
+    val targetState: String = "",
+    val targetLga: String = "",
+    val targetPlace: String = "",
     val priceNgn: Double = 0.0,
     val startEpoch: Long = System.currentTimeMillis(),
     val endEpoch: Long = System.currentTimeMillis() + 30L * 86_400_000L,

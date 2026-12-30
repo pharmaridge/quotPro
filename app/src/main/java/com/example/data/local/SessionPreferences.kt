@@ -377,7 +377,8 @@ data class UserSession(
     val longitude: Double? = null,
     val locationUpdatedAtEpoch: Long = 0L,
     val planTier: String = "FREE", // FREE, PAID, PREMIUM
-    val logoUrl: String = ""
+    val logoUrl: String = "",
+    val whatsappNumber: String = ""
 ) {
     val isAdmin: Boolean get() = role.equals("ADMIN", ignoreCase = true)
     val isPremiumPlan: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
@@ -552,6 +553,7 @@ class SessionPreferences(private val context: Context) {
         val RATER_DISPLAY_NAME = stringPreferencesKey("rater_display_name")
         val PLAN_TIER = stringPreferencesKey("plan_tier")
         val LOGO_URL = stringPreferencesKey("logo_url")
+        val WHATSAPP_NUMBER = stringPreferencesKey("whatsapp_number")
     }
 
     private fun cachedTokenKey(userId: String) = stringPreferencesKey("cached_supabase_token_$userId")
@@ -720,7 +722,8 @@ class SessionPreferences(private val context: Context) {
             longitude = if (prefs[Keys.HAS_LONGITUDE] == true) prefs[Keys.LONGITUDE] else null,
             locationUpdatedAtEpoch = prefs[Keys.LOCATION_UPDATED_AT] ?: 0L,
             planTier = prefs[Keys.PLAN_TIER]?.trim()?.uppercase()?.takeIf { it in setOf("FREE", "PAID", "PREMIUM") } ?: "FREE",
-            logoUrl = prefs[Keys.LOGO_URL].orEmpty()
+            logoUrl = prefs[Keys.LOGO_URL].orEmpty(),
+            whatsappNumber = prefs[Keys.WHATSAPP_NUMBER].orEmpty()
         )
     }
 
@@ -847,6 +850,7 @@ class SessionPreferences(private val context: Context) {
             }
             prefs[Keys.PLAN_TIER] = session.planTier.trim().uppercase().takeIf { it in setOf("FREE", "PAID", "PREMIUM") } ?: "FREE"
             prefs[Keys.LOGO_URL] = session.logoUrl.trim()
+            prefs[Keys.WHATSAPP_NUMBER] = session.whatsappNumber.trim()
             prefs[Keys.ADMIN_SETUP_COMPLETED] = true
             prefs.remove(Keys.FORCED_LOGOUT_REASON)
         }
@@ -938,6 +942,7 @@ class SessionPreferences(private val context: Context) {
             prefs.remove(Keys.LOCATION_UPDATED_AT)
             prefs.remove(Keys.PLAN_TIER)
             prefs.remove(Keys.LOGO_URL)
+            prefs.remove(Keys.WHATSAPP_NUMBER)
         }
     }
 }

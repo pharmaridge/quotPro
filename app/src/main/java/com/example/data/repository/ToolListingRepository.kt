@@ -99,7 +99,8 @@ data class PublicToolListingItem(
     val updatedAtEpoch: Long,
     val planTier: String = "FREE",
     val ownerLogoUrl: String = "",
-    val imageUrl: String = ""
+    val imageUrl: String = "",
+    val ownerWhatsapp: String = ""
 ) {
     val isPremium: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
     val ownerDisplayName: String
@@ -107,6 +108,9 @@ data class PublicToolListingItem(
 
     val effectivePhone: String
         get() = contactPhone.ifBlank { ownerPhone }
+
+    val effectiveWhatsapp: String
+        get() = ownerWhatsapp.trim().ifBlank { effectivePhone }
 
     val locationLine: String
         get() = listOf(locationArea, locationLga, locationState)
@@ -557,7 +561,8 @@ class ToolListingRepository(private val dao: ToolListingDao) {
         updatedAtEpoch = parseIsoUtc(updatedAtIso) ?: System.currentTimeMillis(),
         planTier = SubscriptionPlanTier.fromWire(planTier).wireValue,
         ownerLogoUrl = ownerLogoUrl.orEmpty(),
-        imageUrl = imageUrl.orEmpty()
+        imageUrl = imageUrl.orEmpty(),
+        ownerWhatsapp = ownerWhatsapp.orEmpty().ifBlank { contactPhone.orEmpty().ifBlank { ownerPhone.orEmpty() } }
     )
 
     private fun parseError(rawBody: String?): String {

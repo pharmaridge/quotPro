@@ -1,9 +1,14 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,13 +17,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -33,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.UserSession
 import com.example.domain.model.ALL_SELLER_PRODUCT_CATEGORIES
@@ -42,14 +51,23 @@ import com.example.domain.model.MarketProductSortMode
 import com.example.domain.model.MyExistingRating
 import com.example.domain.model.NIGERIA_STATES
 import com.example.domain.model.RatingTargetType
+import com.example.domain.model.TradeType
+import com.example.domain.model.formatDistanceKm
+import com.example.domain.model.haversineDistanceKm
+import com.example.domain.model.isValidCoordinates
 import com.example.domain.model.lgasForState
 import com.example.domain.model.ratingTargetKey
 import com.example.data.local.AdvertSubscriptionEntity
 import com.example.ui.components.AdvertBannerStrip
+import com.example.ui.components.GlassSurface
 import com.example.ui.components.PlanTierBadge
+import com.example.ui.components.PlanUpgradePromptDialog
+import com.example.ui.components.PriceAlertsDialog
 import com.example.ui.components.RatingBadgeChip
 import com.example.ui.components.RemoteThumbnail
 import com.example.ui.components.SubmitRatingDialog
+import com.example.ui.components.captureDeviceLocation
+import com.example.ui.components.formatWhatsAppDigits
 import com.example.ui.viewmodel.DirectoryUiState
 import java.text.NumberFormat
 import java.util.Locale
@@ -75,7 +93,9 @@ fun DirectoryAndRatingsScreen(
     onClearMessages: () -> Unit,
     initialPortal: String = "HOME",
     exitOnBackFromInitial: Boolean = false,
-    activeAdverts: List<AdvertSubscriptionEntity> = emptyList()
+    activeAdverts: List<AdvertSubscriptionEntity> = emptyList(),
+    onSetUserCoordinates: (Double?, Double?) -> Unit = { _, _ -> },
+    onToggleNearestProviders: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     var portalName by rememberSaveable(initialPortal) { mutableStateOf(initialPortal) }
@@ -92,7 +112,53 @@ fun DirectoryAndRatingsScreen(
     var stateMenuOpen by remember { mutableStateOf(false) }
     var lgaMenuOpen by remember { mutableStateOf(false) }
     var categoryMenuOpen by remember { mutableStateOf(false) }
+    var verticalMenuOpen by remember { mutableStateOf(false) }
+    var showManualCoords by rememberSaveable { mutableStateOf(false) }
+    var manualLatText by rememberSaveable { mutableStateOf("") }
+    var manualLngText by rememberSaveable { mutableStateOf("") }
+    var isLocatingGps by remember { mutableStateOf(false) }
+    var gpsStatusHint by remember { mutableStateOf<String?>(null) }
+    var showPriceAlertsDialog by remember { mutableStateOf(false) }
+    var showPriceAlertsUpgrade by remember { mutableStateOf(false) }
+    var marketFlashDeals by remember {
+        mutableStateOf<List<com.example.data.remote.FlashDealDto>>(emptyList())
+    }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val hasActiveCoords = isValidCoordinates(uiState.userLatitude, uiState.userLongitude)
+
+    val triggerGpsCapture: () -> Unit = {
+        isLocatingGps = true
+        gpsStatusHint = "Acquiring GPS coordinates…"
+        captureDeviceLocation(
+            context = context,
+            onSuccess = { lat, lng, isApprox ->
+                isLocatingGps = false
+                manualLatText = String.format(Locale.US, "%.5f", lat)
+                manualLngText = String.format(Locale.US, "%.5f", lng)
+                gpsStatusHint = if (isApprox) "Approximate location set" else "Exact GPS set"
+                onSetUserCoordinates(lat, lng)
+            },
+            onError = { msg ->
+                isLocatingGps = false
+                gpsStatusHint = msg
+            }
+        )
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            triggerGpsCapture()
+        } else {
+            isLocatingGps = false
+            gpsStatusHint = "Permission denied. Enter Lat/Lng manually."
+            showManualCoords = true
+        }
+    }
 
     val triggerReload: () -> Unit = {
         when {
@@ -128,6 +194,11 @@ fun DirectoryAndRatingsScreen(
 
     LaunchedEffect(portal, marketSubTab) {
         triggerReload()
+        if (portal == DirectoryPortal.MARKET_PLACE) {
+            com.example.data.repository.PlanEntitlementRepository()
+                .listActiveFlashDeals(state = stateFilter, category = categoryFilter)
+                .onSuccess { marketFlashDeals = it }
+        }
     }
 
     LaunchedEffect(uiState.statusMessage, uiState.errorMessage) {
@@ -146,8 +217,8 @@ fun DirectoryAndRatingsScreen(
                     Text(
                         when (portal) {
                             DirectoryPortal.HOME -> "Directory & Ratings"
-                            DirectoryPortal.SERVICE_PLACE -> "Service Place"
-                            DirectoryPortal.MARKET_PLACE -> "Market Place"
+                            DirectoryPortal.SERVICE_PLACE -> "Service Space"
+                            DirectoryPortal.MARKET_PLACE -> "Materials Market"
                         }
                     )
                 },
@@ -253,16 +324,18 @@ fun DirectoryAndRatingsScreen(
                     }
                 }
 
-                // Service-Place-style Filter Panel (State dropdown, LGA dropdown, Market/Plaza, Category — no State cards!)
-                if (showFilters) {
+                // Unified Glassmorphic Filter Panel (State, LGA, Market/Plaza, Vertical/Category + GPS/Manual Coordinates Nearest)
+                AnimatedVisibility(visible = showFilters) {
                     val lgaOptions = remember(stateFilter) { lgasForState(stateFilter) }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
+                    GlassSurface(
+                        shape = RoundedCornerShape(18.dp),
+                        alpha = 0.82f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize()
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -372,7 +445,56 @@ fun DirectoryAndRatingsScreen(
                                         .weight(1f)
                                         .testTag("directory_filter_market")
                                 )
-                                if (portal == DirectoryPortal.MARKET_PLACE) {
+                                if (portal == DirectoryPortal.SERVICE_PLACE) {
+                                    val selectedVerticalLabel = remember(categoryFilter) {
+                                        if (categoryFilter.isBlank()) "All Verticals"
+                                        else TradeType.entries.firstOrNull {
+                                            it.name.equals(categoryFilter, ignoreCase = true) ||
+                                                it.title.equals(categoryFilter, ignoreCase = true)
+                                        }?.shortTitle ?: categoryFilter
+                                    }
+                                    ExposedDropdownMenuBox(
+                                        expanded = verticalMenuOpen,
+                                        onExpandedChange = { verticalMenuOpen = it },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = selectedVerticalLabel,
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            label = { Text("Vertical") },
+                                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = verticalMenuOpen) },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                                .fillMaxWidth()
+                                                .testTag("directory_filter_vertical")
+                                        )
+                                        ExposedDropdownMenu(
+                                            expanded = verticalMenuOpen,
+                                            onDismissRequest = { verticalMenuOpen = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("All Verticals") },
+                                                onClick = {
+                                                    categoryFilter = ""
+                                                    verticalMenuOpen = false
+                                                    triggerReload()
+                                                }
+                                            )
+                                            TradeType.entries.forEach { trade ->
+                                                DropdownMenuItem(
+                                                    text = { Text(trade.title) },
+                                                    onClick = {
+                                                        categoryFilter = trade.name
+                                                        verticalMenuOpen = false
+                                                        triggerReload()
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
                                     ExposedDropdownMenuBox(
                                         expanded = categoryMenuOpen,
                                         onExpandedChange = { categoryMenuOpen = it },
@@ -417,7 +539,162 @@ fun DirectoryAndRatingsScreen(
                                 }
                             }
 
-                            if (stateFilter.isNotBlank() || lgaFilter.isNotBlank() || marketFilter.isNotBlank() || categoryFilter.isNotBlank()) {
+                            // Coordinate / Nearest Filter Bar (Service Space & Materials Market)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        locationPermissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
+                                    },
+                                    enabled = !isLocatingGps,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("directory_use_gps_button")
+                                ) {
+                                    if (isLocatingGps) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Filled.MyLocation,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (hasActiveCoords) "Update GPS" else "Use My Coordinates")
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showManualCoords = !showManualCoords },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("directory_toggle_manual_coords")
+                                ) {
+                                    Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Lat/Lng")
+                                }
+
+                                if (hasActiveCoords) {
+                                    FilterChip(
+                                        selected = if (portal == DirectoryPortal.MARKET_PLACE && marketSubTab == 1) {
+                                            uiState.sortMode == MarketProductSortMode.NEAREST
+                                        } else {
+                                            uiState.sortProvidersByNearest
+                                        },
+                                        onClick = {
+                                            if (portal == DirectoryPortal.MARKET_PLACE && marketSubTab == 1) {
+                                                val next = if (uiState.sortMode == MarketProductSortMode.NEAREST) {
+                                                    MarketProductSortMode.BEST_VALUE
+                                                } else {
+                                                    MarketProductSortMode.NEAREST
+                                                }
+                                                onChangeSort(next)
+                                            } else {
+                                                onToggleNearestProviders(!uiState.sortProvidersByNearest)
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                "Nearest • ${
+                                                    String.format(
+                                                        Locale.US,
+                                                        "%.3f, %.3f",
+                                                        uiState.userLatitude,
+                                                        uiState.userLongitude
+                                                    )
+                                                }"
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("directory_nearest_active_chip")
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            manualLatText = ""
+                                            manualLngText = ""
+                                            gpsStatusHint = null
+                                            onSetUserCoordinates(null, null)
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("directory_clear_coords_button")
+                                    ) {
+                                        Text("Clear GPS")
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(visible = showManualCoords) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = manualLatText,
+                                        onValueChange = { manualLatText = it },
+                                        label = { Text("Lat") },
+                                        placeholder = { Text("6.5244") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("directory_manual_lat_input")
+                                    )
+                                    OutlinedTextField(
+                                        value = manualLngText,
+                                        onValueChange = { manualLngText = it },
+                                        label = { Text("Lng") },
+                                        placeholder = { Text("3.3792") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("directory_manual_lng_input")
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val lat = manualLatText.trim().toDoubleOrNull()
+                                            val lng = manualLngText.trim().toDoubleOrNull()
+                                            if (isValidCoordinates(lat, lng)) {
+                                                gpsStatusHint = "Filtering nearest to entered coordinates"
+                                                onSetUserCoordinates(lat, lng)
+                                                showManualCoords = false
+                                            } else {
+                                                gpsStatusHint = "Enter valid latitude (-90..90) and longitude (-180..180)."
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("directory_apply_manual_coords")
+                                    ) {
+                                        Text("Apply")
+                                    }
+                                }
+                            }
+
+                            if (!gpsStatusHint.isNullOrBlank()) {
+                                Text(
+                                    text = gpsStatusHint.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            if (stateFilter.isNotBlank() || lgaFilter.isNotBlank() || marketFilter.isNotBlank() || categoryFilter.isNotBlank() || hasActiveCoords) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End
@@ -429,13 +706,17 @@ fun DirectoryAndRatingsScreen(
                                             marketFilter = ""
                                             categoryFilter = ""
                                             searchText = ""
+                                            manualLatText = ""
+                                            manualLngText = ""
+                                            gpsStatusHint = null
+                                            onSetUserCoordinates(null, null)
                                             triggerReload()
                                         },
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .testTag("directory_clear_filters")
                                     ) {
-                                        Text("Clear Filters")
+                                        Text("Clear All Filters")
                                     }
                                 }
                             }
@@ -457,6 +738,22 @@ fun DirectoryAndRatingsScreen(
                                 onClick = { onChangeSort(mode) },
                                 label = { Text(mode.shortLabel) },
                                 modifier = Modifier.testTag("directory_sort_${mode.name.lowercase()}")
+                            )
+                        }
+                        if (session != null && (session.role.equals("ARTISAN", true) || session.role.equals("SITE_ENGINEER", true) || session.isAdmin)) {
+                            val canAlerts = com.example.domain.model.SiteSabiPlanEntitlements.canUsePriceAlerts(
+                                session.role,
+                                session.planTier,
+                                session.subscriptionStartEpoch,
+                                System.currentTimeMillis()
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    if (canAlerts) showPriceAlertsDialog = true else showPriceAlertsUpgrade = true
+                                },
+                                label = { Text(if (canAlerts) "Price Alerts" else "Price Alerts (Pro)") },
+                                modifier = Modifier.testTag("directory_price_alerts_btn")
                             )
                         }
                     }
@@ -495,19 +792,57 @@ fun DirectoryAndRatingsScreen(
                             item {
                                 AdvertBannerStrip(
                                     adverts = activeAdverts,
-                                    placement = "MATERIALS_PLACE"
+                                    placement = "MATERIALS_PLACE",
+                                    isRegistered = session != null,
+                                    viewerRole = session?.role.orEmpty(),
+                                    activeVertical = categoryFilter,
+                                    viewerState = stateFilter.ifBlank { session?.state.orEmpty() },
+                                    viewerLga = lgaFilter.ifBlank { session?.lga.orEmpty() },
+                                    viewerPlace = marketFilter.ifBlank { session?.marketOrPlaza.orEmpty() }
+                                )
+                                com.example.ui.components.FlashDealsStrip(
+                                    deals = marketFlashDeals,
+                                    title = "Flash Deals in Materials"
                                 )
                             }
                             items(uiState.products, key = { it.productUid }) { product ->
                                 val priceText = currencyFormat.format(product.priceNgn)
                                 val myProductRating = uiState.myRatingsByKey[ratingTargetKey(RatingTargetType.PRODUCT, product.productUid)]
                                 val myShopRating = uiState.myRatingsByKey[ratingTargetKey(RatingTargetType.SELLER, product.sellerUserId)]
+                                val distKm = haversineDistanceKm(
+                                    uiState.userLatitude,
+                                    uiState.userLongitude,
+                                    product.latitude,
+                                    product.longitude
+                                )
                                 DirectoryMaterialCard(
                                     product = product,
                                     priceText = priceText,
+                                    distanceLabel = formatDistanceKm(distKm),
                                     canRate = session == null || product.sellerUserId != session.userId,
                                     myProductRating = myProductRating,
                                     myShopRating = myShopRating,
+                                    onCall = {
+                                        val phone = product.businessPhone.ifBlank { product.contactNumbers.split(",").firstOrNull()?.trim().orEmpty() }
+                                        if (phone.isNotBlank()) {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                            }
+                                        }
+                                    },
+                                    onWhatsApp = {
+                                        val waRaw = com.example.domain.model.SiteSabiPlanEntitlements.resolveWhatsappNumber(
+                                            product.whatsappNumber,
+                                            product.businessPhone
+                                        )
+                                        val digits = formatWhatsAppDigits(waRaw)
+                                        if (digits.isNotBlank()) {
+                                            val msg = Uri.encode("Hello ${product.sellerDisplayWithShop}, I saw '${product.name}' ($priceText/${product.unitLabel}) on SiteSabi. Is it available?")
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg")))
+                                            }
+                                        }
+                                    },
                                     onRate = {
                                         onOpenRating(
                                             RatingTargetType.PRODUCT,
@@ -551,13 +886,26 @@ fun DirectoryAndRatingsScreen(
                             item {
                                 AdvertBannerStrip(
                                     adverts = activeAdverts,
-                                    placement = if (isSellerView) "MATERIALS_PLACE" else "SERVICE_PLACE"
+                                    placement = if (isSellerView) "MATERIALS_PLACE" else "SERVICE_PLACE",
+                                    isRegistered = session != null,
+                                    viewerRole = session?.role.orEmpty(),
+                                    activeVertical = categoryFilter,
+                                    viewerState = stateFilter.ifBlank { session?.state.orEmpty() },
+                                    viewerLga = lgaFilter.ifBlank { session?.lga.orEmpty() },
+                                    viewerPlace = marketFilter.ifBlank { session?.marketOrPlaza.orEmpty() }
                                 )
                             }
                             items(filteredProviders, key = { it.id }) { provider ->
                                 val myRating = uiState.myRatingsByKey[ratingTargetKey(provider.ratingTargetType, provider.id)]
+                                val distKm = haversineDistanceKm(
+                                    uiState.userLatitude,
+                                    uiState.userLongitude,
+                                    provider.latitude,
+                                    provider.longitude
+                                )
                                 DirectoryProviderCard(
                                     provider = provider,
+                                    distanceLabel = formatDistanceKm(distKm),
                                     isSelf = session != null && provider.id == session.userId,
                                     myRating = myRating,
                                     onCall = {
@@ -565,6 +913,19 @@ fun DirectoryAndRatingsScreen(
                                         if (phone.isNotBlank()) {
                                             runCatching {
                                                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                            }
+                                        }
+                                    },
+                                    onWhatsApp = {
+                                        val waRaw = com.example.domain.model.SiteSabiPlanEntitlements.resolveWhatsappNumber(
+                                            provider.whatsappNumber,
+                                            provider.primaryPhone
+                                        )
+                                        val digits = formatWhatsAppDigits(waRaw)
+                                        if (digits.isNotBlank()) {
+                                            val msg = Uri.encode("Hello ${provider.displayTitle}, I found your profile on SiteSabi.")
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg")))
                                             }
                                         }
                                     },
@@ -615,6 +976,20 @@ fun DirectoryAndRatingsScreen(
             onSubmit = onSubmitRating
         )
     }
+
+    if (showPriceAlertsDialog && session != null) {
+        PriceAlertsDialog(
+            session = session,
+            onDismiss = { showPriceAlertsDialog = false }
+        )
+    }
+    if (showPriceAlertsUpgrade) {
+        PlanUpgradePromptDialog(
+            title = "Upgrade to Pro for Price Alerts",
+            message = "Get notified when building material prices drop or rise across your chosen categories and states on SiteSabi.",
+            onDismiss = { showPriceAlertsUpgrade = false }
+        )
+    }
 }
 
 @Composable
@@ -635,7 +1010,7 @@ private fun DirectoryPortalHomeView(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Same two-card flow as BuildAhia Directory. Each user or device can submit strictly 1 rating per artisan, engineer, shop, or material.",
+            text = "Same two-card flow as SiteSabi Directory. Each user or device can submit strictly 1 rating per artisan, engineer, shop, or material.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -667,7 +1042,7 @@ private fun DirectoryPortalHomeView(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.Build,
-                            contentDescription = "Service Place",
+                            contentDescription = "Service Space",
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(26.dp)
                         )
@@ -675,19 +1050,19 @@ private fun DirectoryPortalHomeView(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "Service Place",
+                        text = "Service Space",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Browse verified Artisans & Engineers, view locations, call peers, and leave or update your single rating.",
+                        text = "Browse verified Artisans & Engineers by vertical dropdown, nearest GPS coordinate, call or WhatsApp, and rate once per device.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Open Service Place",
+                    contentDescription = "Open Service Space",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -728,19 +1103,19 @@ private fun DirectoryPortalHomeView(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "Market Place",
+                        text = "Materials Market",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Explore material shops and compare products ranked by highest rating & cheapest price. Rate shops or materials once per user/device.",
+                        text = "Explore material shops and compare products ranked by nearest GPS, highest rating & cheapest price. Rate once per user/device.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Open Market Place",
+                    contentDescription = "Open Materials Market",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -795,9 +1170,11 @@ private fun DirectoryEmptyState(message: String) {
 @Composable
 private fun DirectoryProviderCard(
     provider: DirectoryProvider,
+    distanceLabel: String = "",
     isSelf: Boolean,
     myRating: MyExistingRating?,
     onCall: () -> Unit,
+    onWhatsApp: () -> Unit,
     onOpenMap: () -> Unit,
     onRate: () -> Unit
 ) {
@@ -836,7 +1213,7 @@ private fun DirectoryProviderCard(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        PlanTierBadge(planTier = provider.planTier)
+                        PlanTierBadge(planTier = provider.planTier, role = provider.role)
                     }
                     Text(
                         text = buildString {
@@ -854,12 +1231,34 @@ private fun DirectoryProviderCard(
                 )
             }
 
-            if (provider.locationLine.isNotBlank()) {
-                Text(
-                    text = provider.locationLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (provider.locationLine.isNotBlank() || distanceLabel.isNotBlank()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (provider.locationLine.isNotBlank()) {
+                        Text(
+                            text = provider.locationLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                    if (distanceLabel.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "$distanceLabel away",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
             }
             val skillsLine = if (provider.isSeller) provider.productCategories else provider.allowedVerticals
             if (skillsLine.isNotBlank()) {
@@ -882,6 +1281,13 @@ private fun DirectoryProviderCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (provider.primaryPhone.isNotBlank() || provider.whatsappNumber.isNotBlank()) {
+                    TextButton(onClick = onWhatsApp, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("WhatsApp")
+                    }
+                }
                 if (provider.primaryPhone.isNotBlank()) {
                     TextButton(onClick = onCall, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -923,9 +1329,12 @@ private fun DirectoryProviderCard(
 private fun DirectoryMaterialCard(
     product: DirectoryMarketProduct,
     priceText: String,
+    distanceLabel: String = "",
     canRate: Boolean,
     myProductRating: MyExistingRating?,
     myShopRating: MyExistingRating?,
+    onCall: () -> Unit,
+    onWhatsApp: () -> Unit,
     onRate: () -> Unit,
     onRateShop: () -> Unit
 ) {
@@ -963,7 +1372,7 @@ private fun DirectoryMaterialCard(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        PlanTierBadge(planTier = product.planTier)
+                        PlanTierBadge(planTier = product.planTier, role = "SELLER")
                     }
                     Text(
                         text = listOf(product.category, product.brandOrSpec).filter { it.isNotBlank() }.joinToString(" • "),
@@ -1002,6 +1411,20 @@ private fun DirectoryMaterialCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
+                if (distanceLabel.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "$distanceLabel away",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
 
             Row(
@@ -1018,8 +1441,29 @@ private fun DirectoryMaterialCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
             ) {
+                val hasContact = product.businessPhone.isNotBlank() || product.whatsappNumber.isNotBlank()
+                if (hasContact) {
+                    TextButton(
+                        onClick = onWhatsApp,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("WhatsApp")
+                    }
+                }
+                if (product.businessPhone.isNotBlank()) {
+                    TextButton(
+                        onClick = onCall,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Call")
+                    }
+                }
                 TextButton(
                     onClick = onRateShop,
                     enabled = canRate,

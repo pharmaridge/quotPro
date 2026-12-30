@@ -52,7 +52,9 @@ import com.example.data.repository.AdvertDraft
 import com.example.data.repository.AdvertPlacement
 import com.example.data.repository.isAdvertActiveNow
 import com.example.data.repository.validateAdvertDraft
-import com.example.ui.components.CloudinaryImageField
+import com.example.data.local.UserSession
+import com.example.domain.model.SiteSabiPlanEntitlements
+import com.example.ui.components.CloudinaryAdvertImageField
 import com.example.ui.components.RemoteThumbnail
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -66,7 +68,8 @@ fun AdminAdvertsSection(
     onRefresh: () -> Unit,
     onSave: (AdvertDraft, () -> Unit) -> Unit,
     onDelete: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    session: UserSession? = null
 ) {
     var editingDraft by remember { mutableStateOf<AdvertDraft?>(null) }
     var deleteConfirmId by remember { mutableStateOf<String?>(null) }
@@ -89,7 +92,7 @@ fun AdminAdvertsSection(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${adverts.count { isAdvertActiveNow(it, "ALL") }} live • ${adverts.size} total",
+                    text = "${adverts.count { isAdvertActiveNow(it, "ALL") }} live • ${adverts.size} total • Cloudinary Free",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -140,7 +143,7 @@ fun AdminAdvertsSection(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Create sponsored banner adverts for the Home, Service Place, Materials Place, or Tool Market screens.",
+                        text = "Create tiered & targeted banner adverts (Cloudinary Free) for guests, specific verticals, states/LGAs, or all users.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -149,6 +152,14 @@ fun AdminAdvertsSection(
         } else {
             adverts.forEach { advert ->
                 val isLive = isAdvertActiveNow(advert, "ALL")
+                val tierLabel = SiteSabiPlanEntitlements.adTierLabel(advert.adTier)
+                val targetSummary = buildList {
+                    if (advert.targetAudience.isNotBlank() && !advert.targetAudience.equals("ALL", true)) add(advert.targetAudience)
+                    if (advert.targetVertical.isNotBlank()) add(advert.targetVertical)
+                    if (advert.targetState.isNotBlank()) add(advert.targetState)
+                    if (advert.targetLga.isNotBlank()) add(advert.targetLga)
+                    if (advert.targetPlace.isNotBlank()) add(advert.targetPlace)
+                }.joinToString(" • ").ifBlank { "All users" }
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -198,9 +209,14 @@ fun AdminAdvertsSection(
                                 }
                             }
                             Text(
-                                text = "${AdvertPlacement.fromWire(advert.placement).label} • ₦${ngn.format(advert.priceNgn)} • P${advert.priority}",
+                                text = "$tierLabel • ${AdvertPlacement.fromWire(advert.placement).label} • ₦${ngn.format(advert.priceNgn)} • P${advert.priority}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Target: $targetSummary",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "${dateFmt.format(Date(advert.startEpoch))} – ${dateFmt.format(Date(advert.endEpoch))}",
@@ -220,7 +236,14 @@ fun AdminAdvertsSection(
                                         bannerImageUrl = advert.bannerImageUrl,
                                         targetUrl = advert.targetUrl,
                                         contactPhone = advert.contactPhone,
+                                        contactWhatsapp = advert.contactWhatsapp,
                                         placement = advert.placement,
+                                        adTier = advert.adTier,
+                                        targetAudience = advert.targetAudience,
+                                        targetVertical = advert.targetVertical,
+                                        targetState = advert.targetState,
+                                        targetLga = advert.targetLga,
+                                        targetPlace = advert.targetPlace,
                                         priceNgn = advert.priceNgn,
                                         startEpoch = advert.startEpoch,
                                         endEpoch = advert.endEpoch,
@@ -254,6 +277,7 @@ fun AdminAdvertsSection(
         AdvertEditorDialog(
             initial = initial,
             busy = busy,
+            session = session,
             onDismiss = { editingDraft = null },
             onSave = { draft ->
                 onSave(draft) { editingDraft = null }
@@ -284,10 +308,26 @@ fun AdminAdvertsSection(
     }
 }
 
+private val ADVERT_TIERS = listOf(
+    "VERTICAL_GUEST" to "Guest Vertical",
+    "TARGETED_LOCAL" to "Targeted Local",
+    "ALL_USERS" to "All Users"
+)
+
+private val ADVERT_AUDIENCES = listOf(
+    "ALL" to "All",
+    "UNREGISTERED" to "Guests",
+    "ARTISAN" to "Artisans",
+    "SITE_ENGINEER" to "Engineers",
+    "SELLER" to "Shop Owners",
+    "CLIENT" to "Clients"
+)
+
 @Composable
 private fun AdvertEditorDialog(
     initial: AdvertDraft,
     busy: Boolean,
+    session: UserSession?,
     onDismiss: () -> Unit,
     onSave: (AdvertDraft) -> Unit
 ) {
@@ -297,7 +337,14 @@ private fun AdvertEditorDialog(
     var bannerUrl by remember { mutableStateOf(initial.bannerImageUrl) }
     var targetUrl by remember { mutableStateOf(initial.targetUrl) }
     var contactPhone by remember { mutableStateOf(initial.contactPhone) }
+    var contactWhatsapp by remember { mutableStateOf(initial.contactWhatsapp) }
     var placement by remember { mutableStateOf(initial.placement) }
+    var adTier by remember { mutableStateOf(initial.adTier.ifBlank { "ALL_USERS" }) }
+    var targetAudience by remember { mutableStateOf(initial.targetAudience.ifBlank { "ALL" }) }
+    var targetVertical by remember { mutableStateOf(initial.targetVertical) }
+    var targetState by remember { mutableStateOf(initial.targetState) }
+    var targetLga by remember { mutableStateOf(initial.targetLga) }
+    var targetPlace by remember { mutableStateOf(initial.targetPlace) }
     var priceText by remember { mutableStateOf(if (initial.priceNgn > 0.0) initial.priceNgn.toInt().toString() else "") }
     var priorityText by remember { mutableStateOf(initial.priority.toString()) }
     var durationDaysText by remember {
@@ -338,10 +385,9 @@ private fun AdvertEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("advert_business_input")
                 )
-                CloudinaryImageField(
-                    label = "Advert Banner Image",
+                CloudinaryAdvertImageField(
+                    label = "Advert Banner Image (Cloudinary Free)",
                     currentUrl = bannerUrl,
-                    folder = "buildahia/adverts",
                     onUrlChange = { bannerUrl = it; validationError = null },
                     testTagPrefix = "advert_banner"
                 )
@@ -356,6 +402,69 @@ private fun AdvertEditorDialog(
                         )
                     }
                 }
+                Text("Advert Tier", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ADVERT_TIERS) { (wire, label) ->
+                        FilterChip(
+                            selected = adTier.equals(wire, ignoreCase = true),
+                            onClick = {
+                                adTier = wire
+                                if (wire == "VERTICAL_GUEST" && targetAudience == "ALL") {
+                                    targetAudience = "UNREGISTERED"
+                                } else if (wire == "ALL_USERS") {
+                                    targetAudience = "ALL"
+                                }
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("advert_tier_${wire.lowercase()}")
+                        )
+                    }
+                }
+                Text("Target Audience", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ADVERT_AUDIENCES) { (wire, label) ->
+                        FilterChip(
+                            selected = targetAudience.equals(wire, ignoreCase = true),
+                            onClick = { targetAudience = wire },
+                            label = { Text(label) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("advert_audience_${wire.lowercase()}")
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = targetVertical,
+                    onValueChange = { targetVertical = it },
+                    label = { Text("Target Vertical (blank = all verticals)") },
+                    placeholder = { Text("e.g. MASONRY, PLUMBING, CEMENT") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("advert_target_vertical_input")
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = targetState,
+                        onValueChange = { targetState = it },
+                        label = { Text("Target State") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("advert_target_state_input")
+                    )
+                    OutlinedTextField(
+                        value = targetLga,
+                        onValueChange = { targetLga = it },
+                        label = { Text("Target LGA") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("advert_target_lga_input")
+                    )
+                }
+                OutlinedTextField(
+                    value = targetPlace,
+                    onValueChange = { targetPlace = it },
+                    label = { Text("Target Market / Plaza / Place (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("advert_target_place_input")
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -388,10 +497,18 @@ private fun AdvertEditorDialog(
                 OutlinedTextField(
                     value = contactPhone,
                     onValueChange = { contactPhone = it },
-                    label = { Text("Contact Phone (optional)") },
+                    label = { Text("Call Phone Number (optional)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier.fillMaxWidth().testTag("advert_phone_input")
+                )
+                OutlinedTextField(
+                    value = contactWhatsapp,
+                    onValueChange = { contactWhatsapp = it },
+                    label = { Text("WhatsApp Number (defaults to call phone)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth().testTag("advert_whatsapp_input")
                 )
                 OutlinedTextField(
                     value = targetUrl,
@@ -441,7 +558,14 @@ private fun AdvertEditorDialog(
                         bannerImageUrl = bannerUrl,
                         targetUrl = targetUrl,
                         contactPhone = contactPhone,
+                        contactWhatsapp = contactWhatsapp.ifBlank { contactPhone },
                         placement = placement,
+                        adTier = adTier,
+                        targetAudience = targetAudience,
+                        targetVertical = targetVertical.trim(),
+                        targetState = targetState.trim(),
+                        targetLga = targetLga.trim(),
+                        targetPlace = targetPlace.trim(),
                         priceNgn = priceText.toDoubleOrNull() ?: 0.0,
                         startEpoch = start,
                         endEpoch = start + days * 86_400_000L,

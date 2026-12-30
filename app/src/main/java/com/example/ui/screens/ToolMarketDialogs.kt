@@ -24,7 +24,7 @@ import com.example.data.repository.ToolLeasePeriod
 import com.example.data.repository.ToolListingDraft
 import com.example.data.repository.ToolListingType
 import com.example.data.repository.validateToolListingDraft
-import com.example.ui.components.CloudinaryImageField
+import com.example.ui.components.R2ImageField
 import com.example.ui.components.NigeriaLocationSelector
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -254,13 +254,29 @@ fun ToolListingEditorDialog(
                     modifier = Modifier.fillMaxWidth().testTag("tool_form_description")
                 )
 
-                CloudinaryImageField(
+                val toolUploadLockReason = remember(
+                    session.role,
+                    session.planTier,
+                    session.subscriptionStartEpoch,
+                    session.subscriptionEndEpoch
+                ) {
+                    com.example.domain.model.SiteSabiPlanEntitlements.mediaUploadLockReason(
+                        role = session.role,
+                        planTier = session.planTier,
+                        subscriptionStartEpoch = session.subscriptionStartEpoch,
+                        subscriptionEndEpoch = session.subscriptionEndEpoch,
+                        nowEpoch = System.currentTimeMillis()
+                    )
+                }
+                R2ImageField(
                     label = "Tool Photo (optional)",
                     currentUrl = imageUrl,
-                    folder = "buildahia/tools",
+                    folder = "tools",
+                    session = session,
                     onUrlChange = { imageUrl = it; validationError = null },
                     testTagPrefix = "tool_photo",
-                    previewHeight = 100.dp
+                    previewHeight = 100.dp,
+                    lockedReason = toolUploadLockReason
                 )
 
                 NigeriaLocationSelector(

@@ -93,6 +93,12 @@ fun SellerDashboardScreen(
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(SellerProductFilter.ALL) }
     var activeCategoryFilter by remember { mutableStateOf("") }
+    var showBulkCsvDialog by remember { mutableStateOf(false) }
+    var showFlashDealsDialog by remember { mutableStateOf(false) }
+    var upgradePromptMessage by remember { mutableStateOf<String?>(null) }
+    val isFeaturedShop = remember(session.role, session.planTier) {
+        com.example.domain.model.SiteSabiPlanEntitlements.hasFeaturedShopAccess(session.role, session.planTier)
+    }
     var editingProduct by remember { mutableStateOf<SellerProductEntity?>(null) }
     var showAddDialogLocal by remember { mutableStateOf(false) }
     var quickUpdatingProduct by remember { mutableStateOf<SellerProductEntity?>(null) }
@@ -186,6 +192,39 @@ fun SellerDashboardScreen(
                 SellerKpiTile("In Stock", stats.availableCount.toString(), Modifier.weight(1f))
                 SellerKpiTile("Out", stats.outOfStockCount.toString(), Modifier.weight(1f))
                 SellerKpiTile("Negotiable", stats.negotiableCount.toString(), Modifier.weight(1f))
+            }
+        }
+
+        // Featured Shop Growth Tools (Bulk CSV Import & Flash Deals)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (isFeaturedShop) showBulkCsvDialog = true
+                        else upgradePromptMessage = "Free Forever includes unlimited manual price updates. Upgrade to Featured Shop to unlock bulk CSV price import, highlighted map pins, direct review replies, pinned top search priority, and Flash Deals."
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("seller_bulk_csv_btn")
+                ) {
+                    Text(if (isFeaturedShop) "Bulk CSV Import" else "Bulk CSV (Featured)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (isFeaturedShop) showFlashDealsDialog = true
+                        else upgradePromptMessage = "Upgrade to Featured Shop to publish Flash Deals (e.g., cement & rod promos) pinned across the SiteSabi marketplace and mobile app."
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("seller_flash_deals_btn")
+                ) {
+                    Text(if (isFeaturedShop) "Flash Deals" else "Flash Deals (Featured)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
 
@@ -323,6 +362,7 @@ fun SellerDashboardScreen(
             initial = editingProduct,
             sellerCategories = sellerCategories,
             isSaving = isSaving,
+            session = session,
             onDismiss = {
                 editingProduct = null
                 showAddDialogLocal = false
@@ -335,6 +375,30 @@ fun SellerDashboardScreen(
                     onDismissExternalAddDialog()
                 }
             }
+        )
+    }
+
+    if (showBulkCsvDialog) {
+        com.example.ui.components.BulkCsvPriceImportDialog(
+            session = session,
+            onDismiss = { showBulkCsvDialog = false },
+            onImported = { _ -> onSync() }
+        )
+    }
+
+    if (showFlashDealsDialog) {
+        com.example.ui.components.SellerFlashDealsDialog(
+            session = session,
+            onDismiss = { showFlashDealsDialog = false },
+            onChanged = { onSync() }
+        )
+    }
+
+    upgradePromptMessage?.let { msg ->
+        com.example.ui.components.PlanUpgradePromptDialog(
+            title = "Featured Shop Feature",
+            message = msg,
+            onDismiss = { upgradePromptMessage = null }
         )
     }
 

@@ -1,7 +1,7 @@
 {
-  "name": "BuildAhia Market Place",
-  "short_name": "BuildAhia",
-  "description": "Find verified Artisans & Engineers in Service Place, browse Materials Place shops & prices, view featured adverts, rate providers, and manage your BuildAhia account.",
+  "name": "SiteSabi Market Place",
+  "short_name": "SiteSabi",
+  "description": "Find verified Artisans & Engineers in Service Space, browse Materials Market shops & prices, view featured adverts, rate providers, and manage your SiteSabi account.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

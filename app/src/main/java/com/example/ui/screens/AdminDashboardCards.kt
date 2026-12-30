@@ -286,7 +286,7 @@ fun RegisteredAccountCard(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        PlanTierBadge(planTier = user.planTier, showFree = true)
+                        PlanTierBadge(planTier = user.planTier, role = user.role, showFree = true)
                     }
                     Text(
                         text = if (user.isSeller) "Shop: ${user.businessName}" else "PDF Brand: ${user.businessName}",
@@ -381,11 +381,20 @@ fun RegisteredAccountCard(
                 )
                 SubscriptionPlanTier.entries.forEach { tier ->
                     val selected = SubscriptionPlanTier.fromWire(user.planTier) == tier
+                    val chipText = when {
+                        user.isSeller && tier == SubscriptionPlanTier.FREE -> "Free"
+                        user.isSeller && tier == SubscriptionPlanTier.PAID -> "Featured"
+                        user.isSeller && tier == SubscriptionPlanTier.PREMIUM -> "Feat. Top"
+                        !user.isSeller && tier == SubscriptionPlanTier.FREE -> "Free"
+                        !user.isSeller && tier == SubscriptionPlanTier.PAID -> "Pro"
+                        !user.isSeller && tier == SubscriptionPlanTier.PREMIUM -> "Pro Top"
+                        else -> tier.shortLabel
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = { if (!selected) onChangePlanTier(tier.wireValue) },
                         enabled = !isBusy,
-                        label = { Text(tier.shortLabel) },
+                        label = { Text(chipText) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("admin_user_tier_${user.id}_${tier.wireValue.lowercase()}")

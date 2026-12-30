@@ -23,6 +23,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "BuildAhia"
+rootProject.name = "SiteSabi"
 
 include(":app")

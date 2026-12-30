@@ -182,4 +182,54 @@ interface SupabaseApi {
     suspend fun publicListActiveAdverts(
         @Body request: PublicListActiveAdvertsRpcRequest
     ): Response<List<AdvertSubscriptionDto>>
+
+    @POST("rest/v1/rpc/update_my_whatsapp_number")
+    suspend fun updateMyWhatsappNumber(
+        @Body request: UpdateMyWhatsappRpcRequest
+    ): Response<String>
+
+    @POST("rest/v1/rpc/bulk_upsert_seller_products")
+    suspend fun bulkUpsertSellerProducts(
+        @Body request: BulkUpsertSellerProductsRpcRequest
+    ): Response<List<BulkUpsertSellerProductsResponseDto>>
+
+    @POST("rest/v1/rpc/upsert_price_alert")
+    suspend fun upsertPriceAlert(
+        @Body request: UpsertPriceAlertRpcRequest
+    ): Response<List<PriceAlertDto>>
+
+    @POST("rest/v1/rpc/list_my_price_alerts")
+    suspend fun listMyPriceAlerts(
+        @Body request: ListMyPriceAlertsRpcRequest
+    ): Response<List<PriceAlertDto>>
+
+    @POST("rest/v1/rpc/delete_price_alert")
+    suspend fun deletePriceAlert(
+        @Body request: DeletePriceAlertRpcRequest
+    ): Response<Boolean>
+
+    @POST("rest/v1/rpc/list_matching_price_changes")
+    suspend fun listMatchingPriceChanges(
+        @Body request: ListMatchingPriceChangesRpcRequest
+    ): Response<List<PriceChangeEventDto>>
+
+    @POST("rest/v1/rpc/upsert_flash_deal")
+    suspend fun upsertFlashDeal(
+        @Body request: UpsertFlashDealRpcRequest
+    ): Response<List<FlashDealDto>>
+
+    @POST("rest/v1/rpc/list_my_flash_deals")
+    suspend fun listMyFlashDeals(
+        @Body request: ListMyFlashDealsRpcRequest
+    ): Response<List<FlashDealDto>>
+
+    @POST("rest/v1/rpc/delete_flash_deal")
+    suspend fun deleteFlashDeal(
+        @Body request: DeleteFlashDealRpcRequest
+    ): Response<Boolean>
+
+    @POST("rest/v1/rpc/public_list_active_flash_deals")
+    suspend fun publicListActiveFlashDeals(
+        @Body request: PublicListActiveFlashDealsRpcRequest
+    ): Response<List<FlashDealDto>>
 }

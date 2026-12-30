@@ -1,6 +1,6 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
- * BuildAhia cross-platform build-time config & static bundle generator.
+ * SiteSabi cross-platform build-time config & static bundle generator.
  * Works on Vercel, Cloudflare Pages, Cloudflare Workers (Static Assets),
  * Netlify, Render, Firebase Hosting, GitHub Pages, and local dev.
  *
@@ -23,6 +23,8 @@ const RUNTIME_FILES = [
     "locations.js",
     "icons.js",
     "cloudinary.js",
+    "r2-media.js",
+    "turso-client.js",
     "portal.js",
     "app.js",
     "config.js",
@@ -30,7 +32,7 @@ const RUNTIME_FILES = [
     "sw.js",
     "_headers"
 ];
-const RUNTIME_DIRS = ["icons"];
+const RUNTIME_DIRS = ["icons", "assets"];
 
 function pickEnv(names) {
     for (const name of names) {
@@ -115,6 +117,19 @@ const supabaseAnonKey = pickEnv([
 
 assertNotServiceRoleKey(supabaseAnonKey);
 
+const r2UploadEndpoint = pickEnv([
+    "R2_UPLOAD_ENDPOINT",
+    "NEXT_PUBLIC_R2_UPLOAD_ENDPOINT",
+    "VITE_R2_UPLOAD_ENDPOINT",
+    "PUBLIC_R2_UPLOAD_ENDPOINT"
+]);
+const r2PublicBaseUrl = pickEnv([
+    "R2_PUBLIC_BASE_URL",
+    "NEXT_PUBLIC_R2_PUBLIC_BASE_URL",
+    "VITE_R2_PUBLIC_BASE_URL",
+    "PUBLIC_R2_PUBLIC_BASE_URL"
+]);
+
 const cloudinaryCloudName = pickEnv([
     "CLOUDINARY_CLOUD_NAME",
     "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
@@ -127,17 +142,26 @@ const cloudinaryUploadPreset = pickEnv([
     "VITE_CLOUDINARY_UPLOAD_PRESET",
     "PUBLIC_CLOUDINARY_UPLOAD_PRESET"
 ]);
+const tursoApiEndpoint = pickEnv([
+    "TURSO_API_ENDPOINT",
+    "NEXT_PUBLIC_TURSO_API_ENDPOINT",
+    "VITE_TURSO_API_ENDPOINT",
+    "PUBLIC_TURSO_API_ENDPOINT"
+]);
 
 const defaultCallPrefix = pickEnv(["DEFAULT_COUNTRY_CALL_PREFIX"]) || "+234";
-const appNote = pickEnv(["APP_DOWNLOAD_NOTE"]) || "Powered by BuildAhia";
+const appNote = pickEnv(["APP_DOWNLOAD_NOTE"]) || "Powered by SiteSabi";
 const adminPhone = pickEnv(["ADMIN_PHONE"]);
 const adminWhatsApp = pickEnv(["ADMIN_WHATSAPP"]);
 
 const configObj = {
     SUPABASE_URL: supabaseUrl,
     SUPABASE_ANON_KEY: supabaseAnonKey,
+    TURSO_API_ENDPOINT: tursoApiEndpoint,
     CLOUDINARY_CLOUD_NAME: cloudinaryCloudName,
     CLOUDINARY_UPLOAD_PRESET: cloudinaryUploadPreset,
+    R2_UPLOAD_ENDPOINT: r2UploadEndpoint,
+    R2_PUBLIC_BASE_URL: r2PublicBaseUrl,
     DEFAULT_COUNTRY_CALL_PREFIX: defaultCallPrefix,
     APP_DOWNLOAD_NOTE: appNote
 };
@@ -148,9 +172,10 @@ const json = JSON.stringify(configObj, null, 4);
 const banner = [
     "// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.",
     "// Generated at build time by build-config.mjs from deployment environment variables.",
-    "// Only public Supabase anon & Cloudinary unsigned values belong here — never expose secrets.",
-    `window.BUILDAHIA_CONFIG = ${json};`,
-    "window.QUOTE_RIDGE_CONFIG = window.BUILDAHIA_CONFIG;",
+    "// Only public Supabase anon, Turso gateway, Cloudinary unsigned & Cloudflare R2 Worker endpoints belong here — never expose secrets.",
+    `window.SITESABI_CONFIG = ${json};`,
+    "window.BUILDAHIA_CONFIG = window.SITESABI_CONFIG;",
+    "window.QUOTE_RIDGE_CONFIG = window.SITESABI_CONFIG;",
     ""
 ].join("\n");
 

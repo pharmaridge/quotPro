@@ -1,0 +1,17 @@
+# AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+name = "sitesabi-r2-media"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[r2_buckets]]
+binding = "SITESABI_MEDIA_BUCKET"
+bucket_name = "sitesabi-media"
+
+[vars]
+# Replace with your R2 custom domain (e.g. https://media.sitesabi.com) or leave blank to serve via this Worker URL
+PUBLIC_BASE_URL = ""
+# Public Supabase project URL (no service_role key ever needed)
+SUPABASE_URL = ""
+# Public Supabase anon key (used only to call refresh_my_profile RPC for upload auth & subscription gate)
+SUPABASE_ANON_KEY = ""
+ALLOWED_ORIGINS = "*"

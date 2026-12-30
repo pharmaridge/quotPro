@@ -19,7 +19,8 @@ enum class RatingTargetType(val wireValue: String, val displayLabel: String) {
 enum class MarketProductSortMode(val wireValue: String, val shortLabel: String) {
     BEST_VALUE("BEST", "Best (Rated + Cheapest)"),
     CHEAPEST("CHEAPEST", "Cheapest First"),
-    HIGHEST_RATED("HIGHEST_RATED", "Highest Rated")
+    HIGHEST_RATED("HIGHEST_RATED", "Highest Rated"),
+    NEAREST("NEAREST", "Nearest (km)")
 }
 
 data class DirectoryProvider(
@@ -46,7 +47,8 @@ data class DirectoryProvider(
     val avgRating: Double = 0.0,
     val ratingCount: Int = 0,
     val planTier: String = "FREE",
-    val logoUrl: String = ""
+    val logoUrl: String = "",
+    val whatsappNumber: String = ""
 ) {
     val isPremium: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
     val isPaidOrHigher: Boolean get() = planTier.equals("PAID", ignoreCase = true) || isPremium
@@ -94,7 +96,8 @@ data class DirectoryMarketProduct(
     val updatedAtEpoch: Long = 0L,
     val planTier: String = "FREE",
     val sellerLogoUrl: String = "",
-    val imageUrl: String = ""
+    val imageUrl: String = "",
+    val whatsappNumber: String = ""
 ) {
     val isPremium: Boolean get() = planTier.equals("PREMIUM", ignoreCase = true)
     val isPaidOrHigher: Boolean get() = planTier.equals("PAID", ignoreCase = true) || isPremium
@@ -173,14 +176,77 @@ data class RatingSubmissionResult(
 )
 
 /**
- * Sorts Market Place products deterministically for the quotation material picker:
+ * Computes great-circle distance in kilometers between two valid WGS-84 coordinates.
+ * Returns null if any coordinate is missing or out of range.
+ */
+fun haversineDistanceKm(
+    lat1: Double?,
+    lng1: Double?,
+    lat2: Double?,
+    lng2: Double?
+): Double? {
+    if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) return null
+    if (!isValidCoordinates(lat1, lng1) || !isValidCoordinates(lat2, lng2)) return null
+    val r = 6371.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLng = Math.toRadians(lng2 - lng1)
+    val a = kotlin.math.sin(dLat / 2.0) * kotlin.math.sin(dLat / 2.0) +
+        kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+        kotlin.math.sin(dLng / 2.0) * kotlin.math.sin(dLng / 2.0)
+    val c = 2.0 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1.0 - a))
+    return r * c
+}
+
+fun formatDistanceKm(km: Double?): String {
+    if (km == null || km.isNaN() || km.isInfinite()) return ""
+    return when {
+        km < 1.0 -> "${(km * 1000).toInt().coerceAtLeast(1)} m"
+        km < 10.0 -> String.format(Locale.US, "%.1f km", km)
+        else -> String.format(Locale.US, "%.0f km", km)
+    }
+}
+
+/**
+ * Sorts Service Space providers or Materials Market shops.
+ * Always keeps PREMIUM tier first; when nearestFirst is enabled and valid coordinates are
+ * provided, orders by great-circle distance ascending (items without pins fall to the end of tier).
+ */
+fun sortProvidersByTierAndDistance(
+    providers: List<DirectoryProvider>,
+    userLat: Double? = null,
+    userLng: Double? = null,
+    nearestFirst: Boolean = false
+): List<DirectoryProvider> {
+    val hasOrigin = isValidCoordinates(userLat, userLng)
+    if (!nearestFirst || !hasOrigin) {
+        return providers.sortedWith(
+            compareBy<DirectoryProvider> { if (it.isPremium) 0 else 1 }
+                .thenByDescending { it.avgRating }
+                .thenByDescending { it.ratingCount }
+                .thenBy { it.displayTitle.lowercase(Locale.getDefault()) }
+        )
+    }
+    return providers.sortedWith(
+        compareBy<DirectoryProvider> { if (it.isPremium) 0 else 1 }
+            .thenBy { haversineDistanceKm(userLat, userLng, it.latitude, it.longitude) ?: Double.MAX_VALUE }
+            .thenByDescending { it.avgRating }
+            .thenBy { it.displayTitle.lowercase(Locale.getDefault()) }
+    )
+}
+
+/**
+ * Sorts Market Place products deterministically for the quotation material picker & directory:
+ * - PREMIUM always ranks first in every mode.
  * - BEST_VALUE: In-stock first → highest effective rating DESC → cheapest price ASC → rating count DESC → name ASC
  * - CHEAPEST: In-stock first → cheapest price ASC → highest effective rating DESC → name ASC
  * - HIGHEST_RATED: In-stock first → highest effective rating DESC → rating count DESC → cheapest price ASC → name ASC
+ * - NEAREST: Nearest distance ASC (when userLat/userLng set) → in-stock first → rating DESC → price ASC
  */
 fun sortMarketProductsForPicker(
     products: List<DirectoryMarketProduct>,
-    sortMode: MarketProductSortMode = MarketProductSortMode.BEST_VALUE
+    sortMode: MarketProductSortMode = MarketProductSortMode.BEST_VALUE,
+    userLat: Double? = null,
+    userLng: Double? = null
 ): List<DirectoryMarketProduct> {
     return when (sortMode) {
         MarketProductSortMode.BEST_VALUE -> products.sortedWith(
@@ -206,6 +272,15 @@ fun sortMarketProductsForPicker(
                 .thenByDescending { it.inStock }
                 .thenByDescending { it.effectiveRating }
                 .thenByDescending { it.effectiveRatingCount }
+                .thenBy { it.priceNgn }
+                .thenBy { it.name.lowercase(Locale.getDefault()) }
+        )
+
+        MarketProductSortMode.NEAREST -> products.sortedWith(
+            compareBy<DirectoryMarketProduct> { if (it.isPremium) 0 else 1 }
+                .thenBy { haversineDistanceKm(userLat, userLng, it.latitude, it.longitude) ?: Double.MAX_VALUE }
+                .thenByDescending { it.inStock }
+                .thenByDescending { it.effectiveRating }
                 .thenBy { it.priceNgn }
                 .thenBy { it.name.lowercase(Locale.getDefault()) }
         )

@@ -2488,7 +2488,7 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
             val started = QuotationPdfPrintService.printPdfFile(
                 context = context,
                 pdfFile = file,
-                jobTitle = mergedTitle.ifBlank { "BuildAhia Consolidated Bill" }
+                jobTitle = mergedTitle.ifBlank { "SiteSabi Consolidated Bill" }
             )
             if (!started) {
                 _toastMessage.value = "Android Print Service is unavailable on this device."

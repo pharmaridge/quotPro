@@ -1,6 +1,7 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
- * Free-tier Cloudinary unsigned image upload helper for BuildAhia Web PWA.
+ * Free-tier Cloudinary unsigned image upload helper for SiteSabi advert banners ONLY.
+ * Shop, seller, artisan, engineer, product, tool & flash-deal images use Cloudflare R2 (`r2-media.js`).
  *
  * Uses ONLY public unsigned upload settings (CLOUDINARY_CLOUD_NAME and
  * CLOUDINARY_UPLOAD_PRESET). Never place a Cloudinary API secret in the browser.
@@ -10,7 +11,7 @@
     "use strict";
 
     function getCfg() {
-        return window.BUILDAHIA_CONFIG || window.QUOTE_RIDGE_CONFIG || {};
+        return window.SITESABI_CONFIG || window.BUILDAHIA_CONFIG || window.QUOTE_RIDGE_CONFIG || {};
     }
 
     function cleanVal(raw) {
@@ -54,7 +55,7 @@
             );
         }
 
-        const safeFolder = String(folder || "buildahia").replace(/[^a-z0-9/_-]/gi, "");
+        const safeFolder = String(folder || "sitesabi/adverts").replace(/[^a-z0-9/_-]/gi, "");
         const fd = new FormData();
         fd.append("file", file);
         fd.append("upload_preset", preset);
@@ -143,7 +144,7 @@
             uploadBtn.textContent = "Uploading…";
             status.textContent = "Uploading securely to Cloudinary…";
             try {
-                const url = await uploadImage(file, options.folder || "buildahia/misc");
+                const url = await uploadImage(file, options.folder || "sitesabi/adverts");
                 urlInput.value = url;
                 preview.src = url;
                 preview.hidden = false;
@@ -175,7 +176,7 @@
         return raw;
     }
 
-    window.BUILDAHIA_MEDIA = {
+    window.SITESABI_CLOUDINARY = {
         isCloudinaryConfigured,
         isSafeImageUrl,
         optimizedUrl,

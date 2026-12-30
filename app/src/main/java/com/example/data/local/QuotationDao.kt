@@ -407,4 +407,7 @@ interface QuotationDao {
 
     @Query("UPDATE local_accounts SET logoUrl = :logoUrl WHERE id = :userId")
     suspend fun updateLocalAccountLogoUrl(userId: String, logoUrl: String)
+
+    @Query("UPDATE local_accounts SET whatsappNumber = :whatsappNumber WHERE id = :userId")
+    suspend fun updateLocalAccountWhatsappNumber(userId: String, whatsappNumber: String)
 }

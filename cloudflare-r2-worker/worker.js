@@ -1,0 +1,235 @@
+// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+/**
+ * SiteSabi Cloudflare R2 Media Upload & Delivery Worker (10 GB free, zero egress fees).
+ *
+ * Dual-Storage Routing:
+ * - Cloudflare R2 (THIS worker): Shops, Sellers, Artisans, Engineers, Products, Tools, Flash Deals.
+ * - Cloudinary Free (client unsigned upload): Advert banner images ONLY.
+ *
+ * Subscription Enforcement (Hard Server-Side Block):
+ * - Admin: always allowed.
+ * - Seller: requires active subscription + PAID (Featured Shop) or PREMIUM plan_tier.
+ * - Artisan / Site Engineer: requires active subscription + PAID (Pro), PREMIUM, or active 60-day trial.
+ * - Free expired/post-trial accounts are rejected with HTTP 403.
+ */
+
+const ALLOWED_TYPES = new Map([
+    ["image/jpeg", "jpg"],
+    ["image/png", "png"],
+    ["image/webp", "webp"]
+]);
+
+// Adverts belong on Cloudinary Free; R2 serves shop, seller, artisan, engineer, product, tool & flash-deal images.
+const ALLOWED_FOLDERS = new Set([
+    "logos",
+    "products",
+    "tools",
+    "flash-deals",
+    "misc"
+]);
+
+const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function corsHeaders(env, origin) {
+    const allowed = String(env.ALLOWED_ORIGINS || "*").trim();
+    const allowOrigin = allowed === "*"
+        ? "*"
+        : allowed.split(",").map((s) => s.trim()).includes(origin) ? origin : allowed.split(",")[0].trim();
+    return {
+        "Access-Control-Allow-Origin": allowOrigin || "*",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-session-token, x-folder",
+        "Access-Control-Max-Age": "86400"
+    };
+}
+
+function jsonResponse(body, status, headers) {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            ...headers
+        }
+    });
+}
+
+function sanitizeFolder(raw) {
+    const clean = String(raw || "misc")
+        .trim()
+        .toLowerCase()
+        .replace(/^(sitesabi|buildahia)\//, "")
+        .replace(/[^a-z0-9_-]/g, "");
+    return ALLOWED_FOLDERS.has(clean) ? clean : "misc";
+}
+
+function canUploadMedia(user, folder) {
+    const role = String(user.role || "").toUpperCase();
+    const tier = String(user.plan_tier || "FREE").toUpperCase();
+    if (role === "ADMIN") return { ok: true };
+
+    if (!user.subscription_end || new Date(user.subscription_end).getTime() <= Date.now()) {
+        return { ok: false, reason: "Your subscription has expired. Upgrade or renew to upload images." };
+    }
+    if (role === "SELLER") {
+        if (tier !== "PAID" && tier !== "PREMIUM") {
+            return { ok: false, reason: "Shop & product image uploads require Featured Shop or Premium plan." };
+        }
+        return { ok: true };
+    }
+    if (role === "ARTISAN" || role === "SITE_ENGINEER") {
+        if (tier === "PAID" || tier === "PREMIUM") return { ok: true };
+        if (user.subscription_start && (Date.now() - new Date(user.subscription_start).getTime() <= 60 * 86_400_000)) {
+            return { ok: true };
+        }
+        return { ok: false, reason: `Uploading ${folder} images requires an active Pro plan (or active 60-day trial).` };
+    }
+    return { ok: false, reason: "Active subscription required to upload images." };
+}
+
+async function verifySupabaseSession(env, userId, sessionToken) {
+    const supaUrl = String(env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+    const supaKey = String(env.SUPABASE_ANON_KEY || "").trim();
+    if (!supaUrl || !supaKey) {
+        return { ok: false, reason: "Worker missing SUPABASE_URL or SUPABASE_ANON_KEY." };
+    }
+    if (!userId || !sessionToken) {
+        return { ok: false, reason: "Sign in required to upload images." };
+    }
+    const resp = await fetch(`${supaUrl}/rest/v1/rpc/refresh_my_profile`, {
+        method: "POST",
+        headers: {
+            "apikey": supaKey,
+            "Authorization": `Bearer ${supaKey}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            p_user_id: userId,
+            p_session_token: sessionToken
+        })
+    });
+    if (!resp.ok) {
+        return { ok: false, reason: "Invalid or expired session." };
+    }
+    const data = await resp.json().catch(() => null);
+    const user = Array.isArray(data) ? data[0] : data;
+    if (!user || !user.id || user.is_active === false) {
+        return { ok: false, reason: "Account inactive or unauthorized." };
+    }
+    return { ok: true, user };
+}
+
+export default {
+    async fetch(request, env) {
+        const url = new URL(request.url);
+        const origin = request.headers.get("Origin") || "*";
+        const cors = corsHeaders(env, origin);
+
+        if (request.method === "OPTIONS") {
+            return new Response(null, { status: 204, headers: cors });
+        }
+
+        if (request.method === "POST" && url.pathname === "/upload") {
+            const bucket = env.SITESABI_MEDIA_BUCKET || env.BUILDAHIA_MEDIA_BUCKET;
+            if (!bucket) {
+                return jsonResponse({ error: "R2 bucket binding SITESABI_MEDIA_BUCKET not configured." }, 500, cors);
+            }
+
+            const userId = (request.headers.get("x-user-id") || "").trim();
+            const sessionToken = (request.headers.get("x-session-token") || "").trim();
+            const auth = await verifySupabaseSession(env, userId, sessionToken);
+            if (!auth.ok) {
+                return jsonResponse({ error: auth.reason }, 401, cors);
+            }
+
+            const rawHeaderFolder = String(request.headers.get("x-folder") || "").toLowerCase();
+            if (rawHeaderFolder.includes("advert")) {
+                return jsonResponse({ error: "Advert banner images must be uploaded to Cloudinary Free." }, 400, cors);
+            }
+
+            const contentTypeHeader = (request.headers.get("Content-Type") || "").toLowerCase();
+            let fileBytes = null;
+            let mimeType = "";
+            let folder = sanitizeFolder(rawHeaderFolder);
+
+            if (contentTypeHeader.includes("multipart/form-data")) {
+                const formData = await request.formData();
+                const file = formData.get("file");
+                if (!file || typeof file.arrayBuffer !== "function") {
+                    return jsonResponse({ error: "Missing 'file' field." }, 400, cors);
+                }
+                const formFolder = String(formData.get("folder") || "");
+                if (formFolder.toLowerCase().includes("advert")) {
+                    return jsonResponse({ error: "Advert banner images must be uploaded to Cloudinary Free." }, 400, cors);
+                }
+                if (formFolder) folder = sanitizeFolder(formFolder);
+                mimeType = String(file.type || "").toLowerCase();
+                if (file.size > MAX_BYTES) {
+                    return jsonResponse({ error: "Image must be 5 MB or smaller." }, 413, cors);
+                }
+                fileBytes = await file.arrayBuffer();
+            } else {
+                mimeType = contentTypeHeader.split(";")[0].trim();
+                fileBytes = await request.arrayBuffer();
+                if (fileBytes.byteLength > MAX_BYTES) {
+                    return jsonResponse({ error: "Image must be 5 MB or smaller." }, 413, cors);
+                }
+            }
+
+            // Hard subscription check before storing any byte in R2
+            const mediaPerm = canUploadMedia(auth.user, folder);
+            if (!mediaPerm.ok) {
+                return jsonResponse({ error: mediaPerm.reason }, 403, cors);
+            }
+
+            const ext = ALLOWED_TYPES.get(mimeType);
+            if (!ext || !fileBytes || fileBytes.byteLength === 0) {
+                return jsonResponse({ error: "Only JPG, PNG, or WebP images are allowed." }, 400, cors);
+            }
+
+            const key = `${folder}/${userId}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+            await bucket.put(key, fileBytes, {
+                httpMetadata: {
+                    contentType: mimeType,
+                    cacheControl: "public, max-age=31536000, immutable"
+                },
+                customMetadata: {
+                    uploadedBy: userId,
+                    folder
+                }
+            });
+
+            const publicBase = String(env.PUBLIC_BASE_URL || url.origin).trim().replace(/\/+$/, "");
+            const publicUrl = `${publicBase}/${key}`;
+            return jsonResponse({ url: publicUrl, key, bytes: fileBytes.byteLength }, 201, cors);
+        }
+
+        if (request.method === "GET" || request.method === "HEAD") {
+            const bucket = env.SITESABI_MEDIA_BUCKET || env.BUILDAHIA_MEDIA_BUCKET;
+            const key = url.pathname.replace(/^\/+/, "");
+            if (!key || key === "health") {
+                return jsonResFallback({ ok: true, service: "sitesabi-r2-media" }, 200, cors);
+            }
+            if (!bucket) {
+                return jsonResponse({ error: "R2 bucket binding missing." }, 500, cors);
+            }
+            const obj = await bucket.get(key);
+            if (!obj) {
+                return jsonResponse({ error: "Image not found." }, 404, cors);
+            }
+            const headers = new Headers(cors);
+            obj.writeHttpMetadata(headers);
+            headers.set("etag", obj.httpEtag);
+            headers.set("Cache-Control", "public, max-age=31536000, immutable");
+            if (request.method === "HEAD") {
+                return new Response(null, { status: 200, headers });
+            }
+            return new Response(obj.body, { status: 200, headers });
+        }
+
+        return jsonResponse({ error: "Not found" }, 404, cors);
+    }
+};
+
+function jsonResFallback(body, status, headers) {
+    return jsonResponse(body, status, headers);
+}

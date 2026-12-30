@@ -1,6 +1,6 @@
 {
-  "name": "BuildAhia",
-  "description": "Offline-first artisan and engineer quotation builder for 25 building trades with personal business PDF branding, Service Place, Materials Place, peer-to-peer Tools Exchange, subscription tiers (Free/Paid/Premium), adverts, and BuildAhia admin management.",
+  "name": "SiteSabi",
+  "description": "Offline-first artisan and engineer quotation builder for 25 building trades with personal business PDF branding, Service Place, Materials Place, peer-to-peer Tools Exchange, tiered targeted adverts (Cloudinary Free), R2 media storage, Turso DB ratings & materials, WhatsApp/Call communication, and SiteSabi subscription enforcement.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

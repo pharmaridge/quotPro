@@ -24,7 +24,7 @@ enum class PdfTotalBannerStyle {
 }
 
 /**
- * Seven distinct, print-ready A4 PDF formats/styles for BuildAhia quotations and merged bills.
+ * Seven distinct, print-ready A4 PDF formats/styles for SiteSabi quotations and merged bills.
  * All hex strings are stored as plain Kotlin Strings so pure-JVM unit tests never touch Android Color.
  */
 enum class PdfStylePreset(

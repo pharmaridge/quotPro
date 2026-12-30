@@ -1,6 +1,6 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
- * BuildAhia Web Account Portal
+ * SiteSabi Web Account Portal
  * - Sign In page for Admin (Owner), Seller / Shop, Artisan, and Site Engineer
  * - Full schema-to-UI parity across all Supabase SECURITY DEFINER account,
  *   subscription governance, payment/rate settings, seller inventory, and
@@ -68,17 +68,97 @@
         ownerSettings: null,
         ownerSettingsLoaded: false,
         ownerSettingsLoading: false,
-        sellerTab: "inventory", // inventory | profile | security
+        sellerTab: "inventory", // inventory | deals | profile | security
         sellerProducts: [],
         sellerLoading: false,
         sellerLoadedOnce: false,
+        sellerDeals: [],
+        sellerDealsLoadedOnce: false,
+        sellerDealsLoading: false,
         sellerSearch: "",
         sellerError: "",
         sellerNotice: "",
-        memberTab: "overview", // overview | profile | security
+        memberTab: "overview", // overview | alerts | tools | profile | security
+        memberAlerts: [],
+        memberPriceChanges: [],
+        memberAlertsLoadedOnce: false,
+        memberAlertsLoading: false,
+        memberTools: [],
+        memberToolsLoadedOnce: false,
+        memberToolsLoading: false,
         memberError: "",
         memberNotice: ""
     };
+
+    function isPlanActive(u) {
+        if (!u) return false;
+        if (String(u.role || "").toUpperCase() === "ADMIN") return true;
+        if (!u.subscription_end) return false;
+        const endMs = Date.parse(u.subscription_end);
+        return Number.isFinite(endMs) && endMs > Date.now();
+    }
+
+    function hasFeaturedShopAccess(u) {
+        if (!u) return false;
+        const role = String(u.role || "").toUpperCase();
+        if (role === "ADMIN") return true;
+        const tier = String(u.plan_tier || "FREE").toUpperCase();
+        return role === "SELLER" && (tier === "PAID" || tier === "PREMIUM");
+    }
+
+    function hasProOrTrialAccess(u) {
+        if (!u) return false;
+        const role = String(u.role || "").toUpperCase();
+        if (role === "ADMIN") return true;
+        const tier = String(u.plan_tier || "FREE").toUpperCase();
+        if (tier === "PAID" || tier === "PREMIUM") return true;
+        if ((role === "ARTISAN" || role === "SITE_ENGINEER") && u.subscription_start) {
+            const startMs = Date.parse(u.subscription_start);
+            if (Number.isFinite(startMs) && Date.now() < startMs + 60 * 86400000) return true;
+        }
+        return false;
+    }
+
+    function getMediaUploadLockReason(u) {
+        if (!u) return "Sign in to upload images.";
+        const role = String(u.role || "").toUpperCase();
+        if (role === "ADMIN") return "";
+        if (!isPlanActive(u)) {
+            return "Subscription expired. Renew your SiteSabi plan to upload images.";
+        }
+        const tier = String(u.plan_tier || "FREE").toUpperCase();
+        if (tier === "PAID" || tier === "PREMIUM") return "";
+        if (role === "SELLER") {
+            return "Upgrade to Featured Shop to upload shop, logo, product, or flash-deal photos (Cloudflare R2).";
+        }
+        if (hasProOrTrialAccess(u)) return "";
+        return "Your 60-day Pro trial ended. Upgrade to Pro to upload profile, logo & tool photos (Cloudflare R2).";
+    }
+
+    function parseBulkPriceCsv(rawCsv) {
+        const lines = String(rawCsv || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const out = [];
+        for (let idx = 0; idx < lines.length && out.length < 200; idx++) {
+            const cols = lines[idx].split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+            if (!cols[0]) continue;
+            const first = cols[0].toLowerCase();
+            if (idx === 0 && (first === "name" || first === "product" || first === "item" || first === "material")) continue;
+            const availRaw = String(cols[7] || "true").toLowerCase();
+            const negRaw = String(cols[8] || "false").toLowerCase();
+            out.push({
+                name: cols[0],
+                category: cols[1] || "General Building Materials",
+                brand_or_spec: cols[2] || "",
+                sku_code: cols[3] || "",
+                unit_label: cols[4] || "piece",
+                price_ngn: Math.max(0, Number(String(cols[5] || "0").replace(/,/g, "")) || 0),
+                stock_quantity: Math.max(0, Math.round(Number(String(cols[6] || "0").replace(/,/g, "")) || 0)),
+                is_available: !(availRaw === "false" || availRaw === "0" || availRaw === "no"),
+                is_negotiable: negRaw === "true" || negRaw === "1" || negRaw === "yes"
+            });
+        }
+        return out;
+    }
 
     function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -511,7 +591,7 @@
         }
         if (s.updated_at) list.appendChild(makeDetailRow("Last Updated", formatDate(s.updated_at)));
         if (list.childNodes.length === 0) {
-            card.appendChild(el("p", "panel-sub", "Contact your BuildAhia Admin for account activation or renewal details."));
+            card.appendChild(el("p", "panel-sub", "Contact your SiteSabi Admin for account activation or renewal details."));
         } else {
             card.appendChild(list);
         }
@@ -523,7 +603,7 @@
         const supportActions = el("div", "admin-contact-actions");
         if (waNum) {
             const waHref = (ctxRef && typeof ctxRef.toWhatsAppHref === "function")
-                ? ctxRef.toWhatsAppHref(waNum, "Hello BuildAhia Admin, I need support or subscription renewal.")
+                ? ctxRef.toWhatsAppHref(waNum, "Hello SiteSabi Admin, I need support or subscription renewal.")
                 : "https://wa.me/" + waNum.replace(/\D/g, "");
             if (waHref) {
                 const waBtn = el("a", "btn btn-whatsapp btn-with-icon");
@@ -579,12 +659,12 @@
         const top = el("div", "auth-head");
         const logo = el("img", "auth-logo");
         logo.src = "icons/icon-192.png";
-        logo.alt = "BuildAhia";
+        logo.alt = "SiteSabi";
         logo.width = 48;
         logo.height = 48;
         top.appendChild(logo);
         const hWrap = el("div");
-        hWrap.appendChild(el("h1", "auth-title", "Sign In to BuildAhia"));
+        hWrap.appendChild(el("h1", "auth-title", "Sign In to SiteSabi"));
         hWrap.appendChild(el("p", "auth-sub", "Admin, Sellers, Artisans & Engineers"));
         top.appendChild(hWrap);
         card.appendChild(top);
@@ -654,7 +734,7 @@
                         p_email: email,
                         p_password: password,
                         p_device_id: deviceId,
-                        p_device_name: "BuildAhia Web PWA"
+                        p_device_name: "SiteSabi Web PWA"
                     });
                 } catch (err4) {
                     const msg4 = String((err4 && err4.message) || "").toLowerCase();
@@ -687,7 +767,7 @@
         const contactBox = el("div", "auth-admin-contact");
         const contactTitle = el("strong", "auth-admin-title", "Need to open an account or reset password?");
         contactBox.appendChild(contactTitle);
-        const contactSub = el("p", "auth-foot-note", "Contact your BuildAhia Admin on WhatsApp or phone to get registered.");
+        const contactSub = el("p", "auth-foot-note", "Contact your SiteSabi Admin on WhatsApp or phone to get registered.");
         contactBox.appendChild(contactSub);
         const contactActions = el("div", "admin-contact-actions");
         contactBox.appendChild(contactActions);
@@ -709,7 +789,7 @@
 
             if (waTarget) {
                 const waHref = typeof ctx.toWhatsAppHref === "function"
-                    ? ctx.toWhatsAppHref(waTarget, "Hello BuildAhia Admin, I would like to open an account (Seller / Artisan / Engineer).")
+                    ? ctx.toWhatsAppHref(waTarget, "Hello SiteSabi Admin, I would like to open an account (Seller / Artisan / Engineer).")
                     : "";
                 if (waHref) {
                     const waBtn = el("a", "btn btn-whatsapp btn-with-icon");
@@ -1578,7 +1658,7 @@
 
     function openAdvertEditorModal(advert, ctx, session) {
         const isEdit = Boolean(advert);
-        ctx.openSimpleModal(isEdit ? "Edit Advert Subscription" : "New Advert Subscription", "Sponsored banner placement on Home, Service Place, Materials Place & Tool Market", (body, close) => {
+        ctx.openSimpleModal(isEdit ? "Edit Advert Subscription" : "New Advert Subscription", "Sponsored banner placement on Home, Service Space, Materials Market & Tool Market", (body, close) => {
             const form = el("form", "portal-form");
             const titleIn = el("input");
             titleIn.required = true;
@@ -1599,8 +1679,8 @@
                 [
                     ["ALL", "All Placements"],
                     ["HOME_HERO", "Home Hero"],
-                    ["SERVICE_PLACE", "Service Place"],
-                    ["MATERIALS_PLACE", "Materials Place"],
+                    ["SERVICE_PLACE", "Service Space"],
+                    ["MATERIALS_PLACE", "Materials Market"],
                     ["TOOL_MARKET", "Tool Market"]
                 ],
                 (advert && advert.placement) || "ALL"
@@ -1615,11 +1695,12 @@
 
             let bannerField = null;
             let fallbackBannerInput = null;
-            if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.createUploadField === "function") {
-                bannerField = window.BUILDAHIA_MEDIA.createUploadField({
-                    label: "Banner Image (Cloudinary / HTTPS URL)",
+            const cloudHelper = window.SITESABI_CLOUDINARY;
+            if (cloudHelper && typeof cloudHelper.createUploadField === "function") {
+                bannerField = cloudHelper.createUploadField({
+                    label: "Banner Image (Cloudinary Free / HTTPS URL)",
                     initialUrl: (advert && advert.banner_image_url) || "",
-                    folder: "buildahia/adverts"
+                    folder: "sitesabi/adverts"
                 });
                 form.appendChild(bannerField.el);
             } else {
@@ -1629,6 +1710,52 @@
                 form.appendChild(makeField("Banner Image URL (HTTPS)", fallbackBannerInput));
             }
 
+            const gTarget1 = el("div", "form-grid-2");
+            const adTierSel = makeSelect(
+                [
+                    ["ALL_USERS", "All Users"],
+                    ["VERTICAL_GUEST", "Guest Vertical"],
+                    ["TARGETED_LOCAL", "Targeted Local"]
+                ],
+                (advert && advert.ad_tier) || "ALL_USERS"
+            );
+            gTarget1.appendChild(makeField("Advert Tier", adTierSel));
+            const audienceSel = makeSelect(
+                [
+                    ["ALL", "All Audiences"],
+                    ["UNREGISTERED", "Unregistered Guests"],
+                    ["ARTISAN", "Artisans"],
+                    ["SITE_ENGINEER", "Site Engineers"],
+                    ["SELLER", "Shop Owners"],
+                    ["CLIENT", "Clients"]
+                ],
+                (advert && advert.target_audience) || "ALL"
+            );
+            gTarget1.appendChild(makeField("Target Audience", audienceSel));
+            form.appendChild(gTarget1);
+
+            const gTarget2 = el("div", "form-grid-2");
+            const targetVerticalIn = el("input");
+            targetVerticalIn.placeholder = "blank = all verticals";
+            targetVerticalIn.value = (advert && advert.target_vertical) || "";
+            gTarget2.appendChild(makeField("Target Vertical", targetVerticalIn));
+            const targetStateIn = el("input");
+            targetStateIn.placeholder = "e.g. Lagos";
+            targetStateIn.value = (advert && advert.target_state) || "";
+            gTarget2.appendChild(makeField("Target State", targetStateIn));
+            form.appendChild(gTarget2);
+
+            const gTarget3 = el("div", "form-grid-2");
+            const targetLgaIn = el("input");
+            targetLgaIn.placeholder = "optional LGA";
+            targetLgaIn.value = (advert && advert.target_lga) || "";
+            gTarget3.appendChild(makeField("Target LGA", targetLgaIn));
+            const targetPlaceIn = el("input");
+            targetPlaceIn.placeholder = "optional market/place";
+            targetPlaceIn.value = (advert && advert.target_place) || "";
+            gTarget3.appendChild(makeField("Target Market / Place", targetPlaceIn));
+            form.appendChild(gTarget3);
+
             const g2 = el("div", "form-grid-2");
             const targetUrlIn = el("input");
             targetUrlIn.type = "url";
@@ -1637,8 +1764,13 @@
             g2.appendChild(makeField("Target Link (Optional)", targetUrlIn));
             const phoneIn = el("input");
             phoneIn.value = (advert && advert.contact_phone) || "";
-            g2.appendChild(makeField("WhatsApp / Phone", phoneIn));
+            g2.appendChild(makeField("Call Phone", phoneIn));
             form.appendChild(g2);
+
+            const waIn = el("input");
+            waIn.placeholder = "Defaults to Call Phone";
+            waIn.value = (advert && advert.contact_whatsapp) || "";
+            form.appendChild(makeField("WhatsApp Number", waIn));
 
             const g3 = el("div", "form-grid-2");
             const startIn = el("input");
@@ -1682,6 +1814,8 @@
                 try {
                     const startIso = startIn.value ? new Date(startIn.value + "T00:00:00Z").toISOString() : new Date().toISOString();
                     const endIso = endIn.value ? new Date(endIn.value + "T23:59:59Z").toISOString() : new Date(Date.now() + 30 * 86400000).toISOString();
+                    const callPhone = phoneIn.value.trim();
+                    const waPhone = waIn.value.trim() || callPhone;
                     await ctx.callRpc("admin_upsert_advert", {
                         p_admin_id: session.user.id,
                         p_session_token: session.sessionToken,
@@ -1693,13 +1827,20 @@
                         p_placement: placementSel.value,
                         p_banner_image_url: bannerField ? bannerField.getValue() : fallbackBannerInput.value.trim(),
                         p_target_url: targetUrlIn.value.trim(),
-                        p_contact_phone: phoneIn.value.trim(),
+                        p_contact_phone: callPhone,
                         p_plan_price_ngn: Math.max(0, Number(priceIn.value) || 0),
                         p_start_iso: startIso,
                         p_end_iso: endIso,
                         p_priority: Number(prioIn.value) || 0,
                         p_is_active: activeChk.checked,
-                        p_notes: notesIn.value.trim()
+                        p_notes: notesIn.value.trim(),
+                        p_ad_tier: adTierSel.value,
+                        p_target_audience: audienceSel.value,
+                        p_target_vertical: targetVerticalIn.value.trim(),
+                        p_target_state: targetStateIn.value.trim(),
+                        p_target_lga: targetLgaIn.value.trim(),
+                        p_target_place: targetPlaceIn.value.trim(),
+                        p_contact_whatsapp: waPhone
                     });
                     state.adminNotice = isEdit ? "Advert subscription updated." : "Advert subscription created.";
                     close();
@@ -1746,6 +1887,10 @@
             head.appendChild(el("span", ad.is_active ? "chip" : "chip danger", ad.is_active ? "Active" : "Paused"));
             card.appendChild(head);
             const meta = el("div", "tag-row");
+            meta.appendChild(el("span", "chip neutral", (ad.ad_tier || "ALL_USERS").replace(/_/g, " ")));
+            if (ad.target_audience && ad.target_audience !== "ALL") meta.appendChild(el("span", "chip neutral", ad.target_audience));
+            if (ad.target_vertical) meta.appendChild(el("span", "chip neutral", ad.target_vertical));
+            if (ad.target_state) meta.appendChild(el("span", "chip neutral", [ad.target_state, ad.target_lga, ad.target_place].filter(Boolean).join(" • ")));
             meta.appendChild(el("span", "chip neutral", formatDate(ad.start_at) + " → " + formatDate(ad.end_at)));
             meta.appendChild(el("span", "chip neutral", "Priority " + (ad.priority || 0)));
             card.appendChild(meta);
@@ -1971,6 +2116,7 @@
             buildTabs(
                 [
                     { key: "inventory", label: "Inventory (" + total + ")" },
+                    { key: "deals", label: "Flash Deals" },
                     { key: "profile", label: "Shop Profile" },
                     { key: "security", label: "Password" }
                 ],
@@ -1991,6 +2137,10 @@
             state.sellerError = "";
         }
 
+        if (state.sellerTab === "deals") {
+            renderSellerFlashDealsTab(container, ctx, session);
+            return;
+        }
         if (state.sellerTab === "profile") {
             renderProfileEditor(container, ctx, session, true);
             return;
@@ -2009,10 +2159,14 @@
             state.sellerSearch = search.value;
             renderSellerProductList(listWrap, ctx, session);
         });
+        const csvBtn = el("button", "btn", hasFeaturedShopAccess(session.user) ? "Bulk CSV" : "Bulk CSV (Featured)");
+        csvBtn.type = "button";
+        csvBtn.addEventListener("click", () => openBulkCsvModal(ctx, session));
         const addBtn = el("button", "btn btn-primary", "+ Add Item");
         addBtn.type = "button";
         addBtn.addEventListener("click", () => openProductModal(null, ctx, session));
         bar.appendChild(search);
+        bar.appendChild(csvBtn);
         bar.appendChild(addBtn);
         container.appendChild(bar);
 
@@ -2033,7 +2187,7 @@
             return [p.name, p.category, p.brand_or_spec, p.sku_code, p.description, p.unit_label].join(" ").toLowerCase().includes(q);
         });
         if (rows.length === 0) {
-            listWrap.appendChild(el("div", "empty-card", "No products listed yet. Tap + Add Item to publish to Materials Place."));
+            listWrap.appendChild(el("div", "empty-card", "No products listed yet. Tap + Add Item to publish to Materials Market."));
             return;
         }
         rows.forEach((p) => {
@@ -2181,19 +2335,24 @@
             descIn.value = (product && product.description) || "";
             form.appendChild(makeField("Short Description", descIn));
 
+            const prodLockReason = getMediaUploadLockReason(session.user);
             let imageField = null;
             let fallbackImageIn = null;
-            if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.createUploadField === "function") {
-                imageField = window.BUILDAHIA_MEDIA.createUploadField({
-                    label: "Product Photo (Cloudinary / HTTPS URL)",
+            const r2Media = window.SITESABI_MEDIA || window.BUILDAHIA_MEDIA;
+            if (r2Media && typeof r2Media.createUploadField === "function") {
+                imageField = r2Media.createUploadField({
+                    label: "Product Photo (Cloudflare R2 / HTTPS URL)",
                     initialUrl: (product && product.image_url) || "",
-                    folder: "buildahia/products"
+                    folder: "products",
+                    session: session,
+                    lockedReason: prodLockReason
                 });
                 form.appendChild(imageField.el);
             } else {
                 fallbackImageIn = el("input");
                 fallbackImageIn.type = "url";
                 fallbackImageIn.value = (product && product.image_url) || "";
+                fallbackImageIn.disabled = Boolean(prodLockReason);
                 form.appendChild(makeField("Product Photo URL (HTTPS)", fallbackImageIn));
             }
 
@@ -2233,7 +2392,7 @@
                             p_image_url: imgUrl
                         });
                     }
-                    state.sellerNotice = isEdit ? "Product updated." : "Product published to Materials Place.";
+                    state.sellerNotice = isEdit ? "Product updated." : "Product published to Materials Market.";
                     close();
                     await loadSellerProducts(ctx, session);
                     if (typeof ctx.refreshDirectory === "function") ctx.refreshDirectory();
@@ -2278,6 +2437,8 @@
             buildTabs(
                 [
                     { key: "overview", label: "Overview" },
+                    { key: "alerts", label: "Price Alerts" },
+                    { key: "tools", label: "My Tools" },
                     { key: "profile", label: "Profile & GPS" },
                     { key: "security", label: "Password" }
                 ],
@@ -2298,6 +2459,14 @@
             state.memberError = "";
         }
 
+        if (state.memberTab === "alerts") {
+            renderMemberPriceAlertsTab(container, ctx, session);
+            return;
+        }
+        if (state.memberTab === "tools") {
+            renderMemberToolsTab(container, ctx, session);
+            return;
+        }
         if (state.memberTab === "profile") {
             renderProfileEditor(container, ctx, session, false);
             return;
@@ -2313,15 +2482,15 @@
             el(
                 "p",
                 "panel-sub",
-                "Your ratings inside Service Place and Materials Place are verified as " + roleLabel(u.role) + " (strictly 1 rating per user or device)."
+                "Your ratings inside Service Space and Materials Market are verified as " + roleLabel(u.role) + " (strictly 1 rating per user or device)."
             )
         );
 
         const quick = el("div", "compact-actions");
-        const spBtn = el("button", "btn btn-primary", "Browse Service Place");
+        const spBtn = el("button", "btn btn-primary", "Browse Service Space");
         spBtn.type = "button";
         spBtn.addEventListener("click", () => ctx.navigate({ view: "service-verticals" }));
-        const mpBtn = el("button", "btn", "Browse Materials Place");
+        const mpBtn = el("button", "btn", "Browse Materials Market");
         mpBtn.type = "button";
         mpBtn.addEventListener("click", () => ctx.navigate({ view: "market-categories" }));
         quick.appendChild(spBtn);
@@ -2337,6 +2506,7 @@
             info.appendChild(makeDetailRow("Agreed Plan Fee", formatNaira(u.custom_plan_price_ngn)));
         }
         info.appendChild(makeDetailRow("Primary Phone", u.business_phone || "—"));
+        if (u.whatsapp_number) info.appendChild(makeDetailRow("WhatsApp Number", u.whatsapp_number));
         if (u.contact_numbers) info.appendChild(makeDetailRow("Extra Numbers", u.contact_numbers));
         info.appendChild(makeDetailRow("Public Email", u.contact_email || "—"));
         info.appendChild(makeDetailRow("Address", u.business_address || "—"));
@@ -2391,11 +2561,16 @@
         const phoneIn = el("input");
         phoneIn.value = u.business_phone || "";
         g2.appendChild(makeField("Primary Phone", phoneIn));
+        const waIn = el("input");
+        waIn.value = u.whatsapp_number || "";
+        waIn.placeholder = "e.g. 08012345678 or +234...";
+        g2.appendChild(makeField("Direct WhatsApp Number", waIn));
+        form.appendChild(g2);
+
         const extraPhoneIn = el("input");
         extraPhoneIn.value = u.contact_numbers || "";
-        extraPhoneIn.placeholder = "Extra / WhatsApp numbers";
-        g2.appendChild(makeField("Extra Contact Numbers", extraPhoneIn));
-        form.appendChild(g2);
+        extraPhoneIn.placeholder = "Additional call numbers";
+        form.appendChild(makeField("Extra Contact Numbers", extraPhoneIn));
 
         const emailIn = el("input");
         emailIn.value = u.contact_email || "";
@@ -2438,19 +2613,24 @@
         const gps = buildGpsFields(u.latitude, u.longitude, true);
         form.appendChild(gps.wrap);
 
+        const logoLockReason = getMediaUploadLockReason(u);
         let logoField = null;
         let fallbackLogoIn = null;
-        if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.createUploadField === "function") {
-            logoField = window.BUILDAHIA_MEDIA.createUploadField({
-                label: "Shop / Business Logo (Cloudinary / HTTPS URL)",
+        const r2LogoMedia = window.SITESABI_MEDIA || window.BUILDAHIA_MEDIA;
+        if (r2LogoMedia && typeof r2LogoMedia.createUploadField === "function") {
+            logoField = r2LogoMedia.createUploadField({
+                label: "Shop / Business Logo (Cloudflare R2 / HTTPS URL)",
                 initialUrl: u.logo_url || "",
-                folder: "buildahia/logos"
+                folder: "logos",
+                session: session,
+                lockedReason: logoLockReason
             });
             form.appendChild(logoField.el);
         } else {
             fallbackLogoIn = el("input");
             fallbackLogoIn.type = "url";
             fallbackLogoIn.value = u.logo_url || "";
+            fallbackLogoIn.disabled = Boolean(logoLockReason);
             form.appendChild(makeField("Shop / Business Logo URL (HTTPS)", fallbackLogoIn));
         }
 
@@ -2489,6 +2669,7 @@
                     p_clear_location_coordinates: gpsRes.clear
                 });
                 const nextLogo = logoField ? logoField.getValue() : fallbackLogoIn.value.trim();
+                const nextWa = waIn.value.trim();
                 let updated = Array.isArray(rows) ? rows[0] : null;
                 if (nextLogo !== String(u.logo_url || "")) {
                     await ctx.callRpc("update_my_logo", {
@@ -2498,11 +2679,19 @@
                     });
                     if (updated) updated.logo_url = nextLogo;
                 }
+                if (nextWa !== String(u.whatsapp_number || "")) {
+                    await ctx.callRpc("update_my_whatsapp_number", {
+                        p_user_id: session.user.id,
+                        p_session_token: session.sessionToken,
+                        p_whatsapp_number: nextWa
+                    });
+                    if (updated) updated.whatsapp_number = nextWa;
+                }
                 if (updated) {
                     const nextSession = saveSession(updated, updated.session_token || session.sessionToken);
                     if (typeof ctx.onAuthChanged === "function") ctx.onAuthChanged(nextSession);
                 }
-                fb.show("Profile, logo & location updated.", false);
+                fb.show("Profile, WhatsApp, logo & location updated.", false);
                 if (typeof ctx.refreshDirectory === "function") ctx.refreshDirectory();
             } catch (err) {
                 fb.show(err.message || "Could not update profile.", true);
@@ -2513,6 +2702,468 @@
 
         card.appendChild(form);
         container.appendChild(card);
+    }
+
+    // ------------------------------------------------------------------
+    // SELLER: BULK CSV PRICE IMPORT & FLASH DEALS
+    // ------------------------------------------------------------------
+    function openBulkCsvModal(ctx, session) {
+        if (!hasFeaturedShopAccess(session.user)) {
+            ctx.openSimpleModal("Featured Shop Feature", "Bulk CSV Price Import", (body) => {
+                body.appendChild(el("div", "notice-banner error", "Upgrade to Featured Shop (PAID) or Featured Top (PREMIUM) to bulk import prices via CSV."));
+            });
+            return;
+        }
+        ctx.openSimpleModal("Bulk CSV Price Import", "Up to 200 items per batch", (body, close) => {
+            const form = el("form", "portal-form");
+            form.appendChild(el("p", "panel-sub", "Format: name,category,brand_or_spec,sku_code,unit_label,price_ngn,stock_quantity,is_available,is_negotiable"));
+            const ta = el("textarea");
+            ta.rows = 7;
+            ta.placeholder = "Dangote Cement 50kg,Cement & Aggregates,42.5R,DC50,bag,9500,120,true,false";
+            form.appendChild(makeField("Paste CSV Rows", ta));
+            const fb = makeFeedback();
+            form.appendChild(fb.node);
+            const btn = el("button", "btn btn-primary btn-block", "Import Prices");
+            btn.type = "submit";
+            form.appendChild(btn);
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const items = parseBulkPriceCsv(ta.value);
+                if (items.length === 0) {
+                    fb.show("Paste at least one valid CSV product row.", true);
+                    return;
+                }
+                btn.disabled = true;
+                try {
+                    const res = await ctx.callRpc("bulk_upsert_seller_products", {
+                        p_user_id: session.user.id,
+                        p_session_token: session.sessionToken,
+                        p_items: items
+                    });
+                    if (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured()) {
+                        try { await window.SITESABI_TURSO.bulkUpsertSellerProducts(items, session); } catch (_te) {}
+                    }
+                    const row = Array.isArray(res) ? res[0] : (res || {});
+                    state.sellerNotice = "Imported " + (row.imported_count || items.length) + " item(s), updated " + (row.updated_count || 0) + ", logged " + (row.price_changes_logged || 0) + " price change(s).";
+                    close();
+                    await loadSellerProducts(ctx, session);
+                    if (typeof ctx.refreshDirectory === "function") ctx.refreshDirectory();
+                } catch (err) {
+                    fb.show(err.message || "Bulk import failed.", true);
+                    btn.disabled = false;
+                }
+            });
+            body.appendChild(form);
+        });
+    }
+
+    async function loadSellerDeals(ctx, session) {
+        if (!ctx.isConfigured() || state.sellerDealsLoading) return;
+        state.sellerDealsLoading = true;
+        try {
+            const rows = await ctx.callRpc("list_my_flash_deals", {
+                p_user_id: session.user.id,
+                p_session_token: session.sessionToken
+            });
+            state.sellerDeals = Array.isArray(rows) ? rows : [];
+        } catch (err) {
+            state.sellerError = err && err.message ? err.message : "Could not load flash deals.";
+        } finally {
+            state.sellerDealsLoading = false;
+            ctx.render();
+        }
+    }
+
+    function renderSellerFlashDealsTab(container, ctx, session) {
+        const card = el("div", "portal-panel");
+        card.appendChild(el("h2", "panel-title", "Flash Deals & Promos"));
+        if (!hasFeaturedShopAccess(session.user)) {
+            card.appendChild(el("div", "notice-banner error", "Flash Deals require Featured Shop (PAID) or Featured Top (PREMIUM). Contact SiteSabi Admin to upgrade."));
+            container.appendChild(card);
+            return;
+        }
+        if (!state.sellerDealsLoadedOnce && !state.sellerDealsLoading) {
+            state.sellerDealsLoadedOnce = true;
+            loadSellerDeals(ctx, session);
+        }
+        const form = el("form", "portal-form");
+        const titleIn = el("input");
+        titleIn.required = true;
+        titleIn.placeholder = "e.g. Weekend Dangote Cement Promo";
+        form.appendChild(makeField("Promo Title *", titleIn));
+        const catSel = makeSelect(getCategoriesList().map((c) => [c, c]), getCategoriesList()[0]);
+        form.appendChild(makeField("Category", catSel));
+        const g1 = el("div", "form-grid-2");
+        const origIn = el("input");
+        origIn.type = "number"; origIn.min = "0"; origIn.step = "any";
+        g1.appendChild(makeField("Original Price (NGN)", origIn));
+        const promoIn = el("input");
+        promoIn.type = "number"; promoIn.min = "0"; promoIn.step = "any"; promoIn.required = true;
+        g1.appendChild(makeField("Promo Price (NGN) *", promoIn));
+        form.appendChild(g1);
+        const g2 = el("div", "form-grid-2");
+        const unitIn = el("input"); unitIn.value = "bag";
+        g2.appendChild(makeField("Unit", unitIn));
+        const daysIn = el("input"); daysIn.type = "number"; daysIn.min = "1"; daysIn.max = "90"; daysIn.value = "7";
+        g2.appendChild(makeField("Duration (Days)", daysIn));
+        form.appendChild(g2);
+        const descIn = el("input"); descIn.placeholder = "Minimum order, pickup or delivery terms…";
+        form.appendChild(makeField("Promo Notes", descIn));
+        const lockReason = getMediaUploadLockReason(session.user);
+        let imgField = null;
+        let fallbackImg = null;
+        const r2Media = window.SITESABI_MEDIA || window.BUILDAHIA_MEDIA;
+        if (r2Media && typeof r2Media.createUploadField === "function") {
+            imgField = r2Media.createUploadField({
+                label: "Promo Photo (Cloudflare R2)",
+                initialUrl: "",
+                folder: "flash-deals",
+                session,
+                lockedReason: lockReason
+            });
+            form.appendChild(imgField.el);
+        } else {
+            fallbackImg = el("input"); fallbackImg.type = "url"; fallbackImg.disabled = Boolean(lockReason);
+            form.appendChild(makeField("Promo Photo URL (HTTPS)", fallbackImg));
+        }
+        const fb = makeFeedback();
+        form.appendChild(fb.node);
+        const saveBtn = el("button", "btn btn-primary btn-block", "Publish Flash Deal");
+        saveBtn.type = "submit";
+        form.appendChild(saveBtn);
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            saveBtn.disabled = true;
+            try {
+                await ctx.callRpc("upsert_flash_deal", {
+                    p_user_id: session.user.id,
+                    p_session_token: session.sessionToken,
+                    p_deal_uid: "",
+                    p_title: titleIn.value.trim(),
+                    p_category: catSel.value,
+                    p_original_price_ngn: Math.max(0, Number(origIn.value) || 0),
+                    p_promo_price_ngn: Math.max(0, Number(promoIn.value) || 0),
+                    p_unit_label: unitIn.value.trim() || "unit",
+                    p_description: descIn.value.trim(),
+                    p_image_url: imgField ? imgField.getValue() : fallbackImg.value.trim(),
+                    p_duration_days: Math.max(1, Math.min(90, Number(daysIn.value) || 7)),
+                    p_is_active: true
+                });
+                state.sellerNotice = "Flash deal published!";
+                await loadSellerDeals(ctx, session);
+                if (typeof ctx.refreshDirectory === "function") ctx.refreshDirectory();
+            } catch (err) {
+                fb.show(err.message || "Could not publish flash deal.", true);
+                saveBtn.disabled = false;
+            }
+        });
+        card.appendChild(form);
+        container.appendChild(card);
+
+        const list = el("div", "compact-card-list");
+        if (state.sellerDeals.length === 0) {
+            list.appendChild(el("div", "empty-card", state.sellerDealsLoading ? "Loading flash deals…" : "No active flash deals yet."));
+        } else {
+            state.sellerDeals.forEach((d) => {
+                const row = el("article", "dir-card compact-row-card");
+                const top = el("div", "dir-card-top");
+                const info = el("div", "dir-card-info");
+                info.appendChild(el("div", "dir-card-title", d.title || "Flash Deal"));
+                info.appendChild(el("div", "dir-card-sub", [d.category, d.description].filter(Boolean).join(" • ")));
+                top.appendChild(info);
+                top.appendChild(el("div", "price-pill", formatNaira(d.promo_price_ngn) + "/" + (d.unit_label || "unit")));
+                row.appendChild(top);
+                const delBtn = el("button", "btn btn-sm btn-danger-outline", "Delete Deal");
+                delBtn.type = "button";
+                delBtn.addEventListener("click", async () => {
+                    delBtn.disabled = true;
+                    try {
+                        await ctx.callRpc("delete_flash_deal", {
+                            p_user_id: session.user.id,
+                            p_session_token: session.sessionToken,
+                            p_deal_uid: d.deal_uid
+                        });
+                        state.sellerDeals = state.sellerDeals.filter((x) => x.deal_uid !== d.deal_uid);
+                        state.sellerNotice = "Flash deal removed.";
+                        ctx.render();
+                    } catch (err) {
+                        state.sellerError = err.message || "Could not delete deal.";
+                        ctx.render();
+                    }
+                });
+                const act = el("div", "compact-actions");
+                act.appendChild(delBtn);
+                row.appendChild(act);
+                list.appendChild(row);
+            });
+        }
+        container.appendChild(list);
+    }
+
+    // ------------------------------------------------------------------
+    // ARTISAN / ENGINEER: PRICE-CHANGE ALERTS & TOOL LISTINGS
+    // ------------------------------------------------------------------
+    async function loadMemberAlerts(ctx, session) {
+        if (!ctx.isConfigured() || state.memberAlertsLoading) return;
+        state.memberAlertsLoading = true;
+        try {
+            const alerts = await ctx.callRpc("list_my_price_alerts", {
+                p_user_id: session.user.id,
+                p_session_token: session.sessionToken
+            });
+            state.memberAlerts = Array.isArray(alerts) ? alerts : [];
+            let changes = null;
+            if (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured()) {
+                try {
+                    changes = await window.SITESABI_TURSO.listPriceChanges({ limit: 30 }, session);
+                } catch (_te) {
+                    changes = null;
+                }
+            }
+            if (!changes) {
+                changes = await ctx.callRpc("list_matching_price_changes", {
+                    p_user_id: session.user.id,
+                    p_session_token: session.sessionToken,
+                    p_limit: 30
+                });
+            }
+            state.memberPriceChanges = Array.isArray(changes) ? changes : [];
+        } catch (err) {
+            state.memberError = err && err.message ? err.message : "Could not load price alerts.";
+        } finally {
+            state.memberAlertsLoading = false;
+            ctx.render();
+        }
+    }
+
+    function renderMemberPriceAlertsTab(container, ctx, session) {
+        const card = el("div", "portal-panel");
+        card.appendChild(el("h2", "panel-title", "Live Material Price-Change Alerts"));
+        if (!hasProOrTrialAccess(session.user)) {
+            card.appendChild(el("div", "notice-banner error", "Your 60-day trial ended. Upgrade to Pro (PAID) or Pro Top (PREMIUM) for live price-change alerts."));
+            container.appendChild(card);
+            return;
+        }
+        if (!state.memberAlertsLoadedOnce && !state.memberAlertsLoading) {
+            state.memberAlertsLoadedOnce = true;
+            loadMemberAlerts(ctx, session);
+        }
+        const form = el("form", "portal-form");
+        const g1 = el("div", "form-grid-2");
+        const kwIn = el("input"); kwIn.required = true; kwIn.placeholder = "e.g. Cement, 12mm Rod";
+        g1.appendChild(makeField("Material Keyword *", kwIn));
+        const maxIn = el("input"); maxIn.type = "number"; maxIn.min = "0"; maxIn.placeholder = "Optional target NGN";
+        g1.appendChild(makeField("Target Max Price", maxIn));
+        form.appendChild(g1);
+        const stateSel = buildStateSelect(session.user.state || "");
+        form.appendChild(makeField("State Filter (optional)", stateSel));
+        const fb = makeFeedback();
+        form.appendChild(fb.node);
+        const btn = el("button", "btn btn-primary btn-block", "Add Price Alert");
+        btn.type = "submit";
+        form.appendChild(btn);
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            btn.disabled = true;
+            try {
+                await ctx.callRpc("upsert_price_alert", {
+                    p_user_id: session.user.id,
+                    p_session_token: session.sessionToken,
+                    p_alert_uid: "",
+                    p_material_keyword: kwIn.value.trim(),
+                    p_category: "",
+                    p_state: stateSel.value,
+                    p_lga: "",
+                    p_target_max_price_ngn: maxIn.value ? Number(maxIn.value) : null,
+                    p_is_active: true
+                });
+                state.memberNotice = "Price alert saved.";
+                await loadMemberAlerts(ctx, session);
+            } catch (err) {
+                fb.show(err.message || "Could not save alert.", true);
+                btn.disabled = false;
+            }
+        });
+        card.appendChild(form);
+        container.appendChild(card);
+
+        const alertList = el("div", "compact-card-list");
+        state.memberAlerts.forEach((a) => {
+            const row = el("article", "dir-card compact-row-card");
+            const top = el("div", "dir-card-top");
+            top.appendChild(el("div", "dir-card-title", a.material_keyword + (a.state ? " • " + a.state : "")));
+            if (a.target_max_price_ngn) top.appendChild(el("div", "price-pill", "≤ " + formatNaira(a.target_max_price_ngn)));
+            row.appendChild(top);
+            const delBtn = el("button", "btn btn-sm btn-danger-outline", "Delete");
+            delBtn.type = "button";
+            delBtn.addEventListener("click", async () => {
+                await ctx.callRpc("delete_price_alert", {
+                    p_user_id: session.user.id,
+                    p_session_token: session.sessionToken,
+                    p_alert_uid: a.alert_uid
+                });
+                state.memberAlerts = state.memberAlerts.filter((x) => x.alert_uid !== a.alert_uid);
+                ctx.render();
+            });
+            row.appendChild(delBtn);
+            alertList.appendChild(row);
+        });
+        container.appendChild(alertList);
+
+        const chCard = el("div", "portal-panel");
+        chCard.appendChild(el("h3", "modal-section-title", "Recent Matching Price Changes (" + state.memberPriceChanges.length + ")"));
+        if (state.memberPriceChanges.length === 0) {
+            chCard.appendChild(el("p", "panel-sub", "No recent price changes recorded yet."));
+        } else {
+            state.memberPriceChanges.forEach((ev) => {
+                const diff = Number(ev.new_price_ngn || 0) - Number(ev.old_price_ngn || 0);
+                chCard.appendChild(makeDetailRow(
+                    ev.product_name + " (" + (ev.seller_business_name || "Shop") + ")",
+                    formatNaira(ev.old_price_ngn) + " → " + formatNaira(ev.new_price_ngn) + " (" + (diff >= 0 ? "+" : "") + formatNaira(diff) + ")"
+                ));
+            });
+        }
+        container.appendChild(chCard);
+    }
+
+    async function loadMemberTools(ctx, session) {
+        if (!ctx.isConfigured() || state.memberToolsLoading) return;
+        state.memberToolsLoading = true;
+        try {
+            const rows = await ctx.callRpc("list_my_tool_listings", {
+                p_user_id: session.user.id,
+                p_session_token: session.sessionToken
+            });
+            state.memberTools = Array.isArray(rows) ? rows : [];
+        } catch (err) {
+            state.memberError = err && err.message ? err.message : "Could not load your tool listings.";
+        } finally {
+            state.memberToolsLoading = false;
+            ctx.render();
+        }
+    }
+
+    function renderMemberToolsTab(container, ctx, session) {
+        const card = el("div", "portal-panel");
+        card.appendChild(el("h2", "panel-title", "My Tool & Equipment Listings"));
+        if (!hasProOrTrialAccess(session.user)) {
+            card.appendChild(el("div", "notice-banner error", "Listing your own tools for lease or sale requires Pro (PAID), Pro Top (PREMIUM), or an active 60-day trial."));
+            container.appendChild(card);
+            return;
+        }
+        if (!state.memberToolsLoadedOnce && !state.memberToolsLoading) {
+            state.memberToolsLoadedOnce = true;
+            loadMemberTools(ctx, session);
+        }
+        const form = el("form", "portal-form");
+        const nameIn = el("input"); nameIn.required = true; nameIn.placeholder = "e.g. Bosch Rotary Hammer Drill";
+        form.appendChild(makeField("Tool / Equipment Name *", nameIn));
+        const g1 = el("div", "form-grid-2");
+        const typeSel = makeSelect([["LEASE", "For Lease"], ["SALE", "For Sale"], ["BOTH", "Lease & Sale"]], "LEASE");
+        g1.appendChild(makeField("Listing Type", typeSel));
+        const condSel = makeSelect([["GOOD", "Good"], ["NEW", "New"], ["FAIR", "Fair"]], "GOOD");
+        g1.appendChild(makeField("Condition", condSel));
+        form.appendChild(g1);
+        const g2 = el("div", "form-grid-2");
+        const leaseIn = el("input"); leaseIn.type = "number"; leaseIn.min = "0"; leaseIn.placeholder = "NGN / day";
+        g2.appendChild(makeField("Lease Rate (NGN)", leaseIn));
+        const saleIn = el("input"); saleIn.type = "number"; saleIn.min = "0"; saleIn.placeholder = "Optional sale price";
+        g2.appendChild(makeField("Sale Price (NGN)", saleIn));
+        form.appendChild(g2);
+        const phoneIn = el("input"); phoneIn.value = session.user.whatsapp_number || session.user.business_phone || "";
+        form.appendChild(makeField("Contact Phone", phoneIn));
+        const lockReason = getMediaUploadLockReason(session.user);
+        let imgField = null;
+        let fallbackImg = null;
+        const r2Media = window.SITESABI_MEDIA || window.BUILDAHIA_MEDIA;
+        if (r2Media && typeof r2Media.createUploadField === "function") {
+            imgField = r2Media.createUploadField({
+                label: "Tool Photo (Cloudflare R2)",
+                initialUrl: "",
+                folder: "tools",
+                session,
+                lockedReason: lockReason
+            });
+            form.appendChild(imgField.el);
+        } else {
+            fallbackImg = el("input"); fallbackImg.type = "url"; fallbackImg.disabled = Boolean(lockReason);
+            form.appendChild(makeField("Tool Photo URL (HTTPS)", fallbackImg));
+        }
+        const fb = makeFeedback();
+        form.appendChild(fb.node);
+        const btn = el("button", "btn btn-primary btn-block", "Publish Tool Listing");
+        btn.type = "submit";
+        form.appendChild(btn);
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            btn.disabled = true;
+            try {
+                const uid = "tool-" + Date.now() + "-" + Math.random().toString(16).slice(2, 7);
+                await ctx.callRpc("upsert_tool_listing", {
+                    p_user_id: session.user.id,
+                    p_session_token: session.sessionToken,
+                    p_listing_uid: uid,
+                    p_tool_name: nameIn.value.trim(),
+                    p_category: "Tools & Hardware",
+                    p_listing_type: typeSel.value,
+                    p_tool_condition: condSel.value,
+                    p_lease_rate_ngn: Math.max(0, Number(leaseIn.value) || 0),
+                    p_lease_period: "DAY",
+                    p_sale_price_ngn: Math.max(0, Number(saleIn.value) || 0),
+                    p_deposit_ngn: 0,
+                    p_quantity_available: 1,
+                    p_is_available: true,
+                    p_is_negotiable: true,
+                    p_description: "",
+                    p_location_state: session.user.state || "",
+                    p_location_lga: session.user.lga || "",
+                    p_location_area: session.user.market_or_plaza || "",
+                    p_contact_phone: phoneIn.value.trim()
+                });
+                const imgUrl = imgField ? imgField.getValue() : fallbackImg.value.trim();
+                if (imgUrl) {
+                    await ctx.callRpc("update_tool_listing_image", {
+                        p_user_id: session.user.id,
+                        p_session_token: session.sessionToken,
+                        p_listing_uid: uid,
+                        p_image_url: imgUrl
+                    });
+                }
+                state.memberNotice = "Tool listing published!";
+                await loadMemberTools(ctx, session);
+            } catch (err) {
+                fb.show(err.message || "Could not publish tool.", true);
+                btn.disabled = false;
+            }
+        });
+        card.appendChild(form);
+        container.appendChild(card);
+
+        const list = el("div", "compact-card-list");
+        state.memberTools.forEach((t) => {
+            const row = el("article", "dir-card compact-row-card");
+            const top = el("div", "dir-card-top");
+            top.appendChild(el("div", "dir-card-title", t.tool_name));
+            const priceLabel = t.listing_type === "SALE"
+                ? formatNaira(t.sale_price_ngn)
+                : formatNaira(t.lease_rate_ngn) + "/" + String(t.lease_period || "DAY").toLowerCase();
+            top.appendChild(el("div", "price-pill", priceLabel));
+            row.appendChild(top);
+            const delBtn = el("button", "btn btn-sm btn-danger-outline", "Delete Tool");
+            delBtn.type = "button";
+            delBtn.addEventListener("click", async () => {
+                await ctx.callRpc("delete_tool_listing", {
+                    p_user_id: session.user.id,
+                    p_session_token: session.sessionToken,
+                    p_listing_uid: t.listing_uid
+                });
+                state.memberTools = state.memberTools.filter((x) => x.listing_uid !== t.listing_uid);
+                ctx.render();
+            });
+            row.appendChild(delBtn);
+            list.appendChild(row);
+        });
+        container.appendChild(list);
     }
 
     function renderPasswordForm(container, ctx, session) {
@@ -2561,6 +3212,9 @@
         isLoggedIn,
         roleLabel,
         roleShortLabel,
+        hasFeaturedShopAccess,
+        hasProOrTrialAccess,
+        getMediaUploadLockReason,
         renderLoginView,
         renderDashboardView,
         signOut

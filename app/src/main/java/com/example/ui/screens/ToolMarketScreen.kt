@@ -75,8 +75,17 @@ fun ToolMarketScreen(
     var stateMenuOpen by remember { mutableStateOf(false) }
     var lgaMenuOpen by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
+    var showUpgradePrompt by remember { mutableStateOf(false) }
     var editingTool by remember { mutableStateOf<ToolListingEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<ToolListingEntity?>(null) }
+    val canListTools = remember(session.role, session.planTier, session.subscriptionStartEpoch) {
+        com.example.domain.model.SiteSabiPlanEntitlements.canListToolsForLease(
+            role = session.role,
+            planTier = session.planTier,
+            subscriptionStartEpoch = session.subscriptionStartEpoch,
+            nowEpoch = System.currentTimeMillis()
+        )
+    }
 
     val ngn = remember {
         NumberFormat.getCurrencyInstance(Locale("en", "NG")).apply { maximumFractionDigits = 0 }
@@ -124,11 +133,15 @@ fun ToolMarketScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    editingTool = null
-                    showEditor = true
+                    if (canListTools) {
+                        editingTool = null
+                        showEditor = true
+                    } else {
+                        showUpgradePrompt = true
+                    }
                 },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("List Tool") },
+                text = { Text(if (canListTools) "List Tool" else "List Tool (Pro)") },
                 modifier = Modifier.testTag("fab_add_tool")
             )
         }
@@ -370,9 +383,9 @@ fun ToolMarketScreen(
                                     }
                                 },
                                 onWhatsApp = {
-                                    val digits = formatWhatsAppDigits(item.effectivePhone)
+                                    val digits = formatWhatsAppDigits(item.effectiveWhatsapp)
                                     if (digits.isNotBlank()) {
-                                        val msg = Uri.encode("Hello ${item.ownerDisplayName}, I saw your tool '${item.toolName}' on BuildAhia Tools Exchange. Is it available?")
+                                        val msg = Uri.encode("Hello ${item.ownerDisplayName}, I saw your tool '${item.toolName}' on SiteSabi Tools Exchange. Is it available?")
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg"))) }
                                     }
                                 }
@@ -422,6 +435,14 @@ fun ToolMarketScreen(
                     editingTool = null
                 }
             }
+        )
+    }
+
+    if (showUpgradePrompt) {
+        com.example.ui.components.PlanUpgradePromptDialog(
+            title = "Upgrade to Pro to List Tools",
+            message = "Your 60-day trial has ended. You can still browse and rent tools from other artisans for free. Upgrade to Pro to list your own tools and materials for lease or sale, unlock unlimited quotes, custom logo/PDF export, price-change alerts, and priority search placement.",
+            onDismiss = { showUpgradePrompt = false }
         )
     }
 
@@ -489,7 +510,7 @@ private fun PublicToolCard(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        PlanTierBadge(planTier = item.planTier)
+                        PlanTierBadge(planTier = item.planTier, role = item.ownerRole)
                     }
                     Text(
                         text = "${item.category} • ${item.conditionEnum.label}",

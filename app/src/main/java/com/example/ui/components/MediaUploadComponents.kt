@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,7 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.local.UserSession
 import com.example.data.remote.CloudinaryUploader
+import com.example.data.remote.R2MediaUploader
 import com.example.data.repository.SubscriptionPlanTier
 import kotlinx.coroutines.launch
 
@@ -58,6 +61,7 @@ import kotlinx.coroutines.launch
 fun PlanTierBadge(
     planTier: String?,
     modifier: Modifier = Modifier,
+    role: String? = null,
     showFree: Boolean = false
 ) {
     val tier = SubscriptionPlanTier.fromWire(planTier)
@@ -97,8 +101,15 @@ fun PlanTierBadge(
                     modifier = Modifier.size(12.dp)
                 )
             }
+            val label = when {
+                tier == SubscriptionPlanTier.PREMIUM && role.equals("SELLER", ignoreCase = true) -> "FEATURED TOP"
+                tier == SubscriptionPlanTier.PREMIUM -> "PRO TOP"
+                tier == SubscriptionPlanTier.PAID && role.equals("SELLER", ignoreCase = true) -> "FEATURED SHOP"
+                tier == SubscriptionPlanTier.PAID -> "VERIFIED PRO"
+                else -> tier.shortLabel
+            }
             Text(
-                text = tier.shortLabel,
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = fg
@@ -117,7 +128,12 @@ fun RemoteThumbnail(
     modifier: Modifier = Modifier
 ) {
     val optimized = remember(imageUrl, widthPx) {
-        CloudinaryUploader.optimizedDeliveryUrl(imageUrl, widthPx)
+        val raw = imageUrl.orEmpty().trim()
+        if (raw.contains("res.cloudinary.com")) {
+            CloudinaryUploader.optimizedDeliveryUrl(raw, widthPx = widthPx)
+        } else {
+            R2MediaUploader.resolveDeliveryUrl(raw)
+        }
     }
     val shape = if (circular) CircleShape else RoundedCornerShape(10.dp)
     Box(
@@ -147,16 +163,19 @@ fun RemoteThumbnail(
 }
 
 /**
- * Zero-permission Android Photo Picker (`PickVisualMedia`) + free-tier Cloudinary unsigned upload
- * with HTTPS URL fallback so sellers, artisans, and admins never need READ_MEDIA_IMAGES.
+ * Zero-permission Android Photo Picker (`PickVisualMedia`) + Cloudflare R2 authenticated Worker upload
+ * (10 GB free, zero egress fees) for shops, sellers, artisans, engineers, products, tools & flash deals.
+ * Locked behind an active paid subscription (or 60-day trial for Artisans/Engineers).
  */
 @Composable
-fun CloudinaryImageField(
+fun R2ImageField(
     label: String,
     currentUrl: String,
     folder: String,
     onUrlChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    session: UserSession? = null,
+    lockedReason: String? = null,
     testTagPrefix: String = "media_upload",
     previewHeight: Dp = 110.dp
 ) {
@@ -164,15 +183,21 @@ fun CloudinaryImageField(
     val scope = rememberCoroutineScope()
     var uploading by remember { mutableStateOf(false) }
     var uploadError by remember { mutableStateOf<String?>(null) }
+    val isLocked = !lockedReason.isNullOrBlank()
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) {
+        if (uri != null && !isLocked) {
             uploadError = null
             uploading = true
             scope.launch {
-                CloudinaryUploader.uploadImageUri(context, uri, folder)
+                R2MediaUploader.uploadImageUri(
+                    context = context,
+                    uri = uri,
+                    folder = folder,
+                    session = session
+                )
                     .onSuccess { secureUrl ->
                         onUrlChange(secureUrl)
                     }
@@ -184,7 +209,7 @@ fun CloudinaryImageField(
         }
     }
 
-    val optimized = remember(currentUrl) { CloudinaryUploader.optimizedDeliveryUrl(currentUrl, 640) }
+    val optimized = remember(currentUrl) { R2MediaUploader.resolveDeliveryUrl(currentUrl) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -195,6 +220,34 @@ fun CloudinaryImageField(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold
         )
+        if (isLocked) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTagPrefix}_locked_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Subscription required",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = lockedReason.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+            return@Column
+        }
         if (optimized.isNotEmpty()) {
             Box(
                 modifier = Modifier
@@ -263,8 +316,8 @@ fun CloudinaryImageField(
                 }
             }
             Text(
-                text = if (CloudinaryUploader.isConfigured()) {
-                    "Cloudinary free tier • max 5 MB"
+                text = if (R2MediaUploader.isConfigured()) {
+                    "Cloudflare R2 • zero egress • max 5 MB"
                 } else {
                     "Paste HTTPS URL below"
                 },
@@ -280,6 +333,157 @@ fun CloudinaryImageField(
                 onUrlChange(it)
             },
             label = { Text("Image HTTPS URL") },
+            placeholder = { Text("https://media.sitesabi.com/...") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("${testTagPrefix}_url_input")
+        )
+        if (!uploadError.isNullOrBlank()) {
+            Text(
+                text = uploadError!!,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+/**
+ * Advert banner uploader routed strictly to **Cloudinary Free** (unsigned upload preset, zero API secret).
+ * Shop/seller/artisan/engineer/product/tool images use [R2ImageField] instead.
+ */
+@Composable
+fun CloudinaryAdvertImageField(
+    label: String,
+    currentUrl: String,
+    onUrlChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String = "advert_banner",
+    previewHeight: Dp = 130.dp
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uploading by remember { mutableStateOf(false) }
+    var uploadError by remember { mutableStateOf<String?>(null) }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            uploadError = null
+            uploading = true
+            scope.launch {
+                CloudinaryUploader.uploadImageUri(
+                    context = context,
+                    uri = uri,
+                    folder = "sitesabi/adverts"
+                )
+                    .onSuccess { secureUrl -> onUrlChange(secureUrl) }
+                    .onFailure { err -> uploadError = err.message ?: "Advert banner upload failed." }
+                uploading = false
+            }
+        }
+    }
+
+    val optimized = remember(currentUrl) {
+        CloudinaryUploader.optimizedDeliveryUrl(currentUrl, widthPx = 960)
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (optimized.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(previewHeight)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+            ) {
+                AsyncImage(
+                    model = optimized,
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                IconButton(
+                    onClick = { onUrlChange("") },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .testTag("${testTagPrefix}_clear_btn")
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        shape = CircleShape
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Remove advert banner",
+                            modifier = Modifier
+                                .padding(4.dp)
+                                .size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = {
+                    uploadError = null
+                    picker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                enabled = !uploading,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("${testTagPrefix}_pick_btn")
+            ) {
+                if (uploading) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Uploading...")
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Upload Banner")
+                }
+            }
+            Text(
+                text = if (CloudinaryUploader.isConfigured()) {
+                    "Cloudinary Free • advert banners only"
+                } else {
+                    "Paste HTTPS banner URL below"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = currentUrl,
+            onValueChange = {
+                uploadError = null
+                onUrlChange(it)
+            },
+            label = { Text("Banner HTTPS URL") },
             placeholder = { Text("https://res.cloudinary.com/...") },
             singleLine = true,
             modifier = Modifier

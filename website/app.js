@@ -11,7 +11,7 @@
     const USER_LOCATION_KEY = "qr_user_location";
     const USER_LOCATION_TTL_MS = 30 * 60 * 1000;
 
-    const cfg = window.BUILDAHIA_CONFIG || window.QUOTE_RIDGE_CONFIG || {};
+    const cfg = window.SITESABI_CONFIG || window.BUILDAHIA_CONFIG || window.QUOTE_RIDGE_CONFIG || {};
     const ref = window.QUOTE_RIDGE_DATA || {
         TRADE_VERTICALS: [],
         PRODUCT_CATEGORIES: [],
@@ -72,6 +72,7 @@
         inventoryError: "",
         inventoryProducts: [],
         adverts: [],
+        flashDeals: [],
         deviceId: "",
         raterName: "",
         raterCount: 0,
@@ -214,8 +215,11 @@
     function safeMediaUrl(url, width) {
         const raw = String(url || "").trim();
         if (!raw) return "";
-        if (window.BUILDAHIA_MEDIA && typeof window.BUILDAHIA_MEDIA.optimizedUrl === "function") {
-            return window.BUILDAHIA_MEDIA.optimizedUrl(raw, width || 240);
+        if (raw.includes("res.cloudinary.com/") && window.SITESABI_CLOUDINARY && typeof window.SITESABI_CLOUDINARY.optimizedUrl === "function") {
+            return window.SITESABI_CLOUDINARY.optimizedUrl(raw, width || 240);
+        }
+        if (window.SITESABI_MEDIA && typeof window.SITESABI_MEDIA.optimizedUrl === "function") {
+            return window.SITESABI_MEDIA.optimizedUrl(raw, width || 240);
         }
         try {
             const parsed = new URL(raw);
@@ -237,20 +241,59 @@
         if (!safe) return null;
         const img = document.createElement("img");
         img.src = safe;
-        img.alt = alt || "BuildAhia image";
+        img.alt = alt || "SiteSabi image";
         img.className = className || "brand-thumb";
         img.loading = "lazy";
         img.addEventListener("error", () => { img.hidden = true; });
         return img;
     }
 
-    function buildAdvertStrip(placement) {
+    function adMatchesViewer(ad, placement, ctxOpts) {
+        if (!ad || ad.is_active === false) return false;
         const target = String(placement || "ALL").toUpperCase();
-        const matches = (data.adverts || []).filter((ad) => {
-            if (!ad || ad.is_active === false) return false;
-            const p = String(ad.placement || "ALL").toUpperCase();
-            return p === "ALL" || p === target;
-        });
+        const p = String(ad.placement || "ALL").toUpperCase();
+        if (p !== "ALL" && p !== target) return false;
+
+        const sess = window.QR_PORTAL && typeof window.QR_PORTAL.getSession === "function" ? window.QR_PORTAL.getSession() : null;
+        const isRegistered = Boolean(sess && sess.user && sess.user.id);
+        const viewerRole = isRegistered ? String(sess.user.role || "").toUpperCase() : "UNREGISTERED";
+        const opts = ctxOpts || {};
+        const activeVertical = String(opts.vertical || route.vertical || route.category || "").trim().toLowerCase();
+        const viewerState = String(opts.state || filters.state || (sess && sess.user && sess.user.state) || "").trim().toLowerCase();
+        const viewerLga = String(opts.lga || filters.lga || (sess && sess.user && sess.user.lga) || "").trim().toLowerCase();
+        const viewerPlace = String(opts.place || filters.market || (sess && sess.user && sess.user.market_or_plaza) || "").trim().toLowerCase();
+
+        const tier = String(ad.ad_tier || "ALL_USERS").toUpperCase();
+        const aud = String(ad.target_audience || "ALL").toUpperCase();
+        if (tier === "VERTICAL_GUEST" && isRegistered) return false;
+        if (aud === "UNREGISTERED" && isRegistered) return false;
+        if (aud === "CLIENT" && isRegistered && viewerRole !== "CLIENT") return false;
+        if (["ARTISAN", "SITE_ENGINEER", "SELLER"].includes(aud) && viewerRole !== aud) return false;
+
+        const tv = String(ad.target_vertical || "").trim().toLowerCase();
+        if (tv && activeVertical && !activeVertical.includes(tv) && !tv.includes(activeVertical)) return false;
+
+        const ts = String(ad.target_state || "").trim().toLowerCase();
+        if (ts && viewerState && ts !== viewerState) return false;
+
+        const tl = String(ad.target_lga || "").trim().toLowerCase();
+        if (tl && viewerLga && tl !== viewerLga) return false;
+
+        const tp = String(ad.target_place || "").trim().toLowerCase();
+        if (tp && viewerPlace && !viewerPlace.includes(tp)) return false;
+
+        return true;
+    }
+
+    function adTierLabel(tier) {
+        const t = String(tier || "ALL_USERS").toUpperCase();
+        if (t === "VERTICAL_GUEST") return "Guest Vertical";
+        if (t === "TARGETED_LOCAL") return "Local Target";
+        return "Sponsored";
+    }
+
+    function buildAdvertStrip(placement, ctxOpts) {
+        const matches = (data.adverts || []).filter((ad) => adMatchesViewer(ad, placement, ctxOpts));
         if (matches.length === 0) return null;
         const strip = el("div", "advert-banner-strip");
         matches.slice(0, 3).forEach((ad) => {
@@ -259,7 +302,7 @@
             if (img) card.appendChild(img);
             const body = el("div", "advert-banner-body");
             const top = el("div", "advert-banner-meta");
-            top.appendChild(el("span", "tier-pill tier-sponsored", "SPONSORED"));
+            top.appendChild(el("span", "tier-pill tier-sponsored", adTierLabel(ad.ad_tier).toUpperCase()));
             if (ad.business_name) top.appendChild(el("span", "card-subtitle", ad.business_name));
             body.appendChild(top);
             body.appendChild(el("h3", "advert-banner-title", ad.title || "Featured Promotion"));
@@ -280,13 +323,21 @@
                     // Ignore malformed advert link
                 }
             }
-            const waHref = ad.contact_phone ? toWhatsAppHref(ad.contact_phone, "Hello, I saw your advert '" + (ad.title || "") + "' on BuildAhia.") : "";
+            const waNum = String(ad.contact_whatsapp || ad.contact_phone || "").trim();
+            const callNum = String(ad.contact_phone || ad.contact_whatsapp || "").trim();
+            const waHref = waNum ? toWhatsAppHref(waNum, "Hello, I saw your advert '" + (ad.title || "") + "' on SiteSabi.") : "";
             if (waHref) {
                 const wa = el("a", "btn btn-sm btn-whatsapp", "WhatsApp");
                 wa.href = waHref;
                 wa.target = "_blank";
                 wa.rel = "noopener noreferrer";
                 acts.appendChild(wa);
+            }
+            const telHref = callNum ? toTelHref(callNum) : "";
+            if (telHref) {
+                const call = el("a", "btn btn-sm btn-outline", "Call");
+                call.href = telHref;
+                acts.appendChild(call);
             }
             if (acts.childNodes.length > 0) body.appendChild(acts);
             card.appendChild(body);
@@ -685,13 +736,23 @@
         }
 
         async function refreshReviews() {
-            if (!isConfigured()) return;
+            if (!isConfigured() && !(window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured())) return;
             try {
-                const rows = await callRpc("list_directory_ratings", {
-                    p_target_type: targetType,
-                    p_target_id: targetId,
-                    p_limit: 30
-                });
+                let rows = null;
+                if (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured()) {
+                    try {
+                        rows = await window.SITESABI_TURSO.listRatings(targetType, targetId, 30);
+                    } catch (_e) {
+                        rows = null;
+                    }
+                }
+                if (!rows && isConfigured()) {
+                    rows = await callRpc("list_directory_ratings", {
+                        p_target_type: targetType,
+                        p_target_id: targetId,
+                        p_limit: 30
+                    });
+                }
                 const list = Array.isArray(rows) ? rows : [];
                 appendReviewList(reviewsList, list);
                 if (list.length > 0) {
@@ -729,17 +790,38 @@
             submitBtn.textContent = hasExistingRating ? "Updating…" : "Submitting…";
             feedback.hidden = true;
             try {
-                const res = await callRpc("submit_directory_rating", {
-                    p_device_id: deviceId,
-                    p_rater_name: cleanName,
-                    p_target_type: targetType,
-                    p_target_id: targetId,
-                    p_rating: selectedStars,
-                    p_comment: cleanComment,
-                    p_user_id: sessionUserId,
-                    p_session_token: sessionToken,
-                    p_target_label: targetLabel
-                });
+                let res = null;
+                if (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured()) {
+                    try {
+                        res = await window.SITESABI_TURSO.submitRating({
+                            device_id: deviceId,
+                            rater_name: cleanName,
+                            target_type: targetType,
+                            target_id: targetId,
+                            rating: selectedStars,
+                            comment: cleanComment,
+                            target_label: targetLabel
+                        }, window.QR_PORTAL && window.QR_PORTAL.getSession ? window.QR_PORTAL.getSession() : null);
+                    } catch (tursoErr) {
+                        if (tursoErr && tursoErr.status >= 400 && tursoErr.status < 500) {
+                            throw tursoErr;
+                        }
+                        res = null;
+                    }
+                }
+                if (!res) {
+                    res = await callRpc("submit_directory_rating", {
+                        p_device_id: deviceId,
+                        p_rater_name: cleanName,
+                        p_target_type: targetType,
+                        p_target_id: targetId,
+                        p_rating: selectedStars,
+                        p_comment: cleanComment,
+                        p_user_id: sessionUserId,
+                        p_session_token: sessionToken,
+                        p_target_label: targetLabel
+                    });
+                }
                 const row = Array.isArray(res) ? res[0] : res;
                 const wasUpdated = Boolean(row && row.is_updated) || hasExistingRating;
                 saveRaterName(cleanName);
@@ -1179,6 +1261,11 @@
             actions.appendChild(sortBtn);
         }
 
+        const manualToggleBtn = el("button", "btn");
+        manualToggleBtn.type = "button";
+        manualToggleBtn.textContent = "Lat/Lng";
+        actions.appendChild(manualToggleBtn);
+
         if (hasUserLocation()) {
             const clrBtn = el("button", "btn", "Clear");
             clrBtn.type = "button";
@@ -1191,6 +1278,45 @@
         }
 
         bar.appendChild(actions);
+
+        const manualRow = el("div", "manual-coords-row");
+        manualRow.hidden = true;
+        const latIn = el("input");
+        latIn.type = "number";
+        latIn.step = "any";
+        latIn.placeholder = "Latitude (e.g. 6.5244)";
+        if (hasUserLocation()) latIn.value = String(Number(data.userLocation.lat).toFixed(5));
+        const lngIn = el("input");
+        lngIn.type = "number";
+        lngIn.step = "any";
+        lngIn.placeholder = "Longitude (e.g. 3.3792)";
+        if (hasUserLocation()) lngIn.value = String(Number(data.userLocation.lng).toFixed(5));
+        const applyBtn = el("button", "btn btn-primary", "Use Coordinates");
+        applyBtn.type = "button";
+        applyBtn.addEventListener("click", () => {
+            const lat = Number(latIn.value);
+            const lng = Number(lngIn.value);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+                data.userLocationError = "Enter valid latitude (-90..90) and longitude (-180..180).";
+                if (typeof opts.onChange === "function") opts.onChange();
+                return;
+            }
+            data.userLocation = { lat, lng, accuracy: null, updatedAt: Date.now() };
+            data.userLocationStatus = "active";
+            data.userLocationError = "";
+            if (opts.sortKey) filters[opts.sortKey] = "NEAREST";
+            saveCachedUserLocation(data.userLocation);
+            if (typeof opts.onChange === "function") opts.onChange();
+        });
+        manualRow.appendChild(latIn);
+        manualRow.appendChild(lngIn);
+        manualRow.appendChild(applyBtn);
+        bar.appendChild(manualRow);
+
+        manualToggleBtn.addEventListener("click", () => {
+            manualRow.hidden = !manualRow.hidden;
+        });
+
         return bar;
     }
 
@@ -1523,12 +1649,13 @@
         return "mailto:" + clean + q;
     }
 
-    function appendActionButtons(container, primaryPhone, extraPhones, email, labelPrefix, stopProp) {
+    function appendActionButtons(container, primaryPhone, extraPhones, email, labelPrefix, stopProp, whatsappNumber) {
         const stop = (link) => {
             if (stopProp) link.addEventListener("click", (e) => e.stopPropagation());
             return link;
         };
         const phone = extractFirstPhone(primaryPhone, extraPhones);
+        const waPhone = String(whatsappNumber || "").trim() || phone;
         const telHref = toTelHref(phone);
         if (telHref) {
             const callLink = stop(el("a", "btn btn-primary btn-with-icon"));
@@ -1538,7 +1665,7 @@
             callLink.href = telHref;
             container.appendChild(callLink);
         }
-        const waHref = toWhatsAppHref(phone, "Hello, I found " + labelPrefix + " on BuildAhia Directory.");
+        const waHref = toWhatsAppHref(waPhone, "Hello, I found " + labelPrefix + " on SiteSabi Directory.");
         if (waHref) {
             const waLink = stop(el("a", "btn btn-whatsapp btn-with-icon"));
             const wIc = makeIcon("whatsapp", 15);
@@ -1549,7 +1676,7 @@
             waLink.rel = "noopener noreferrer";
             container.appendChild(waLink);
         }
-        const mailHref = toMailHref(email, "Inquiry via BuildAhia Directory - " + labelPrefix);
+        const mailHref = toMailHref(email, "Inquiry via SiteSabi Directory - " + labelPrefix);
         if (mailHref) {
             const mailLink = stop(el("a", "btn btn-with-icon"));
             const eIc = makeIcon("mail", 15);
@@ -1662,15 +1789,133 @@
             data.adverts = [];
             return;
         }
+        const sess = window.QR_PORTAL && typeof window.QR_PORTAL.getSession === "function" ? window.QR_PORTAL.getSession() : null;
+        const isReg = Boolean(sess && sess.user && sess.user.id);
+        const role = isReg ? String(sess.user.role || "") : "UNREGISTERED";
         try {
-            const rows = await callRpc("public_list_active_adverts", { p_placement: null });
+            let rows;
+            try {
+                rows = await callRpc("public_list_active_adverts", {
+                    p_placement: null,
+                    p_is_registered: isReg,
+                    p_viewer_role: role,
+                    p_vertical: null,
+                    p_state: (sess && sess.user && sess.user.state) || null,
+                    p_lga: (sess && sess.user && sess.user.lga) || null,
+                    p_place: (sess && sess.user && sess.user.market_or_plaza) || null
+                });
+            } catch (_legacyErr) {
+                rows = await callRpc("public_list_active_adverts", { p_placement: null });
+            }
             data.adverts = Array.isArray(rows) ? rows : [];
         } catch (_err) {
-            // Non-blocking: older schema deployments may not yet have advert RPC
             data.adverts = [];
         }
         if (["home", "service-verticals", "market-categories"].includes(route.view)) {
             render();
+        }
+    }
+
+    async function loadFlashDeals() {
+        if (!isConfigured()) {
+            data.flashDeals = [];
+            return;
+        }
+        try {
+            const rows = await callRpc("public_list_active_flash_deals", {
+                p_state: null,
+                p_category: null,
+                p_seller_user_id: null
+            });
+            data.flashDeals = Array.isArray(rows) ? rows : [];
+        } catch (_err) {
+            data.flashDeals = [];
+        }
+        if (["home", "market-categories"].includes(route.view)) {
+            render();
+        }
+    }
+
+    function buildFlashDealsStrip() {
+        if (!Array.isArray(data.flashDeals) || data.flashDeals.length === 0) return null;
+        const wrap = el("section", "detail-panel");
+        wrap.appendChild(el("h3", "", "Active Flash Deals (" + data.flashDeals.length + ")"));
+        const grid = el("div", "choice-grid dense");
+        data.flashDeals.slice(0, 8).forEach((d) => {
+            const card = el("article", "dir-card compact-row-card");
+            const top = el("div", "dir-card-top");
+            const info = el("div", "dir-card-info");
+            info.appendChild(el("div", "dir-card-title", d.title || "Flash Deal"));
+            info.appendChild(el("div", "dir-card-sub", [d.seller_business_name, d.state, d.category].filter(Boolean).join(" • ")));
+            top.appendChild(info);
+            top.appendChild(el("div", "price-pill", formatNaira(d.promo_price_ngn) + "/" + (d.unit_label || "unit")));
+            card.appendChild(top);
+            if (d.description) card.appendChild(el("div", "dir-card-sub", d.description));
+            const acts = el("div", "compact-actions");
+            appendActionButtons(acts, d.seller_phone, "", "", d.title || "this Flash Deal", true, d.seller_whatsapp);
+            card.appendChild(acts);
+            grid.appendChild(card);
+        });
+        wrap.appendChild(grid);
+        return wrap;
+    }
+
+    async function openToolMarketModal() {
+        const modal = els.detailModal;
+        if (!modal || !els.modalBody) return;
+        if (els.modalTitle) els.modalTitle.textContent = "Tool & Equipment Exchange";
+        if (els.modalSubtitle) els.modalSubtitle.textContent = "Browse tools for lease or sale from Artisans & Engineers";
+        clearNode(els.modalBody);
+        const loading = el("div", "loading-card", isConfigured() ? "Loading tool listings…" : "Connect Supabase to browse peer tool listings.");
+        els.modalBody.appendChild(loading);
+        modal.hidden = false;
+        if (!isConfigured()) return;
+        try {
+            const rows = await callRpc("public_browse_tool_listings", {
+                p_listing_type: null,
+                p_category: null,
+                p_state: null,
+                p_lga: null,
+                p_available_only: true,
+                p_search: null
+            });
+            clearNode(els.modalBody);
+            const items = Array.isArray(rows) ? rows : [];
+            if (items.length === 0) {
+                els.modalBody.appendChild(el("div", "empty-card", "No tools listed right now. Pro Artisans & Engineers can list tools inside their Portal."));
+                return;
+            }
+            const list = el("div", "compact-card-list");
+            items.forEach((t) => {
+                const card = el("article", "dir-card compact-row-card");
+                const top = el("div", "dir-card-top");
+                const info = el("div", "dir-card-info");
+                info.appendChild(el("div", "dir-card-title", t.tool_name || "Tool"));
+                info.appendChild(el("div", "dir-card-sub", [t.owner_business_name || t.owner_full_name, t.location_lga, t.location_state, t.listing_type].filter(Boolean).join(" • ")));
+                top.appendChild(info);
+                const priceTxt = t.listing_type === "SALE"
+                    ? formatNaira(t.sale_price_ngn)
+                    : formatNaira(t.lease_rate_ngn) + "/" + String(t.lease_period || "DAY").toLowerCase();
+                top.appendChild(el("div", "price-pill", priceTxt));
+                card.appendChild(top);
+                if (t.description) card.appendChild(el("div", "dir-card-sub", t.description));
+                const acts = el("div", "compact-actions");
+                appendActionButtons(
+                    acts,
+                    t.contact_phone || t.owner_phone,
+                    "",
+                    t.owner_email || "",
+                    t.tool_name || "your tool listing",
+                    true,
+                    t.owner_whatsapp || t.contact_phone || t.owner_phone
+                );
+                card.appendChild(acts);
+                list.appendChild(card);
+            });
+            els.modalBody.appendChild(list);
+        } catch (err) {
+            clearNode(els.modalBody);
+            els.modalBody.appendChild(el("div", "empty-card", (err && err.message) || "Could not load tools."));
         }
     }
 
@@ -1728,13 +1973,24 @@
         data.inventoryProducts = [];
         if (route.view === "shop-inventory") render();
         try {
-            let rows;
+            let rows = null;
             const sortBy = String(filters.invSort || "BEST").toUpperCase();
-            try {
-                rows = await callRpc("public_directory_products", {
-                    p_state: null,
-                    p_lga: null,
-                    p_market_or_plaza: null,
+            if (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured()) {
+                try {
+                    rows = await window.SITESABI_TURSO.listMaterials({
+                        sellerUserId: sellerId,
+                        sortBy: sortBy
+                    });
+                } catch (_tursoErr) {
+                    rows = null;
+                }
+            }
+            if (!rows) {
+                try {
+                    rows = await callRpc("public_directory_products", {
+                        p_state: null,
+                        p_lga: null,
+                        p_market_or_plaza: null,
                     p_category: null,
                     p_available_only: false,
                     p_negotiable_only: false,
@@ -1780,6 +2036,7 @@
                 } else {
                     throw err9;
                 }
+            }
             }
             if (data.inventorySellerId === sellerId) {
                 data.inventoryProducts = sortMarketProducts(Array.isArray(rows) ? rows : [], sortBy);
@@ -1924,31 +2181,31 @@
         let stepLabel = "";
 
         if (route.view === "service-verticals") {
-            stepLabel = "Service Place • Step 1 of 3";
-            crumbs.push({ label: "Service Place" });
+            stepLabel = "Service Space • Step 1 of 3";
+            crumbs.push({ label: "Service Space" });
         } else if (route.view === "service-providers") {
-            stepLabel = "Service Place • Step 2 of 3";
-            crumbs.push({ label: "Service Place", action: () => navigate({ view: "service-verticals", vertical: "" }) });
-            crumbs.push({ label: tradeLabel(route.vertical) });
+            stepLabel = "Service Space • Step 2 of 3";
+            crumbs.push({ label: "Service Space", action: () => navigate({ view: "service-verticals", vertical: "" }) });
+            crumbs.push({ label: route.vertical ? tradeLabel(route.vertical) : "All Verticals" });
         } else if (route.view === "provider-detail") {
-            stepLabel = "Service Place • Step 3 of 3";
+            stepLabel = "Service Space • Step 3 of 3";
             const pro = data.pros.find((p) => String(p.id) === String(route.providerId));
-            crumbs.push({ label: "Service Place", action: () => navigate({ view: "service-verticals", vertical: "", providerId: "" }) });
+            crumbs.push({ label: "Service Space", action: () => navigate({ view: "service-verticals", vertical: "", providerId: "" }) });
             if (route.vertical) {
                 crumbs.push({ label: tradeLabel(route.vertical), action: () => navigate({ view: "service-providers", providerId: "" }) });
             }
             crumbs.push({ label: pro ? (pro.business_name || pro.full_name) : "Provider Details" });
         } else if (route.view === "market-categories") {
-            stepLabel = "Materials Place • Step 1 of 3";
-            crumbs.push({ label: "Materials Place" });
+            stepLabel = "Materials Market • Step 1 of 3";
+            crumbs.push({ label: "Materials Market" });
         } else if (route.view === "market-shops") {
-            stepLabel = "Materials Place • Step 2 of 3";
-            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }) });
+            stepLabel = "Materials Market • Step 2 of 3";
+            crumbs.push({ label: "Materials Market", action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }) });
             crumbs.push({ label: categoryDisplayLabel(route.category) });
         } else if (route.view === "shop-inventory") {
-            stepLabel = "Materials Place • Step 3 of 3";
+            stepLabel = "Materials Market • Step 3 of 3";
             const seller = data.sellers.find((s) => String(s.id) === String(route.sellerId));
-            crumbs.push({ label: "Materials Place", action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }) });
+            crumbs.push({ label: "Materials Market", action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }) });
             crumbs.push({ label: categoryDisplayLabel(route.category), action: () => navigate({ view: "market-shops", sellerId: "" }) });
             crumbs.push({ label: seller ? (seller.business_name || seller.full_name) : "Shop Inventory" });
         } else if (route.view === "login") {
@@ -2000,7 +2257,7 @@
         if (!els.footerAdminActions) return;
         clearNode(els.footerAdminActions);
         const nums = getAdminNumbers();
-        const waHref = toWhatsAppHref(nums.whatsapp, "Hello BuildAhia Admin, I would like to open an account (Seller / Artisan / Engineer).");
+        const waHref = toWhatsAppHref(nums.whatsapp, "Hello SiteSabi Admin, I would like to open an account (Seller / Artisan / Engineer).");
         const telHref = toTelHref(nums.phone);
         if (!waHref && !telHref) {
             els.footerAdminActions.hidden = true;
@@ -2031,18 +2288,18 @@
     function buildContactAdminCard(options) {
         const opts = options || {};
         const nums = getAdminNumbers();
-        const waHref = toWhatsAppHref(nums.whatsapp, opts.message || "Hello BuildAhia Admin, I would like to open an account (Seller / Artisan / Engineer).");
+        const waHref = toWhatsAppHref(nums.whatsapp, opts.message || "Hello SiteSabi Admin, I would like to open an account (Seller / Artisan / Engineer).");
         const telHref = toTelHref(nums.phone);
 
         const card = el("section", "admin-contact-card");
         const lead = el("div", "admin-contact-lead");
         const iconWrap = el("div", "admin-contact-icon");
-        iconWrap.appendChild(makeIcon("shield", 22) || document.createTextNode("BA"));
+        iconWrap.appendChild(makeIcon("shield", 22) || document.createTextNode("SS"));
         lead.appendChild(iconWrap);
 
         const textWrap = el("div", "admin-contact-text");
         textWrap.appendChild(el("h3", "", opts.title || "Want to open an account?"));
-        let desc = "Sellers, Artisans & Engineers can contact Admin to register, activate, or list on BuildAhia.";
+        let desc = "Sellers, Artisans & Engineers can contact Admin to register, activate, or list on SiteSabi.";
         const numParts = [];
         if (nums.rawWhatsapp) numParts.push("WhatsApp: " + nums.rawWhatsapp);
         if (nums.rawPhone && nums.rawPhone !== nums.rawWhatsapp) numParts.push("Call: " + nums.rawPhone);
@@ -2105,12 +2362,128 @@
         if (route.view === "home") render();
     }
 
+    let heroCarouselTimer = null;
+
+    function buildHeroCarousel() {
+        const slides = [
+            {
+                img: "./assets/hero-service-space.jpg",
+                alt: "Site engineer and artisan reviewing digital blueprints on site",
+                badge: "SERVICE SPACE",
+                title: "Choose where to start",
+                desc: "Find verified Artisans & Site Engineers by vertical dropdown or nearest GPS coordinates."
+            },
+            {
+                img: "./assets/hero-materials-market.jpg",
+                alt: "Organized modern building materials showroom and warehouse",
+                badge: "MATERIALS MARKET",
+                title: "Compare live shop prices",
+                desc: "Filter building material shops by State, LGA, plaza or nearest GPS coordinate."
+            },
+            {
+                img: "./assets/hero-site-tools.jpg",
+                alt: "Precision architectural and engineering tools on a dark emerald desk",
+                badge: "VERIFIED PRO WORKSPACE",
+                title: "Quote faster. Build smarter.",
+                desc: "25 trade verticals, branded PDFs, flash deals & direct WhatsApp or call contact."
+            }
+        ];
+
+        const wrap = el("section", "hero-carousel");
+        wrap.setAttribute("aria-label", "SiteSabi highlights");
+        const stage = el("div", "hero-slides");
+
+        const slideNodes = slides.map((s, idx) => {
+            const node = el("div", "hero-slide" + (idx === 0 ? " active" : ""));
+            const img = document.createElement("img");
+            img.src = s.img;
+            img.alt = s.alt;
+            img.loading = idx === 0 ? "eager" : "lazy";
+            node.appendChild(img);
+            node.appendChild(el("div", "hero-scrim"));
+            stage.appendChild(node);
+            return node;
+        });
+        wrap.appendChild(stage);
+
+        const topBar = el("div", "hero-top-bar");
+        const brandPill = el("span", "hero-brand-pill");
+        const logoImg = document.createElement("img");
+        logoImg.src = "./icons/icon-192.png";
+        logoImg.alt = "SiteSabi Logo";
+        brandPill.appendChild(logoImg);
+        brandPill.appendChild(el("span", "", "SiteSabi"));
+        topBar.appendChild(brandPill);
+        const badgeEl = el("span", "hero-badge-pill", slides[0].badge);
+        topBar.appendChild(badgeEl);
+        wrap.appendChild(topBar);
+
+        const overlay = el("div", "hero-glass-overlay");
+        const titleEl = el("h1", "", slides[0].title);
+        const descEl = el("p", "", slides[0].desc);
+        overlay.appendChild(titleEl);
+        overlay.appendChild(descEl);
+
+        const controls = el("div", "hero-controls-row");
+        controls.appendChild(el("span", "hero-meta-tag", "GPS Nearest • 25 Trades • Verified Reviews"));
+
+        const navGroup = el("div", "hero-nav-group");
+        const prevBtn = el("button", "hero-arrow-btn", "‹");
+        prevBtn.type = "button";
+        prevBtn.setAttribute("aria-label", "Previous highlight");
+        const dotsWrap = el("div", "hero-dots");
+        const dotBtns = slides.map((s, idx) => {
+            const dot = el("button", "hero-dot" + (idx === 0 ? " active" : ""));
+            dot.type = "button";
+            dot.setAttribute("aria-label", "Show slide " + (idx + 1) + ": " + s.badge);
+            dotsWrap.appendChild(dot);
+            return dot;
+        });
+        const nextBtn = el("button", "hero-arrow-btn", "›");
+        nextBtn.type = "button";
+        nextBtn.setAttribute("aria-label", "Next highlight");
+        navGroup.appendChild(prevBtn);
+        navGroup.appendChild(dotsWrap);
+        navGroup.appendChild(nextBtn);
+        controls.appendChild(navGroup);
+        overlay.appendChild(controls);
+        wrap.appendChild(overlay);
+
+        let current = 0;
+        function showSlide(nextIdx) {
+            current = (nextIdx + slides.length) % slides.length;
+            slideNodes.forEach((n, i) => n.classList.toggle("active", i === current));
+            dotBtns.forEach((d, i) => d.classList.toggle("active", i === current));
+            badgeEl.textContent = slides[current].badge;
+            titleEl.textContent = slides[current].title;
+            descEl.textContent = slides[current].desc;
+        }
+
+        prevBtn.addEventListener("click", () => showSlide(current - 1));
+        nextBtn.addEventListener("click", () => showSlide(current + 1));
+        dotBtns.forEach((d, i) => d.addEventListener("click", () => showSlide(i)));
+
+        if (heroCarouselTimer) clearInterval(heroCarouselTimer);
+        let paused = false;
+        wrap.addEventListener("mouseenter", () => { paused = true; });
+        wrap.addEventListener("mouseleave", () => { paused = false; });
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!reduceMotion) {
+            heroCarouselTimer = setInterval(() => {
+                if (!document.body.contains(wrap)) {
+                    clearInterval(heroCarouselTimer);
+                    heroCarouselTimer = null;
+                    return;
+                }
+                if (!paused) showSlide(current + 1);
+            }, 4800);
+        }
+
+        return wrap;
+    }
+
     function renderHome() {
-        const intro = el("div", "landing-intro");
-        intro.appendChild(el("span", "landing-eyebrow", "BuildAhia Market Place"));
-        intro.appendChild(el("h1", "landing-title", "Choose where to start"));
-        intro.appendChild(el("p", "landing-desc", "Service Place for trades, Materials Place for building shops & prices, or sign in to manage your account."));
-        els.viewRoot.appendChild(intro);
+        els.viewRoot.appendChild(buildHeroCarousel());
         const homeAds = buildAdvertStrip("HOME_HERO");
         if (homeAds) els.viewRoot.appendChild(homeAds);
 
@@ -2125,14 +2498,15 @@
             ? window.QR_PORTAL.getSession()
             : null;
 
-        // Card 1: Service Place (under Market Place)
-        const serviceCard = el("article", "portal-card service");
+        // Card 1: Service Space
+        const serviceCard = el("article", "portal-card service stagger-in");
+        serviceCard.style.setProperty("--i", "1");
         const sIcon = el("div", "portal-icon illus-badge");
-        sIcon.appendChild(makeIllus("service_hero", 52) || document.createTextNode("SP"));
+        sIcon.appendChild(makeIllus("service_hero", 52) || document.createTextNode("SS"));
         serviceCard.appendChild(sIcon);
         const sBody = el("div", "portal-card-body");
-        sBody.appendChild(el("h2", "", "Service Place"));
-        sBody.appendChild(el("p", "", "Artisans & Site Engineers by trade vertical, phone & map pin."));
+        sBody.appendChild(el("h2", "", "Service Space"));
+        sBody.appendChild(el("p", "", "Artisans & Site Engineers by vertical dropdown, nearest GPS pin & WhatsApp."));
         const sMeta = el("div", "portal-meta");
         sMeta.appendChild(
             el("span", "chip", isConfigured()
@@ -2144,17 +2518,18 @@
         const sArrow = el("span", "portal-arrow-badge");
         sArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
         serviceCard.appendChild(sArrow);
-        makeInteractive(serviceCard, () => navigate({ view: "service-verticals", vertical: "", providerId: "" }), "Open Service Place");
+        makeInteractive(serviceCard, () => navigate({ view: "service-verticals", vertical: "", providerId: "" }), "Open Service Space");
         grid.appendChild(serviceCard);
 
-        // Card 2: Materials Place (under Market Place)
-        const marketCard = el("article", "portal-card market");
+        // Card 2: Materials Market
+        const marketCard = el("article", "portal-card market stagger-in");
+        marketCard.style.setProperty("--i", "2");
         const mIcon = el("div", "portal-icon illus-badge");
-        mIcon.appendChild(makeIllus("materials_hero", 52) || document.createTextNode("MP"));
+        mIcon.appendChild(makeIllus("materials_hero", 52) || document.createTextNode("MM"));
         marketCard.appendChild(mIcon);
         const mBody = el("div", "portal-card-body");
-        mBody.appendChild(el("h2", "", "Materials Place"));
-        mBody.appendChild(el("p", "", "Browse product categories, then filter shops by State, LGA & Market/Plaza."));
+        mBody.appendChild(el("h2", "", "Materials Market"));
+        mBody.appendChild(el("p", "", "Browse product categories & filter shops by State, LGA, plaza or nearest GPS."));
         const mMeta = el("div", "portal-meta");
         mMeta.appendChild(
             el("span", "chip brass", isConfigured()
@@ -2166,7 +2541,7 @@
         const mArrow = el("span", "portal-arrow-badge");
         mArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
         marketCard.appendChild(mArrow);
-        makeInteractive(marketCard, () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }), "Open Materials Place");
+        makeInteractive(marketCard, () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }), "Open Materials Market");
         grid.appendChild(marketCard);
 
         // Card 3: Account Sign In / Role Portal
@@ -2196,14 +2571,21 @@
             ? "Signed in as " + (session.user.full_name || session.user.business_name || "Member")
             : (data.raterName ? "Guest Rating Name: " + data.raterName : "Rate providers & shops with no account.");
         quickStrip.appendChild(el("span", "", statusText));
+        const toolsBtn = el("button", "btn btn-sm", "Browse Tools");
+        toolsBtn.type = "button";
+        toolsBtn.addEventListener("click", () => openToolMarketModal());
         const quickBtn = el("button", "btn btn-sm", session ? "Manage" : "Set Name");
         quickBtn.type = "button";
         quickBtn.addEventListener("click", () => {
             if (session) navigate({ view: "portal" });
             else openRatingProfileModal();
         });
+        quickStrip.appendChild(toolsBtn);
         quickStrip.appendChild(quickBtn);
         els.viewRoot.appendChild(quickStrip);
+
+        const homeDeals = buildFlashDealsStrip();
+        if (homeDeals) els.viewRoot.appendChild(homeDeals);
 
         if (!session) {
             els.viewRoot.appendChild(buildContactAdminCard());
@@ -2211,13 +2593,13 @@
     }
 
     // ------------------------------------------------------------------
-    // SERVICE PLACE — STEP 1: VERTICAL CARDS
+    // SERVICE SPACE — STEP 1: VERTICAL CARDS
     // ------------------------------------------------------------------
     function renderServiceVerticals() {
         els.viewRoot.appendChild(
             viewHeader(
-                "Service Place — Choose a Vertical",
-                "Tap any trade vertical card below to see all registered Artisans and Site Engineers offering that service."
+                "Service Space — Choose a Vertical",
+                "Select a trade from the dropdown or tap any card below to discover Artisans and Site Engineers near your coordinates."
             )
         );
         const serviceAds = buildAdvertStrip("SERVICE_PLACE");
@@ -2227,7 +2609,7 @@
         const row = el("div", "filter-bar-row");
         const searchField = el("div", "field");
         searchField.style.flex = "1";
-        searchField.style.minWidth = "220px";
+        searchField.style.minWidth = "200px";
         searchField.appendChild(el("label", "", "Find Vertical"));
         const searchInput = el("input");
         searchInput.type = "search";
@@ -2235,6 +2617,29 @@
         searchInput.value = filters.verticalSearch;
         searchField.appendChild(searchInput);
         row.appendChild(searchField);
+
+        const vJumpField = el("div", "field");
+        vJumpField.style.flex = "1";
+        vJumpField.style.minWidth = "200px";
+        vJumpField.appendChild(el("label", "", "Vertical Dropdown"));
+        const vJumpSelect = el("select");
+        vJumpSelect.appendChild(el("option", "", "All Verticals (Browse Cards)")).value = "";
+        const allOpt = el("option", "", "Show All Providers Across Verticals");
+        allOpt.value = "__ALL__";
+        vJumpSelect.appendChild(allOpt);
+        ref.TRADE_VERTICALS.forEach((t) => {
+            const opt = el("option", "", t.label);
+            opt.value = t.key;
+            vJumpSelect.appendChild(opt);
+        });
+        vJumpSelect.addEventListener("change", () => {
+            const val = vJumpSelect.value;
+            if (!val) return;
+            filters.providerSearch = "";
+            navigate({ view: "service-providers", vertical: val === "__ALL__" ? "" : val, providerId: "" });
+        });
+        vJumpField.appendChild(vJumpSelect);
+        row.appendChild(vJumpField);
 
         const checkWrap = el("label", "check-label");
         checkWrap.style.marginTop = "18px";
@@ -2246,6 +2651,14 @@
         row.appendChild(checkWrap);
         panel.appendChild(row);
         els.viewRoot.appendChild(panel);
+
+        const locBarHolder = el("div");
+        els.viewRoot.appendChild(locBarHolder);
+        function renderVertLocBar() {
+            clearNode(locBarHolder);
+            locBarHolder.appendChild(buildLocationBar({ sortKey: "providerSort", onChange: () => { renderVertLocBar(); paintVerticals(); } }));
+        }
+        renderVertLocBar();
 
         const gridContainer = el("div", "choice-grid dense");
         const statusBar = el("div", "status-bar");
@@ -2312,19 +2725,35 @@
     }
 
     // ------------------------------------------------------------------
-    // SERVICE PLACE — STEP 2: PROVIDERS IN SELECTED VERTICAL
+    // SERVICE SPACE — STEP 2: PROVIDERS IN SELECTED VERTICAL
     // ------------------------------------------------------------------
     function renderServiceProviders() {
-        const vLabel = tradeLabel(route.vertical);
+        const vLabel = route.vertical ? tradeLabel(route.vertical) : "All Verticals";
         els.viewRoot.appendChild(
             viewHeader(
-                vLabel + " — Service Providers",
-                "Compare Artisans and Site Engineers in " + vLabel + ". Tap any card to open their full details and contact info."
+                vLabel + " — Service Space Providers",
+                "Switch verticals via the dropdown, filter by State/LGA/Plaza or use coordinates to find the nearest Artisans and Site Engineers."
             )
         );
 
         const panel = el("section", "filter-panel");
         const grid = el("div", "filter-grid cols-4");
+
+        const vField = el("div", "field");
+        vField.appendChild(el("label", "", "Vertical"));
+        const vSelect = el("select");
+        vSelect.appendChild(el("option", "", "All Verticals")).value = "";
+        ref.TRADE_VERTICALS.forEach((t) => {
+            const opt = el("option", "", t.label);
+            opt.value = t.key;
+            vSelect.appendChild(opt);
+        });
+        vSelect.value = route.vertical || "";
+        vSelect.addEventListener("change", () => {
+            navigate({ view: "service-providers", vertical: vSelect.value, providerId: "" });
+        });
+        vField.appendChild(vSelect);
+        grid.appendChild(vField);
 
         const sField = el("div", "field");
         sField.appendChild(el("label", "", "Search Provider"));
@@ -2432,7 +2861,7 @@
             const q = norm(filters.providerSearch);
             const mQ = norm(filters.providerMarket);
             const filtered = data.pros
-                .filter((p) => proHasVertical(p, route.vertical))
+                .filter((p) => !route.vertical || proHasVertical(p, route.vertical))
                 .filter((p) => filters.providerRole === "PROS" || p.role === filters.providerRole)
                 .filter((p) => !filters.providerState || norm(p.state) === norm(filters.providerState))
                 .filter((p) => !filters.providerLga || norm(p.lga) === norm(filters.providerLga))
@@ -2569,13 +2998,13 @@
                         targetType: "PROVIDER",
                         targetId: p.id,
                         title: p.business_name || p.full_name || "Service Provider",
-                        subtitle: roleLabel(p.role) + " • " + (formatLocation(p.state, p.lga, p.market_or_plaza) || "Service Place"),
+                        subtitle: roleLabel(p.role) + " • " + (formatLocation(p.state, p.lga, p.market_or_plaza) || "Service Space"),
                         avg: p.avg_rating,
                         count: p.rating_count
                     });
                 });
                 actions.appendChild(rateBtn);
-                appendActionButtons(actions, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", true);
+                appendActionButtons(actions, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", true, p.whatsapp_number);
                 card.appendChild(actions);
 
                 makeInteractive(card, () => navigate({ view: "provider-detail", providerId: p.id }), "View details for " + (p.business_name || p.full_name));
@@ -2617,7 +3046,7 @@
     }
 
     // ------------------------------------------------------------------
-    // SERVICE PLACE — STEP 3: FULL PROVIDER DETAILS
+    // SERVICE SPACE — STEP 3: FULL PROVIDER DETAILS
     // ------------------------------------------------------------------
     function renderProviderDetail() {
         const p = data.pros.find((item) => String(item.id) === String(route.providerId));
@@ -2662,13 +3091,13 @@
                 targetType: "PROVIDER",
                 targetId: p.id,
                 title: p.business_name || p.full_name || "Service Provider",
-                subtitle: roleLabel(p.role) + " • " + (locSummary || "Service Place"),
+                subtitle: roleLabel(p.role) + " • " + (locSummary || "Service Space"),
                 avg: p.avg_rating,
                 count: p.rating_count
             });
         });
         heroBtns.appendChild(heroRateBtn);
-        appendActionButtons(heroBtns, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", false);
+        appendActionButtons(heroBtns, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", false, p.whatsapp_number);
         hero.appendChild(heroBtns);
         els.viewRoot.appendChild(hero);
 
@@ -2732,7 +3161,7 @@
                 targetType: "PROVIDER",
                 targetId: p.id,
                 title: p.business_name || p.full_name || "Service Provider",
-                subtitle: roleLabel(p.role) + " • " + (locSummary || "Service Place"),
+                subtitle: roleLabel(p.role) + " • " + (locSummary || "Service Space"),
                 avg: p.avg_rating,
                 count: p.rating_count
             });
@@ -2743,13 +3172,24 @@
         revList.appendChild(el("p", "meta-line", isConfigured() ? "Loading reviews…" : "Connect Supabase to load and post guest device-ID reviews."));
         revPanel.appendChild(revList);
         els.viewRoot.appendChild(revPanel);
-        if (isConfigured()) {
-            callRpc("list_directory_ratings", { p_target_type: "PROVIDER", p_target_id: String(p.id), p_limit: 20 })
-                .then((rows) => appendReviewList(revList, Array.isArray(rows) ? rows : []))
-                .catch(() => {
-                    clearNode(revList);
-                    revList.appendChild(el("p", "meta-line", "Reviews will appear here once supabase/schema.sql is updated."));
-                });
+        if (isConfigured() || (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured())) {
+            (async () => {
+                let rows = null;
+                if (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured()) {
+                    try {
+                        rows = await window.SITESABI_TURSO.listRatings("PROVIDER", String(p.id), 20);
+                    } catch (_e) {
+                        rows = null;
+                    }
+                }
+                if (!rows && isConfigured()) {
+                    rows = await callRpc("list_directory_ratings", { p_target_type: "PROVIDER", p_target_id: String(p.id), p_limit: 20 });
+                }
+                appendReviewList(revList, Array.isArray(rows) ? rows : []);
+            })().catch(() => {
+                clearNode(revList);
+                revList.appendChild(el("p", "meta-line", "Reviews will appear here once supabase/schema.sql is updated."));
+            });
         }
     }
 
@@ -2759,7 +3199,7 @@
     function renderMarketStates() {
         els.viewRoot.appendChild(
             viewHeader(
-                "Materials Place — Select a State",
+                "Materials Market — Select a State",
                 "Choose a Nigerian state (or FCT) to filter LGAs, Markets & Plazas, product categories, and seller shops."
             )
         );
@@ -2837,7 +3277,7 @@
                 makeInteractive(card, () => {
                     filters.marketSearch = "";
                     navigate({ view: "market-markets", stateName: st.name, lga: "", market: MARKET_ALL, category: CAT_ALL });
-                }, "Browse Materials Place in " + st.name);
+                }, "Browse Materials Market in " + st.name);
                 grid.appendChild(card);
             });
         }
@@ -3012,17 +3452,19 @@
     }
 
     // ------------------------------------------------------------------
-    // MATERIALS PLACE — STEP 1: PRODUCT CATEGORY CARDS (mirrors Service Place)
+    // MATERIALS MARKET — STEP 1: PRODUCT CATEGORY CARDS
     // ------------------------------------------------------------------
     function renderMarketCategories() {
         els.viewRoot.appendChild(
             viewHeader(
-                "Materials Place — Choose a Category",
-                "Tap any product category card below (or View All Categories), then filter seller shops by State, LGA & Market/Plaza."
+                "Materials Market — Choose a Category",
+                "Tap any product category card below (or View All Categories), then filter seller shops by State, LGA, plaza or nearest GPS coordinate."
             )
         );
         const marketAds = buildAdvertStrip("MATERIALS_PLACE");
         if (marketAds) els.viewRoot.appendChild(marketAds);
+        const marketDeals = buildFlashDealsStrip();
+        if (marketDeals) els.viewRoot.appendChild(marketDeals);
 
         const panel = el("section", "filter-panel");
         const row = el("div", "filter-bar-row");
@@ -3047,6 +3489,14 @@
         row.appendChild(checkWrap);
         panel.appendChild(row);
         els.viewRoot.appendChild(panel);
+
+        const catLocHolder = el("div");
+        els.viewRoot.appendChild(catLocHolder);
+        function renderCatLocBar() {
+            clearNode(catLocHolder);
+            catLocHolder.appendChild(buildLocationBar({ sortKey: "shopSort", onChange: () => { renderCatLocBar(); paintCategories(); } }));
+        }
+        renderCatLocBar();
 
         const statusBar = el("div", "status-bar");
         const countSpan = el("span");
@@ -3124,11 +3574,11 @@
     }
 
     // ------------------------------------------------------------------
-    // MATERIALS PLACE — STEP 2: SELLER SHOP CARDS (Service Place Filters)
+    // MATERIALS MARKET — STEP 2: SELLER SHOP CARDS
     // ------------------------------------------------------------------
     function renderMarketShops() {
         const title = categoryDisplayLabel(route.category) + " — Shops";
-        const subtitle = "Filter building material shops by State, LGA & Market/Plaza — just like Service Place. Tap any shop card to open its full inventory, prices & stock quantities.";
+        const subtitle = "Filter building material shops by State, LGA, Market/Plaza or nearest GPS coordinate. Tap any shop card to open its full inventory, prices & stock quantities.";
         els.viewRoot.appendChild(viewHeader(title, subtitle));
 
         const panel = el("section", "filter-panel");
@@ -3377,7 +3827,7 @@
                     });
                 });
                 actions.appendChild(rateShopBtn);
-                appendActionButtons(actions, s.business_phone, s.contact_numbers, s.contact_email, s.business_name || s.full_name || "your shop", true);
+                appendActionButtons(actions, s.business_phone, s.contact_numbers, s.contact_email, s.business_name || s.full_name || "your shop", true, s.whatsapp_number);
                 card.appendChild(actions);
 
                 makeInteractive(card, () => openShopInventory(s), "Open inventory for " + (s.business_name || s.full_name));
@@ -3499,7 +3949,7 @@
                 });
             });
             heroBtns.appendChild(rateHeroShopBtn);
-            appendActionButtons(heroBtns, seller.business_phone, seller.contact_numbers, seller.contact_email, seller.business_name || seller.full_name || "your shop", false);
+            appendActionButtons(heroBtns, seller.business_phone, seller.contact_numbers, seller.contact_email, seller.business_name || seller.full_name || "your shop", false, seller.whatsapp_number);
             hero.appendChild(heroBtns);
         }
         els.viewRoot.appendChild(hero);
@@ -3844,7 +4294,8 @@
             prod.contact_numbers || (seller && seller.contact_numbers),
             prod.contact_email || (seller && seller.contact_email),
             prod.name + " (" + formatNaira(prod.price_ngn) + "/" + (prod.unit_label || "unit") + ") at " + (prod.seller_business_name || (seller && seller.business_name) || "your shop"),
-            false
+            false,
+            prod.whatsapp_number || (seller && seller.whatsapp_number)
         );
         if (locSource) {
             appendExternalMapLinks(btnRow, locSource.latitude, locSource.longitude, false);
@@ -4080,6 +4531,7 @@
         syncDeviceRaterProfile();
         loadAdminContact();
         loadActiveAdverts();
+        loadFlashDeals();
         loadAllProviders().then(() => {
             if (route.view === "shop-inventory" && route.sellerId) {
                 loadShopInventory(route.sellerId);

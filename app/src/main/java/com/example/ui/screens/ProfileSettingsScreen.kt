@@ -49,7 +49,7 @@ import com.example.data.local.SubscriptionPaymentConfig
 import com.example.data.local.UserSession
 import com.example.domain.model.parseCoordinatePair
 import com.example.pdf.PdfStylePreset
-import com.example.ui.components.CloudinaryImageField
+import com.example.ui.components.R2ImageField
 import com.example.ui.components.LocationCoordinatePickerSection
 import com.example.ui.components.LocationPinSummaryCard
 import com.example.ui.components.NigeriaLocationSelector
@@ -101,6 +101,7 @@ fun ProfileSettingsScreen(
     onOpenAdminOwnerSettings: (() -> Unit)? = null,
     onUpdateBranding: (ProfileBrandingPayload) -> Unit,
     onUpdateLogo: (String) -> Unit = {},
+    onUpdateWhatsappNumber: (String) -> Unit = {},
     onChangePassword: (currentPassword: String, newPassword: String) -> Unit = { _, _ -> },
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
@@ -109,6 +110,7 @@ fun ProfileSettingsScreen(
     var showBrandingDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var logoUrlDraft by remember(session.logoUrl) { mutableStateOf(session.logoUrl) }
+    var whatsappDraft by remember(session.whatsappNumber) { mutableStateOf(session.whatsappNumber) }
 
     Box(
         modifier = modifier
@@ -209,8 +211,26 @@ fun ProfileSettingsScreen(
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
-                                PlanTierBadge(planTier = session.planTier, showFree = !session.isAdmin)
+                                PlanTierBadge(planTier = session.planTier, role = session.role, showFree = !session.isAdmin)
                             }
+                        }
+
+                        if (!session.isAdmin) {
+                            val nowMs = System.currentTimeMillis()
+                            val planLabel = com.example.domain.model.SiteSabiPlanEntitlements.planDisplayLabel(session.role, session.planTier)
+                            val trialDays = com.example.domain.model.SiteSabiPlanEntitlements.trialDaysRemaining(
+                                session.role, session.planTier, session.subscriptionStartEpoch, nowMs
+                            )
+                            Text(
+                                text = if (trialDays > 0) {
+                                    "Plan: $planLabel • $trialDays day(s) left in Pro trial"
+                                } else {
+                                    "Plan: $planLabel"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
 
                         HorizontalDivider()
@@ -222,7 +242,7 @@ fun ProfileSettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "You are signed in as the BuildAhia App Owner. You create Artisan and Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Engineers use their own business branding on printed PDFs.",
+                                text = "You are signed in as the SiteSabi App Owner. You create Artisan and Engineer accounts and set their subscription expiry dates and quote limits. Artisans and Engineers use their own business branding on printed PDFs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -250,18 +270,34 @@ fun ProfileSettingsScreen(
                                 text = if (session.isSeller) {
                                     "Clients browsing the directory see \"${session.businessName}\", your shop number, attendant, contact details, location, and live product listings."
                                 } else {
-                                    "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by BuildAhia\" in the footer."
+                                    "Every quotation PDF generated for your clients stamps \"${session.businessName}\" and \"Prepared by: ${session.fullName}\" on all pages, with \"Powered by SiteSabi\" in the footer."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            CloudinaryImageField(
+                            val logoUploadLockReason = remember(
+                                session.role,
+                                session.planTier,
+                                session.subscriptionStartEpoch,
+                                session.subscriptionEndEpoch
+                            ) {
+                                com.example.domain.model.SiteSabiPlanEntitlements.mediaUploadLockReason(
+                                    role = session.role,
+                                    planTier = session.planTier,
+                                    subscriptionStartEpoch = session.subscriptionStartEpoch,
+                                    subscriptionEndEpoch = session.subscriptionEndEpoch,
+                                    nowEpoch = System.currentTimeMillis()
+                                )
+                            }
+                            R2ImageField(
                                 label = "Business / Shop Logo",
                                 currentUrl = logoUrlDraft,
-                                folder = "buildahia/logos",
+                                folder = "logos",
+                                session = session,
                                 onUrlChange = { logoUrlDraft = it },
                                 testTagPrefix = "profile_logo",
-                                previewHeight = 92.dp
+                                previewHeight = 92.dp,
+                                lockedReason = logoUploadLockReason
                             )
                             if (logoUrlDraft.trim() != session.logoUrl.trim()) {
                                 Button(
@@ -282,8 +318,32 @@ fun ProfileSettingsScreen(
                             if (session.businessPhone.isNotBlank()) {
                                 Text("Phone: ${session.businessPhone}", style = MaterialTheme.typography.bodySmall)
                             }
+                            if (session.whatsappNumber.isNotBlank()) {
+                                Text("WhatsApp: ${session.whatsappNumber}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            }
                             if (session.contactNumbers.isNotBlank()) {
-                                Text("Extra Contact / WhatsApp: ${session.contactNumbers}", style = MaterialTheme.typography.bodySmall)
+                                Text("Extra Contact Numbers: ${session.contactNumbers}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedTextField(
+                                value = whatsappDraft,
+                                onValueChange = { whatsappDraft = it },
+                                label = { Text("Direct WhatsApp Number") },
+                                placeholder = { Text("e.g. 08012345678 or +234...") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_whatsapp_input")
+                            )
+                            if (whatsappDraft.trim() != session.whatsappNumber.trim()) {
+                                Button(
+                                    onClick = { onUpdateWhatsappNumber(whatsappDraft.trim()) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("profile_save_whatsapp_btn")
+                                ) {
+                                    Text("Save WhatsApp Number")
+                                }
                             }
                             if (session.contactEmail.isNotBlank()) {
                                 Text("Public Email: ${session.contactEmail}", style = MaterialTheme.typography.bodySmall)
@@ -615,8 +675,8 @@ fun ProfileSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_launcher_badge_1797081889124),
-                        contentDescription = "BuildAhia logo",
+                        painter = painterResource(id = R.drawable.sitesabi_logo),
+                        contentDescription = "SiteSabi logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(40.dp)
@@ -624,12 +684,12 @@ fun ProfileSettingsScreen(
                     )
                     Column {
                         Text(
-                            text = "BuildAhia",
+                            text = "SiteSabi",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Version ${BuildConfig.VERSION_NAME} • Powered by BuildAhia",
+                            text = "Version ${BuildConfig.VERSION_NAME} • Powered by SiteSabi",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
