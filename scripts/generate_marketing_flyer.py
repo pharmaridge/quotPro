@@ -659,8 +659,5 @@ showpage
 
 
 if __name__ == "__main__":
-    root = Path(__file__).resolve().parent.parent
-    logo = root / "app" / "src" / "main" / "res" / "drawable" / "sitesabi_logo.png"
-    target = root / "public" / "SiteSabi_Marketing_Flyer.pdf"
-    generate_pdf(target, logo)
-    print(f"Generated {target} ({target.stat().st_size} bytes)")
+    import generate_marketing_flyers_suite
+    generate_marketing_flyers_suite.main()
