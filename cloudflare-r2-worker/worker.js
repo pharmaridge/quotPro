@@ -34,15 +34,63 @@ const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
 function corsHeaders(env, origin) {
     const allowed = String(env.ALLOWED_ORIGINS || "*").trim();
-    const allowOrigin = allowed === "*"
-        ? "*"
-        : allowed.split(",").map((s) => s.trim()).includes(origin) ? origin : allowed.split(",")[0].trim();
-    return {
-        "Access-Control-Allow-Origin": allowOrigin || "*",
+    const list = allowed === "*" ? [] : allowed.split(",").map((s) => s.trim()).filter(Boolean);
+    const matched = list.length > 0 && origin && list.includes(origin);
+    const allowOrigin = allowed === "*" ? "*" : (matched ? origin : list[0] || "");
+    const headers = {
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-session-token, x-folder",
-        "Access-Control-Max-Age": "86400"
+        "Access-Control-Max-Age": "86400",
+        "Vary": "Origin",
+        "X-Content-Type-Options": "nosniff"
     };
+    if (allowOrigin) headers["Access-Control-Allow-Origin"] = allowOrigin;
+    return headers;
+}
+
+function isForbiddenServerKey(key) {
+    if (!key) return false;
+    if (String(key).trim().toLowerCase().startsWith("sb_secret_")) return true;
+    const parts = key.split(".");
+    if (parts.length !== 3) return false;
+    try {
+        const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+        const payload = JSON.parse(atob(padded));
+        return String(payload && payload.role ? payload.role : "").toLowerCase() === "service_role";
+    } catch (_e) {
+        return false;
+    }
+}
+
+function hasValidImageMagicBytes(bytes, mimeType) {
+    const u = new Uint8Array(bytes);
+    if (u.length < 12) return false;
+    if (mimeType === "image/jpeg") {
+        return u[0] === 0xff && u[1] === 0xd8 && u[2] === 0xff;
+    }
+    if (mimeType === "image/png") {
+        return u[0] === 0x89 && u[1] === 0x50 && u[2] === 0x4e && u[3] === 0x47
+            && u[4] === 0x0d && u[5] === 0x0a && u[6] === 0x1a && u[7] === 0x0a;
+    }
+    if (mimeType === "image/webp") {
+        return u[0] === 0x52 && u[1] === 0x49 && u[2] === 0x46 && u[3] === 0x46
+            && u[8] === 0x57 && u[9] === 0x45 && u[10] === 0x42 && u[11] === 0x50;
+    }
+    return false;
+}
+
+function isSafeR2ObjectKey(rawKey) {
+    if (!rawKey || rawKey.includes("..") || rawKey.includes("\\") || rawKey.includes("\0")) return false;
+    let decoded = rawKey;
+    try {
+        decoded = decodeURIComponent(rawKey);
+    } catch (_e) {
+        return false;
+    }
+    if (decoded.includes("..") || decoded.includes("\\") || decoded.includes("\0") || decoded.startsWith("/")) return false;
+    const firstSegment = decoded.split("/")[0].toLowerCase();
+    return ALLOWED_FOLDERS.has(firstSegment);
 }
 
 function jsonResponse(body, status, headers) {
@@ -50,6 +98,8 @@ function jsonResponse(body, status, headers) {
         status,
         headers: {
             "Content-Type": "application/json; charset=utf-8",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
             ...headers
         }
     });
@@ -93,6 +143,9 @@ async function verifySupabaseSession(env, userId, sessionToken) {
     const supaKey = String(env.SUPABASE_ANON_KEY || "").trim();
     if (!supaUrl || !supaKey) {
         return { ok: false, reason: "Worker missing SUPABASE_URL or SUPABASE_ANON_KEY." };
+    }
+    if (isForbiddenServerKey(supaKey)) {
+        return { ok: false, reason: "Worker misconfigured: use Supabase anon/publishable key, never a secret key." };
     }
     if (!userId || !sessionToken) {
         return { ok: false, reason: "Sign in required to upload images." };
@@ -190,15 +243,19 @@ export default {
             if (!ext || !fileBytes || fileBytes.byteLength === 0) {
                 return jsonResponse({ error: "Only JPG, PNG, or WebP images are allowed." }, 400, cors);
             }
+            if (!hasValidImageMagicBytes(fileBytes, mimeType)) {
+                return jsonResponse({ error: "Uploaded file content does not match a valid JPG, PNG, or WebP image." }, 400, cors);
+            }
 
-            const key = `${folder}/${userId}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+            const safeUserId = String(auth.user.id || userId).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "user";
+            const key = `${folder}/${safeUserId}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
             await bucket.put(key, fileBytes, {
                 httpMetadata: {
                     contentType: mimeType,
                     cacheControl: "public, max-age=31536000, immutable"
                 },
                 customMetadata: {
-                    uploadedBy: userId,
+                    uploadedBy: safeUserId,
                     folder
                 }
             });
@@ -214,6 +271,9 @@ export default {
             if (!key || key === "health") {
                 return jsonResFallback({ ok: true, service: "sitesabi-r2-media" }, 200, cors);
             }
+            if (!isSafeR2ObjectKey(key)) {
+                return jsonResponse({ error: "Invalid media path." }, 400, cors);
+            }
             if (!bucket) {
                 return jsonResponse({ error: "R2 bucket binding missing." }, 500, cors);
             }
@@ -224,6 +284,8 @@ export default {
             const headers = new Headers(cors);
             obj.writeHttpMetadata(headers);
             headers.set("etag", obj.httpEtag);
+            headers.set("X-Content-Type-Options", "nosniff");
+            headers.set("Content-Disposition", "inline");
             headers.set("Cache-Control", "public, max-age=31536000, immutable");
             if (request.method === "HEAD") {
                 return new Response(null, { status: 200, headers });

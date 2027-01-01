@@ -17,17 +17,33 @@
 
 function corsHeaders(env, origin) {
     const allowed = String(env.ALLOWED_ORIGINS || "*").trim();
-    const allowOrigin = allowed === "*"
-        ? "*"
-        : allowed.split(",").map((s) => s.trim()).includes(origin)
-            ? origin
-            : allowed.split(",")[0].trim();
-    return {
-        "Access-Control-Allow-Origin": allowOrigin || "*",
+    const list = allowed === "*" ? [] : allowed.split(",").map((s) => s.trim()).filter(Boolean);
+    const matched = list.length > 0 && origin && list.includes(origin);
+    const allowOrigin = allowed === "*" ? "*" : (matched ? origin : list[0] || "");
+    const headers = {
         "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, x-user-id, x-session-token",
-        "Access-Control-Max-Age": "86400"
+        "Access-Control-Max-Age": "86400",
+        "Vary": "Origin",
+        "X-Content-Type-Options": "nosniff"
     };
+    if (allowOrigin) headers["Access-Control-Allow-Origin"] = allowOrigin;
+    return headers;
+}
+
+function isForbiddenServerKey(key) {
+    if (!key) return false;
+    if (String(key).trim().toLowerCase().startsWith("sb_secret_")) return true;
+    const parts = key.split(".");
+    if (parts.length !== 3) return false;
+    try {
+        const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+        const payload = JSON.parse(atob(padded));
+        return String(payload && payload.role ? payload.role : "").toLowerCase() === "service_role";
+    } catch (_e) {
+        return false;
+    }
 }
 
 function jsonRes(body, status, headers) {
@@ -35,6 +51,8 @@ function jsonRes(body, status, headers) {
         status,
         headers: {
             "Content-Type": "application/json; charset=utf-8",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
             ...headers
         }
     });
@@ -113,6 +131,9 @@ async function verifySupabaseSession(env, userId, sessionToken) {
     if (!supaUrl || !supaKey) {
         return { ok: false, reason: "Worker missing SUPABASE_URL or SUPABASE_ANON_KEY." };
     }
+    if (isForbiddenServerKey(supaKey)) {
+        return { ok: false, reason: "Worker misconfigured: use Supabase anon/publishable key, never a secret key." };
+    }
     if (!userId || !sessionToken) {
         return { ok: false, reason: "Sign in required." };
     }
@@ -159,7 +180,7 @@ function hasProOrTrialAccess(user) {
     if (tier === "PAID" || tier === "PREMIUM") return true;
     if ((role === "ARTISAN" || role === "SITE_ENGINEER") && user.subscription_start) {
         const startMs = new Date(user.subscription_start).getTime();
-        return Date.now() - startMs <= 60 * 86_400_000;
+        return Date.now() - startMs <= 30 * 86_400_000;
     }
     return false;
 }
@@ -171,7 +192,12 @@ function tierRankSql(alias) {
 function isSafeHttpUrl(raw) {
     const s = String(raw || "").trim();
     if (!s) return true;
-    return /^https?:\/\//i.test(s);
+    try {
+        const parsed = new URL(s);
+        return parsed.protocol === "https:";
+    } catch (_e) {
+        return false;
+    }
 }
 
 export default {
@@ -622,8 +648,16 @@ export default {
 
             // 7. Seller: Delete product
             if (url.pathname.startsWith("/seller/products/") && request.method === "DELETE") {
-                const uid = decodeURIComponent(url.pathname.split("/").pop() || "").trim();
-                if (!uid) return jsonRes({ error: "Product UID required." }, 400, cors);
+                if (role !== "SELLER" && role !== "ADMIN") {
+                    return jsonRes({ error: "Only Seller or Admin accounts can delete products." }, 403, cors);
+                }
+                let uid = "";
+                try {
+                    uid = decodeURIComponent(url.pathname.slice("/seller/products/".length)).trim();
+                } catch (_e) {
+                    return jsonRes({ error: "Invalid product identifier." }, 400, cors);
+                }
+                if (!uid || uid.includes("/")) return jsonRes({ error: "Product UID required." }, 400, cors);
                 await tursoExecute(env, [{
                     sql: role === "ADMIN"
                         ? "DELETE FROM seller_products WHERE product_uid = ?"
@@ -660,8 +694,8 @@ export default {
             }
 
             return jsonRes({ error: "Not found" }, 404, cors);
-        } catch (err) {
-            return jsonRes({ error: err && err.message ? err.message : "Internal error" }, 500, cors);
+        } catch (_err) {
+            return jsonRes({ error: "Internal server error." }, 500, cors);
         }
     }
 };

@@ -48,9 +48,28 @@ function isForbiddenServerKey(key) {
     }
 }
 
+function isSafePublicUrl(val) {
+    if (!val) return false;
+    try {
+        const parsed = new URL(val);
+        if (parsed.protocol === "https:") return true;
+        if (parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")) return true;
+        return false;
+    } catch (_e) {
+        return false;
+    }
+}
+
 function cleanPublicValue(env, names) {
     const val = pick(env, names);
     return isPlaceholder(val) ? "" : val;
+}
+
+function cleanPublicUrl(env, names, fallback) {
+    const val = cleanPublicValue(env, names);
+    if (isSafePublicUrl(val)) return val.replace(/\/+$/, "");
+    const fb = String(fallback || "").trim();
+    return isSafePublicUrl(fb) ? fb.replace(/\/+$/, "") : "";
 }
 
 function buildConfigScript(configObj) {
@@ -80,7 +99,7 @@ function parseBuildTimeConfig(scriptText) {
 
 function mergeConfig(env, fallbackCfg) {
     const fb = fallbackCfg && typeof fallbackCfg === "object" ? fallbackCfg : {};
-    const rawUrl = cleanPublicValue(env, [
+    const rawUrl = cleanPublicUrl(env, [
         "SUPABASE_URL",
         "NEXT_PUBLIC_SUPABASE_URL",
         "VITE_SUPABASE_URL",
@@ -88,7 +107,7 @@ function mergeConfig(env, fallbackCfg) {
         "NUXT_PUBLIC_SUPABASE_URL",
         "REACT_APP_SUPABASE_URL",
         "CF_PAGES_SUPABASE_URL"
-    ]) || (isPlaceholder(String(fb.SUPABASE_URL || "")) ? "" : String(fb.SUPABASE_URL || "").trim());
+    ], isPlaceholder(String(fb.SUPABASE_URL || "")) ? "" : fb.SUPABASE_URL);
 
     const rawAnonKey = cleanPublicValue(env, [
         "SUPABASE_ANON_KEY",
@@ -104,16 +123,15 @@ function mergeConfig(env, fallbackCfg) {
     const safeAnonKey = isForbiddenServerKey(rawAnonKey) ? "" : rawAnonKey;
 
     return {
-        SITE_URL: cleanPublicValue(env, ["SITE_URL", "PUBLIC_SITE_URL", "VITE_SITE_URL", "CF_PAGES_URL"])
-            || String(fb.SITE_URL || "https://sitesabi.com").trim(),
+        SITE_URL: cleanPublicUrl(env, ["SITE_URL", "PUBLIC_SITE_URL", "VITE_SITE_URL", "CF_PAGES_URL"], fb.SITE_URL || "https://sitesabi.com") || "https://sitesabi.com",
         SUPABASE_URL: rawUrl,
         SUPABASE_ANON_KEY: safeAnonKey,
-        TURSO_API_ENDPOINT: cleanPublicValue(env, [
+        TURSO_API_ENDPOINT: cleanPublicUrl(env, [
             "TURSO_API_ENDPOINT",
             "NEXT_PUBLIC_TURSO_API_ENDPOINT",
             "VITE_TURSO_API_ENDPOINT",
             "PUBLIC_TURSO_API_ENDPOINT"
-        ]) || String(fb.TURSO_API_ENDPOINT || "").trim(),
+        ], fb.TURSO_API_ENDPOINT),
         CLOUDINARY_CLOUD_NAME: cleanPublicValue(env, [
             "CLOUDINARY_CLOUD_NAME",
             "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
@@ -126,18 +144,18 @@ function mergeConfig(env, fallbackCfg) {
             "VITE_CLOUDINARY_UPLOAD_PRESET",
             "PUBLIC_CLOUDINARY_UPLOAD_PRESET"
         ]) || String(fb.CLOUDINARY_UPLOAD_PRESET || "").trim(),
-        R2_UPLOAD_ENDPOINT: cleanPublicValue(env, [
+        R2_UPLOAD_ENDPOINT: cleanPublicUrl(env, [
             "R2_UPLOAD_ENDPOINT",
             "NEXT_PUBLIC_R2_UPLOAD_ENDPOINT",
             "VITE_R2_UPLOAD_ENDPOINT",
             "PUBLIC_R2_UPLOAD_ENDPOINT"
-        ]) || String(fb.R2_UPLOAD_ENDPOINT || "").trim(),
-        R2_PUBLIC_BASE_URL: cleanPublicValue(env, [
+        ], fb.R2_UPLOAD_ENDPOINT),
+        R2_PUBLIC_BASE_URL: cleanPublicUrl(env, [
             "R2_PUBLIC_BASE_URL",
             "NEXT_PUBLIC_R2_PUBLIC_BASE_URL",
             "VITE_R2_PUBLIC_BASE_URL",
             "PUBLIC_R2_PUBLIC_BASE_URL"
-        ]) || String(fb.R2_PUBLIC_BASE_URL || "").trim(),
+        ], fb.R2_PUBLIC_BASE_URL),
         DEFAULT_COUNTRY_CALL_PREFIX: cleanPublicValue(env, ["DEFAULT_COUNTRY_CALL_PREFIX"])
             || String(fb.DEFAULT_COUNTRY_CALL_PREFIX || "+234").trim(),
         APP_DOWNLOAD_NOTE: cleanPublicValue(env, ["APP_DOWNLOAD_NOTE"])
@@ -153,6 +171,9 @@ export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         if (url.pathname === "/config.js" || url.pathname.endsWith("/config.js")) {
+            if (request.method !== "GET" && request.method !== "HEAD") {
+                return new Response("Method Not Allowed", { status: 405, headers: { "Allow": "GET, HEAD" } });
+            }
             let fallbackCfg = {};
             if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
                 try {
@@ -165,12 +186,14 @@ export default {
                 }
             }
             const merged = mergeConfig(env, fallbackCfg);
-            return new Response(buildConfigScript(merged), {
+            return new Response(request.method === "HEAD" ? null : buildConfigScript(merged), {
                 status: 200,
                 headers: {
                     "Content-Type": "application/javascript; charset=utf-8",
                     "Cache-Control": "no-cache, no-store, must-revalidate",
-                    "X-Content-Type-Options": "nosniff"
+                    "X-Content-Type-Options": "nosniff",
+                    "X-Frame-Options": "DENY",
+                    "Referrer-Policy": "strict-origin-when-cross-origin"
                 }
             });
         }

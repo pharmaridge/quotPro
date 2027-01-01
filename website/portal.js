@@ -210,9 +210,14 @@
 
     function saveSession(user, sessionToken) {
         try {
+            const safeUser = user && typeof user === "object" ? { ...user } : {};
+            delete safeUser.password_hash;
+            delete safeUser.passwordHash;
+            delete safeUser.salt;
+            delete safeUser.password;
             const payload = {
-                user,
-                sessionToken: sessionToken || user.session_token || "",
+                user: safeUser,
+                sessionToken: sessionToken || safeUser.session_token || "",
                 savedAt: new Date().toISOString()
             };
             window.localStorage.setItem(SESSION_KEY, JSON.stringify(payload));

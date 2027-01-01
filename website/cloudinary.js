@@ -30,7 +30,8 @@
         if (!raw) return false;
         try {
             const parsed = new URL(raw);
-            return parsed.protocol === "https:" || parsed.protocol === "http:";
+            if (parsed.protocol === "https:") return true;
+            return parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
         } catch (_e) {
             return false;
         }

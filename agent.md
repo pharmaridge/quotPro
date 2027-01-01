@@ -40,7 +40,7 @@ Mandatory. This protocol governs every task on the **SiteSabi** Android codebase
 
 SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
 - **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
-- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v6`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v8`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
 - **Hybrid Free-Tier Backend Architecture**:
   - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
   - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.
@@ -180,6 +180,8 @@ Before writing the final `<I>...</I/>` output, confirm:
 3. For Web/Worker edits: `node --check` passed on every modified `.js` file, zero executable `innerHTML` / `outerHTML` / `document.write` sinks exist, and `node website/build-config.mjs --dist` emitted all runtime files (incl. `growth.js`, `robots.txt`, `sitemap.xml`).
 4. For Android Play Store / Policy edits: zero prohibited permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `ACCESS_BACKGROUND_LOCATION`), zero 3P ad SDKs, `app_name` ≤ 30 chars, custom adaptive **SiteSabi** architectural `S`-ribbon icon configured with sampled `#0C5939` background, and backup rules exclude `quoteridge_session`.
 5. All `Protected Fixes` remained intact and no secrets/passwords/tokens were printed or hardcoded.
+6. **Red Team / Blue Team Gate (§10)** passed across SQL/RLS/RPCs, Cloudflare workers, Web PWA, and Android manifest/backup rules, including smart compatible-device PWA install popup (not cluttering the top bar) and `About Us` top-bar access.
+7. **Distinctive UI Gate (§11)** verified: SiteSabi keeps its unmistakable Nigerian architectural blueprint/drafting identity (`#0C5939`, `#E5A93C`, `#F4F2EC`, `tabular-nums`, crisp corner registration rules) with zero generic purple/gray AI templates.
 
 ---
 
@@ -303,3 +305,45 @@ Every existing AND **newly created** functional source, schema, build/team scrip
 ```
 
 > **New File Creation Rule:** Whenever creating a new file in this repository, you MUST insert this exact top-of-file commented directive before writing any declarations or code, and register the new file under the appropriate `module-*.md` §1 Scope & Ownership table.
+
+---
+
+## 10. Red Team / Blue Team Security Check Protocol
+
+Every Standard/High-risk change and every pre-release audit MUST run both adversarial (**Red Team**) and defensive (**Blue Team**) checks before marking work complete:
+
+### Red Team (Attacker Perspective — Try to Break It)
+1. **Auth & Privilege Escalation**: Can a guest or `FREE` user invoke Admin RPCs, spoof `role`, tamper with `plan_tier`/`subscription_end`, bypass the **30-day (1-month) trial → Freemium fallback**, or upload media without an active paid/trial session?
+2. **Secret & Key Exposure**: Are any `service_role` JWTs, `sb_secret_` keys, `TURSO_AUTH_TOKEN`, R2 secret keys, API tokens, or `password_hash`/`salt` values committed, logged, echoed in `config.js`, persisted in `localStorage`, or returned in HTTP 500 error strings?
+3. **Injection & Unsafe Rendering**: Can untrusted text execute scripts via `innerHTML`/`outerHTML`/`document.write`, `eval`, or `javascript:`/`data:` URLs? Does any SQL/libSQL query concatenate raw user input instead of using parameterized bindings?
+4. **File Upload & Path Traversal**: Can an attacker upload a spoofed SVG/HTML file by faking `Content-Type: image/png` on the R2 worker, inject `../` or `%2e%2e` into object keys, or write to restricted folders (`adverts` belong on Cloudinary only)?
+5. **Transport, CORS & Browser Hardening**: Are plaintext `http://` URLs rejected in production? Does CORS avoid reflecting untrusted origins on authenticated worker endpoints? Are `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Strict-Transport-Security` enforced?
+6. **Mobile Storage & Permissions**: Are `quoteridge_session` tokens excluded from Android cloud backups & device transfers? Are banned/unnecessary permissions absent from `AndroidManifest.xml`? Is `FileProvider` scoped strictly to `quotes/` and non-exported?
+
+### Blue Team (Defender Perspective — Enforce & Verify)
+1. **Database Defense**: Every table in `supabase/schema.sql` MUST enable Row Level Security with direct table access revoked from `anon`/`authenticated`; every `SECURITY DEFINER` function MUST pin `set search_path = public, extensions` and re-verify session token + role server-side.
+2. **Worker Defense**:
+   - `cloudflare-r2-worker/worker.js`: verify real image magic bytes (JPEG/PNG/WebP), sanitize `userId` in keys, validate `GET`/`HEAD` keys against `ALLOWED_FOLDERS` and block traversal sequences, emit `X-Content-Type-Options: nosniff`.
+   - `cloudflare-turso-worker/worker.js`: enforce the exact **30-day** trial window (never 60 days), require `https://` for image URLs, enforce role checks on `DELETE`, return generic 500 errors (no stack/SQL leakage), and reject `sb_secret_`/`service_role` keys.
+   - `website/worker.js`: allow `GET`/`HEAD` only on `/config.js`, validate URL env vars against `javascript:`/`data:`, block forbidden server keys, emit `no-store` + security headers.
+3. **Client Defense**: Zero executable `innerHTML`/`outerHTML`/`document.write`, strip `password_hash`/`salt` before storing session summaries, gate PWA install prompts cleanly behind device compatibility (`beforeinstallprompt` or non-standalone iOS Safari), and verify **all checks** with automated script assertions before reporting.
+4. **External Follow-Up**: When a user pastes any cloud API token, key, or password in chat, never commit it and remind them to rotate it in the provider dashboard.
+
+---
+
+## 11. Distinctive SiteSabi UI & Anti-Generic Aesthetic Protocol
+
+SiteSabi MUST look unmistakably like a **purpose-built Nigerian construction, surveying, and materials-trading platform** — never like a generic AI-generated template (no purple-on-white gradients, no flat sterile gray card lists, no unstyled default buttons):
+
+1. **Signature Identity — Architectural Blueprint & Drafting Studio**:
+   - **Core Palette**: Deep Brand Emerald **`#0C5939`** (structural trust), Cast Brass Gold **`#E5A93C`** (craftsmanship & verified highlights), Warm Limestone Drafting Paper **`#F4F2EC`** (light canvas), Terracotta **`#B84528`** (alerts/accents), Deep Obsidian Workshop **`#0B120F`** (dark mode).
+   - **Texture & Depth**: Ultra-subtle architectural blueprint grid hairlines (`rgba(12, 89, 57, 0.045)`) on Web body/backdrops and Android `AmbientGlassBackdrop`, paired with frosted translucent glass surfaces and crisp directional specular borders.
+   - **Typography & Numerals**: Use `font-variant-numeric: tabular-nums` on every Naira (`₦`) price, distance, metric, and rating so columns align like an engineering BOQ sheet. Use crisp uppercase section indices (`01`, `02`, `03`…) with wide letter-spacing above headlines.
+   - **Architectural Detailing**: Asymmetric top-edge accent bars, subtle drafting corner ticks on executive/featured panels, and generous editorial whitespace.
+2. **PWA Chrome Discipline**:
+   - Keep the **top header clean and trustworthy**: include **`About Us`**, `Rate Name`, `Sign In`, and live connection status.
+   - **Do NOT permanently park an Install button in the top bar.** Show the sleek floating **`#pwaInstallPopup`** install card ONLY when the browser/device is compatible (`beforeinstallprompt` on Android/Chromium desktop, or non-standalone iOS Safari) and dismissible per session.
+3. **Currency & Domain Authenticity**:
+   - Every showcase preview, BOQ mockup, price, and marketing figure MUST use **Nigerian Naira (`₦`)** and authentic Nigerian states, LGAs, markets, and trades (never `$` dollar placeholders).
+4. **Accessibility & Touch Ergonomics**:
+   - Maintain `48.dp` minimum touch targets on Android and `>= 44px` interactive controls on Web, crisp high-contrast ink on limestone/emerald surfaces, and smooth spring/staggered motion under 450ms.

@@ -5,7 +5,10 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
   Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co https://*.workers.dev https://*.r2.dev https://*.cloudinary.com https://api.cloudinary.com https://*.openstreetmap.org https://*.turso.io; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://wa.me
 
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate

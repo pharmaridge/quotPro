@@ -88,7 +88,13 @@
 
     const els = {
         brandHomeBtn: document.getElementById("brandHomeBtn"),
-        installAppBtn: document.getElementById("installAppBtn"),
+        headerAboutBtn: document.getElementById("headerAboutBtn"),
+        pwaInstallPopup: document.getElementById("pwaInstallPopup"),
+        pwaInstallDesc: document.getElementById("pwaInstallDesc"),
+        pwaInstallActions: document.getElementById("pwaInstallActions"),
+        pwaInstallNowBtn: document.getElementById("pwaInstallNowBtn"),
+        pwaInstallLaterBtn: document.getElementById("pwaInstallLaterBtn"),
+        pwaInstallDismissBtn: document.getElementById("pwaInstallDismissBtn"),
         ratingProfileBtn: document.getElementById("ratingProfileBtn"),
         ratingProfileLabel: document.getElementById("ratingProfileLabel"),
         accountNavBtn: document.getElementById("accountNavBtn"),
@@ -4631,28 +4637,123 @@
     }
 
     function setupPwa() {
+        const DISMISS_KEY = "sitesabi_pwa_install_dismissed_v1";
+        let installPopupTimer = null;
+
+        function isStandaloneInstalled() {
+            try {
+                if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+                if (window.navigator && window.navigator.standalone === true) return true;
+            } catch (_e) {
+                // ignore
+            }
+            return false;
+        }
+
+        function isDismissed() {
+            try {
+                return window.sessionStorage.getItem(DISMISS_KEY) === "1";
+            } catch (_e) {
+                return false;
+            }
+        }
+
+        function markDismissed() {
+            try {
+                window.sessionStorage.setItem(DISMISS_KEY, "1");
+            } catch (_e) {
+                // ignore
+            }
+        }
+
+        function hideInstallPopup() {
+            if (installPopupTimer) {
+                clearTimeout(installPopupTimer);
+                installPopupTimer = null;
+            }
+            if (els.pwaInstallPopup) {
+                els.pwaInstallPopup.classList.remove("is-visible");
+                els.pwaInstallPopup.hidden = true;
+            }
+        }
+
+        function showInstallPopup(mode) {
+            if (!els.pwaInstallPopup || isStandaloneInstalled() || isDismissed()) return;
+            if (mode === "ios") {
+                if (els.pwaInstallDesc) {
+                    els.pwaInstallDesc.textContent = "On iPhone/iPad: tap Share in Safari, then choose Add to Home Screen for instant app access.";
+                }
+                if (els.pwaInstallNowBtn) els.pwaInstallNowBtn.hidden = true;
+                if (els.pwaInstallLaterBtn) els.pwaInstallLaterBtn.textContent = "Got it";
+            } else {
+                if (els.pwaInstallDesc) {
+                    els.pwaInstallDesc.textContent = "Fast offline access to Service Space, Materials Market & live Nigerian prices.";
+                }
+                if (els.pwaInstallNowBtn) els.pwaInstallNowBtn.hidden = false;
+                if (els.pwaInstallLaterBtn) els.pwaInstallLaterBtn.textContent = "Not now";
+            }
+            els.pwaInstallPopup.hidden = false;
+            window.requestAnimationFrame(() => {
+                if (els.pwaInstallPopup) els.pwaInstallPopup.classList.add("is-visible");
+            });
+        }
+
         window.addEventListener("beforeinstallprompt", (e) => {
             e.preventDefault();
             deferredInstallPrompt = e;
-            if (els.installAppBtn) els.installAppBtn.hidden = false;
+            if (isStandaloneInstalled() || isDismissed()) return;
+            if (installPopupTimer) clearTimeout(installPopupTimer);
+            installPopupTimer = setTimeout(() => showInstallPopup("prompt"), 1200);
         });
+
         window.addEventListener("appinstalled", () => {
             deferredInstallPrompt = null;
-            if (els.installAppBtn) els.installAppBtn.hidden = true;
+            hideInstallPopup();
         });
-        if (els.installAppBtn) {
-            els.installAppBtn.addEventListener("click", async () => {
-                if (!deferredInstallPrompt) return;
-                deferredInstallPrompt.prompt();
-                try {
-                    await deferredInstallPrompt.userChoice;
-                } catch (_e) {
-                    // ignore
+
+        if (els.pwaInstallNowBtn) {
+            els.pwaInstallNowBtn.addEventListener("click", async () => {
+                if (!deferredInstallPrompt) {
+                    hideInstallPopup();
+                    return;
                 }
+                const promptEvent = deferredInstallPrompt;
                 deferredInstallPrompt = null;
-                els.installAppBtn.hidden = true;
+                try {
+                    promptEvent.prompt();
+                    const choice = await promptEvent.userChoice;
+                    if (choice && choice.outcome !== "accepted") {
+                        markDismissed();
+                    }
+                } catch (_e) {
+                    markDismissed();
+                }
+                hideInstallPopup();
             });
         }
+
+        if (els.pwaInstallLaterBtn) {
+            els.pwaInstallLaterBtn.addEventListener("click", () => {
+                markDismissed();
+                hideInstallPopup();
+            });
+        }
+
+        if (els.pwaInstallDismissBtn) {
+            els.pwaInstallDismissBtn.addEventListener("click", () => {
+                markDismissed();
+                hideInstallPopup();
+            });
+        }
+
+        // iOS Safari compatibility hint (no beforeinstallprompt support on WebKit).
+        const ua = String(window.navigator.userAgent || "");
+        const isIos = /iPad|iPhone|iPod/.test(ua);
+        const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+        if (isIos && isSafari && !isStandaloneInstalled() && !isDismissed()) {
+            installPopupTimer = setTimeout(() => showInstallPopup("ios"), 2200);
+        }
+
         window.addEventListener("online", updateOfflineBanner);
         window.addEventListener("offline", updateOfflineBanner);
         updateOfflineBanner();
@@ -4717,6 +4818,11 @@
         els.brandHomeBtn.addEventListener("click", () => {
             navigate({ view: "home", vertical: "", providerId: "", stateName: "", lga: "", market: MARKET_ALL, category: CAT_ALL, sellerId: "" });
         });
+        if (els.headerAboutBtn) {
+            els.headerAboutBtn.addEventListener("click", () => {
+                navigate({ view: "about" });
+            });
+        }
         if (els.ratingProfileBtn) {
             els.ratingProfileBtn.addEventListener("click", openRatingProfileModal);
         }

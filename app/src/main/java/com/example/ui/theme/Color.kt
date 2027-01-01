@@ -3,28 +3,28 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Nigerian Artisan & Engineer Daylight / Workshop Palette
-val EmeraldDeep = Color(0xFF094A32)
-val EmeraldMedium = Color(0xFF126A49)
-val EmeraldSoft = Color(0xFFD2EFE2)
+// Nigerian Architectural Blueprint & Workshop Palette (Exact SiteSabi Brand Tokens)
+val EmeraldDeep = Color(0xFF0C5939)
+val EmeraldMedium = Color(0xFF14734B)
+val EmeraldSoft = Color(0xFFD9EDE4)
 val EmeraldBright = Color(0xFF5CE0AB)
-val EmeraldContainerDark = Color(0xFF113F2E)
+val EmeraldContainerDark = Color(0xFF103F2C)
 
-val BrassGold = Color(0xFFD6951C)
-val BrassSoft = Color(0xFFFCEFCC)
+val BrassGold = Color(0xFFE5A93C)
+val BrassSoft = Color(0xFFFCF2D8)
 val BrassDark = Color(0xFFF4C157)
 val BrassContainerDark = Color(0xFF473208)
 
 val Terracotta = Color(0xFFB84528)
 val TerracottaSoft = Color(0xFFFDE3DC)
 
-val LimestoneBg = Color(0xFFF7F6F1)
+val LimestoneBg = Color(0xFFF4F2EC)
 val PaperWhite = Color(0xFFFFFFFF)
 val WarmSurfaceVariant = Color(0xFFE9E6DD)
 val WarmSurfaceContainer = Color(0xFFF1EFE7)
-val SlateInk = Color(0xFF111815)
+val SlateInk = Color(0xFF102019)
 val SlateMuted = Color(0xFF46544F)
-val HairlineBorder = Color(0xFFCFCBC0)
+val HairlineBorder = Color(0xFFCCD3CB)
 
 // Dark Theme Workshop Surface Tokens
 val ObsidianBg = Color(0xFF0B120F)

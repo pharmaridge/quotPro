@@ -91,8 +91,8 @@
                     </span>
                 </button>
                 <div class="header-right">
-                    <button id="installAppBtn" type="button" class="header-chip-btn install-btn" hidden aria-label="Install SiteSabi App">
-                        + Install
+                    <button id="headerAboutBtn" type="button" class="header-chip-btn about-nav-btn" aria-label="About SiteSabi">
+                        About Us
                     </button>
                     <button id="ratingProfileBtn" type="button" class="header-chip-btn rating-profile-btn" aria-label="Manage Guest Rating Name and Device ID">
                         ★ <span id="ratingProfileLabel">Rate Name</span>
@@ -186,6 +186,22 @@
             <div id="ratingModalBody"></div>
         </div>
     </div>
+
+    <aside id="pwaInstallPopup" class="pwa-install-popup" role="dialog" aria-modal="false" aria-labelledby="pwaInstallTitle" hidden>
+        <div class="pwa-install-inner">
+            <img src="icons/icon-192.png" alt="SiteSabi App Icon" class="pwa-install-icon" width="46" height="46" />
+            <div class="pwa-install-copy">
+                <span class="pwa-install-kicker">APP READY</span>
+                <h3 id="pwaInstallTitle" class="pwa-install-title">Install SiteSabi</h3>
+                <p id="pwaInstallDesc" class="pwa-install-desc">Fast offline access to Service Space, Materials Market &amp; live Nigerian prices.</p>
+            </div>
+            <button id="pwaInstallDismissBtn" type="button" class="pwa-install-close" aria-label="Dismiss install prompt">×</button>
+        </div>
+        <div id="pwaInstallActions" class="pwa-install-actions">
+            <button id="pwaInstallLaterBtn" type="button" class="btn btn-ghost pwa-install-later">Not now</button>
+            <button id="pwaInstallNowBtn" type="button" class="btn-gold-solid pwa-install-now">Install App</button>
+        </div>
+    </aside>
 
     <footer class="site-footer">
         <div class="container footer-inner">
