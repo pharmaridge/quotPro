@@ -163,17 +163,20 @@ class SiteSabiTierAdvertTest {
         val tenDaysAgo = now - 10L * 86_400_000L
         val ninetyDaysAgo = now - 90L * 86_400_000L
 
-        // Free Seller: always locked
-        assertFalse(SiteSabiPlanEntitlements.canUploadMedia("SELLER", "FREE", tenDaysAgo, nowEpoch = now))
-        assertNotNull(SiteSabiPlanEntitlements.mediaUploadLockReason("SELLER", "FREE", tenDaysAgo, nowEpoch = now))
+        val fortyDaysAgo = now - 40L * 86_400_000L
+
+        // Seller: unlocked during 1-month (30-day) free trial, locked after auto-fallback to Forever Free
+        assertTrue(SiteSabiPlanEntitlements.canUploadMedia("SELLER", "FREE", tenDaysAgo, nowEpoch = now))
+        assertFalse(SiteSabiPlanEntitlements.canUploadMedia("SELLER", "FREE", fortyDaysAgo, nowEpoch = now))
+        assertNotNull(SiteSabiPlanEntitlements.mediaUploadLockReason("SELLER", "FREE", fortyDaysAgo, nowEpoch = now))
 
         // Featured Shop (PAID / PREMIUM): unlocked
         assertTrue(SiteSabiPlanEntitlements.canUploadMedia("SELLER", "PAID", ninetyDaysAgo, nowEpoch = now))
         assertTrue(SiteSabiPlanEntitlements.canUploadMedia("SELLER", "PREMIUM", ninetyDaysAgo, nowEpoch = now))
 
-        // Artisan/Engineer: unlocked during 60-day trial, locked after
+        // Artisan/Engineer: unlocked during 30-day trial, locked after
         assertTrue(SiteSabiPlanEntitlements.canUploadMedia("ARTISAN", "FREE", tenDaysAgo, nowEpoch = now))
-        assertFalse(SiteSabiPlanEntitlements.canUploadMedia("ARTISAN", "FREE", ninetyDaysAgo, nowEpoch = now))
+        assertFalse(SiteSabiPlanEntitlements.canUploadMedia("ARTISAN", "FREE", fortyDaysAgo, nowEpoch = now))
         assertNotNull(SiteSabiPlanEntitlements.mediaUploadLockReason("SITE_ENGINEER", "FREE", ninetyDaysAgo, nowEpoch = now))
         assertTrue(SiteSabiPlanEntitlements.canUploadMedia("ARTISAN", "PAID", ninetyDaysAgo, nowEpoch = now))
         assertTrue(SiteSabiPlanEntitlements.canUploadMedia("ADMIN", "FREE", ninetyDaysAgo, nowEpoch = now))

@@ -72,7 +72,7 @@ object R2MediaUploader {
             .removePrefix("sitesabi/")
             .removePrefix("buildahia/")
         return when (clean) {
-            "logos", "products", "tools", "flash-deals", "misc" -> clean
+            "logos", "products", "tools", "flash-deals", "samples", "team", "misc" -> clean
             else -> "misc"
         }
     }

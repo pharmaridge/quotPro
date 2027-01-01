@@ -3603,3 +3603,236 @@ body {
     }
 }
 
+/* ======================================================================
+   GROWTH PAGES: ABOUT US, SUBSCRIPTION PLANS, ADVERTS & BLURRED SAMPLES
+   ====================================================================== */
+.about-hero {
+    background: linear-gradient(135deg, #0b3b2c 0%, #145e47 65%, #1d6f54 100%);
+    color: #fff;
+    border-radius: 22px;
+    padding: 28px 24px;
+    display: grid;
+    gap: 12px;
+    box-shadow: 0 12px 32px rgba(11, 59, 44, 0.2);
+}
+
+.about-hero-title {
+    font-size: clamp(1.45rem, 3.2vw, 2.1rem);
+    margin: 0;
+    line-height: 1.2;
+}
+
+.about-hero-sub {
+    margin: 0;
+    opacity: 0.92;
+    max-width: 66ch;
+    line-height: 1.5;
+}
+
+.about-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+}
+
+.about-metric-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: grid;
+    gap: 4px;
+    text-align: center;
+}
+
+.about-metric-card strong {
+    font-size: 1.35rem;
+    color: var(--emerald-deep);
+}
+
+.about-metric-card span {
+    font-size: 0.8rem;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.about-two-col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 14px;
+}
+
+.about-team-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+}
+
+.founder-card {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+.founder-card.is-founder {
+    border: 2px solid var(--brass);
+    background: linear-gradient(180deg, #fffdf6 0%, #ffffff 100%);
+}
+
+.founder-avatar {
+    width: 88px;
+    height: 88px;
+    border-radius: 18px;
+    object-fit: cover;
+    object-position: center top;
+    flex-shrink: 0;
+    border: 2px solid var(--brass);
+}
+
+.founder-info {
+    display: grid;
+    gap: 6px;
+}
+
+.about-goal-item {
+    background: #f6faf8;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+}
+
+.about-investor-card {
+    border: 1.5px solid var(--emerald);
+    background: linear-gradient(180deg, #f3faf7 0%, #ffffff 100%);
+}
+
+.receipt-flow-banner {
+    background: #fff9e8;
+    border: 1px solid #ebd082;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin: 10px 0;
+    font-size: 0.88rem;
+}
+
+.growth-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: 14px;
+}
+
+.plan-card {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+}
+
+.plan-card.tier-premium {
+    border: 2px solid var(--brass);
+}
+
+.plan-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.plan-price {
+    font-size: 1.05rem;
+    color: var(--emerald-deep);
+}
+
+.take-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.plan-benefits {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 4px;
+    font-size: 0.86rem;
+}
+
+.dp-readonly-card {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px dashed var(--border);
+    background: #f7f9f8;
+    margin: 8px 0;
+}
+
+.dp-readonly-img {
+    width: 64px;
+    height: 64px;
+    border-radius: 14px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1.5px solid var(--emerald);
+}
+
+.samples-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+}
+
+.sample-tile {
+    display: grid;
+    gap: 4px;
+}
+
+.sample-img-wrap {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    background: #e9eeec;
+}
+
+.sample-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.sample-img.blurred-sample {
+    filter: blur(14px);
+    transform: scale(1.08);
+}
+
+.sample-lock-overlay {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(11, 59, 44, 0.36);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.78rem;
+    text-align: center;
+    padding: 6px;
+}
+
+.sample-caption {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+@media (max-width: 560px) {
+    .founder-card {
+        flex-direction: column;
+    }
+}
+
+

@@ -821,6 +821,14 @@ private fun BuilderExecutionModeCard(
                 onClick = { onSelect(QuoteExecutionMode.LABOR_ONLY) },
                 testTag = "guided_exec_labor"
             )
+            GuidedClassificationChoiceRow(
+                title = "Materials Only",
+                subtitle = "Supply materials & consumables — no labor/workmanship fee",
+                icon = Icons.Default.Inventory2,
+                selected = executionMode == QuoteExecutionMode.MATERIALS_ONLY,
+                onClick = { onSelect(QuoteExecutionMode.MATERIALS_ONLY) },
+                testTag = "guided_exec_materials"
+            )
         }
     }
 }
@@ -1476,7 +1484,13 @@ private fun BuilderAutoCrewAndTermsCard(
                         }
                     },
                     label = {
-                        Text(if (state.executionMode == QuoteExecutionMode.FULL_SUPPLY_AND_WORK) "Workmanship Fee (₦)" else "Total Labor Price (₦)")
+                        Text(
+                            when (state.executionMode) {
+                                QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> "Workmanship Fee (₦)"
+                                QuoteExecutionMode.MATERIALS_ONLY -> "Labor Fee (Excluded — ₦0)"
+                                else -> "Total Labor Price (₦)"
+                            }
+                        )
                     },
                     trailingIcon = if (state.customLaborFee != null) {
                         {
@@ -1664,7 +1678,14 @@ private fun BuilderStepThreeReviewAndSave(
                 if (draft.damagesNetAdjustment != 0.0) {
                     SummaryRow("Extra / Broken Blocks (+/-)", Formatters.formatNaira(draft.damagesNetAdjustment))
                 }
-                SummaryRow("Workmanship (${draft.workerCount} worker(s))", Formatters.formatNaira(draft.effectiveLaborFee))
+                SummaryRow(
+                    if (draft.executionMode == QuoteExecutionMode.MATERIALS_ONLY) {
+                        "Workmanship (Excluded — Materials Only)"
+                    } else {
+                        "Workmanship (${draft.workerCount} worker(s))"
+                    },
+                    Formatters.formatNaira(draft.effectiveLaborFee)
+                )
                 SummaryRow("Transport & Delivery", Formatters.formatNaira(draft.logisticsFee))
                 HorizontalDivider()
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

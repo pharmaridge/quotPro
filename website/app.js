@@ -80,8 +80,8 @@
         userLocationStatus: "idle", // idle | loading | active | denied | error
         userLocationError: "",
         adminContact: {
-            phone: String(cfg.ADMIN_PHONE || "").trim(),
-            whatsapp: String(cfg.ADMIN_WHATSAPP || "").trim(),
+            phone: String(cfg.ADMIN_PHONE || "07019923947").trim(),
+            whatsapp: String(cfg.ADMIN_WHATSAPP || "07043979846").trim(),
             loaded: false
         }
     };
@@ -2584,6 +2584,21 @@
         quickStrip.appendChild(quickBtn);
         els.viewRoot.appendChild(quickStrip);
 
+        const growthStrip = el("div", "landing-quick-strip growth-quick-strip");
+        const plansBtn = el("button", "btn btn-sm btn-primary", "Plans & Pricing");
+        plansBtn.type = "button";
+        plansBtn.addEventListener("click", () => navigate({ view: "plans" }));
+        const advertsBtn = el("button", "btn btn-sm", "Advertise");
+        advertsBtn.type = "button";
+        advertsBtn.addEventListener("click", () => navigate({ view: "adverts" }));
+        const aboutBtn = el("button", "btn btn-sm", "About SiteSabi");
+        aboutBtn.type = "button";
+        aboutBtn.addEventListener("click", () => navigate({ view: "about" }));
+        growthStrip.appendChild(plansBtn);
+        growthStrip.appendChild(advertsBtn);
+        growthStrip.appendChild(aboutBtn);
+        els.viewRoot.appendChild(growthStrip);
+
         const homeDeals = buildFlashDealsStrip();
         if (homeDeals) els.viewRoot.appendChild(homeDeals);
 
@@ -3098,6 +3113,22 @@
         });
         heroBtns.appendChild(heroRateBtn);
         appendActionButtons(heroBtns, p.business_phone, p.contact_numbers, p.contact_email, p.business_name || p.full_name || "your service", false, p.whatsapp_number);
+        const samplesWaRaw = String(p.whatsapp_number || p.business_phone || "").trim();
+        if (samplesWaRaw && window.SITESABI_GROWTH) {
+            const sBtn = el("a", "btn btn-whatsapp", "Request More Samples WA");
+            sBtn.href = window.SITESABI_GROWTH.whatsappHref(
+                samplesWaRaw,
+                window.SITESABI_GROWTH.providerRequestSamplesMessage({
+                    providerName: p.business_name || p.full_name || "Provider",
+                    roleLabel: roleLabel(p.role),
+                    verticalLabel: p.allowed_verticals || "",
+                    location: locSummary || ""
+                })
+            );
+            sBtn.target = "_blank";
+            sBtn.rel = "noopener noreferrer";
+            heroBtns.appendChild(sBtn);
+        }
         hero.appendChild(heroBtns);
         els.viewRoot.appendChild(hero);
 
@@ -4163,13 +4194,20 @@
                     });
                 });
                 actions.appendChild(rateProdBtn);
-                const phone = extractFirstPhone(prod.business_phone || (seller && seller.business_phone), prod.contact_numbers || (seller && seller.contact_numbers));
-                const waHref = toWhatsAppHref(
-                    phone,
-                    "Hello, I'm interested in " + prod.name + " (" + formatNaira(prod.price_ngn) + "/" + (prod.unit_label || "unit") + ") at " + (prod.seller_business_name || (seller && seller.business_name) || "your shop") + (prod.shop_number ? ", Shop " + prod.shop_number : "") + "."
-                );
+                const phone = String(prod.whatsapp_number || (seller && seller.whatsapp_number) || "").trim() ||
+                    extractFirstPhone(prod.business_phone || (seller && seller.business_phone), prod.contact_numbers || (seller && seller.contact_numbers));
+                const waMsg = window.SITESABI_GROWTH
+                    ? window.SITESABI_GROWTH.sellerCatalogPhotosMessage({
+                        shopName: prod.seller_business_name || (seller && seller.business_name) || "your shop",
+                        productName: prod.name || "",
+                        category: prod.category || "",
+                        priceText: formatNaira(prod.price_ngn) + "/" + (prod.unit_label || "unit"),
+                        location: prod.shop_number ? "Shop " + prod.shop_number : ""
+                    })
+                    : "Hello, I'm interested in " + prod.name + " (" + formatNaira(prod.price_ngn) + "/" + (prod.unit_label || "unit") + ") at " + (prod.seller_business_name || (seller && seller.business_name) || "your shop") + (prod.shop_number ? ", Shop " + prod.shop_number : "") + ".";
+                const waHref = toWhatsAppHref(phone, waMsg);
                 if (waHref) {
-                    const wa = el("a", "btn btn-whatsapp", "Order / Ask");
+                    const wa = el("a", "btn btn-whatsapp", "Photos / Ask");
                     wa.href = waHref;
                     wa.target = "_blank";
                     wa.rel = "noopener noreferrer";
@@ -4442,6 +4480,18 @@
                 break;
             case "portal":
                 if (window.QR_PORTAL) window.QR_PORTAL.renderDashboardView(els.viewRoot, getPortalContext());
+                else renderHome();
+                break;
+            case "about":
+                if (window.SITESABI_GROWTH) window.SITESABI_GROWTH.renderAboutView(els.viewRoot, getPortalContext());
+                else renderHome();
+                break;
+            case "plans":
+                if (window.SITESABI_GROWTH) window.SITESABI_GROWTH.renderPlansView(els.viewRoot, getPortalContext());
+                else renderHome();
+                break;
+            case "adverts":
+                if (window.SITESABI_GROWTH) window.SITESABI_GROWTH.renderAdvertsView(els.viewRoot, getPortalContext());
                 else renderHome();
                 break;
             case "home":

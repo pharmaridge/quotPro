@@ -62,7 +62,7 @@
             .toLowerCase()
             .replace(/^(sitesabi|buildahia)\//, "")
             .replace(/[^a-z0-9_-]/g, "");
-        return ["logos", "products", "tools", "flash-deals", "misc"].includes(clean)
+        return ["logos", "products", "tools", "flash-deals", "samples", "team", "misc"].includes(clean)
             ? clean
             : "misc";
     }

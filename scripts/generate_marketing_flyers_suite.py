@@ -45,7 +45,7 @@ VERTICALS_25 = [
 ARTISAN_ROWS = [
     ("Public Profile & Ratings", "Included", "Included + Verified Pro"),
     ("Live Material Price Map", "Browse live prices", "Browse + Price Alerts"),
-    ("BOQ Quotations (Mobile)", "2 active quotes / mo", "Unlimited + Logo PDF"),
+    ("BOQ Quotations (Mobile)", "2 quotes/mo (Free)", "Unlimited + Logo PDF"),
     ("Search & Map Ranking", "Standard listing", "Priority in Search"),
     ("Tool & Equipment Lease", "Browse & rent", "List tools for lease"),
 ]
@@ -385,7 +385,7 @@ def build_a4_master(out_pdf: Path, images: dict, tmp: Path):
     # Bottom banner page 1
     p1.append(f"{rgb(C_EMERALD)} {MX:.1f} {26:.1f} {CW:.1f} 54 9 rrect fill")
     p1.append(f"11.0 F_B {rgb(C_WHITE)} {MX + 16:.1f} {56:.1f} (See Plans, Advert Tiers & All 25 Verticals on Page 2 ->) showL")
-    p1.append(f"8.0 F_R {rgb(C_BRASS)} {MX + 16:.1f} {40:.1f} (Free Forever for Building-Material Shops  *  60-Day Free Trial for Artisans & Engineers) showL")
+    p1.append(f"7.5 F_R {rgb(C_BRASS)} {MX + 16:.1f} {40:.1f} (1-Month Free Trial (All Paid Features) -> Auto Forever Free  *  WA: 07043979846  *  Call: 07019923947) showL")
     p1.append(f"7.0 F_R {rgb((0.78, 0.88, 0.84))} {W - MX - 14:.1f} {48:.1f} (SiteSabi  |  Page 1 of 2) showR")
 
     # PAGE 2: Plans + Advert Tiers + 25 Verticals + Direct Contact CTA
@@ -398,7 +398,7 @@ def build_a4_master(out_pdf: Path, images: dict, tmp: Path):
 
     y = H - 88.0
     y = draw_plan_table(
-        p2, "1. Artisans & Site Engineers (Mobile App + Web PWA)", "60-DAY TRIAL",
+        p2, "1. Artisans & Site Engineers (Mobile App + Web PWA)", "1-MONTH TRIAL",
         ARTISAN_ROWS, MX, y, CW, row_h=24.0, font_sz=8.4,
         col_headers=("Feature", "Free (After Trial)", "Pro Plan"),
     ) - 16.0
@@ -460,9 +460,9 @@ def build_a4_master(out_pdf: Path, images: dict, tmp: Path):
     p2.append(f"14.0 F_B {rgb(C_WHITE)} {MX + 20:.1f} {24 + cta_h - 24:.1f} (Ready to List Your Shop, Skill or Advert on SiteSabi?) showL")
     p2.append(f"7.6 F_R {rgb((0.86, 0.93, 0.90))} {MX + 20:.1f} {24 + cta_h - 40:.1f} (Open the SiteSabi Android App or Web PWA and tap Contact Admin via WhatsApp or Call to activate.) showL")
     p2.append(f"{rgb(C_BRASS)} {MX + 20:.1f} {36:.1f} 188 22 11 rrect fill")
-    p2.append(f"8.0 F_B {rgb(C_EMERALD_DK)} {MX + 114:.1f} {44:.1f} (WHATSAPP: [Add Official Number]) showC")
+    p2.append(f"8.0 F_B {rgb(C_EMERALD_DK)} {MX + 114:.1f} {44:.1f} (WHATSAPP: 07043979846) showC")
     p2.append(f"{rgb(C_EMERALD_MD)} {MX + 216:.1f} {36:.1f} 165 22 11 rrect fill")
-    p2.append(f"8.0 F_B {rgb(C_WHITE)} {MX + 298.5:.1f} {44:.1f} (CALL: [Add Official Number]) showC")
+    p2.append(f"8.0 F_B {rgb(C_WHITE)} {MX + 298.5:.1f} {44:.1f} (CALL: 07019923947) showC")
     p2.append(f"7.0 F_R {rgb((0.76, 0.87, 0.83))} {W - MX - 14:.1f} {44:.1f} (SiteSabi  |  Page 2 of 2) showR")
 
     write_pdf(out_pdf, W, H, images, [p1, p2], tmp)
@@ -538,7 +538,7 @@ def build_a5_handout(out_pdf: Path, images: dict, tmp: Path):
 
     y = H - 66.0
     y = draw_plan_table(
-        p2, "Artisans & Site Engineers", "60-DAY TRIAL",
+        p2, "Artisans & Site Engineers", "1-MONTH TRIAL",
         ARTISAN_ROWS, MX, y, CW, row_h=20.0, font_sz=7.0,
         col_headers=("Feature", "Free (After Trial)", "Pro"),
     ) - 10.0
@@ -581,9 +581,9 @@ def build_a5_handout(out_pdf: Path, images: dict, tmp: Path):
     p2.append(f"10.0 F_B {rgb(C_WHITE)} {MX + 14:.1f} 66 (Activate Your Shop, Skill or Advert Today) showL")
     p2.append(f"6.9 F_R {rgb((0.84, 0.92, 0.89))} {MX + 14:.1f} 53 (Direct contact inside SiteSabi via WhatsApp or Phone Call - zero instant-reply clutter.) showL")
     p2.append(f"{rgb(C_BRASS)} {MX + 14:.1f} 27 148 18 9 rrect fill")
-    p2.append(f"6.7 F_B {rgb(C_EMERALD_DK)} {MX + 88:.1f} 33.5 (WHATSAPP: [Official No.]) showC")
+    p2.append(f"6.7 F_B {rgb(C_EMERALD_DK)} {MX + 88:.1f} 33.5 (WA: 07043979846) showC")
     p2.append(f"{rgb(C_EMERALD_MD)} {MX + 170:.1f} 27 132 18 9 rrect fill")
-    p2.append(f"6.7 F_B {rgb(C_WHITE)} {MX + 236:.1f} 33.5 (CALL: [Official No.]) showC")
+    p2.append(f"6.7 F_B {rgb(C_WHITE)} {MX + 236:.1f} 33.5 (CALL: 07019923947) showC")
     p2.append(f"6.2 F_R {rgb((0.76, 0.86, 0.82))} {W - MX - 10:.1f} 33.5 (Page 2 of 2) showR")
 
     write_pdf(out_pdf, W, H, images, [p1, p2], tmp)
@@ -613,7 +613,7 @@ def build_a6_pocket(out_pdf: Path, images: dict, tmp: Path):
         "Filter Service Space by trade vertical dropdown",
         "Compare live material prices by State, LGA & Plaza",
         "Free Forever for Building-Material Shops",
-        "60-Day Free Trial for Artisans & Engineers",
+        "1-Month Free Trial (all paid features) -> Freemium",
     ]
     py = y - 16
     for pt in pts:
@@ -633,7 +633,7 @@ def build_a6_pocket(out_pdf: Path, images: dict, tmp: Path):
 
     y = H - 56.0
     cards = [
-        ("ARTISANS & ENGINEERS", "60-Day Free Trial -> Pro", "Public profile, 25 verticals, up to 2 quotes/mo free, or upgrade for Unlimited Logo PDFs, Priority Search, Price Alerts & Tool Leasing."),
+        ("ARTISANS & ENGINEERS", "1-Mo Free Trial -> Freemium/Pro", "All paid features unlocked for 30 days. Auto falls back to Freemium (DP kept) or renew Pro for unlimited quotes & unblurred samples."),
         ("MATERIAL SHOP OWNERS", "Free Forever -> Featured", "Unlimited live price updates, map pin & reviews free forever. Upgrade to Featured Shop for Top-of-Search pin & Flash Deals."),
         ("ADVERTISERS & BRANDS", "Tiered Ad Campaigns", "Target unregistered browsers, specific trade verticals, roles (Artisans/Engineers/Shops/Clients), or exact State, LGA & Plaza."),
     ]
@@ -650,7 +650,7 @@ def build_a6_pocket(out_pdf: Path, images: dict, tmp: Path):
     p2.append(img_cmd("materials", images, MX, 66, CW, 48, 6))
     p2.append(f"{rgb(C_EMERALD_DK)} {MX:.1f} 14 {CW:.1f} 44 7 rrect fill")
     p2.append(f"8.2 F_B {rgb(C_BRASS)} {W/2:.1f} 42 (WHATSAPP / CALL TO ACTIVATE) showC")
-    p2.append(f"6.8 F_R {rgb(C_WHITE)} {W/2:.1f} 27 ([Add Official WhatsApp & Phone Number]) showC")
+    p2.append(f"6.8 F_R {rgb(C_WHITE)} {W/2:.1f} 27 (WA: 07043979846  *  Call: 07019923947) showC")
 
     write_pdf(out_pdf, W, H, images, [p1, p2], tmp)
 
@@ -685,7 +685,7 @@ def build_square(out_pdf: Path, out_png: Path, images: dict, tmp: Path):
     p.append(f"{rgb(C_BRASS)} {MX:.1f} 32 232 38 19 rrect fill")
     p.append(f"10.5 F_B {rgb(C_EMERALD_DK)} {MX + 116:.1f} 47 (FREE FOREVER FOR SHOPS) showC")
     p.append(f"{rgb(C_EMERALD_MD)} {MX + 244:.1f} 32 236 38 19 rrect fill")
-    p.append(f"10.5 F_B {rgb(C_WHITE)} {MX + 362:.1f} 47 (60-DAY TRIAL FOR PROS) showC")
+    p.append(f"9.6 F_B {rgb(C_WHITE)} {MX + 362:.1f} 47 (WA: 07043979846 * 1-MO TRIAL) showC")
 
     write_pdf(out_pdf, W, H, images, [p], tmp, png_out=out_png, png_px=(1080, 1080))
 
@@ -727,7 +727,7 @@ def build_story(out_pdf: Path, out_png: Path, images: dict, tmp: Path):
 
     p.append(f"{rgb(C_BRASS)} {MX:.1f} 38 {CW:.1f} 36 18 rrect fill")
     p.append(f"10.0 F_B {rgb(C_EMERALD_DK)} {W/2:.1f} 52 (OPEN SITESABI  *  ANDROID & WEB PWA) showC")
-    p.append(f"7.2 F_R {rgb((0.76, 0.87, 0.82))} {W/2:.1f} 20 (Free for Material Shops  *  60-Day Trial for Artisans & Engineers) showC")
+    p.append(f"6.9 F_R {rgb((0.76, 0.87, 0.82))} {W/2:.1f} 20 (1-Mo Free Trial -> Freemium  *  WA: 07043979846  *  Call: 07019923947) showC")
 
     write_pdf(out_pdf, W, H, images, [p], tmp, png_out=out_png, png_px=(1080, 1920))
 
@@ -754,10 +754,10 @@ def build_banner(out_pdf: Path, out_png: Path, images: dict, tmp: Path):
     draw_text_block(p, "Build Smarter.\nQuote Faster.\nBuy Closer.", MX, H - 90, 250, 24.0, C_WHITE, True, 1.12)
     draw_text_block(p, "25 Trade Verticals  *  GPS Nearest Search\nLive Material Prices  *  Branded PDF Quotes", MX, H - 190, 240, 8.8, C_BRASS, True, 1.38)
 
-    p.append(f"{rgb(C_BRASS)} {MX:.1f} 32 160 28 14 rrect fill")
-    p.append(f"8.2 F_B {rgb(C_EMERALD_DK)} {MX + 80:.1f} 43 (ANDROID & WEB PWA) showC")
-    p.append(f"{rgb(C_EMERALD_MD)} {MX + 168:.1f} 32 110 28 14 rrect fill")
-    p.append(f"7.8 F_B {rgb(C_WHITE)} {MX + 223:.1f} 43 (WHATSAPP DIRECT) showC")
+    p.append(f"{rgb(C_BRASS)} {MX:.1f} 32 162 28 14 rrect fill")
+    p.append(f"7.6 F_B {rgb(C_EMERALD_DK)} {MX + 81:.1f} 43 (WA: 07043979846) showC")
+    p.append(f"{rgb(C_EMERALD_MD)} {MX + 168:.1f} 32 118 28 14 rrect fill")
+    p.append(f"7.6 F_B {rgb(C_WHITE)} {MX + 227:.1f} 43 (CALL: 07019923947) showC")
 
     write_pdf(out_pdf, W, H, images, [p], tmp, png_out=out_png, png_px=(1200, 628))
 

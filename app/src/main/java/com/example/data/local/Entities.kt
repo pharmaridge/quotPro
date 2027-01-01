@@ -387,6 +387,92 @@ data class PlatformSettingsEntity(
     val rateQuoteCustomDays: Int = 30
 )
 
+@Entity(tableName = "subscription_plans")
+data class SubscriptionPlanEntity(
+    @PrimaryKey val planUid: String,
+    val roleGroup: String = "ARTISAN_ENGINEER", // ARTISAN_ENGINEER, SELLER, ALL
+    val planTier: String = "FREE", // FREE, PAID, PREMIUM
+    val planName: String,
+    val tagline: String = "",
+    val priceNgn: Double = 0.0,
+    val durationDays: Int = 30,
+    val maxQuotes: Int = 2,
+    val maxDevices: Int = 1,
+    val canEditDp: Boolean = false,
+    val sampleImageSlots: Int = 0,
+    val canBulkCsv: Boolean = false,
+    val canFlashDeals: Boolean = false,
+    val canPriceAlerts: Boolean = false,
+    val canListTools: Boolean = false,
+    val searchPriorityBoost: Int = 0,
+    val verifiedBadge: Boolean = false,
+    val customPdfLogo: Boolean = false,
+    val benefitsText: String = "",
+    val isTrialPlan: Boolean = false,
+    val isDefaultFree: Boolean = false,
+    val isActive: Boolean = true,
+    val sortOrder: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "portfolio_samples",
+    indices = [Index(value = ["ownerUserId"])]
+)
+data class PortfolioSampleEntity(
+    @PrimaryKey val sampleUid: String,
+    val ownerUserId: String,
+    val title: String = "",
+    val category: String = "WORK_SAMPLE",
+    val imageUrl: String,
+    val caption: String = "",
+    val isBlurred: Boolean = false,
+    val sortOrder: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "about_page_content")
+data class AboutPageContentEntity(
+    @PrimaryKey val id: Int = 1,
+    val companyName: String = "SiteSabi",
+    val heroHeadline: String = "",
+    val heroSubheadline: String = "",
+    val mission: String = "",
+    val vision: String = "",
+    val executiveStory: String = "",
+    val marketOpportunity: String = "",
+    val goalsJson: String = "[]",
+    val coreValuesJson: String = "[]",
+    val metricsJson: String = "[]",
+    val teamJson: String = "[]",
+    val investorPitch: String = "",
+    val partnerCtaHeadline: String = "",
+    val partnerCtaBody: String = "",
+    val officialWhatsapp: String = "07043979846",
+    val officialPhone: String = "07019923947",
+    val officialEmail: String = "",
+    val headquarters: String = "Nigeria",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "advert_packages")
+data class AdvertPackageEntity(
+    @PrimaryKey val packageUid: String,
+    val packageName: String,
+    val adTier: String = "ALL_USERS", // VERTICAL_GUEST, TARGETED_LOCAL, ALL_USERS
+    val targetAudience: String = "ALL", // ALL, UNREGISTERED, CLIENT, ARTISAN, SITE_ENGINEER, SELLER
+    val scopeType: String = "STATE", // MARKET, LGA, STATE, NATIONAL
+    val targetVertical: String = "ALL",
+    val description: String = "",
+    val priceNgn: Double = 0.0,
+    val durationDays: Int = 30,
+    val maxSlots: Int = 1,
+    val benefitsText: String = "",
+    val isActive: Boolean = true,
+    val sortOrder: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
 data class QuotationWithDetails(
     @Embedded val quotation: QuotationEntity,
     @Relation(

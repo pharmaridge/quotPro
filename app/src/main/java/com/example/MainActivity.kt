@@ -30,12 +30,14 @@ import androidx.navigation.navArgument
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppThemeMode
 import com.example.data.local.SessionPreferences
+import com.example.data.local.SubscriptionBlockReason
 import com.example.data.local.UserSession
 import com.example.data.repository.AdvertRepository
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.DirectoryRatingRepository
 import com.example.data.repository.QuotationRepository
 import com.example.data.repository.SellerRepository
+import com.example.data.repository.SiteSabiGrowthRepository
 import com.example.data.repository.ToolListingRepository
 import com.example.domain.model.QuoteExecutionMode
 import com.example.domain.model.QuoteWorkCategory
@@ -66,6 +68,9 @@ object Routes {
     const val QUOTE_BUILDER = "quote_builder"
     const val QUOTE_DETAIL = "quote_detail"
     const val MERGE_QUOTATIONS = "merge_quotations"
+    const val ABOUT_US = "about_us"
+    const val SUBSCRIPTION_PLANS = "subscription_plans"
+    const val ADVERT_SUBSCRIPTIONS = "advert_subscriptions"
 }
 
 class MainActivity : ComponentActivity() {
@@ -82,6 +87,7 @@ class MainActivity : ComponentActivity() {
         val directoryRatingDao = db.directoryRatingDao()
         val toolListingDao = db.toolListingDao()
         val advertDao = db.advertDao()
+        val growthRepo = SiteSabiGrowthRepository(db.siteSabiGrowthDao())
         val sessionPrefs = SessionPreferences(applicationContext)
         val authRepo = AuthRepository(dao, sessionPrefs)
         val quoteRepo = QuotationRepository(dao, customerDao, projectDao, artisanServiceDao, authRepo)
@@ -146,14 +152,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val isSubscriptionActive = session?.isSubscriptionValid(nowEpoch, isClockTampered) == true
-                LaunchedEffect(isSubscriptionActive) {
-                    if (!isSubscriptionActive) {
+                val sessionBlockReason = session?.blockReason(nowEpoch, isClockTampered)
+                val isHardLocked = sessionBlockReason == SubscriptionBlockReason.SUSPENDED ||
+                    sessionBlockReason == SubscriptionBlockReason.CLOCK_TAMPERED
+                LaunchedEffect(isHardLocked) {
+                    if (isHardLocked) {
                         pendingOpenQuoteId = null
                     }
                 }
 
-                var publicScreen by rememberSaveable { mutableStateOf("HOME") } // HOME | SERVICE_PLACE | MARKET_PLACE | LOGIN
+                var publicScreen by rememberSaveable { mutableStateOf("HOME") } // HOME | SERVICE_PLACE | MARKET_PLACE | LOGIN | ABOUT | PLANS | ADVERTS
 
                 when {
                     session == null && (authUiState.isCheckingSetup || authUiState.needsFirstRunSetup || publicScreen == "LOGIN") -> {
@@ -222,6 +230,32 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    session == null && publicScreen == "ABOUT" -> {
+                        AboutUsScreen(
+                            repository = growthRepo,
+                            session = null,
+                            onBack = { publicScreen = "HOME" }
+                        )
+                    }
+
+                    session == null && publicScreen == "PLANS" -> {
+                        SubscriptionPlansScreen(
+                            repository = growthRepo,
+                            paymentConfig = authUiState.paymentConfig,
+                            session = null,
+                            onBack = { publicScreen = "HOME" }
+                        )
+                    }
+
+                    session == null && publicScreen == "ADVERTS" -> {
+                        AdvertSubscriptionsScreen(
+                            repository = growthRepo,
+                            paymentConfig = authUiState.paymentConfig,
+                            session = null,
+                            onBack = { publicScreen = "HOME" }
+                        )
+                    }
+
                     session == null -> {
                         LaunchedEffect(Unit) {
                             authViewModel.refreshSubscriptionSettings()
@@ -232,11 +266,14 @@ class MainActivity : ComponentActivity() {
                             activeAdverts = activeAdverts,
                             onOpenServicesMarket = { publicScreen = "SERVICE_PLACE" },
                             onOpenMaterialsMarket = { publicScreen = "MARKET_PLACE" },
-                            onOpenLogin = { publicScreen = "LOGIN" }
+                            onOpenLogin = { publicScreen = "LOGIN" },
+                            onOpenAboutUs = { publicScreen = "ABOUT" },
+                            onOpenPlans = { publicScreen = "PLANS" },
+                            onOpenAdverts = { publicScreen = "ADVERTS" }
                         )
                     }
 
-                    !session!!.isSubscriptionValid(nowEpoch, isClockTampered) -> {
+                    isHardLocked -> {
                         SubscriptionExpiredScreen(
                             session = session!!,
                             nowEpoch = nowEpoch,
@@ -277,7 +314,8 @@ class MainActivity : ComponentActivity() {
                             sellerViewModel = sellerViewModel,
                             directoryViewModel = directoryViewModel,
                             toolMarketViewModel = toolMarketViewModel,
-                            advertViewModel = advertViewModel
+                            advertViewModel = advertViewModel,
+                            growthRepository = growthRepo
                         )
                     }
                 }
@@ -309,7 +347,8 @@ private fun AuthenticatedAppShell(
     sellerViewModel: SellerViewModel,
     directoryViewModel: DirectoryViewModel,
     toolMarketViewModel: ToolMarketViewModel,
-    advertViewModel: AdvertViewModel
+    advertViewModel: AdvertViewModel,
+    growthRepository: SiteSabiGrowthRepository
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -364,7 +403,8 @@ private fun AuthenticatedAppShell(
     LaunchedEffect(pendingOpenQuoteId) {
         if (pendingOpenQuoteId != null && pendingOpenQuoteId > 0L) {
             onConsumedPendingOpenQuote()
-            if (session.isSubscriptionValid(nowEpoch, isClockTampered)) {
+            val reason = session.blockReason(nowEpoch, isClockTampered)
+            if (reason != SubscriptionBlockReason.SUSPENDED && reason != SubscriptionBlockReason.CLOCK_TAMPERED) {
                 navController.navigate("${Routes.QUOTE_DETAIL}/$pendingOpenQuoteId") {
                     popUpTo(Routes.DASHBOARD)
                 }
@@ -844,7 +884,37 @@ private fun AuthenticatedAppShell(
                             onUpdateLogo = authViewModel::updateMyLogo,
                             onUpdateWhatsappNumber = authViewModel::updateMyWhatsappNumber,
                             onChangePassword = authViewModel::changeMyPassword,
-                            onLogout = authViewModel::logout
+                            onLogout = authViewModel::logout,
+                            growthRepository = growthRepository,
+                            onOpenPlans = { navController.navigate(Routes.SUBSCRIPTION_PLANS) },
+                            onOpenAdverts = { navController.navigate(Routes.ADVERT_SUBSCRIPTIONS) },
+                            onOpenAboutUs = { navController.navigate(Routes.ABOUT_US) }
+                        )
+                    }
+
+                    composable(Routes.ABOUT_US) {
+                        AboutUsScreen(
+                            repository = growthRepository,
+                            session = session,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(Routes.SUBSCRIPTION_PLANS) {
+                        SubscriptionPlansScreen(
+                            repository = growthRepository,
+                            paymentConfig = authUiState.paymentConfig,
+                            session = session,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(Routes.ADVERT_SUBSCRIPTIONS) {
+                        AdvertSubscriptionsScreen(
+                            repository = growthRepository,
+                            paymentConfig = authUiState.paymentConfig,
+                            session = session,
+                            onBack = { navController.popBackStack() }
                         )
                     }
 

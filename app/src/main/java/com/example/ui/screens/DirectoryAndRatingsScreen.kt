@@ -835,13 +835,19 @@ fun DirectoryAndRatingsScreen(
                                             product.whatsappNumber,
                                             product.businessPhone
                                         )
-                                        val digits = formatWhatsAppDigits(waRaw)
-                                        if (digits.isNotBlank()) {
-                                            val msg = Uri.encode("Hello ${product.sellerDisplayWithShop}, I saw '${product.name}' ($priceText/${product.unitLabel}) on SiteSabi. Is it available?")
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg")))
-                                            }
-                                        }
+                                        com.example.util.WhatsAppFlowHelper.openWhatsApp(
+                                            context = context,
+                                            rawPhone = waRaw,
+                                            message = com.example.util.WhatsAppFlowHelper.sellerCatalogPhotosMessage(
+                                                shopName = product.sellerDisplayWithShop,
+                                                productName = product.name,
+                                                category = product.category,
+                                                priceNgn = product.priceNgn,
+                                                skuCode = product.skuCode,
+                                                location = product.locationLine,
+                                                buyerName = session?.fullName.orEmpty()
+                                            )
+                                        )
                                     },
                                     onRate = {
                                         onOpenRating(
@@ -921,13 +927,22 @@ fun DirectoryAndRatingsScreen(
                                             provider.whatsappNumber,
                                             provider.primaryPhone
                                         )
-                                        val digits = formatWhatsAppDigits(waRaw)
-                                        if (digits.isNotBlank()) {
-                                            val msg = Uri.encode("Hello ${provider.displayTitle}, I found your profile on SiteSabi.")
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg")))
-                                            }
+                                        val msg = if (provider.isSeller) {
+                                            com.example.util.WhatsAppFlowHelper.sellerCatalogPhotosMessage(
+                                                shopName = provider.displayTitle,
+                                                location = provider.locationLine,
+                                                buyerName = session?.fullName.orEmpty()
+                                            )
+                                        } else {
+                                            com.example.util.WhatsAppFlowHelper.providerRequestSamplesMessage(
+                                                providerName = provider.displayTitle,
+                                                roleLabel = com.example.domain.model.roleDisplayName(provider.role),
+                                                verticalLabel = provider.allowedVerticals,
+                                                location = provider.locationLine,
+                                                clientName = session?.fullName.orEmpty()
+                                            )
                                         }
+                                        com.example.util.WhatsAppFlowHelper.openWhatsApp(context, waRaw, msg)
                                     },
                                     onOpenMap = {
                                         val lat = provider.latitude
@@ -1285,7 +1300,7 @@ private fun DirectoryProviderCard(
                     TextButton(onClick = onWhatsApp, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("WhatsApp")
+                        Text(if (provider.isSeller) "Catalog WA" else "Samples WA")
                     }
                 }
                 if (provider.primaryPhone.isNotBlank()) {
@@ -1451,7 +1466,7 @@ private fun DirectoryMaterialCard(
                     ) {
                         Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("WhatsApp")
+                        Text("Photos WA")
                     }
                 }
                 if (product.businessPhone.isNotBlank()) {

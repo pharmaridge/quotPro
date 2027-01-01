@@ -13,11 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,11 +59,18 @@ fun PublicMarketplaceHomeScreen(
     activeAdverts: List<AdvertSubscriptionEntity> = emptyList(),
     onOpenServicesMarket: () -> Unit,
     onOpenMaterialsMarket: () -> Unit,
-    onOpenLogin: () -> Unit
+    onOpenLogin: () -> Unit,
+    onOpenAboutUs: () -> Unit = {},
+    onOpenPlans: () -> Unit = {},
+    onOpenAdverts: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val waNumber = paymentConfig.ownerWhatsAppNumber.trim().ifBlank { paymentConfig.ownerContactPhone.trim() }
-    val callNumber = paymentConfig.ownerContactPhone.trim().ifBlank { paymentConfig.ownerWhatsAppNumber.trim() }
+    val waNumber = paymentConfig.ownerWhatsAppNumber.trim()
+        .ifBlank { paymentConfig.ownerContactPhone.trim() }
+        .ifBlank { com.example.domain.model.SiteSabiPlanEntitlements.DEFAULT_ADMIN_WHATSAPP }
+    val callNumber = paymentConfig.ownerContactPhone.trim()
+        .ifBlank { paymentConfig.ownerWhatsAppNumber.trim() }
+        .ifBlank { com.example.domain.model.SiteSabiPlanEntitlements.DEFAULT_ADMIN_PHONE }
     val waDigits = formatWhatsAppDigits(waNumber)
 
     Scaffold(
@@ -259,6 +269,51 @@ fun PublicMarketplaceHomeScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    // Quick Navigation: About Us, Plans & Pricing, Advertise With Us
+                    StaggeredEntrance(index = 5) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onOpenPlans,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_open_plans_btn")
+                            ) {
+                                Icon(Icons.Filled.WorkspacePremium, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Plans", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenAdverts,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_open_adverts_btn")
+                            ) {
+                                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Advertise", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenAboutUs,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_open_about_btn")
+                            ) {
+                                Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("About", maxLines = 1)
                             }
                         }
                     }

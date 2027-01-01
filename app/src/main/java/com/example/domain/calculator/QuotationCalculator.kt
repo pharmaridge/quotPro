@@ -5986,31 +5986,34 @@ object QuotationCalculator {
         val totalBaseLaborPerPoint = activeTasks.sumOf { it.defaultLaborPerPointNgn } * config.urgency.laborMultiplier
 
         // Stage 1: Diagnostics & Root-Cause Isolation
-        if (supplyMode == QuoteExecutionMode.LABOR_ONLY && includeMinorConsumables) {
+        val isMaterialsOnlyMode = supplyMode == QuoteExecutionMode.MATERIALS_ONLY
+        val isClientSuppliedMode = supplyMode == QuoteExecutionMode.LABOR_ONLY
+        if (isClientSuppliedMode && includeMinorConsumables) {
             rawItems.add(buildMinorSiteConsumablesItem(tradeType, stageOrder = s1.stageOrder, stageName = s1.stageName))
         }
-        rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
-                name = "Workmanship: Site Fault Diagnostics & Root-Cause Isolation",
-                specification = "${config.urgency.label} • Inspection across ${activeTasks.size} fault area(s)" +
-                    tierSpec(
-                        practitionerTier,
-                        " • Check faulty point directly w/ client",
-                        " • Trace root cause & isolate bad branch cleanly",
-                        " • Instrumented root-cause isolation & safety lockout"
-                    ),
-                quantity = points.toDouble(),
-                unit = "visits/pts",
-                unitPrice = round(totalBaseLaborPerPoint * 0.25),
-                stageOrder = s1.stageOrder,
-                stageName = s1.stageName
+        if (!isMaterialsOnlyMode) {
+            rawItems.add(
+                LineItemDraft(
+                    category = LineItemCategory.LABOR,
+                    name = "Workmanship: Site Fault Diagnostics & Root-Cause Isolation",
+                    specification = "${config.urgency.label} • Inspection across ${activeTasks.size} fault area(s)" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Check faulty point directly w/ client",
+                            " • Trace root cause & isolate bad branch cleanly",
+                            " • Instrumented root-cause isolation & safety lockout"
+                        ),
+                    quantity = points.toDouble(),
+                    unit = "visits/pts",
+                    unitPrice = round(totalBaseLaborPerPoint * 0.25),
+                    stageOrder = s1.stageOrder,
+                    stageName = s1.stageName
+                )
             )
-        )
+        }
 
         // Stage 2: Component Repair / Replacement & Servicing
-        val isClientSuppliedMode = supplyMode == QuoteExecutionMode.LABOR_ONLY
-        val includePartsInBill = !isClientSuppliedMode && config.includeReplacementParts
+        val includePartsInBill = !isClientSuppliedMode && (isMaterialsOnlyMode || config.includeReplacementParts)
         if (includePartsInBill) {
             activeTasks.forEach { task ->
                 rawItems.add(
@@ -6027,40 +6030,42 @@ object QuotationCalculator {
                 )
             }
         }
-        activeTasks.forEach { task ->
+        if (!isMaterialsOnlyMode) {
+            activeTasks.forEach { task ->
+                rawItems.add(
+                    LineItemDraft(
+                        category = LineItemCategory.LABOR,
+                        name = "Servicing & Repair Labor: ${task.title}",
+                        specification = "${config.urgency.label} • ${task.description}",
+                        quantity = points.toDouble(),
+                        unit = task.unitLabel,
+                        unitPrice = round(task.defaultLaborPerPointNgn * config.urgency.laborMultiplier * 0.55),
+                        stageOrder = s2.stageOrder,
+                        stageName = s2.stageName
+                    )
+                )
+            }
+
+            // Stage 3: Load/Leak Testing & Maintenance Sign-Off
             rawItems.add(
                 LineItemDraft(
                     category = LineItemCategory.LABOR,
-                    name = "Servicing & Repair Labor: ${task.title}",
-                    specification = "${config.urgency.label} • ${task.description}",
+                    name = "Workmanship: Post-Repair Performance, Load/Leak Test & Sign-Off",
+                    specification = "Operational safety check & warranty handover" +
+                        tierSpec(
+                            practitionerTier,
+                            " • Test fixed points working before leaving",
+                            " • Verify seal tightness, balance & safe load",
+                            " • Post-repair compliance verification & QC sign-off"
+                        ),
                     quantity = points.toDouble(),
-                    unit = task.unitLabel,
-                    unitPrice = round(task.defaultLaborPerPointNgn * config.urgency.laborMultiplier * 0.55),
-                    stageOrder = s2.stageOrder,
-                    stageName = s2.stageName
+                    unit = "checks",
+                    unitPrice = round(totalBaseLaborPerPoint * 0.20),
+                    stageOrder = s3.stageOrder,
+                    stageName = s3.stageName
                 )
             )
         }
-
-        // Stage 3: Load/Leak Testing & Maintenance Sign-Off
-        rawItems.add(
-            LineItemDraft(
-                category = LineItemCategory.LABOR,
-                name = "Workmanship: Post-Repair Performance, Load/Leak Test & Sign-Off",
-                specification = "Operational safety check & warranty handover" +
-                    tierSpec(
-                        practitionerTier,
-                        " • Test fixed points working before leaving",
-                        " • Verify seal tightness, balance & safe load",
-                        " • Post-repair compliance verification & QC sign-off"
-                    ),
-                quantity = points.toDouble(),
-                unit = "checks",
-                unitPrice = round(totalBaseLaborPerPoint * 0.20),
-                stageOrder = s3.stageOrder,
-                stageName = s3.stageName
-            )
-        )
 
         val checklist = if (!includePartsInBill) {
             activeTasks.map { task ->
@@ -6068,10 +6073,11 @@ object QuotationCalculator {
             }
         } else emptyList()
 
-        val finalItems = applyCustomLaborOverride(rawItems, customLaborFee)
-        val totalLabor = finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
+        val finalItems = if (isMaterialsOnlyMode) rawItems else applyCustomLaborOverride(rawItems, customLaborFee)
+        val totalLabor = if (isMaterialsOnlyMode) 0.0 else finalItems.filter { it.category == LineItemCategory.LABOR }.sumOf { it.totalPrice }
 
         val partsStatus = when {
+            isMaterialsOnlyMode -> "Materials Only (Replacement Spares & Parts — No Labor Fee)"
             isClientSuppliedMode -> "Labor-Only Servicing (Client Supplies Replacement Parts)"
             includePartsInBill -> "Materials + Labor (Incl. Replacement Spares)"
             else -> "Diagnostics & Servicing Labor Only"
@@ -6086,7 +6092,7 @@ object QuotationCalculator {
             dimensionSummary = "${activeTasks.size} Service Scope(s) × $points Unit(s)/Point(s)$faultNote",
             lineItems = finalItems,
             stages = stages,
-            workerCount = workerCount,
+            workerCount = if (isMaterialsOnlyMode) 0 else workerCount,
             laborFee = totalLabor,
             logisticsFee = logisticsFee,
             clientSuppliedChecklist = checklist
@@ -6113,6 +6119,32 @@ object QuotationCalculator {
                 item
             }
         }
+    }
+
+    /**
+     * Converts any calculated FULL_SUPPLY_AND_WORK draft into a MATERIALS_ONLY supply quotation
+     * by removing workmanship/labor line items, zeroing laborFee, and keeping all materials,
+     * consumables, buffers, and logistics intact.
+     */
+    fun convertToMaterialsOnly(draft: CalculatedQuoteDraft): CalculatedQuoteDraft {
+        val materialItems = draft.lineItems.filter { it.category != LineItemCategory.LABOR }
+        val activeStageOrders = materialItems.map { it.stageOrder }.toSet()
+        val remainingStages = draft.stages.filter { it.stageOrder in activeStageOrders }
+            .ifEmpty { draft.stages }
+        val normalizedScope = if (draft.scopeSummary.contains("MATERIALS ONLY", ignoreCase = true)) {
+            draft.scopeSummary
+        } else {
+            "MATERIALS ONLY • ${draft.scopeSummary}"
+        }
+        return draft.copy(
+            executionMode = QuoteExecutionMode.MATERIALS_ONLY,
+            scopeSummary = normalizedScope,
+            lineItems = materialItems,
+            stages = remainingStages,
+            workerCount = 0,
+            laborFee = 0.0,
+            clientSuppliedChecklist = emptyList()
+        )
     }
 
     internal fun <P : Enum<P>> applyPhaseFilter(

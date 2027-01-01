@@ -10,9 +10,11 @@ import java.util.Locale
  * and WhatsApp contact fallback helpers.
  */
 object SiteSabiPlanEntitlements {
-    const val TRIAL_DURATION_DAYS = 60L
+    const val TRIAL_DURATION_DAYS = 30L
     const val TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * 86_400_000L
     const val FREE_MONTHLY_QUOTE_LIMIT = 2
+    const val DEFAULT_ADMIN_WHATSAPP = "07043979846"
+    const val DEFAULT_ADMIN_PHONE = "07019923947"
 
     private fun normalizedRole(role: String?): String =
         role?.trim()?.uppercase(Locale.US).orEmpty()
@@ -35,18 +37,31 @@ object SiteSabiPlanEntitlements {
             SubscriptionPlanTier.FREE -> 2
         }
 
-    fun isIn60DayTrial(
+    /**
+     * 1-month (30-day) free trial unlocking all paid features for eligible new users.
+     * After 30 days, the user automatically falls back to Forever Free (Freemium)
+     * until their next subscription is confirmed by Admin.
+     */
+    fun isIn30DayTrial(
         role: String?,
         planTier: String?,
         subscriptionStartEpoch: Long,
         nowEpoch: Long
     ): Boolean {
-        if (!isArtisanOrEngineer(role)) return false
+        if (isAdminRole(role)) return false
         if (SubscriptionPlanTier.fromWire(planTier) != SubscriptionPlanTier.FREE) return false
         if (subscriptionStartEpoch <= 0L) return false
         val elapsed = nowEpoch - subscriptionStartEpoch
         return elapsed in 0L..TRIAL_DURATION_MS
     }
+
+    /** Backward-compatible delegate for existing callers during migration. */
+    fun isIn60DayTrial(
+        role: String?,
+        planTier: String?,
+        subscriptionStartEpoch: Long,
+        nowEpoch: Long
+    ): Boolean = isIn30DayTrial(role, planTier, subscriptionStartEpoch, nowEpoch)
 
     fun trialDaysRemaining(
         role: String?,
@@ -54,32 +69,133 @@ object SiteSabiPlanEntitlements {
         subscriptionStartEpoch: Long,
         nowEpoch: Long
     ): Int {
-        if (!isIn60DayTrial(role, planTier, subscriptionStartEpoch, nowEpoch)) return 0
+        if (!isIn30DayTrial(role, planTier, subscriptionStartEpoch, nowEpoch)) return 0
         val remainingMs = (subscriptionStartEpoch + TRIAL_DURATION_MS) - nowEpoch
         return ((remainingMs + 86_399_999L) / 86_400_000L).toInt().coerceIn(0, TRIAL_DURATION_DAYS.toInt())
+    }
+
+    /**
+     * Computes the effective active tier with automatic fallback to Freemium (FREE)
+     * whenever a paid subscription expires, a quota limit is reached, or the 30-day trial ends.
+     */
+    fun effectivePlanTier(
+        role: String?,
+        planTier: String?,
+        subscriptionStartEpoch: Long,
+        subscriptionEndEpoch: Long = Long.MAX_VALUE,
+        nowEpoch: Long,
+        limitReached: Boolean = false
+    ): SubscriptionPlanTier {
+        if (isAdminRole(role)) return SubscriptionPlanTier.PREMIUM
+        val raw = SubscriptionPlanTier.fromWire(planTier)
+        val isExpired = subscriptionEndEpoch in 1L..nowEpoch
+        if (limitReached) return SubscriptionPlanTier.FREE
+        return when {
+            isExpired -> SubscriptionPlanTier.FREE
+            raw == SubscriptionPlanTier.PREMIUM -> SubscriptionPlanTier.PREMIUM
+            raw == SubscriptionPlanTier.PAID -> SubscriptionPlanTier.PAID
+            isIn30DayTrial(role, planTier, subscriptionStartEpoch, nowEpoch) -> SubscriptionPlanTier.PAID
+            else -> SubscriptionPlanTier.FREE
+        }
+    }
+
+    fun isAutoFallbackFreemium(
+        role: String?,
+        planTier: String?,
+        subscriptionStartEpoch: Long,
+        subscriptionEndEpoch: Long = Long.MAX_VALUE,
+        nowEpoch: Long,
+        limitReached: Boolean = false
+    ): Boolean {
+        if (isAdminRole(role)) return false
+        return effectivePlanTier(
+            role = role,
+            planTier = planTier,
+            subscriptionStartEpoch = subscriptionStartEpoch,
+            subscriptionEndEpoch = subscriptionEndEpoch,
+            nowEpoch = nowEpoch,
+            limitReached = limitReached
+        ) == SubscriptionPlanTier.FREE
     }
 
     fun hasProAccess(
         role: String?,
         planTier: String?,
         subscriptionStartEpoch: Long,
-        nowEpoch: Long
+        nowEpoch: Long,
+        subscriptionEndEpoch: Long = Long.MAX_VALUE
     ): Boolean {
         if (isAdminRole(role)) return true
-        val tier = SubscriptionPlanTier.fromWire(planTier)
-        if (tier == SubscriptionPlanTier.PAID || tier == SubscriptionPlanTier.PREMIUM) return true
-        return isIn60DayTrial(role, planTier, subscriptionStartEpoch, nowEpoch)
+        val eff = effectivePlanTier(role, planTier, subscriptionStartEpoch, subscriptionEndEpoch, nowEpoch)
+        return eff == SubscriptionPlanTier.PAID || eff == SubscriptionPlanTier.PREMIUM
     }
 
-    fun hasFeaturedShopAccess(role: String?, planTier: String?): Boolean {
+    fun hasFeaturedShopAccess(
+        role: String?,
+        planTier: String?,
+        subscriptionStartEpoch: Long = 0L,
+        subscriptionEndEpoch: Long = Long.MAX_VALUE,
+        nowEpoch: Long = System.currentTimeMillis()
+    ): Boolean {
         if (isAdminRole(role)) return true
         if (!isSellerRole(role)) return false
-        val tier = SubscriptionPlanTier.fromWire(planTier)
-        return tier == SubscriptionPlanTier.PAID || tier == SubscriptionPlanTier.PREMIUM
+        val eff = effectivePlanTier(role, planTier, subscriptionStartEpoch, subscriptionEndEpoch, nowEpoch)
+        return eff == SubscriptionPlanTier.PAID || eff == SubscriptionPlanTier.PREMIUM
     }
 
     /**
-     * Subscription gate for Cloudflare R2 image uploads (shop/seller/artisan/engineer/product/tool/flash-deal).
+     * Freemium users keep their Display Picture visible, WITHOUT the Edit DP button.
+     * Trial (1 month) and Paid/Premium plans (or Admin override) unlock editing.
+     */
+    fun canEditDisplayPicture(
+        role: String?,
+        planTier: String?,
+        subscriptionStartEpoch: Long,
+        subscriptionEndEpoch: Long = Long.MAX_VALUE,
+        nowEpoch: Long,
+        planAllowsEditDp: Boolean? = null,
+        limitReached: Boolean = false
+    ): Boolean {
+        if (isAdminRole(role)) return true
+        val eff = effectivePlanTier(role, planTier, subscriptionStartEpoch, subscriptionEndEpoch, nowEpoch, limitReached)
+        if (eff == SubscriptionPlanTier.FREE) return false
+        return planAllowsEditDp ?: true
+    }
+
+    /**
+     * Uploaded work sample / portfolio images remain stored forever after fallback to Freemium,
+     * EXCEPT every uploaded image other than the Display Picture is covered with a BLUR overlay
+     * until the user renews their subscription.
+     */
+    fun shouldBlurPortfolioImages(
+        role: String?,
+        planTier: String?,
+        subscriptionStartEpoch: Long,
+        subscriptionEndEpoch: Long = Long.MAX_VALUE,
+        nowEpoch: Long,
+        limitReached: Boolean = false
+    ): Boolean {
+        if (isAdminRole(role)) return false
+        return effectivePlanTier(
+            role = role,
+            planTier = planTier,
+            subscriptionStartEpoch = subscriptionStartEpoch,
+            subscriptionEndEpoch = subscriptionEndEpoch,
+            nowEpoch = nowEpoch,
+            limitReached = limitReached
+        ) == SubscriptionPlanTier.FREE
+    }
+
+    fun defaultSampleImageSlots(role: String?, effectiveTier: SubscriptionPlanTier): Int =
+        if (isAdminRole(role)) 50
+        else when (effectiveTier) {
+            SubscriptionPlanTier.PREMIUM -> 24
+            SubscriptionPlanTier.PAID -> 10
+            SubscriptionPlanTier.FREE -> 0
+        }
+
+    /**
+     * Subscription gate for Cloudflare R2 image uploads (shop/seller/artisan/engineer/product/tool/samples).
      * Advert banners ALWAYS use Cloudinary Free and are Admin-managed.
      */
     fun canUploadMedia(
@@ -87,14 +203,18 @@ object SiteSabiPlanEntitlements {
         planTier: String?,
         subscriptionStartEpoch: Long,
         subscriptionEndEpoch: Long = Long.MAX_VALUE,
-        nowEpoch: Long
+        nowEpoch: Long,
+        limitReached: Boolean = false
     ): Boolean {
         if (isAdminRole(role)) return true
-        if (subscriptionEndEpoch in 1L..nowEpoch) return false
-        val tier = SubscriptionPlanTier.fromWire(planTier)
-        if (tier == SubscriptionPlanTier.PAID || tier == SubscriptionPlanTier.PREMIUM) return true
-        if (isSellerRole(role)) return false
-        return isIn60DayTrial(role, planTier, subscriptionStartEpoch, nowEpoch)
+        return effectivePlanTier(
+            role = role,
+            planTier = planTier,
+            subscriptionStartEpoch = subscriptionStartEpoch,
+            subscriptionEndEpoch = subscriptionEndEpoch,
+            nowEpoch = nowEpoch,
+            limitReached = limitReached
+        ) != SubscriptionPlanTier.FREE
     }
 
     fun mediaUploadLockReason(
@@ -102,16 +222,20 @@ object SiteSabiPlanEntitlements {
         planTier: String?,
         subscriptionStartEpoch: Long,
         subscriptionEndEpoch: Long = Long.MAX_VALUE,
-        nowEpoch: Long
+        nowEpoch: Long,
+        limitReached: Boolean = false
     ): String? {
-        if (canUploadMedia(role, planTier, subscriptionStartEpoch, subscriptionEndEpoch, nowEpoch)) return null
+        if (canUploadMedia(role, planTier, subscriptionStartEpoch, subscriptionEndEpoch, nowEpoch, limitReached)) return null
+        if (limitReached) {
+            return "You reached your subscription limit and fell back to Freemium. Renew on WhatsApp to edit your DP and unblur work samples."
+        }
         if (subscriptionEndEpoch in 1L..nowEpoch) {
-            return "Subscription expired. Renew your SiteSabi plan to upload images."
+            return "Subscription expired — you are on Forever Free (Freemium). Your DP stays visible; sample photos are blurred until you renew."
         }
         return if (isSellerRole(role)) {
-            "Upgrade to Featured Shop to upload shop, logo, product, or flash-deal photos."
+            "Upgrade to Featured Shop to edit your display picture and upload unblurred shop/product/sample photos."
         } else {
-            "Upgrade to Pro to upload profile, logo, or tool photos after your 60-day trial."
+            "After your 1-month free trial, you are on Freemium. Upgrade to edit your display picture and unlock unblurred work sample slots."
         }
     }
 
@@ -254,7 +378,7 @@ object SiteSabiPlanEntitlements {
                 SubscriptionPlanTier.PREMIUM -> "Featured Top"
             }
             isArtisanOrEngineer(role) -> when (tier) {
-                SubscriptionPlanTier.FREE -> "Free (After 60-day trial)"
+                SubscriptionPlanTier.FREE -> "Free (After 1-month trial)"
                 SubscriptionPlanTier.PAID -> "Pro"
                 SubscriptionPlanTier.PREMIUM -> "Pro Top"
             }

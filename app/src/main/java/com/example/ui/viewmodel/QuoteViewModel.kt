@@ -1487,7 +1487,9 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                 siteEngineeringConfig = state.siteEngineeringConfig,
                 surveyGeotechConfig = state.surveyGeotechConfig
             )
-            QuoteExecutionMode.FULL_SUPPLY_AND_WORK -> when (state.selectedTrade) {
+            QuoteExecutionMode.FULL_SUPPLY_AND_WORK,
+            QuoteExecutionMode.MATERIALS_ONLY -> {
+                val supplyDraft = when (state.selectedTrade) {
                 TradeType.ALUMINUM -> QuotationCalculator.calculateAluminum(
                     config = state.aluminumConfig,
                     rates = rates,
@@ -1738,6 +1740,12 @@ class QuoteViewModel(private val repository: QuotationRepository) : ViewModel() 
                     practitionerTier = state.practitionerTier,
                     rateBatchSpecs = rateBatchSpecs
                 )
+            }
+                if (state.executionMode == QuoteExecutionMode.MATERIALS_ONLY) {
+                    QuotationCalculator.convertToMaterialsOnly(supplyDraft)
+                } else {
+                    supplyDraft
+                }
             }
         }
         val serviceItems = state.selectedServices.map { svc ->

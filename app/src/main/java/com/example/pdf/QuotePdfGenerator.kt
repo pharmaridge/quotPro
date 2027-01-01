@@ -198,10 +198,10 @@ object QuotePdfGenerator {
 
         // Stage-by-Stage Section Title (each stage renders its heading strictly ABOVE its own table)
         ensureSpace(78f)
-        val scheduleHeading = if (parsedMode == QuoteExecutionMode.LABOR_ONLY && quote.materialsSubtotal <= 0.0) {
-            "STAGE-BY-STAGE WORKMANSHIP SCHEDULE"
-        } else {
-            "STAGE-BY-STAGE BILL OF QUANTITIES & WORKMANSHIP"
+        val scheduleHeading = when {
+            parsedMode == QuoteExecutionMode.LABOR_ONLY && quote.materialsSubtotal <= 0.0 -> "STAGE-BY-STAGE WORKMANSHIP SCHEDULE"
+            parsedMode == QuoteExecutionMode.MATERIALS_ONLY -> "STAGE-BY-STAGE BILL OF MATERIALS (SUPPLY ONLY)"
+            else -> "STAGE-BY-STAGE BILL OF QUANTITIES & WORKMANSHIP"
         }
         y = drawSectionHeading(canvas, y, scheduleHeading)
 
@@ -1588,6 +1588,7 @@ object QuotePdfGenerator {
             materialsSubtotal = q.materialsSubtotal
         )
         val isPureLaborOnly = parsedMode == QuoteExecutionMode.LABOR_ONLY && q.materialsSubtotal <= 0.0
+        val isMaterialsOnly = parsedMode == QuoteExecutionMode.MATERIALS_ONLY
         val itemizedLaborSum = details.items
             .filter { it.category == LineItemCategory.LABOR.name }
             .sumOf { it.totalPrice }
@@ -1606,8 +1607,13 @@ object QuotePdfGenerator {
             val prefix = if (netDmg >= 0) "+" else "-"
             breakdownRows.add("Block Breakage (+/-) Net Adjustment" to "$prefix${Formatters.formatNairaPdf(kotlin.math.abs(netDmg))}")
         }
-        breakdownRows.add("Workmanship (${q.workerCount} worker(s))" to Formatters.formatNairaPdf(q.laborFee))
-        if (kotlin.math.abs(laborAdj) >= 1.0) {
+        val laborLabel = if (isMaterialsOnly) {
+            "Labor / Workmanship (Excluded - Materials Only)"
+        } else {
+            "Workmanship (${q.workerCount} worker(s))"
+        }
+        breakdownRows.add(laborLabel to Formatters.formatNairaPdf(q.laborFee))
+        if (!isMaterialsOnly && kotlin.math.abs(laborAdj) >= 1.0) {
             val adjPrefix = if (laborAdj >= 0) "+" else "-"
             breakdownRows.add("Custom Labor Rate Adjustment" to "$adjPrefix${Formatters.formatNairaPdf(kotlin.math.abs(laborAdj))}")
         }

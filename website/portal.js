@@ -114,7 +114,7 @@
         if (tier === "PAID" || tier === "PREMIUM") return true;
         if ((role === "ARTISAN" || role === "SITE_ENGINEER") && u.subscription_start) {
             const startMs = Date.parse(u.subscription_start);
-            if (Number.isFinite(startMs) && Date.now() < startMs + 60 * 86400000) return true;
+            if (Number.isFinite(startMs) && Date.now() < startMs + 30 * 86400000) return true;
         }
         return false;
     }
@@ -124,15 +124,15 @@
         const role = String(u.role || "").toUpperCase();
         if (role === "ADMIN") return "";
         if (!isPlanActive(u)) {
-            return "Subscription expired. Renew your SiteSabi plan to upload images.";
+            return "Subscription expired — you are on Forever Free (Freemium). Your DP stays visible (view-only) and sample photos stay blurred until renewal.";
         }
         const tier = String(u.plan_tier || "FREE").toUpperCase();
         if (tier === "PAID" || tier === "PREMIUM") return "";
         if (role === "SELLER") {
-            return "Upgrade to Featured Shop to upload shop, logo, product, or flash-deal photos (Cloudflare R2).";
+            return "Upgrade to Featured Shop to edit your display picture and upload unblurred shop/product/sample photos (Cloudflare R2).";
         }
         if (hasProOrTrialAccess(u)) return "";
-        return "Your 60-day Pro trial ended. Upgrade to Pro to upload profile, logo & tool photos (Cloudflare R2).";
+        return "Your 1-month (30-day) free trial ended — you are on Forever Free (Freemium). Renew to edit your DP and unblur sample photos.";
     }
 
     function parseBulkPriceCsv(rawCsv) {
@@ -2614,24 +2614,39 @@
         form.appendChild(gps.wrap);
 
         const logoLockReason = getMediaUploadLockReason(u);
+        const canEditDpNow = !logoLockReason;
         let logoField = null;
         let fallbackLogoIn = null;
         const r2LogoMedia = window.SITESABI_MEDIA || window.BUILDAHIA_MEDIA;
-        if (r2LogoMedia && typeof r2LogoMedia.createUploadField === "function") {
+        if (!canEditDpNow) {
+            // Freemium rule: keep Display Picture visible and sharp, WITHOUT the Edit button.
+            const dpWrap = el("div", "dp-readonly-card");
+            if (u.logo_url) {
+                const dpImg = document.createElement("img");
+                dpImg.src = u.logo_url;
+                dpImg.alt = "Display Picture";
+                dpImg.className = "dp-readonly-img";
+                dpWrap.appendChild(dpImg);
+            }
+            const dpMeta = el("div", "");
+            dpMeta.appendChild(el("strong", "", "Display Picture (View-Only on Freemium)"));
+            dpMeta.appendChild(el("p", "muted", logoLockReason));
+            dpWrap.appendChild(dpMeta);
+            form.appendChild(dpWrap);
+        } else if (r2LogoMedia && typeof r2LogoMedia.createUploadField === "function") {
             logoField = r2LogoMedia.createUploadField({
-                label: "Shop / Business Logo (Cloudflare R2 / HTTPS URL)",
+                label: "Display Picture / Business Logo (Cloudflare R2 / HTTPS URL)",
                 initialUrl: u.logo_url || "",
                 folder: "logos",
                 session: session,
-                lockedReason: logoLockReason
+                lockedReason: ""
             });
             form.appendChild(logoField.el);
         } else {
             fallbackLogoIn = el("input");
             fallbackLogoIn.type = "url";
             fallbackLogoIn.value = u.logo_url || "";
-            fallbackLogoIn.disabled = Boolean(logoLockReason);
-            form.appendChild(makeField("Shop / Business Logo URL (HTTPS)", fallbackLogoIn));
+            form.appendChild(makeField("Display Picture / Business Logo URL (HTTPS)", fallbackLogoIn));
         }
 
         const fb = makeFeedback();
@@ -2668,10 +2683,10 @@
                     p_longitude: gpsRes.lng,
                     p_clear_location_coordinates: gpsRes.clear
                 });
-                const nextLogo = logoField ? logoField.getValue() : fallbackLogoIn.value.trim();
+                const nextLogo = logoField ? logoField.getValue() : (fallbackLogoIn ? fallbackLogoIn.value.trim() : String(u.logo_url || ""));
                 const nextWa = waIn.value.trim();
                 let updated = Array.isArray(rows) ? rows[0] : null;
-                if (nextLogo !== String(u.logo_url || "")) {
+                if (canEditDpNow && nextLogo !== String(u.logo_url || "")) {
                     await ctx.callRpc("update_my_logo", {
                         p_user_id: session.user.id,
                         p_session_token: session.sessionToken,
@@ -2702,6 +2717,9 @@
 
         card.appendChild(form);
         container.appendChild(card);
+        if (window.SITESABI_GROWTH && typeof window.SITESABI_GROWTH.renderPortfolioSamplesSection === "function") {
+            window.SITESABI_GROWTH.renderPortfolioSamplesSection(container, ctx, u);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -2940,7 +2958,7 @@
         const card = el("div", "portal-panel");
         card.appendChild(el("h2", "panel-title", "Live Material Price-Change Alerts"));
         if (!hasProOrTrialAccess(session.user)) {
-            card.appendChild(el("div", "notice-banner error", "Your 60-day trial ended. Upgrade to Pro (PAID) or Pro Top (PREMIUM) for live price-change alerts."));
+            card.appendChild(el("div", "notice-banner error", "Your 1-month (30-day) free trial ended. Upgrade to Pro (PAID) or Pro Top (PREMIUM) for live price-change alerts."));
             container.appendChild(card);
             return;
         }
@@ -3047,7 +3065,7 @@
         const card = el("div", "portal-panel");
         card.appendChild(el("h2", "panel-title", "My Tool & Equipment Listings"));
         if (!hasProOrTrialAccess(session.user)) {
-            card.appendChild(el("div", "notice-banner error", "Listing your own tools for lease or sale requires Pro (PAID), Pro Top (PREMIUM), or an active 60-day trial."));
+            card.appendChild(el("div", "notice-banner error", "Listing your own tools for lease or sale requires Pro (PAID), Pro Top (PREMIUM), or an active 1-month (30-day) trial."));
             container.appendChild(card);
             return;
         }

@@ -232,4 +232,65 @@ interface SupabaseApi {
     suspend fun publicListActiveFlashDeals(
         @Body request: PublicListActiveFlashDealsRpcRequest
     ): Response<List<FlashDealDto>>
+
+    // Section 24: Admin-Configurable Subscription Plans, Portfolio Samples, About Us CMS & Advert Packages
+    @POST("rest/v1/rpc/list_subscription_plans")
+    suspend fun listSubscriptionPlans(
+        @Body request: ListSubscriptionPlansRpcRequest
+    ): Response<List<SubscriptionPlanDto>>
+
+    @POST("rest/v1/rpc/admin_upsert_subscription_plan")
+    suspend fun adminUpsertSubscriptionPlan(
+        @Body request: AdminUpsertSubscriptionPlanRpcRequest
+    ): Response<List<SubscriptionPlanDto>>
+
+    @POST("rest/v1/rpc/admin_delete_subscription_plan")
+    suspend fun adminDeleteSubscriptionPlan(
+        @Body request: AdminDeleteSubscriptionPlanRpcRequest
+    ): Response<Boolean>
+
+    @POST("rest/v1/rpc/list_public_portfolio_samples")
+    suspend fun listPublicPortfolioSamples(
+        @Body request: ListPublicPortfolioSamplesRpcRequest
+    ): Response<List<PortfolioSampleDto>>
+
+    @POST("rest/v1/rpc/list_my_portfolio_samples")
+    suspend fun listMyPortfolioSamples(
+        @Body request: ListMyPortfolioSamplesRpcRequest
+    ): Response<List<PortfolioSampleDto>>
+
+    @POST("rest/v1/rpc/add_portfolio_sample")
+    suspend fun addPortfolioSample(
+        @Body request: AddPortfolioSampleRpcRequest
+    ): Response<List<PortfolioSampleDto>>
+
+    @POST("rest/v1/rpc/delete_portfolio_sample")
+    suspend fun deletePortfolioSample(
+        @Body request: DeletePortfolioSampleRpcRequest
+    ): Response<Boolean>
+
+    @POST("rest/v1/rpc/get_about_page_content")
+    suspend fun getAboutPageContent(
+        @Body emptyBody: Map<String, String> = emptyMap()
+    ): Response<List<AboutPageContentDto>>
+
+    @POST("rest/v1/rpc/admin_update_about_page_content")
+    suspend fun adminUpdateAboutPageContent(
+        @Body request: AdminUpdateAboutPageContentRpcRequest
+    ): Response<List<AboutPageContentDto>>
+
+    @POST("rest/v1/rpc/list_advert_packages")
+    suspend fun listAdvertPackages(
+        @Body request: ListAdvertPackagesRpcRequest
+    ): Response<List<AdvertPackageDto>>
+
+    @POST("rest/v1/rpc/admin_upsert_advert_package")
+    suspend fun adminUpsertAdvertPackage(
+        @Body request: AdminUpsertAdvertPackageRpcRequest
+    ): Response<List<AdvertPackageDto>>
+
+    @POST("rest/v1/rpc/admin_delete_advert_package")
+    suspend fun adminDeleteAdvertPackage(
+        @Body request: AdminDeleteAdvertPackageRpcRequest
+    ): Response<Boolean>
 }

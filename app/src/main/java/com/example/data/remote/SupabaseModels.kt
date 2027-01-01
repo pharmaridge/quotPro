@@ -851,3 +851,208 @@ data class FlashDealDto(
     @Json(name = "updated_at") val updatedAtIso: String? = null
 )
 
+// Section 24: Admin-Configurable Plans, Blurred Portfolio Samples, About Us CMS & Advert Packages
+
+@JsonClass(generateAdapter = true)
+data class ListSubscriptionPlansRpcRequest(
+    @Json(name = "p_include_inactive") val includeInactive: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class SubscriptionPlanDto(
+    @Json(name = "plan_uid") val planUid: String,
+    @Json(name = "role_group") val roleGroup: String? = "ARTISAN_ENGINEER",
+    @Json(name = "plan_tier") val planTier: String? = "FREE",
+    @Json(name = "plan_name") val planName: String,
+    @Json(name = "tagline") val tagline: String? = "",
+    @Json(name = "price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "duration_days") val durationDays: Int = 30,
+    @Json(name = "max_quotes") val maxQuotes: Int = 2,
+    @Json(name = "max_devices") val maxDevices: Int = 1,
+    @Json(name = "can_edit_dp") val canEditDp: Boolean = false,
+    @Json(name = "sample_image_slots") val sampleImageSlots: Int = 0,
+    @Json(name = "can_bulk_csv") val canBulkCsv: Boolean = false,
+    @Json(name = "can_flash_deals") val canFlashDeals: Boolean = false,
+    @Json(name = "can_price_alerts") val canPriceAlerts: Boolean = false,
+    @Json(name = "can_list_tools") val canListTools: Boolean = false,
+    @Json(name = "search_priority_boost") val searchPriorityBoost: Int = 0,
+    @Json(name = "verified_badge") val verifiedBadge: Boolean = false,
+    @Json(name = "custom_pdf_logo") val customPdfLogo: Boolean = false,
+    @Json(name = "benefits_text") val benefitsText: String? = "",
+    @Json(name = "is_trial_plan") val isTrialPlan: Boolean = false,
+    @Json(name = "is_default_free") val isDefaultFree: Boolean = false,
+    @Json(name = "is_active") val isActive: Boolean = true,
+    @Json(name = "sort_order") val sortOrder: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminUpsertSubscriptionPlanRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_plan_uid") val planUid: String,
+    @Json(name = "p_role_group") val roleGroup: String,
+    @Json(name = "p_plan_tier") val planTier: String,
+    @Json(name = "p_plan_name") val planName: String,
+    @Json(name = "p_tagline") val tagline: String = "",
+    @Json(name = "p_price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "p_duration_days") val durationDays: Int = 30,
+    @Json(name = "p_max_quotes") val maxQuotes: Int = -1,
+    @Json(name = "p_max_devices") val maxDevices: Int = 1,
+    @Json(name = "p_can_edit_dp") val canEditDp: Boolean = false,
+    @Json(name = "p_sample_image_slots") val sampleImageSlots: Int = 0,
+    @Json(name = "p_can_bulk_csv") val canBulkCsv: Boolean = false,
+    @Json(name = "p_can_flash_deals") val canFlashDeals: Boolean = false,
+    @Json(name = "p_can_price_alerts") val canPriceAlerts: Boolean = false,
+    @Json(name = "p_can_list_tools") val canListTools: Boolean = false,
+    @Json(name = "p_search_priority_boost") val searchPriorityBoost: Int = 0,
+    @Json(name = "p_verified_badge") val verifiedBadge: Boolean = false,
+    @Json(name = "p_custom_pdf_logo") val customPdfLogo: Boolean = false,
+    @Json(name = "p_benefits_text") val benefitsText: String = "",
+    @Json(name = "p_is_trial_plan") val isTrialPlan: Boolean = false,
+    @Json(name = "p_is_default_free") val isDefaultFree: Boolean = false,
+    @Json(name = "p_is_active") val isActive: Boolean = true,
+    @Json(name = "p_sort_order") val sortOrder: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminDeleteSubscriptionPlanRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_plan_uid") val planUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class ListPublicPortfolioSamplesRpcRequest(
+    @Json(name = "p_owner_user_id") val ownerUserId: String
+)
+
+@JsonClass(generateAdapter = true)
+data class ListMyPortfolioSamplesRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AddPortfolioSampleRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_title") val title: String,
+    @Json(name = "p_image_url") val imageUrl: String,
+    @Json(name = "p_category") val category: String = "WORK_SAMPLE",
+    @Json(name = "p_caption") val caption: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class DeletePortfolioSampleRpcRequest(
+    @Json(name = "p_user_id") val userId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_sample_uid") val sampleUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class PortfolioSampleDto(
+    @Json(name = "sample_uid") val sampleUid: String,
+    @Json(name = "owner_user_id") val ownerUserId: String,
+    @Json(name = "title") val title: String? = "",
+    @Json(name = "category") val category: String? = "WORK_SAMPLE",
+    @Json(name = "image_url") val imageUrl: String,
+    @Json(name = "caption") val caption: String? = "",
+    @Json(name = "is_blurred") val isBlurred: Boolean = false,
+    @Json(name = "sort_order") val sortOrder: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class AboutPageContentDto(
+    @Json(name = "company_name") val companyName: String? = "SiteSabi",
+    @Json(name = "hero_headline") val heroHeadline: String? = "",
+    @Json(name = "hero_subheadline") val heroSubheadline: String? = "",
+    @Json(name = "mission") val mission: String? = "",
+    @Json(name = "vision") val vision: String? = "",
+    @Json(name = "executive_story") val executiveStory: String? = "",
+    @Json(name = "market_opportunity") val marketOpportunity: String? = "",
+    @Json(name = "goals_json") val goalsJson: String? = "[]",
+    @Json(name = "core_values_json") val coreValuesJson: String? = "[]",
+    @Json(name = "metrics_json") val metricsJson: String? = "[]",
+    @Json(name = "team_json") val teamJson: String? = "[]",
+    @Json(name = "investor_pitch") val investorPitch: String? = "",
+    @Json(name = "partner_cta_headline") val partnerCtaHeadline: String? = "",
+    @Json(name = "partner_cta_body") val partnerCtaBody: String? = "",
+    @Json(name = "official_whatsapp") val officialWhatsapp: String? = "07043979846",
+    @Json(name = "official_phone") val officialPhone: String? = "07019923947",
+    @Json(name = "official_email") val officialEmail: String? = "",
+    @Json(name = "headquarters") val headquarters: String? = "Nigeria"
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminUpdateAboutPageContentRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_company_name") val companyName: String,
+    @Json(name = "p_hero_headline") val heroHeadline: String,
+    @Json(name = "p_hero_subheadline") val heroSubheadline: String,
+    @Json(name = "p_mission") val mission: String,
+    @Json(name = "p_vision") val vision: String,
+    @Json(name = "p_executive_story") val executiveStory: String,
+    @Json(name = "p_market_opportunity") val marketOpportunity: String,
+    @Json(name = "p_goals_json") val goalsJson: String,
+    @Json(name = "p_core_values_json") val coreValuesJson: String,
+    @Json(name = "p_metrics_json") val metricsJson: String,
+    @Json(name = "p_team_json") val teamJson: String,
+    @Json(name = "p_investor_pitch") val investorPitch: String,
+    @Json(name = "p_partner_cta_headline") val partnerCtaHeadline: String,
+    @Json(name = "p_partner_cta_body") val partnerCtaBody: String,
+    @Json(name = "p_official_whatsapp") val officialWhatsapp: String,
+    @Json(name = "p_official_phone") val officialPhone: String,
+    @Json(name = "p_official_email") val officialEmail: String = "",
+    @Json(name = "p_headquarters") val headquarters: String = "Nigeria"
+)
+
+@JsonClass(generateAdapter = true)
+data class ListAdvertPackagesRpcRequest(
+    @Json(name = "p_include_inactive") val includeInactive: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class AdvertPackageDto(
+    @Json(name = "package_uid") val packageUid: String,
+    @Json(name = "package_name") val packageName: String,
+    @Json(name = "ad_tier") val adTier: String? = "ALL_USERS",
+    @Json(name = "target_audience") val targetAudience: String? = "ALL",
+    @Json(name = "scope_type") val scopeType: String? = "STATE",
+    @Json(name = "target_vertical") val targetVertical: String? = "ALL",
+    @Json(name = "description") val description: String? = "",
+    @Json(name = "price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "duration_days") val durationDays: Int = 30,
+    @Json(name = "max_slots") val maxSlots: Int = 1,
+    @Json(name = "benefits_text") val benefitsText: String? = "",
+    @Json(name = "is_active") val isActive: Boolean = true,
+    @Json(name = "sort_order") val sortOrder: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminUpsertAdvertPackageRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_package_uid") val packageUid: String,
+    @Json(name = "p_package_name") val packageName: String,
+    @Json(name = "p_ad_tier") val adTier: String = "ALL_USERS",
+    @Json(name = "p_target_audience") val targetAudience: String = "ALL",
+    @Json(name = "p_scope_type") val scopeType: String = "STATE",
+    @Json(name = "p_target_vertical") val targetVertical: String = "ALL",
+    @Json(name = "p_description") val description: String = "",
+    @Json(name = "p_price_ngn") val priceNgn: Double = 0.0,
+    @Json(name = "p_duration_days") val durationDays: Int = 30,
+    @Json(name = "p_max_slots") val maxSlots: Int = 1,
+    @Json(name = "p_benefits_text") val benefitsText: String = "",
+    @Json(name = "p_is_active") val isActive: Boolean = true,
+    @Json(name = "p_sort_order") val sortOrder: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminDeleteAdvertPackageRpcRequest(
+    @Json(name = "p_admin_id") val adminId: String,
+    @Json(name = "p_session_token") val sessionToken: String,
+    @Json(name = "p_package_uid") val packageUid: String
+)
+
+

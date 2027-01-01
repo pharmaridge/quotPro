@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import kotlinx.coroutines.launch
 import com.example.R
 import com.example.data.local.AppThemeMode
 import com.example.data.local.LimitPeriodType
@@ -104,6 +105,10 @@ fun ProfileSettingsScreen(
     onUpdateWhatsappNumber: (String) -> Unit = {},
     onChangePassword: (currentPassword: String, newPassword: String) -> Unit = { _, _ -> },
     onLogout: () -> Unit,
+    growthRepository: com.example.data.repository.SiteSabiGrowthRepository? = null,
+    onOpenPlans: () -> Unit = {},
+    onOpenAdverts: () -> Unit = {},
+    onOpenAboutUs: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var profileTab by remember { mutableIntStateOf(0) }
@@ -275,39 +280,158 @@ fun ProfileSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val effectiveNow = nowEpoch
+                            val canEditDp = remember(
+                                session.role,
+                                session.planTier,
+                                session.subscriptionStartEpoch,
+                                session.subscriptionEndEpoch,
+                                effectiveNow
+                            ) {
+                                com.example.domain.model.SiteSabiPlanEntitlements.canEditDisplayPicture(
+                                    role = session.role,
+                                    planTier = session.planTier,
+                                    subscriptionStartEpoch = session.subscriptionStartEpoch,
+                                    subscriptionEndEpoch = session.subscriptionEndEpoch,
+                                    nowEpoch = effectiveNow
+                                )
+                            }
+                            val shouldBlurSamples = remember(
+                                session.role,
+                                session.planTier,
+                                session.subscriptionStartEpoch,
+                                session.subscriptionEndEpoch,
+                                effectiveNow
+                            ) {
+                                com.example.domain.model.SiteSabiPlanEntitlements.shouldBlurPortfolioImages(
+                                    role = session.role,
+                                    planTier = session.planTier,
+                                    subscriptionStartEpoch = session.subscriptionStartEpoch,
+                                    subscriptionEndEpoch = session.subscriptionEndEpoch,
+                                    nowEpoch = effectiveNow
+                                )
+                            }
+                            val effTier = com.example.domain.model.SiteSabiPlanEntitlements.effectivePlanTier(
+                                role = session.role,
+                                planTier = session.planTier,
+                                subscriptionStartEpoch = session.subscriptionStartEpoch,
+                                subscriptionEndEpoch = session.subscriptionEndEpoch,
+                                nowEpoch = effectiveNow
+                            )
+                            val sampleSlots = com.example.domain.model.SiteSabiPlanEntitlements.defaultSampleImageSlots(session.role, effTier)
                             val logoUploadLockReason = remember(
                                 session.role,
                                 session.planTier,
                                 session.subscriptionStartEpoch,
-                                session.subscriptionEndEpoch
+                                session.subscriptionEndEpoch,
+                                effectiveNow
                             ) {
                                 com.example.domain.model.SiteSabiPlanEntitlements.mediaUploadLockReason(
                                     role = session.role,
                                     planTier = session.planTier,
                                     subscriptionStartEpoch = session.subscriptionStartEpoch,
                                     subscriptionEndEpoch = session.subscriptionEndEpoch,
-                                    nowEpoch = System.currentTimeMillis()
+                                    nowEpoch = effectiveNow
                                 )
                             }
-                            R2ImageField(
-                                label = "Business / Shop Logo",
-                                currentUrl = logoUrlDraft,
-                                folder = "logos",
-                                session = session,
-                                onUrlChange = { logoUrlDraft = it },
-                                testTagPrefix = "profile_logo",
-                                previewHeight = 92.dp,
-                                lockedReason = logoUploadLockReason
-                            )
-                            if (logoUrlDraft.trim() != session.logoUrl.trim()) {
-                                Button(
-                                    onClick = { onUpdateLogo(logoUrlDraft.trim()) },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("profile_save_logo_btn")
-                                ) {
-                                    Text("Save Logo")
+                            if (canEditDp) {
+                                R2ImageField(
+                                    label = "Display Picture / Business Logo",
+                                    currentUrl = logoUrlDraft,
+                                    folder = "logos",
+                                    session = session,
+                                    onUrlChange = { logoUrlDraft = it },
+                                    testTagPrefix = "profile_logo",
+                                    previewHeight = 92.dp,
+                                    lockedReason = logoUploadLockReason
+                                )
+                                if (logoUrlDraft.trim() != session.logoUrl.trim()) {
+                                    Button(
+                                        onClick = { onUpdateLogo(logoUrlDraft.trim()) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("profile_save_logo_btn")
+                                    ) {
+                                        Text("Save Display Picture")
+                                    }
                                 }
+                            } else {
+                                // Freemium Rule: Display Picture stays visible & crisp, WITHOUT the Edit DP button!
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    modifier = Modifier.fillMaxWidth().testTag("freemium_dp_notice")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "Display Picture (Freemium — View Only)",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                "Your Display Picture remains visible on your profile, but editing is locked on Freemium. Upgrade on WhatsApp to edit your DP & unblur work samples.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = onOpenPlans,
+                                            modifier = Modifier.heightIn(min = 48.dp).testTag("freemium_upgrade_dp_btn")
+                                        ) {
+                                            Text("Plans")
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (growthRepository != null) {
+                                val mySamples by growthRepository.observeSamplesForOwner(session.userId)
+                                    .collectAsState(initial = emptyList())
+                                val sampleScope = rememberCoroutineScope()
+                                LaunchedEffect(session.userId) {
+                                    growthRepository.syncMySamples(session)
+                                }
+                                com.example.ui.components.PortfolioSamplesManagerSection(
+                                    session = session,
+                                    samples = mySamples,
+                                    canUploadSamples = canEditDp && sampleSlots > 0,
+                                    shouldBlur = shouldBlurSamples,
+                                    sampleSlots = sampleSlots,
+                                    onAddSample = { title, url, caption ->
+                                        sampleScope.launch {
+                                            growthRepository.addPortfolioSample(session, title, url, "WORK_SAMPLE", caption)
+                                        }
+                                    },
+                                    onDeleteSample = { uid ->
+                                        sampleScope.launch {
+                                            growthRepository.deletePortfolioSample(session, uid)
+                                        }
+                                    },
+                                    onOpenPlans = onOpenPlans
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onOpenPlans,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("profile_open_plans_btn")
+                                ) { Text("Plans", maxLines = 1) }
+                                OutlinedButton(
+                                    onClick = onOpenAdverts,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("profile_open_adverts_btn")
+                                ) { Text("Ads", maxLines = 1) }
+                                OutlinedButton(
+                                    onClick = onOpenAboutUs,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("profile_open_about_btn")
+                                ) { Text("About", maxLines = 1) }
                             }
                             if (session.isSeller && session.attendantName.isNotBlank()) {
                                 Text("Attendant / Contact Person: ${session.attendantName}", style = MaterialTheme.typography.bodySmall)

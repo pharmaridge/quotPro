@@ -105,3 +105,9 @@
 
 ## 5. Cross-Module Impact
 - Bedrock dependency for **M1, M2, M3, M4, M5**. Every Room entity change or RPC parameter change requires cross-checking `AppDatabase` version, `SupabaseApi`, and `supabase/schema.sql`.
+
+### Change Register — 2026-12-31 (Schema v24 Growth Tables, RPCs, Zero-`innerHTML` Web PWA Parity)
+- Appended `supabase/schema.sql` Section 24: `subscription_plans`, `portfolio_samples`, `about_page_content`, `advert_packages` + all 12 RPCs (`list_subscription_plans`, `admin_upsert_subscription_plan`, `admin_delete_subscription_plan`, `list_public_portfolio_samples`, `list_my_portfolio_samples`, `add_portfolio_sample`, `delete_portfolio_sample`, `get_about_page_content`, `admin_update_about_page_content`, `list_advert_packages`, `admin_upsert_advert_package`, `admin_delete_advert_package`).
+- Updated Room DB to **v24** (`MIGRATION_23_24`, 4 new entities, `SiteSabiGrowthDao`, `SiteSabiGrowthRepository`, `SupabaseModels.kt`, `SupabaseApi.kt`).
+- Added `website/growth.js` (zero `innerHTML`), updated `website/index.html`, `website/styles.css`, `website/app.js`, `website/portal.js`, and bumped `website/sw.js` cache to `sitesabi-pwa-v4`.
+- Re-ran parity audit: remaining `60 days` checks in `supabase/schema.sql` and `website/portal.js` updated to `30 days`; zero executable `innerHTML`/`outerHTML`/`document.write` sinks; zero prohibited Android permissions; `AGENT PROTOCOL` headers present on all new files.

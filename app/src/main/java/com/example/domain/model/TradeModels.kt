@@ -86,6 +86,11 @@ enum class QuoteExecutionMode(
         title = "Labor Only (Client Buys Materials)",
         subtitle = "Step-by-step workmanship price + buying list of materials for client"
     ),
+    MATERIALS_ONLY(
+        shortLabel = "Materials Only",
+        title = "Materials Only (No Labor Fee)",
+        subtitle = "Full materials, quantities & supply cost breakdown without workmanship fee"
+    ),
     MAINTENANCE(
         shortLabel = "Repairs",
         title = "Repairs & Servicing",
@@ -1655,18 +1660,21 @@ fun defaultManualRowsFor(
     val stages = manualStageNamesFor(tradeType, workCategory)
     val laborBp = blueprints.first { it.category == LineItemCategory.LABOR }
     val matBp = blueprints.first { it.category == LineItemCategory.MATERIAL }
-    val rows = mutableListOf(
-        ManualDraftRow(
-            category = LineItemCategory.LABOR,
-            name = "${tradeType.shortTitle} Workmanship",
-            specification = if (workCategory == QuoteWorkCategory.MAINTENANCE) "Repair & servicing workmanship" else "Skilled craft & site execution",
-            quantity = 1.0,
-            unit = laborBp.defaultUnit,
-            unitPrice = 0.0,
-            stageOrder = 1,
-            stageName = stages.first
+    val rows = mutableListOf<ManualDraftRow>()
+    if (executionMode != QuoteExecutionMode.MATERIALS_ONLY) {
+        rows.add(
+            ManualDraftRow(
+                category = LineItemCategory.LABOR,
+                name = "${tradeType.shortTitle} Workmanship",
+                specification = if (workCategory == QuoteWorkCategory.MAINTENANCE) "Repair & servicing workmanship" else "Skilled craft & site execution",
+                quantity = 1.0,
+                unit = laborBp.defaultUnit,
+                unitPrice = 0.0,
+                stageOrder = 1,
+                stageName = stages.first
+            )
         )
-    )
+    }
     if (executionMode != QuoteExecutionMode.LABOR_ONLY) {
         rows.add(
             ManualDraftRow(

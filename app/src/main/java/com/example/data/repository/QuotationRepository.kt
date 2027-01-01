@@ -843,6 +843,7 @@ class QuotationRepository(
             }
             val normalizedMode = when (rawMode?.uppercase(Locale.US)) {
                 "LABOR_ONLY" -> com.example.domain.model.QuoteExecutionMode.LABOR_ONLY
+                "MATERIALS_ONLY" -> com.example.domain.model.QuoteExecutionMode.MATERIALS_ONLY
                 "FULL_SUPPLY_AND_WORK" -> com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK
                 "MAINTENANCE" -> if (materialsSubtotal > 0.0) {
                     com.example.domain.model.QuoteExecutionMode.FULL_SUPPLY_AND_WORK

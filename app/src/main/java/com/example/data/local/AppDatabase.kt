@@ -26,9 +26,13 @@ import kotlinx.coroutines.launch
         SellerProductEntity::class,
         DirectoryRatingEntity::class,
         ToolListingEntity::class,
-        AdvertSubscriptionEntity::class
+        AdvertSubscriptionEntity::class,
+        SubscriptionPlanEntity::class,
+        PortfolioSampleEntity::class,
+        AboutPageContentEntity::class,
+        AdvertPackageEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -40,6 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun directoryRatingDao(): DirectoryRatingDao
     abstract fun toolListingDao(): ToolListingDao
     abstract fun advertDao(): AdvertDao
+    abstract fun siteSabiGrowthDao(): SiteSabiGrowthDao
 
     companion object {
         @Volatile
@@ -484,6 +489,103 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `subscription_plans` (
+                        `planUid` TEXT NOT NULL PRIMARY KEY,
+                        `roleGroup` TEXT NOT NULL,
+                        `planTier` TEXT NOT NULL,
+                        `planName` TEXT NOT NULL,
+                        `tagline` TEXT NOT NULL,
+                        `priceNgn` REAL NOT NULL,
+                        `durationDays` INTEGER NOT NULL,
+                        `maxQuotes` INTEGER NOT NULL,
+                        `maxDevices` INTEGER NOT NULL,
+                        `canEditDp` INTEGER NOT NULL,
+                        `sampleImageSlots` INTEGER NOT NULL,
+                        `canBulkCsv` INTEGER NOT NULL,
+                        `canFlashDeals` INTEGER NOT NULL,
+                        `canPriceAlerts` INTEGER NOT NULL,
+                        `canListTools` INTEGER NOT NULL,
+                        `searchPriorityBoost` INTEGER NOT NULL,
+                        `verifiedBadge` INTEGER NOT NULL,
+                        `customPdfLogo` INTEGER NOT NULL,
+                        `benefitsText` TEXT NOT NULL,
+                        `isTrialPlan` INTEGER NOT NULL,
+                        `isDefaultFree` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `portfolio_samples` (
+                        `sampleUid` TEXT NOT NULL PRIMARY KEY,
+                        `ownerUserId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `imageUrl` TEXT NOT NULL,
+                        `caption` TEXT NOT NULL,
+                        `isBlurred` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_portfolio_samples_ownerUserId` ON `portfolio_samples` (`ownerUserId`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `about_page_content` (
+                        `id` INTEGER NOT NULL PRIMARY KEY,
+                        `companyName` TEXT NOT NULL,
+                        `heroHeadline` TEXT NOT NULL,
+                        `heroSubheadline` TEXT NOT NULL,
+                        `mission` TEXT NOT NULL,
+                        `vision` TEXT NOT NULL,
+                        `executiveStory` TEXT NOT NULL,
+                        `marketOpportunity` TEXT NOT NULL,
+                        `goalsJson` TEXT NOT NULL,
+                        `coreValuesJson` TEXT NOT NULL,
+                        `metricsJson` TEXT NOT NULL,
+                        `teamJson` TEXT NOT NULL,
+                        `investorPitch` TEXT NOT NULL,
+                        `partnerCtaHeadline` TEXT NOT NULL,
+                        `partnerCtaBody` TEXT NOT NULL,
+                        `officialWhatsapp` TEXT NOT NULL,
+                        `officialPhone` TEXT NOT NULL,
+                        `officialEmail` TEXT NOT NULL,
+                        `headquarters` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `advert_packages` (
+                        `packageUid` TEXT NOT NULL PRIMARY KEY,
+                        `packageName` TEXT NOT NULL,
+                        `adTier` TEXT NOT NULL,
+                        `targetAudience` TEXT NOT NULL,
+                        `scopeType` TEXT NOT NULL,
+                        `targetVertical` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `priceNgn` REAL NOT NULL,
+                        `durationDays` INTEGER NOT NULL,
+                        `maxSlots` INTEGER NOT NULL,
+                        `benefitsText` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -513,7 +615,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_19_20,
                         MIGRATION_20_21,
                         MIGRATION_21_22,
-                        MIGRATION_22_23
+                        MIGRATION_22_23,
+                        MIGRATION_23_24
                     )
                     .fallbackToDestructiveMigration(true)
                     .addCallback(object : Callback() {

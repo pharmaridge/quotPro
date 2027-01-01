@@ -9,8 +9,8 @@
  * Subscription Enforcement (Hard Server-Side Block):
  * - Admin: always allowed.
  * - Seller: requires active subscription + PAID (Featured Shop) or PREMIUM plan_tier.
- * - Artisan / Site Engineer: requires active subscription + PAID (Pro), PREMIUM, or active 60-day trial.
- * - Free expired/post-trial accounts are rejected with HTTP 403.
+ * - Artisan / Site Engineer: requires active subscription + PAID (Pro), PREMIUM, or active 30-day (1-month) trial.
+ * - Free expired/post-trial accounts fall back to Freemium and are rejected with HTTP 403 for new uploads.
  */
 
 const ALLOWED_TYPES = new Map([
@@ -25,6 +25,8 @@ const ALLOWED_FOLDERS = new Set([
     "products",
     "tools",
     "flash-deals",
+    "samples",
+    "team",
     "misc"
 ]);
 
@@ -78,10 +80,10 @@ function canUploadMedia(user, folder) {
     }
     if (role === "ARTISAN" || role === "SITE_ENGINEER") {
         if (tier === "PAID" || tier === "PREMIUM") return { ok: true };
-        if (user.subscription_start && (Date.now() - new Date(user.subscription_start).getTime() <= 60 * 86_400_000)) {
+        if (user.subscription_start && (Date.now() - new Date(user.subscription_start).getTime() <= 30 * 86_400_000)) {
             return { ok: true };
         }
-        return { ok: false, reason: `Uploading ${folder} images requires an active Pro plan (or active 60-day trial).` };
+        return { ok: false, reason: `Uploading ${folder} images requires an active Pro plan (or active 1-month trial). Your account is on Freemium.` };
     }
     return { ok: false, reason: "Active subscription required to upload images." };
 }

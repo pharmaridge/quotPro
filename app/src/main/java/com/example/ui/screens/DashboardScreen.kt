@@ -1386,9 +1386,12 @@ private fun SavedQuoteCard(
         )
         when {
             category == QuoteWorkCategory.MAINTENANCE && mode == QuoteExecutionMode.LABOR_ONLY -> "Labor • Maint."
+            category == QuoteWorkCategory.MAINTENANCE && mode == QuoteExecutionMode.MATERIALS_ONLY -> "Mat. Only • Maint."
             category == QuoteWorkCategory.MAINTENANCE -> "Mat. • Maint."
             mode == QuoteExecutionMode.LABOR_ONLY -> "Labor-Only"
+            mode == QuoteExecutionMode.MATERIALS_ONLY -> "Materials Only"
             q.scopeSummary.startsWith("LABOR-ONLY", ignoreCase = true) -> "Labor-Only"
+            q.scopeSummary.startsWith("MATERIALS ONLY", ignoreCase = true) -> "Materials Only"
             q.scopeSummary.startsWith("MAINTENANCE", ignoreCase = true) -> "Maintenance"
             else -> null
         }
