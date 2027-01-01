@@ -1,5 +1,5 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
-const CACHE_NAME = "sitesabi-pwa-v4";
+const CACHE_NAME = "sitesabi-pwa-v5";
 const APP_SHELL = [
     "./",
     "./index.html",
@@ -13,13 +13,16 @@ const APP_SHELL = [
     "./portal.js",
     "./app.js",
     "./manifest.webmanifest",
+    "./icons/favicon.png",
     "./icons/icon-192.png",
     "./icons/icon-512.png",
+    "./icons/icon-maskable-512.png",
     "./icons/apple-touch-icon.png",
     "./assets/hero-service-space.jpg",
     "./assets/hero-materials-market.jpg",
     "./assets/hero-site-tools.jpg",
-    "./assets/founder-mhyusuf.jpg"
+    "./assets/founder-mhyusuf.jpg",
+    "./assets/og-image.png"
 ];
 
 self.addEventListener("install", (event) => {

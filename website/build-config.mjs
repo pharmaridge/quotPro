@@ -25,10 +25,13 @@ const RUNTIME_FILES = [
     "cloudinary.js",
     "r2-media.js",
     "turso-client.js",
+    "growth.js",
     "portal.js",
     "app.js",
     "config.js",
     "manifest.webmanifest",
+    "robots.txt",
+    "sitemap.xml",
     "sw.js",
     "_headers"
 ];
@@ -151,10 +154,12 @@ const tursoApiEndpoint = pickEnv([
 
 const defaultCallPrefix = pickEnv(["DEFAULT_COUNTRY_CALL_PREFIX"]) || "+234";
 const appNote = pickEnv(["APP_DOWNLOAD_NOTE"]) || "Powered by SiteSabi";
-const adminPhone = pickEnv(["ADMIN_PHONE"]);
-const adminWhatsApp = pickEnv(["ADMIN_WHATSAPP"]);
+const siteUrl = pickEnv(["SITE_URL", "PUBLIC_SITE_URL", "VITE_SITE_URL", "CF_PAGES_URL"]) || "https://sitesabi.com";
+const adminPhone = pickEnv(["ADMIN_PHONE"]) || "07019923947";
+const adminWhatsApp = pickEnv(["ADMIN_WHATSAPP"]) || "07043979846";
 
 const configObj = {
+    SITE_URL: siteUrl,
     SUPABASE_URL: supabaseUrl,
     SUPABASE_ANON_KEY: supabaseAnonKey,
     TURSO_API_ENDPOINT: tursoApiEndpoint,
@@ -163,10 +168,10 @@ const configObj = {
     R2_UPLOAD_ENDPOINT: r2UploadEndpoint,
     R2_PUBLIC_BASE_URL: r2PublicBaseUrl,
     DEFAULT_COUNTRY_CALL_PREFIX: defaultCallPrefix,
-    APP_DOWNLOAD_NOTE: appNote
+    APP_DOWNLOAD_NOTE: appNote,
+    ADMIN_PHONE: adminPhone,
+    ADMIN_WHATSAPP: adminWhatsApp
 };
-if (adminPhone) configObj.ADMIN_PHONE = adminPhone;
-if (adminWhatsApp) configObj.ADMIN_WHATSAPP = adminWhatsApp;
 
 const json = JSON.stringify(configObj, null, 4);
 const banner = [

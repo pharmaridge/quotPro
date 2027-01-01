@@ -1,8 +1,10 @@
-# Quote Ridge — Agent Operating Protocol
+# SiteSabi (formerly Quote Ridge) — Agent Operating Protocol
 
-> **ZERO-STEP REQUIREMENT**: As an AI Agent, you MUST read this file in its entirety (plus the mapped `module-*.md` knowledge file(s)) before executing code modifications, answering architectural prompts, or running fixes in a new session. This protocol is the permanent anchor for all Quote Ridge workspace operations.
+> **ZERO-STEP REQUIREMENT**: As an AI Agent, you MUST read this file in its entirety (plus the mapped `module-*.md` knowledge file(s)) before executing code modifications, answering architectural prompts, or running fixes in a new session. This protocol is the permanent anchor for all **SiteSabi** (originally **Quote Ridge**) workspace operations.
 
-Mandatory. This protocol governs every task on the **Quote Ridge** Android codebase and must be followed before any work begins.
+Mandatory. This protocol governs every task on the **SiteSabi** Android codebase, **Supabase PostgreSQL schema**, **Turso DB read-offload gateway**, **Cloudflare R2 & Cloudinary media pipelines**, **Web PWA (`website/`)**, and **marketing/deployment docs**, and must be followed before any work begins.
+
+> **Preservation Guarantee**: Every original Quote Ridge rule, §0–§9 workflow, security constraint, and verification contract has been retained intact and upgraded for the full SiteSabi production platform.
 
 **The cycle:** Understand and map → Read → Check history → Dissect prior work → Verify the last fix → Research (current standards first) → Fix without regressions → Document → Report between `<I>` and `<I/>`.
 
@@ -12,11 +14,19 @@ Mandatory. This protocol governs every task on the **Quote Ridge** Android codeb
 
 1. **Every step, every task.** All ten steps in §3 apply to every prompt. Depth scales with risk; the steps do not.
    - **Low risk** (copy, spacing, labels, comments): one line per step.
-   - **Standard** (new UI screen polish, single-module feature, unit test additions): the full §3 depth.
-   - **High risk** (BOQ/Naira calculations, multi-stage totals, PBKDF2/session tokens/auth gates, subscription quotas & multi-device limits, Room migrations, Supabase `SECURITY DEFINER` RPCs): full depth, explicit regression checks, and the destructive-action rules in §6.
+   - **Standard** (new UI screen polish, single-module feature, SEO/metadata updates, unit test additions): the full §3 depth.
+   - **High risk** (BOQ/Naira calculations, multi-stage totals, PBKDF2/session tokens/auth gates, subscription quotas & multi-device limits, 30-day trial → Freemium fallback, DP/blurred sample privacy locks, Room migrations, Supabase `SECURITY DEFINER` RPCs, Cloudflare R2/Turso worker auth): full depth, explicit regression checks, and the destructive-action rules in §6.
 2. **N/A needs a reason.** Mark a step `N/A` only when it genuinely cannot apply (e.g., no prior fix exists on a greenfield capability; a read-only question requires no code edits), and state why in the report.
-3. **Never edit from recall.** Always `view_file` the relevant `module-*.md` file(s) and exact Kotlin/SQL target lines before editing. This protects against a thin or reset context window.
+3. **Never edit from recall.** Always `view_file` the relevant `module-*.md` file(s) and exact Kotlin/SQL/JS target lines before editing. This protects against a thin or reset context window.
 4. **Ask only when it matters.** If an ambiguity would alter the target module, break Supabase schema parity, or put pricing/auth data at risk, ask one focused question. Otherwise state your assumption clearly and continue.
+5. **Hard Preservation Boundaries.** Never rename or alter:
+   - `applicationId = "com.aistudio.naijaquote.qtzmwp"` (Play Store continuity)
+   - `namespace = "com.example"`
+   - Room database filename `"quoteridge_local.db"` (existing user data continuity)
+   - DataStore filename `"quoteridge_session"` (existing session continuity)
+   - `signingConfigs` (`release` and `debugConfig`), `debug.keystore`, or `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`
+   - Legacy wire tokens `"SERVICE_PLACE"` and `"MATERIALS_PLACE"` (backward compatibility)
+   - Never run `./gradlew clean` or `adb`.
 
 **Terms.**
 - **Primary module**: the owner of the behaviour being changed.
@@ -26,61 +36,79 @@ Mandatory. This protocol governs every task on the **Quote Ridge** Android codeb
 
 ---
 
-## 1. The Six Modules of Quote Ridge
+## 1. The Six Modules of SiteSabi (formerly Quote Ridge)
 
-Quote Ridge is a Nigerian construction, artisan, and engineering quotation platform built in **Kotlin + Jetpack Compose (Material 3)** with **Room (`version = 10`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, and **Supabase PostgreSQL `SECURITY DEFINER` RPCs (Retrofit/Moshi)**.
+SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
+- **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v4`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist`.
+- **Hybrid Free-Tier Backend Architecture**:
+  - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
+  - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.
+  - **Cloudflare R2 (`cloudflare-r2-worker/worker.js` + `R2MediaUploader.kt` + `website/r2-media.js`)**: 10 GB free / zero egress media for shops, sellers, artisans, engineers, products, tools, work **samples**, and **team** portraits.
+  - **Cloudinary Free (`website/cloudinary.js`)**: Unsigned advert banner uploads ONLY.
+- **Official Brand & Contacts**:
+  - **App Name**: `SiteSabi` (≤ 30 chars, Play Store compliant)
+  - **Logo Emblem Concept**: Premium **power sign (`1` inside an open `0` ring)** — brushed metallic gold `0` ring (`#D4A63B`) + crisp beveled ivory white `1` bar (`#FFFFFF`) on solid deep emerald (`#0A452F`). Zero text inside the emblem so it scales crisply from 48dp to 512px.
+  - **Official WhatsApp**: `07043979846` | **Official Call**: `07019923947`
+  - **Founder**: **Mohammed Hayatudeen Yusuf (mhyusuf)** (`founder_mhyusuf.jpg`)
 
 ### Quick Map (Use for Step 2)
 
 | # | Module | Typical Triggers in a Prompt | Knowledge File |
 |---|---|---|---|
-| **M1** | Quoting & BOQ Calculator ("Front Office") | quotes, stages, labor-only, centerline trenches, blocks/damages, aluminum, welding, blockwork, roofing, electrical, plumbing, solar, tiling, P.O.P., maintenance, worker days, geometry dimensions | `/module-1-quoting-calculator.md` |
-| **M2** | Market Catalog, Services & Rates ("Warehouse") | Nigerian market prices, catalog rates, artisan/engineer service presets, seeding, unit prices, rate overrides | `/module-2-catalog-rates-services.md` |
-| **M3** | Quotation PDF & Print Reporting ("Back Office") | PDF layout, A4 pagination, PrintManager, Share FileProvider, monochrome slate styling, stage subtotals, status chips, Naira formatting | `/module-3-pdf-reporting.md` |
-| **M4** | Auth, Admin, Subscriptions & Devices ("Governance") | first-run owner setup, login, `login_user`, `bootstrap_first_admin`, PBKDF2, password visibility toggle, admin password reset, active/suspended switches, expiry dates, quote limits, device limits | `/module-4-auth-admin-subscriptions.md` |
-| **M5** | Projects & Client Directory ("Client Ops") | dashboard, projects, client profiles, customer linking, search, pagination, trade filters, quote cloning | `/module-5-projects-clients.md` |
-| **M6** | Platform, Room & Supabase Sync ("Infrastructure") | Room DB, DAOs, migrations, DataStore, offline quote counter buffer, multi-device quota sync, Retrofit/Moshi, `supabase/schema.sql`, `MainActivity`, theming, reusable UI components | `/module-6-platform-room-supabase.md` |
+| **M1** | Quoting & BOQ Calculator ("Front Office") | quotes, stages, **`FULL_SUPPLY_AND_WORK`**, **`LABOR_ONLY`**, **`MATERIALS_ONLY`**, centerline trenches, blocks/damages, 25 trade verticals (Aluminum, Welding, Blockwork, Iron Bending, Roofing, Electrical, Plumbing, Solar, Tiling, P.O.P., Painting, Plastering, Carpentry, HVAC, Borehole, Interlock, Landscaping, Security/CCTV, Smart Access, Glass, Cabinetry, Scaffold, Excavation, etc.), maintenance, worker days, geometry dimensions | `/module-1-quoting-calculator.md` |
+| **M2** | Market Catalog, Services, Tools & Rates ("Warehouse") | Nigerian market prices, catalog rates, seller products, bulk CSV import, Flash Deals, live price-change alerts, tool/equipment leasing, artisan/engineer service presets, seeding, unit prices, rate overrides | `/module-2-catalog-rates-services.md` |
+| **M3** | Quotation PDF & Print Reporting ("Back Office") | PDF layout, A4 pagination, merged quotations, PrintManager, Share FileProvider, PDF style presets, custom logo export (Pro+), stage subtotals, status chips, Naira formatting | `/module-3-pdf-reporting.md` |
+| **M4** | Auth, Admin, Subscriptions, Plans, Adverts & About ("Governance") | first-run owner setup, login, `login_user`, `bootstrap_first_admin`, PBKDF2, password visibility toggle, admin password reset, active/suspended switches, expiry dates, quote limits, device limits, **1-month (30-day) trial → Forever Free (Freemium) auto-fallback**, **DP view-only on Freemium**, **blurred work samples**, dynamic `subscription_plans`, multi-take `advert_packages` (State/LGA/Market/Vertical), investor-grade `about_page_content`, contextual **WhatsApp-only** flows (no instant replies) | `/module-4-auth-admin-subscriptions.md` |
+| **M5** | Projects, Client Directory, Service Space & Materials Market ("Client Ops") | dashboard, projects, client profiles, customer linking, search, pagination, trade filters, vertical dropdown, **Use Coordinates / nearest GPS sorting**, Service Space, Materials Market, public ratings/reviews, public work samples gallery, quote cloning | `/module-5-projects-clients.md` |
+| **M6** | Platform, Room, Supabase, Turso, R2, Cloudinary & Web PWA ("Infrastructure") | Room DB (`v24`), DAOs, migrations (`MIGRATION_3_4`..`MIGRATION_23_24`), DataStore, offline quote counter buffer, multi-device quota sync, Retrofit/Moshi, `supabase/schema.sql`, `MainActivity`, theming, glassmorphic components, `website/` PWA, `build-config.mjs`, SEO (`robots.txt`, `sitemap.xml`, OG/Twitter/JSON-LD), `_headers`, Service Worker, `docs/` PDFs, marketing flyers | `/module-6-platform-room-supabase.md` |
 
 ### Detailed File Ownership
 
 - **M1 (`com.example.domain.*`, `ui.viewmodel.QuoteViewModel`, `QuoteBuilderScreen.kt`, `TradeConfigSections.kt`)**:
-  - `domain/model/TradeModels.kt` — `TradeType` (10 verticals: Aluminum, Welding, Blockwork, Iron Bending, Roofing & Wood / Concrete Formwork, Electrical, Plumbing, Solar, Tiling, P.O.P.), `QuoteExecutionMode` (Materials + Labor, Labor), `QuoteWorkCategory` (Construction, Maintenance), vertical inputs & configs, `MaintenanceCatalog`.
-  - `domain/model/GeometryQuantityModels.kt` — pure geometric/quantity results for Blockwork, Iron Bending, Roofing & Wood (incl. Concrete Formwork), Aluminum, Welding, Electrical, Plumbing, Solar, Tiling, and P.O.P.
-  - `domain/calculator/QuotationCalculator.kt` — deterministic stage-by-stage BOQ builder across all 10 verticals, Labor-Only, and Maintenance workflows (`Materials + Labor` & `Labor Only`).
-  - `domain/calculator/MaterialQuantityEstimator.kt` — Nigerian quantity estimators (centerline foundation diggers per linear meter, concrete footing mixes, 5"/6"/9" sandcrete blocks with `(+/-)` damage buffers, cement/sharp sand/granite, BS 4449 `D²/162` Y8/Y10/Y12/Y16/Y20 rebar cages & stirrups, `1×12` / `18mm Marine Board` concrete formwork boxing & shoring props, cables/breakers, PPR/PVC runs, PV arrays/inverters/LiFePO4 banks, porcelain/ceramic tile cartons + adhesive/screed, POP casting powder/filasse/gypsum boards).
+  - `domain/model/TradeModels.kt` — `TradeType` (**25 trade verticals**), `QuoteExecutionMode` (**`FULL_SUPPLY_AND_WORK`**, **`LABOR_ONLY`**, **`MATERIALS_ONLY`**), `QuoteWorkCategory` (Construction, Maintenance), vertical inputs & configs, `MaintenanceCatalog`.
+  - `domain/model/GeometryQuantityModels.kt` — pure geometric/quantity results across verticals.
+  - `domain/calculator/QuotationCalculator.kt` — deterministic stage-by-stage BOQ builder across all 25 verticals, Labor-Only, **Materials-Only** (`convertToMaterialsOnly`), and Maintenance workflows.
+  - `domain/calculator/MaterialQuantityEstimator.kt` — Nigerian quantity estimators (centerline foundation diggers per linear meter, concrete footing mixes, 5"/6"/9" sandcrete blocks with `(+/-)` damage buffers, cement/sharp sand/granite, BS 4449 `D²/162` rebar cages & stirrups, `1×12` / `18mm Marine Board` formwork, cables/breakers, PPR/PVC runs, PV arrays/inverters/LiFePO4 banks, porcelain/ceramic tile cartons + adhesive/screed, POP casting powder/filasse/gypsum boards, etc.).
   - `ui/viewmodel/QuoteViewModel.kt`, `ui/screens/QuoteBuilderScreen.kt`, `ui/screens/TradeConfigSections.kt`.
 
-- **M2 (`MarketRatesScreen.kt`, Catalog & Service DAOs)**:
-  - `ui/screens/MarketRatesScreen.kt`
-  - `data/local/AppDatabase.kt` (`ensureSeededCatalog`)
-  - `data/local/QuotationDao.kt` (material/rate catalog queries & updates)
-  - `data/local/ArtisanServiceDao.kt` (vertical maintenance/extra site services).
+- **M2 (`MarketRatesScreen.kt`, `SellerDashboardScreen.kt`, `ToolMarketScreen.kt`, Catalog/Service/Tool DAOs)**:
+  - `ui/screens/MarketRatesScreen.kt`, `SellerDashboardScreen.kt`, `ToolMarketScreen.kt`
+  - `ui/viewmodel/SellerViewModel.kt`, `ToolMarketViewModel.kt`
+  - `data/repository/SellerRepository.kt`, `ToolListingRepository.kt`
+  - `data/local/AppDatabase.kt` (`ensureSeededCatalog`), `QuotationDao.kt`, `ArtisanServiceDao.kt`, `SellerProductDao.kt`, `ToolListingDao.kt`.
 
-- **M3 (`pdf.*`, `QuoteDetailScreen.kt`, `Formatters.kt`)**:
-  - `pdf/QuotePdfGenerator.kt` — A4 multi-page `PdfDocument`, restrained monochrome slate palette, stage titles rendered strictly above each table, zero `[]` brackets, FileProvider URI sharing.
+- **M3 (`pdf.*`, `QuoteDetailScreen.kt`, `MergeQuotationsScreen.kt`, `Formatters.kt`)**:
+  - `pdf/QuotePdfGenerator.kt` — A4 multi-page `PdfDocument`, selectable style presets, stage titles rendered strictly above each table, zero `[]` brackets, FileProvider URI sharing, `MATERIALS_ONLY` heading/summary support.
   - `pdf/QuotationPdfPrintService.kt` — `PrintDocumentAdapter` integration.
-  - `ui/screens/QuoteDetailScreen.kt` — native `PdfRenderer` preview, inline item/notes edits, status progression (`DRAFT` / `SENT` / `APPROVED`).
+  - `ui/screens/QuoteDetailScreen.kt`, `MergeQuotationsScreen.kt` — native `PdfRenderer` preview, inline item/notes edits, status progression (`DRAFT` / `SENT` / `APPROVED`).
   - `util/Formatters.kt` & `res/xml/file_paths.xml`.
 
-- **M4 (`Auth*`, `Admin*`, `ProfileSettingsScreen.kt`)**:
-  - `ui/screens/AuthScreens.kt` — Exclusive First-Run App Owner Setup vs. Sign-In gate, Supabase schema diagnostics, `PasswordOutlinedTextField`.
-  - `ui/viewmodel/AuthViewModel.kt` — `AuthUiState`, initial owner check, session refresh, admin CRUD, password resets, device revocations.
-  - `data/repository/AuthRepository.kt` — Server-first `has_any_admin` + `login_user` RPC (with backward-compatible param fallback), `bootstrap_first_admin` fallback, session validation, admin quota/expiry management.
-  - `ui/screens/AdminUsersScreen.kt`, `ui/screens/AdminDashboardCards.kt`, `ui/screens/AdminUserDialogs.kt`, `ui/screens/ProfileSettingsScreen.kt`.
+- **M4 (`Auth*`, `Admin*`, `ProfileSettingsScreen.kt`, `SubscriptionPlansScreen.kt`, `AdvertSubscriptionsScreen.kt`, `AboutUsScreen.kt`, `WhatsAppFlowHelper.kt`)**:
+  - `ui/screens/AuthScreens.kt` — Exclusive First-Run App Owner Setup (`0` admins) vs. Sign-In gate (`>= 1` admin), Supabase schema diagnostics, `PasswordOutlinedTextField`.
+  - `ui/viewmodel/AuthViewModel.kt`, `AdvertViewModel.kt`.
+  - `data/repository/AuthRepository.kt`, `AdvertRepository.kt`, `SiteSabiGrowthRepository.kt`.
+  - `domain/model/SiteSabiPlanEntitlements.kt` — **30-day (1-month) trial**, `effectivePlanTier`, `isAutoFallbackFreemium`, `canEditDisplayPicture`, `shouldBlurPortfolioImages`, `searchPriorityRank` (`PREMIUM=0 < PAID=1 < FREE=2`), `adMatchesViewer`.
+  - `util/WhatsAppFlowHelper.kt` — flow-specific pre-filled WhatsApp messages (`providerRequestSamplesMessage`, `sellerCatalogPhotosMessage`, `subscriptionPlanMessage` with 3-step receipt-confirmation flow, `advertPackageMessage`, `partnershipInquiryMessage`).
+  - `ui/components/BlurredMediaComponents.kt` — `BlurredSampleImage` (API 31+ `Modifier.blur(18.dp)` + frosted scrim fallback API 24–30) & `PortfolioSamplesManagerSection`.
+  - `ui/screens/AdminUsersScreen.kt`, `AdminDashboardCards.kt`, `AdminUserDialogs.kt`, `ProfileSettingsScreen.kt`, `SubscriptionPlansScreen.kt`, `AdvertSubscriptionsScreen.kt`, `AboutUsScreen.kt`.
 
-- **M5 (`DashboardScreen.kt`, `ProjectAndClientDialogs.kt`, `ProjectDao.kt`, `CustomerProfileDao.kt`, `Pagination.kt`)**:
-  - `ui/screens/DashboardScreen.kt` — overview cards, quota/expiry warning banners, project hub, paginated quotation history (`PAGE_SIZE = 10`).
-  - `ui/screens/ProjectAndClientDialogs.kt` — Room project & client CRUD dialogs.
-  - `data/local/ProjectDao.kt`, `data/local/CustomerProfileDao.kt`, `util/Pagination.kt`.
+- **M5 (`PublicMarketplaceHomeScreen.kt`, `DirectoryAndRatingsScreen.kt`, `DashboardScreen.kt`, `ProjectAndClientDialogs.kt`, `ProjectDao.kt`, `CustomerProfileDao.kt`, `Pagination.kt`)**:
+  - `ui/screens/PublicMarketplaceHomeScreen.kt` — glassmorphic hero carousel (no humans in hero art), 3 portal cards (`Service Space`, `Materials Market`, `Log In`), quick links (`Plans`, `Advertise`, `About`), Flash Deals, adverts, WhatsApp/Call Admin.
+  - `ui/screens/DirectoryAndRatingsScreen.kt` — Service Space (vertical dropdown + State/LGA/Market + nearest GPS sort) & Materials Market (categories + State/LGA/Market + nearest GPS sort), public portfolio samples modal/preview, contextual WA buttons (`Samples WA`, `Catalog WA`), star ratings.
+  - `ui/screens/DashboardScreen.kt`, `ProjectAndClientDialogs.kt`, `data/local/ProjectDao.kt`, `CustomerProfileDao.kt`, `util/Pagination.kt`.
 
-- **M6 (`MainActivity.kt`, `AppDatabase.kt`, `Entities.kt`, `SessionPreferences.kt`, `Supabase*`, `QuotationRepository.kt`, `supabase/schema.sql`, `ui/theme/*`, `ui/components/*`)**:
-  - `MainActivity.kt` — root navigation state (`Screen`), `BackHandler`, offline/quota enforcement dialog triggers, theme mode wiring.
-  - `data/local/Entities.kt` & `AppDatabase.kt` (`version = 10`, `MIGRATION_3_4` through `MIGRATION_9_10`, `fallbackToDestructiveMigration`).
-  - `data/local/SessionPreferences.kt` — `user_id`, `session_token`, `is_admin`, `quotes_used`, `pending_offline_quote_count`, `admin_setup_completed`, `dark_theme`.
-  - `data/remote/SupabaseApi.kt`, `data/remote/SupabaseClient.kt`, `data/remote/SupabaseModels.kt`.
-  - `data/repository/QuotationRepository.kt` — transactional Room persistence + server quota consumption (`consume_quote_quota`) + offline delta buffer sync.
-  - `/supabase/schema.sql` — authoritative PostgreSQL tables, indexes, RLS lockdowns, and `SECURITY DEFINER` RPCs.
-  - `ui/theme/*`, `ui/components/CommonComponents.kt`.
+- **M6 (`MainActivity.kt`, `AppDatabase.kt`, `Entities.kt`, `SessionPreferences.kt`, `Supabase*`, `R2MediaUploader.kt`, `QuotationRepository.kt`, `supabase/schema.sql`, `cloudflare-r2-worker/`, `website/`, `docs/`, `scripts/`)**:
+  - `MainActivity.kt` — public + authenticated navigation, soft-fallback to Freemium on `DAYS_EXPIRED` / `QUOTA_REACHED` (hard-lock ONLY on `SUSPENDED` / `CLOCK_TAMPERED`).
+  - `data/local/Entities.kt`, `SiteSabiGrowthDao.kt`, `AppDatabase.kt` (`version = 24`, `MIGRATION_3_4`..`MIGRATION_23_24`).
+  - `data/local/SessionPreferences.kt` — `quoteridge_session` DataStore (excluded from cloud backup in `backup_rules.xml` & `data_extraction_rules.xml`).
+  - `data/remote/SupabaseApi.kt` (57 RPCs), `SupabaseClient.kt`, `SupabaseModels.kt`, `R2MediaUploader.kt`.
+  - `data/repository/QuotationRepository.kt` — transactional Room persistence + server quota consumption + offline delta buffer sync.
+  - `/supabase/schema.sql` — authoritative PostgreSQL schema (16 tables, 59 RPCs, Sections 1–24).
+  - `/cloudflare-r2-worker/worker.js` — authenticated R2 media upload worker (`logos`, `products`, `tools`, `samples`, `team`).
+  - `/website/` — PWA (`index.html`, `styles.css`, `app.js`, `portal.js`, `growth.js`, `r2-media.js`, `cloudinary.js`, `turso-client.js`, `locations.js`, `icons.js`, `sw.js`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `_headers`, `build-config.mjs`, `wrangler.jsonc`).
+  - `/docs/` — Cloudflare & Play Store deployment PDFs + first-time setup guide.
+  - `/scripts/` — marketing flyer generator & team setup scripts.
 
 ---
 
@@ -88,14 +116,14 @@ Quote Ridge is a Nigerian construction, artisan, and engineering quotation platf
 
 `A --> B` means **B depends on A**.
 
-- **M6 Infrastructure** `==> all modules (M1..M5)` (Room entities/DAOs, DataStore `SessionPreferences`, Retrofit/Moshi RPC contracts, `MainActivity`, `Theme.kt`)
-- **M4 Governance** `--(UserSession, enabledTrades, maxQuotes, quotesUsed, maxDevices, subscriptionEndEpoch)-->` **M1, M2, M3, M5**
-- **M2 Catalog/Rates** `--(MarketMaterialRateEntity, ArtisanServiceEntity)-->` **M1** (unit prices fed into `QuotationCalculator`)
-- **M5 Client Ops** `--(ProjectEntity, CustomerProfileEntity, QuotationEntity summaries)-->` **M1, M3** (linking project/client headers onto quotes and PDFs)
-- **M1 Calculator** `--(QuotationWithDetails, QuoteStageEntity, QuotationItemEntity, blockSummaryJson)-->` **M3** (PDF rendering and detail review)
+- **M6 Infrastructure** `==> all modules (M1..M5)` (Room entities/DAOs, DataStore `SessionPreferences`, Retrofit/Moshi RPC contracts, `MainActivity`, `Theme.kt`, Web `build-config.mjs`, `schema.sql`, R2/Cloudinary/Turso workers)
+- **M4 Governance** `--(UserSession, planTier, trial/Freemium fallback, enabledTrades, maxQuotes, quotesUsed, maxDevices, subscriptionEndEpoch)-->` **M1, M2, M3, M5**
+- **M2 Catalog/Rates/Tools** `--(MarketMaterialRateEntity, ArtisanServiceEntity, SellerProductEntity, ToolListingEntity)-->` **M1, M5**
+- **M5 Client Ops** `--(ProjectEntity, CustomerProfileEntity, QuotationEntity summaries)-->` **M1, M3**
+- **M1 Calculator** `--(QuotationWithDetails, QuoteStageEntity, QuotationItemEntity, blockSummaryJson)-->` **M3**
 
 **Blast radius (highest → lowest):** `M6 > M4 > M2 > M5 > M1 > M3`.
-Shared database/DTO/auth changes can cascade across all upper layers. Inspect callers across the entire codebase via `grep` before modifying M6 or M4 contracts.
+Shared database/DTO/auth/worker/build-config changes can cascade across Android, SQL, Cloudflare, and Web. Inspect callers across the entire codebase via `grep` before modifying M6 or M4 contracts.
 
 ---
 
@@ -113,33 +141,33 @@ Shared database/DTO/auth changes can cascade across all upper layers. Inspect ca
 ### Step 3 — Check History
 - Check the Change Register and **Protected Fixes** in the mapped `module-*.md` files.
 - If a `.git` repository exists, inspect recent commits (`git log -n 15 --oneline`).
-- Search for active markers (`grep -rInE "TODO|FIXME|XXX|HACK" app/src supabase scripts`).
+- Search for active markers (`grep -rInE "TODO|FIXME|XXX|HACK" app/src website supabase scripts`).
 - Read the existing tests for the target module(s) in `app/src/test/java/com/example/`.
 
 ### Step 4 — Dissect Prior Work
 If any previous fix or related mechanism exists:
 - **Where**: exact file paths, classes, and functions.
-- **How**: data flow from UI → ViewModel → Repository → Room/Supabase.
+- **How**: data flow from UI → ViewModel → Repository → Room/Supabase/Turso/R2/Web.
 - **Strengths**: what worked and should be kept (`Protected Fixes`).
-- **Weaknesses**: gaps, stale caches, parameter mismatches, or edge cases.
+- **Weaknesses**: gaps, stale caches, parameter mismatches, missing `RUNTIME_FILES` in `build-config.mjs`, or edge cases.
 
 ### Step 5 — Verify the Last Fix
 Check whether previous work on this area was marked `Worked`, `Partial`, or `Failed` against the actual code currently on disk and test results. Never treat an unverified memory claim as passing.
 
 ### Step 6 — Research
-- Consult official Android / Kotlin / Jetpack Compose / Supabase / PostgREST documentation or `search_web` when integrating APIs, RPC parameter matching, `PdfDocument`, `PdfRenderer`, or Nigerian construction/electrical/plumbing/solar sizing norms.
+- Consult official Android / Kotlin / Jetpack Compose / Supabase / PostgREST / Cloudflare / Google Play documentation or `search_web` when integrating APIs, RPC parameter matching, `PdfDocument`, `PdfRenderer`, SEO structured data, or Nigerian construction sizing norms.
 - Record every source URL and verification date in the mapped `module-*.md` file.
 
 ### Step 7 — Fix Without Regressions
 - Re-read the target file sections before editing.
-- Keep edits scoped cleanly to the task; preserve all `testTag` attributes and Protected Fixes.
-- **When creating any new file** (Kotlin source, test, SQL script, Gradle config, or helper script), **ensure the new file immediately carries the top-of-file commented instruction** (§9) directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications.
-- Make sure Kotlin compiles cleanly and pure-JVM tests pass.
+- Keep edits scoped cleanly to the task; preserve all `testTag` attributes, Hard Preservation Boundaries (§0.5), and Protected Fixes.
+- **When creating any new file** (Kotlin source, test, SQL script, JS module, Gradle config, or helper script), **ensure the new file immediately carries the top-of-file commented instruction** (§9) directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications.
+- Keep Kotlin compiling cleanly, pure-JVM tests passing, and Web JS passing `node --check` + `node website/build-config.mjs --dist`.
 
 ### Step 8 — Document
 - Update the mapped `module-*.md` file(s):
   - **Change Register**: Date, prompt/summary, files changed, root cause, **Verdict** (`Worked`, `Partial`, `Failed`).
-  - **Impact Notes** if secondary modules or Supabase SQL signatures changed.
+  - **Impact Notes** if secondary modules, Supabase SQL signatures, or Web `RUNTIME_FILES` changed.
   - **Protected Fixes** table for verified working fixes.
 
 ### Step 9 — Report
@@ -148,14 +176,16 @@ Output the concise user-facing verification report strictly between `<I>` and `<
 ### Step 10 — Pre-Check Verification Gate
 Before writing the final `<I>...</I/>` output, confirm:
 1. All mapped existing files AND any newly created files carry the `// AGENT PROTOCOL:` (or language-appropriate) top-of-file directive and are consistent with `module-*.md`.
-2. `./gradlew` / `gradle` compilation succeeded and unit tests ran after the final edit.
-3. All `Protected Fixes` remained intact and no secrets/passwords/tokens were printed or hardcoded.
+2. `./gradlew` / `compile_applet` succeeded and unit tests ran after the final edit.
+3. For Web/Worker edits: `node --check` passed on every modified `.js` file, zero executable `innerHTML` / `outerHTML` / `document.write` sinks exist, and `node website/build-config.mjs --dist` emitted all runtime files (incl. `growth.js`, `robots.txt`, `sitemap.xml`).
+4. For Android Play Store / Policy edits: zero prohibited permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `ACCESS_BACKGROUND_LOCATION`), zero 3P ad SDKs, `app_name` ≤ 30 chars, custom adaptive power-sign (`1` in `0`) icon configured with sampled `#0A452F` background, and backup rules exclude `quoteridge_session`.
+5. All `Protected Fixes` remained intact and no secrets/passwords/tokens were printed or hardcoded.
 
 ---
 
 ## 4. Final Report Contract (`<I>` ... `<I/>`)
 
-Every response after completing work on Quote Ridge must be wrapped cleanly between `<I>` and `<I/>` using this structure:
+Every response after completing work on SiteSabi must be wrapped cleanly between `<I>` and `<I/>` using this structure:
 
 ```text
 <I>
@@ -202,47 +232,71 @@ Each of `module-1-quoting-calculator.md` through `module-6-platform-room-supabas
 ## 6. Destructive-Action & Domain Integrity Rules
 
 Never ship silent corruption or regressions in high-risk paths:
-1. **Auth & Admin Governance (M4)**:
-   - Never expose plaintext passwords, `passwordHash`, or `sessionToken` in logs, Room tables outside `SessionPreferences`, UI text, or docs.
+1. **Auth, Admin Governance & First-Time Setup (M4)**:
+   - Never expose plaintext passwords, `passwordHash`, `service_role` JWTs, or `sessionToken` in logs, Room tables outside `SessionPreferences`, `config.js`, UI text, or docs.
    - Never allow anonymous/unauthenticated bypass when the backend has `0` admins or when an admin exists; first-run Owner creation (`0` admins) and Login (`>= 1` admin) are strictly mutually exclusive UI states.
-   - Multi-device subscription expiry (`subscription_end_epoch`), quote limits (`max_quotes`), and device limits (`max_devices`) must be enforced server-side in Supabase RPCs (`login_user`, `consume_quote_quota`, `validate_user_session`) without double-counting offline buffered quotes.
-2. **Pricing & Quantities (M1/M2)**:
+   - Multi-device subscription expiry (`subscription_end_epoch`), quote limits (`max_quotes`), and device limits (`max_devices`) must be enforced server-side in Supabase RPCs (`login_user`, `consume_quote_quota`, `validate_user_session`, `increment_my_quote_usage`) without double-counting offline buffered quotes.
+2. **1-Month Trial, Freemium Auto-Fallback & Blurred Samples (M4/M5/M6)**:
+   - All new users receive **1 month (30 days)** free access with paid features unlocked.
+   - On trial end, expiry, or quota limit hit (non-suspended, non-clock-tampered), users **auto-fall back to Forever Free (Freemium)** instead of being hard-locked out of their account.
+   - On Freemium: **Display Picture stays visible & sharp WITHOUT the Edit DP button**; **all previously uploaded portfolio/work sample images remain stored and visible with a BLUR overlay** pending renewal.
+   - Direct communication uses **WhatsApp / Call only** (contextual pre-filled messages, zero instant-reply chats).
+3. **Pricing & Quantities (M1/M2)**:
    - Centerline trench digging (`totalLengthMeters * pricePerMeter`) and stage-by-stage BOQ subtotals must remain consistent across UI preview, Room persistence, and `QuotePdfGenerator`.
-   - Maintain clear separation between `MATERIALS_AND_LABOR` and `LABOR_ONLY` execution modes (materials subtotal `= 0.0` in labor-only mode; client-supplied material checklist intact).
-3. **PDF Fidelity (M3)**:
+   - Maintain clear separation between **`FULL_SUPPLY_AND_WORK`** (Materials + Labor), **`LABOR_ONLY`** (materials subtotal `= 0.0`, client-supplied checklist intact), and **`MATERIALS_ONLY`** (labor fee `= 0.0`, zero labor rows).
+4. **PDF Fidelity (M3)**:
    - Render Artisan/Site Engineer personal business branding on PDFs (never the App Owner admin branding unless explicitly owned).
    - Stage titles must appear strictly **above** their respective tables, with zero literal `[]` checkbox artifacts.
+5. **Web Security & Play Store Compliance (M6)**:
+   - Zero executable `innerHTML`, `outerHTML`, or `document.write` sinks in `website/*.js` or `cloudflare-r2-worker/*.js`.
+   - Never expose `SUPABASE_SERVICE_ROLE_KEY`, R2 secret keys, or Cloudinary API secrets in client code or `config.js` (`build-config.mjs` enforces `assertNotServiceRoleKey`).
+   - Play Store / Creator Program: foreground location only, zero-permission Photo Picker only, zero prohibited media/storage permissions, zero 3P ad SDKs, `backup_rules.xml` & `data_extraction_rules.xml` exclude `quoteridge_session`.
+6. **Media Storage Split (M6)**:
+   - **Cloudflare R2** stores shops, sellers, artisans, engineers, products, tools, work **samples**, and **team** portraits.
+   - **Cloudinary Free** stores Admin-managed **advert banners** only.
 
 ---
 
 ## 7. Verification Commands (Workspace Environment)
 
-The cloud build container runs offline during verification. Robolectric tests attempt external Maven downloads and fail offline, whereas **pure-JVM unit tests run cleanly and fast**:
+The cloud build container runs offline during verification. Robolectric tests may attempt external Maven downloads and fail offline, whereas **pure-JVM unit tests run cleanly and fast**:
 
 - **Compile Kotlin**: `compile_applet` tool (or `./gradlew :app:compileDebugKotlin`)
 - **Run Pure-JVM Unit Tests**:
   ```bash
-  gradle :app:testDebugUnitTest \
+  ./gradlew :app:testDebugUnitTest \
     --tests com.example.QuotationCalculatorTest \
     --tests com.example.MaterialQuantityEstimatorTest \
     --tests com.example.AdminDashboardLogicTest \
+    --tests com.example.DirectoryRatingLogicTest \
+    --tests com.example.ToolListingLogicTest \
+    --tests com.example.SiteSabiTierAdvertTest \
+    --tests com.example.SiteSabiGrowthLogicTest \
     --tests com.example.SupabaseRpcSerializationTest \
     --tests com.example.ExampleUnitTest
+  ```
+- **Verify Web PWA & Worker Bundle**:
+  ```bash
+  node --check website/growth.js && node --check website/app.js && \
+    node --check website/portal.js && node --check website/sw.js && \
+    node --check website/r2-media.js && node --check cloudflare-r2-worker/worker.js && \
+    node website/build-config.mjs --dist
   ```
 - **Pre-push convenience script**: `scripts/setup_team.sh`
 
 ---
 
-## 8. Supabase SQL & Schema Sync
+## 8. Supabase SQL, SEO & Schema Sync
 
-- `/supabase/schema.sql` is idempotent and must be executed in the Supabase SQL Editor whenever RPC signatures, table columns, or RLS policies change.
+- `/supabase/schema.sql` is idempotent and must be executed in the Supabase SQL Editor whenever RPC signatures, table columns, or RLS policies change (currently **16 tables, 59 RPCs, Sections 1–24**).
 - **PostgREST RPC Matching Rule (PGRST202)**: PostgREST resolves RPC overloads strictly by matching JSON body parameter names (`p_*`) to SQL function argument names. When adding optional parameters to SQL RPCs (`login_user`, `bootstrap_first_admin`), provide backward-compatible fallback parameter maps in `SupabaseApi.kt` / `AuthRepository.kt` until all deployments re-run `supabase/schema.sql`.
+- **Web Deploy & SEO Checklist**: Every runtime file added to `website/` MUST be registered in **both** `website/sw.js` (`APP_SHELL`) **and** `website/build-config.mjs` (`RUNTIME_FILES`), alongside `robots.txt`, `sitemap.xml`, Open Graph (`og-image.png`), Twitter Card, and JSON-LD structured data in `website/index.html`.
 
 ---
 
 ## 9. Top-of-File Agent Directive
 
-Every existing AND **newly created** functional source, schema, build/team script, and test file must carry the Agent Protocol commented instruction at the very top of the file (above `package ...` in Kotlin files, line 1 in SQL/PowerShell/Gradle files, or immediately below `#!/usr/bin/env bash` in shell scripts), directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications:
+Every existing AND **newly created** functional source, schema, build/team script, and test file must carry the Agent Protocol commented instruction at the very top of the file (above `package ...` in Kotlin files, line 1 in SQL/PowerShell/Gradle/HTML/YAML/TOML files, or immediately below `#!/usr/bin/env bash` in shell scripts), directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications:
 
 ```kotlin
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.

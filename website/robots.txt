@@ -1,0 +1,6 @@
+# AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+User-agent: *
+Allow: /
+Disallow: /config.js
+
+Sitemap: https://sitesabi.com/sitemap.xml

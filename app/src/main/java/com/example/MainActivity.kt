@@ -226,7 +226,8 @@ class MainActivity : ComponentActivity() {
                             onClearMessages = directoryViewModel::clearMessages,
                             activeAdverts = activeAdverts,
                             onSetUserCoordinates = { lat, lng -> directoryViewModel.setUserCoordinates(lat, lng) },
-                            onToggleNearestProviders = directoryViewModel::toggleSortProvidersByNearest
+                            onToggleNearestProviders = directoryViewModel::toggleSortProvidersByNearest,
+                            growthRepository = growthRepo
                         )
                     }
 
@@ -641,7 +642,8 @@ private fun AuthenticatedAppShell(
                             onClearMessages = directoryViewModel::clearMessages,
                             activeAdverts = activeAdverts,
                             onSetUserCoordinates = { lat, lng -> directoryViewModel.setUserCoordinates(lat, lng) },
-                            onToggleNearestProviders = directoryViewModel::toggleSortProvidersByNearest
+                            onToggleNearestProviders = directoryViewModel::toggleSortProvidersByNearest,
+                            growthRepository = growthRepository
                         )
                     }
 

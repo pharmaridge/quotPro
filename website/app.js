@@ -3131,6 +3131,9 @@
         }
         hero.appendChild(heroBtns);
         els.viewRoot.appendChild(hero);
+        if (window.SITESABI_GROWTH && typeof window.SITESABI_GROWTH.renderPublicPortfolioSamples === "function") {
+            window.SITESABI_GROWTH.renderPublicPortfolioSamples(els.viewRoot, getPortalContext(), p.id);
+        }
 
         const grid = el("div", "detail-grid");
 

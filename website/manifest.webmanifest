@@ -1,14 +1,17 @@
 {
-  "name": "SiteSabi Market Place",
+  "id": "/?source=pwa",
+  "name": "SiteSabi — Construction, Artisans & Materials Market",
   "short_name": "SiteSabi",
-  "description": "Find verified Artisans & Engineers in Service Space, browse Materials Market shops & prices, view featured adverts, rate providers, and manage your SiteSabi account.",
+  "description": "Powering transparent construction across Nigeria. Find verified Artisans & Site Engineers in Service Space, compare live building-material prices in Materials Market, rate providers, and build instant quotes.",
+  "lang": "en-NG",
+  "dir": "ltr",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0b3b2c",
-  "theme_color": "#0b3b2c",
-  "categories": ["business", "shopping", "utilities"],
+  "background_color": "#0a452f",
+  "theme_color": "#0a452f",
+  "categories": ["business", "shopping", "utilities", "productivity"],
   "icons": [
     {
       "src": "./icons/icon-192.png",
@@ -27,6 +30,32 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Service Space",
+      "short_name": "Services",
+      "description": "Find verified Artisans & Site Engineers near you",
+      "url": "./index.html?view=service-verticals"
+    },
+    {
+      "name": "Materials Market",
+      "short_name": "Materials",
+      "description": "Browse live building-material prices by State, LGA & GPS",
+      "url": "./index.html?view=market-categories"
+    },
+    {
+      "name": "Plans & Pricing",
+      "short_name": "Plans",
+      "description": "Explore 1-Month Free Trial, Pro & Featured Shop plans",
+      "url": "./index.html?view=plans"
+    },
+    {
+      "name": "About SiteSabi",
+      "short_name": "About",
+      "description": "Meet Founder Mohammed Hayatudeen Yusuf (mhyusuf) & mission",
+      "url": "./index.html?view=about"
     }
   ]
 }

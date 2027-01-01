@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -58,7 +59,10 @@ import com.example.domain.model.isValidCoordinates
 import com.example.domain.model.lgasForState
 import com.example.domain.model.ratingTargetKey
 import com.example.data.local.AdvertSubscriptionEntity
+import com.example.data.local.PortfolioSampleEntity
+import com.example.data.repository.SiteSabiGrowthRepository
 import com.example.ui.components.AdvertBannerStrip
+import com.example.ui.components.BlurredSampleImage
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.PlanTierBadge
 import com.example.ui.components.PlanUpgradePromptDialog
@@ -95,7 +99,8 @@ fun DirectoryAndRatingsScreen(
     exitOnBackFromInitial: Boolean = false,
     activeAdverts: List<AdvertSubscriptionEntity> = emptyList(),
     onSetUserCoordinates: (Double?, Double?) -> Unit = { _, _ -> },
-    onToggleNearestProviders: (Boolean) -> Unit = {}
+    onToggleNearestProviders: (Boolean) -> Unit = {},
+    growthRepository: SiteSabiGrowthRepository? = null
 ) {
     val context = LocalContext.current
     var portalName by rememberSaveable(initialPortal) { mutableStateOf(initialPortal) }
@@ -123,6 +128,10 @@ fun DirectoryAndRatingsScreen(
     var marketFlashDeals by remember {
         mutableStateOf<List<com.example.data.remote.FlashDealDto>>(emptyList())
     }
+    var viewingSamplesProvider by remember { mutableStateOf<DirectoryProvider?>(null) }
+    var viewingSamplesList by remember { mutableStateOf<List<PortfolioSampleEntity>>(emptyList()) }
+    var isLoadingSamples by remember { mutableStateOf(false) }
+    var samplesError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val hasActiveCoords = isValidCoordinates(uiState.userLatitude, uiState.userLongitude)
@@ -207,6 +216,24 @@ fun DirectoryAndRatingsScreen(
             snackbarHostState.showSnackbar(msg)
             onClearMessages()
         }
+    }
+
+    LaunchedEffect(viewingSamplesProvider?.id) {
+        val target = viewingSamplesProvider ?: return@LaunchedEffect
+        val repo = growthRepository
+        if (repo == null) {
+            viewingSamplesList = emptyList()
+            isLoadingSamples = false
+            samplesError = "Samples gallery unavailable offline."
+            return@LaunchedEffect
+        }
+        isLoadingSamples = true
+        samplesError = null
+        viewingSamplesList = emptyList()
+        repo.fetchPublicSamples(target.id)
+            .onSuccess { viewingSamplesList = it }
+            .onFailure { samplesError = it.message ?: "Could not load samples." }
+        isLoadingSamples = false
     }
 
     Scaffold(
@@ -966,7 +993,10 @@ fun DirectoryAndRatingsScreen(
                                             provider.avgRating,
                                             provider.ratingCount
                                         )
-                                    }
+                                    },
+                                    onViewSamples = if (growthRepository != null) {
+                                        { viewingSamplesProvider = provider }
+                                    } else null
                                 )
                             }
                         }
@@ -1003,6 +1033,39 @@ fun DirectoryAndRatingsScreen(
             title = "Upgrade to Pro for Price Alerts",
             message = "Get notified when building material prices drop or rise across your chosen categories and states on SiteSabi.",
             onDismiss = { showPriceAlertsUpgrade = false }
+        )
+    }
+
+    val samplesTarget = viewingSamplesProvider
+    if (samplesTarget != null) {
+        PublicProviderSamplesDialog(
+            provider = samplesTarget,
+            samples = viewingSamplesList,
+            isLoading = isLoadingSamples,
+            errorMessage = samplesError,
+            onDismiss = { viewingSamplesProvider = null },
+            onAskViaWhatsApp = {
+                val waRaw = com.example.domain.model.SiteSabiPlanEntitlements.resolveWhatsappNumber(
+                    samplesTarget.whatsappNumber,
+                    samplesTarget.primaryPhone
+                )
+                val msg = if (samplesTarget.isSeller) {
+                    com.example.util.WhatsAppFlowHelper.sellerCatalogPhotosMessage(
+                        shopName = samplesTarget.displayTitle,
+                        location = samplesTarget.locationLine,
+                        buyerName = session?.fullName.orEmpty()
+                    )
+                } else {
+                    com.example.util.WhatsAppFlowHelper.providerRequestSamplesMessage(
+                        providerName = samplesTarget.displayTitle,
+                        roleLabel = com.example.domain.model.roleDisplayName(samplesTarget.role),
+                        verticalLabel = samplesTarget.allowedVerticals,
+                        location = samplesTarget.locationLine,
+                        clientName = session?.fullName.orEmpty()
+                    )
+                }
+                com.example.util.WhatsAppFlowHelper.openWhatsApp(context, waRaw, msg)
+            }
         )
     }
 }
@@ -1182,6 +1245,7 @@ private fun DirectoryEmptyState(message: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DirectoryProviderCard(
     provider: DirectoryProvider,
@@ -1191,7 +1255,8 @@ private fun DirectoryProviderCard(
     onCall: () -> Unit,
     onWhatsApp: () -> Unit,
     onOpenMap: () -> Unit,
-    onRate: () -> Unit
+    onRate: () -> Unit,
+    onViewSamples: (() -> Unit)? = null
 ) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -1291,11 +1356,27 @@ private fun DirectoryProviderCard(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (onViewSamples != null) {
+                    TextButton(
+                        onClick = onViewSamples,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("view_samples_provider_${provider.id}")
+                    ) {
+                        Icon(
+                            Icons.Filled.PhotoLibrary,
+                            contentDescription = if (provider.isSeller) "View shop catalog photos" else "View work samples",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (provider.isSeller) "Catalog" else "Samples")
+                    }
+                }
                 if (provider.primaryPhone.isNotBlank() || provider.whatsappNumber.isNotBlank()) {
                     TextButton(onClick = onWhatsApp, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1338,6 +1419,142 @@ private fun DirectoryProviderCard(
             }
         }
     }
+}
+
+@Composable
+private fun PublicProviderSamplesDialog(
+    provider: DirectoryProvider,
+    samples: List<PortfolioSampleEntity>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onAskViaWhatsApp: () -> Unit
+) {
+    val hasPhone = provider.whatsappNumber.isNotBlank() || provider.primaryPhone.isNotBlank()
+    val hasBlurred = samples.any { it.isBlurred }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (provider.isSeller) "${provider.displayTitle} — Catalog" else "${provider.displayTitle} — Work Samples",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = provider.locationLine.ifBlank { com.example.domain.model.roleDisplayName(provider.role) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when {
+                    isLoading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    !errorMessage.isNullOrBlank() -> {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    samples.isEmpty() -> {
+                        Text(
+                            text = "No uploaded photos yet. Tap below to request photos directly on WhatsApp.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    else -> {
+                        if (hasBlurred) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "Some gallery photos are blurred pending the provider's subscription renewal. Their display picture stays clear; ask via WhatsApp for more samples.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(samples, key = { it.sampleUid }) { sample ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    BlurredSampleImage(
+                                        imageUrl = sample.imageUrl,
+                                        title = sample.title.ifBlank { "Sample" },
+                                        isBlurred = sample.isBlurred,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(170.dp),
+                                        onUnlockClick = if (hasPhone) onAskViaWhatsApp else null
+                                    )
+                                    if (sample.title.isNotBlank()) {
+                                        Text(
+                                            text = sample.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (sample.caption.isNotBlank()) {
+                                        Text(
+                                            text = sample.caption,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (hasPhone) {
+                Button(
+                    onClick = onAskViaWhatsApp,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("samples_dialog_whatsapp_button")
+                ) {
+                    Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ask via WA")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("samples_dialog_close_button")
+            ) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @Composable

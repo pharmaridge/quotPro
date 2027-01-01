@@ -680,12 +680,35 @@
                 window.alert("Save failed: " + (err && err.message ? err.message : err));
             }
         });
-        row.appendChild(cancel); row.appendChild(save); card.appendChild(row);
+        row.appendChild(cancel);
+        if (isAdminPlanExisting(plan)) {
+            const del = el("button", "btn btn-sm", "Delete");
+            del.type = "button";
+            del.addEventListener("click", async () => {
+                const session = ctx.getSession();
+                try {
+                    await ctx.callRpc("admin_delete_subscription_plan", {
+                        p_user_id: session.user.id, p_session_token: session.sessionToken,
+                        p_plan_uid: plan.plan_uid
+                    });
+                    modal.remove();
+                    renderPlansView(container, ctx);
+                } catch (err) {
+                    window.alert("Delete failed: " + (err && err.message ? err.message : err));
+                }
+            });
+            row.appendChild(del);
+        }
+        row.appendChild(save); card.appendChild(row);
         modal.appendChild(card); document.body.appendChild(modal);
     }
 
+    function isAdminPlanExisting(plan) {
+        return Boolean(plan && plan.plan_uid && !String(plan.plan_uid).startsWith("plan-"));
+    }
+
     // ------------------------------------------------------------------
-    // ADVERT SUBSCRIPTIONS VIEW (MULTI-TAKE + STATE/LGA/MARKET/VERTICAL)
+    // ADVERT SUBSCRIPTIONS VIEW (MULTI-TAKE + STATE/LGA/MARKET/VERTICAL + ADMIN CRUD)
     // ------------------------------------------------------------------
     async function renderAdvertsView(container, ctx) {
         clearNode(container);
@@ -728,6 +751,16 @@
             takeBtns[k] = b;
             chipsRow.appendChild(b);
         });
+        if (isAdmin) {
+            const addPkgBtn = el("button", "btn btn-sm btn-primary", "+ Add Package");
+            addPkgBtn.type = "button";
+            addPkgBtn.addEventListener("click", () => openAdvertPackageEditor(container, ctx, {
+                package_uid: "ad-" + Date.now(), package_name: "", target_audience: selectedTake,
+                scope_level: "STATE", target_vertical: "ALL", price_ngn: 20000, duration_days: 30,
+                sort_order: 10, tagline: "", benefits: [], is_active: true
+            }, true));
+            chipsRow.appendChild(addPkgBtn);
+        }
         head.appendChild(chipsRow);
         container.appendChild(head);
 
@@ -752,6 +785,7 @@
                 const ul = el("ul", "plan-benefits");
                 (Array.isArray(p.benefits) ? p.benefits : []).forEach((b) => ul.appendChild(el("li", "", b)));
                 c.appendChild(ul);
+                const actions = el("div", "action-row");
                 const wa = el("a", "btn btn-whatsapp", "Book Ad on WhatsApp");
                 wa.href = "#";
                 wa.addEventListener("click", (e) => {
@@ -762,11 +796,82 @@
                     }, user));
                     window.open(href, "_blank", "noopener,noreferrer");
                 });
-                c.appendChild(wa);
+                actions.appendChild(wa);
+                if (isAdmin) {
+                    const edit = el("button", "btn btn-sm", "Edit");
+                    edit.type = "button";
+                    edit.addEventListener("click", () => openAdvertPackageEditor(container, ctx, p, false));
+                    actions.appendChild(edit);
+                }
+                c.appendChild(actions);
                 grid.appendChild(c);
             });
         }
         drawPackages();
+    }
+
+    function openAdvertPackageEditor(container, ctx, pkg, isNew) {
+        const modal = el("div", "modal-backdrop");
+        const card = el("div", "modal-card");
+        card.appendChild(el("h2", "modal-title", isNew ? "Add Advert Package" : "Edit Advert Package"));
+        const nameIn = el("input", "input"); nameIn.value = pkg.package_name || "";
+        const audienceIn = el("input", "input"); audienceIn.value = pkg.target_audience || "ALL";
+        const scopeIn = el("input", "input"); scopeIn.value = pkg.scope_level || "STATE";
+        const vertIn = el("input", "input"); vertIn.value = pkg.target_vertical || "ALL";
+        const priceIn = el("input", "input"); priceIn.type = "number"; priceIn.value = String(pkg.price_ngn || 20000);
+        const daysIn = el("input", "input"); daysIn.type = "number"; daysIn.value = String(pkg.duration_days || 30);
+        const tagIn = el("input", "input"); tagIn.value = pkg.tagline || "";
+        const benTa = document.createElement("textarea"); benTa.className = "input"; benTa.rows = 3;
+        benTa.value = (Array.isArray(pkg.benefits) ? pkg.benefits : []).join("\n");
+
+        [["Package Name", nameIn], ["Audience (ALL/UNREGISTERED/CLIENT/ARTISAN/SELLER)", audienceIn], ["Scope (NATIONAL/STATE/LGA/MARKET)", scopeIn], ["Vertical", vertIn], ["Price (NGN)", priceIn], ["Duration (days)", daysIn], ["Tagline", tagIn]].forEach(([l, i]) => {
+            const lbl = el("label", "field-label", l); lbl.appendChild(i); card.appendChild(lbl);
+        });
+        const bLbl = el("label", "field-label", "Benefits (one per line)"); bLbl.appendChild(benTa); card.appendChild(bLbl);
+
+        const row = el("div", "action-row");
+        const cancel = el("button", "btn", "Cancel"); cancel.type = "button"; cancel.addEventListener("click", () => modal.remove());
+        const save = el("button", "btn btn-primary", "Save Package"); save.type = "button";
+        save.addEventListener("click", async () => {
+            const session = ctx.getSession();
+            try {
+                await ctx.callRpc("admin_upsert_advert_package", {
+                    p_user_id: session.user.id, p_session_token: session.sessionToken,
+                    p_package_uid: pkg.package_uid, p_package_name: nameIn.value.trim(),
+                    p_tagline: tagIn.value.trim(), p_target_audience: audienceIn.value.trim().toUpperCase() || "ALL",
+                    p_scope_level: scopeIn.value.trim().toUpperCase() || "STATE",
+                    p_target_vertical: vertIn.value.trim().toUpperCase() || "ALL",
+                    p_price_ngn: Number(priceIn.value) || 0, p_duration_days: Number(daysIn.value) || 30,
+                    p_benefits_json: JSON.stringify(benTa.value.split("\n").map((s) => s.trim()).filter(Boolean)),
+                    p_sort_order: Number(pkg.sort_order) || 10, p_is_active: true
+                });
+                modal.remove();
+                renderAdvertsView(container, ctx);
+            } catch (err) {
+                window.alert("Save failed: " + (err && err.message ? err.message : err));
+            }
+        });
+        row.appendChild(cancel);
+        if (!isNew) {
+            const del = el("button", "btn btn-sm", "Delete");
+            del.type = "button";
+            del.addEventListener("click", async () => {
+                const session = ctx.getSession();
+                try {
+                    await ctx.callRpc("admin_delete_advert_package", {
+                        p_user_id: session.user.id, p_session_token: session.sessionToken,
+                        p_package_uid: pkg.package_uid
+                    });
+                    modal.remove();
+                    renderAdvertsView(container, ctx);
+                } catch (err) {
+                    window.alert("Delete failed: " + (err && err.message ? err.message : err));
+                }
+            });
+            row.appendChild(del);
+        }
+        row.appendChild(save); card.appendChild(row);
+        modal.appendChild(card); document.body.appendChild(modal);
     }
 
     // ------------------------------------------------------------------
@@ -814,6 +919,22 @@
                 }
                 tile.appendChild(imgBox);
                 tile.appendChild(el("span", "sample-caption", s.title || "Work Sample"));
+                if (session && s.sample_uid) {
+                    const delBtn = el("button", "btn btn-sm", "Remove");
+                    delBtn.type = "button";
+                    delBtn.addEventListener("click", async () => {
+                        try {
+                            await ctx.callRpc("delete_portfolio_sample", {
+                                p_user_id: session.user.id, p_session_token: session.sessionToken,
+                                p_sample_uid: s.sample_uid
+                            });
+                            loadSamples();
+                        } catch (err) {
+                            window.alert("Could not remove sample: " + (err && err.message ? err.message : err));
+                        }
+                    });
+                    tile.appendChild(delBtn);
+                }
                 grid.appendChild(tile);
             });
         }
@@ -848,6 +969,38 @@
         loadSamples();
     }
 
+    async function renderPublicPortfolioSamples(container, ctx, ownerUserId) {
+        if (!ownerUserId || !ctx || typeof ctx.callRpc !== "function") return;
+        let rows = [];
+        try {
+            rows = await ctx.callRpc("list_public_portfolio_samples", { p_owner_user_id: ownerUserId });
+        } catch (_e) { return; }
+        if (!Array.isArray(rows) || !rows.length) return;
+        const card = el("section", "card");
+        card.appendChild(el("h3", "", "Completed Work Samples"));
+        const grid = el("div", "samples-grid");
+        rows.forEach((s) => {
+            const tile = el("div", "sample-tile");
+            const imgBox = el("div", "sample-img-wrap");
+            const img = document.createElement("img");
+            img.src = safeImageUrl(s.image_url);
+            img.alt = s.title || "Work Sample";
+            img.loading = "lazy";
+            img.className = "sample-img" + (s.is_blurred ? " blurred-sample" : "");
+            imgBox.appendChild(img);
+            if (s.is_blurred) {
+                const overlay = el("div", "sample-lock-overlay");
+                overlay.appendChild(el("span", "", "Locked • Ask via WA"));
+                imgBox.appendChild(overlay);
+            }
+            tile.appendChild(imgBox);
+            tile.appendChild(el("span", "sample-caption", s.title || "Work Sample"));
+            grid.appendChild(tile);
+        });
+        card.appendChild(grid);
+        container.appendChild(card);
+    }
+
     window.SITESABI_GROWTH = {
         OFFICIAL_WA,
         OFFICIAL_CALL,
@@ -868,6 +1021,7 @@
         renderAboutView,
         renderPlansView,
         renderAdvertsView,
-        renderPortfolioSamplesSection
+        renderPortfolioSamplesSection,
+        renderPublicPortfolioSamples
     };
 })();
