@@ -4915,6 +4915,543 @@ body {
     }
 }
 
+/* =========================================================
+   Global Action Row Gaps, Styled Growth/Ads Inputs & Missing Utilities
+   ========================================================= */
+.action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    margin-top: 6px;
+}
+
+.action-row .btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-decoration: none;
+}
+
+.founder-spotlight-body .action-row.founder-actions {
+    margin-top: 8px;
+    gap: 12px;
+}
+
+.plan-card .action-row {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px dashed rgba(12, 89, 57, 0.16);
+    gap: 10px;
+}
+
+.plans-tabs-row {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(12, 89, 57, 0.12);
+    gap: 10px;
+}
+
+.field-label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    min-width: 0;
+}
+
+.field-label.checkbox-label {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+    min-height: 44px;
+}
+
+.field-label.checkbox-label input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+    accent-color: var(--emerald);
+    flex-shrink: 0;
+}
+
+.input,
+select.input,
+textarea.input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 13px;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.93rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-transform: none;
+    letter-spacing: normal;
+    box-shadow: 0 1px 3px rgba(12, 56, 38, 0.04);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+    box-sizing: border-box;
+}
+
+.input::placeholder,
+textarea.input::placeholder {
+    color: #7c8e85;
+    font-weight: 400;
+}
+
+.input:hover,
+select.input:hover,
+textarea.input:hover {
+    border-color: rgba(12, 89, 57, 0.42);
+}
+
+.input:focus,
+select.input:focus,
+textarea.input:focus {
+    outline: none;
+    border-color: var(--emerald);
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(12, 89, 57, 0.16);
+}
+
+textarea.input {
+    min-height: 88px;
+    resize: vertical;
+}
+
+.btn-outline {
+    background: transparent;
+    border: 1.5px solid rgba(12, 89, 57, 0.34);
+    color: var(--emerald-deep);
+}
+
+.btn-outline:hover,
+.btn-outline:focus-visible {
+    background: rgba(12, 89, 57, 0.07);
+    border-color: var(--emerald);
+}
+
+.compact-card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 4px 12px rgba(10, 38, 26, 0.05);
+}
+
+.compact-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.modal-card .field-label {
+    margin-bottom: 10px;
+}
+
+.modal-card .action-row {
+    justify-content: flex-end;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(12, 89, 57, 0.12);
+}
+
+/* Advert Subscriptions Campaign Targeting Panel */
+.advert-hero-card {
+    border-top: 3px solid var(--brass);
+    gap: 14px;
+}
+
+.advert-target-panel {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(12, 89, 57, 0.045) 0%, rgba(229, 169, 60, 0.07) 100%);
+    border: 1px solid rgba(12, 89, 57, 0.18);
+}
+
+.advert-target-head {
+    display: grid;
+    gap: 3px;
+}
+
+.advert-target-head strong {
+    font-size: 0.96rem;
+    color: var(--emerald-deep);
+}
+
+.advert-target-head span {
+    font-size: 0.82rem;
+    color: var(--muted);
+}
+
+.advert-target-grid {
+    gap: 12px;
+}
+
+.advert-takes-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(12, 89, 57, 0.16);
+}
+
+.advert-takes-row .btn {
+    min-height: 40px;
+    border-radius: 999px;
+}
+
+.plans-hero-card {
+    border-top: 3px solid var(--emerald);
+    gap: 12px;
+}
+
+.plan-card {
+    position: relative;
+    border-top: 3px solid rgba(12, 89, 57, 0.25);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 200ms ease;
+}
+
+.plan-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 28px rgba(10, 38, 26, 0.1);
+}
+
+.plan-card.tier-paid {
+    border-top-color: var(--emerald);
+}
+
+.plan-card.tier-premium {
+    border-top: 3px solid var(--brass);
+    background: linear-gradient(180deg, #fffdf4 0%, #ffffff 42%);
+}
+
+/* =========================================================
+   Home Growth Hub — Animated 3-Card Grid & Mobile Snap Carousel
+   ========================================================= */
+.growth-hub-section {
+    display: grid;
+    gap: 12px;
+    margin-top: 14px;
+    margin-bottom: 6px;
+}
+
+.growth-hub-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px;
+}
+
+.growth-hub-heading {
+    display: grid;
+    gap: 2px;
+}
+
+.growth-hub-kicker {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--emerald);
+}
+
+.growth-hub-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -0.015em;
+}
+
+.growth-hub-controls {
+    display: none;
+    align-items: center;
+    gap: 6px;
+}
+
+.growth-nav-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(12, 89, 57, 0.24);
+    background: var(--surface);
+    color: var(--emerald-deep);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.growth-nav-btn:hover {
+    background: rgba(12, 89, 57, 0.08);
+    border-color: var(--emerald);
+    transform: scale(1.04);
+}
+
+.growth-hub-track {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.growth-hub-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 18px 16px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    box-shadow: 0 8px 22px rgba(10, 38, 26, 0.06);
+    cursor: pointer;
+    text-align: left;
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 200ms ease;
+}
+
+.growth-hub-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #0c5939 0%, #198754 100%);
+    transition: opacity 220ms ease;
+}
+
+.growth-hub-card.tone-brass::before {
+    background: linear-gradient(90deg, #d49222 0%, #f1c45e 100%);
+}
+
+.growth-hub-card.tone-dual::before {
+    background: linear-gradient(90deg, #0c5939 0%, #e5a93c 100%);
+}
+
+.growth-hub-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 35%, rgba(229, 169, 60, 0.09) 50%, transparent 65%);
+    transform: translateX(-115%);
+    transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+.growth-hub-card:hover,
+.growth-hub-card:focus-visible {
+    transform: translateY(-4px);
+    border-color: rgba(12, 89, 57, 0.42);
+    box-shadow: 0 16px 32px rgba(10, 38, 26, 0.12);
+    outline: none;
+}
+
+.growth-hub-card.tone-brass:hover,
+.growth-hub-card.tone-brass:focus-visible {
+    border-color: rgba(212, 146, 34, 0.62);
+}
+
+.growth-hub-card:hover::after,
+.growth-hub-card:focus-visible::after {
+    transform: translateX(115%);
+}
+
+.growth-hub-card:active {
+    transform: translateY(-1px) scale(0.99);
+}
+
+.growth-hub-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.growth-hub-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: rgba(12, 89, 57, 0.11);
+    color: var(--emerald-deep);
+    border: 1px solid rgba(12, 89, 57, 0.18);
+    flex-shrink: 0;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.growth-hub-card.tone-brass .growth-hub-icon {
+    background: rgba(229, 169, 60, 0.2);
+    color: #845507;
+    border-color: rgba(229, 169, 60, 0.38);
+}
+
+.growth-hub-card.tone-dual .growth-hub-icon {
+    background: linear-gradient(135deg, rgba(12, 89, 57, 0.13), rgba(229, 169, 60, 0.2));
+    color: var(--emerald-deep);
+    border-color: rgba(12, 89, 57, 0.22);
+}
+
+.growth-hub-card:hover .growth-hub-icon {
+    transform: scale(1.06) rotate(-2deg);
+}
+
+.growth-hub-badge {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(12, 89, 57, 0.09);
+    color: var(--emerald-deep);
+    white-space: nowrap;
+}
+
+.growth-hub-card.tone-brass .growth-hub-badge {
+    background: rgba(229, 169, 60, 0.2);
+    color: #7c5106;
+}
+
+.growth-hub-card h3 {
+    margin: 2px 0 0;
+    font-size: 1.04rem;
+    font-weight: 800;
+    color: var(--ink);
+}
+
+.growth-hub-card p {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.48;
+    color: var(--muted);
+    flex: 1;
+}
+
+.growth-hub-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(12, 89, 57, 0.14);
+    font-size: 0.79rem;
+    font-weight: 700;
+    color: var(--emerald-deep);
+}
+
+.growth-hub-card.tone-brass .growth-hub-foot {
+    color: #845507;
+}
+
+.growth-hub-arrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.growth-hub-card:hover .growth-hub-arrow {
+    transform: translateX(4px);
+}
+
+.growth-hub-dots {
+    display: none;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    margin-top: 2px;
+}
+
+.growth-hub-dot {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border-radius: 999px;
+    border: 0;
+    background: rgba(12, 89, 57, 0.24);
+    cursor: pointer;
+    transition: width 220ms ease, background-color 220ms ease;
+}
+
+.growth-hub-dot.is-active {
+    width: 22px;
+    background: var(--emerald);
+}
+
+@media (max-width: 900px) {
+    .growth-hub-controls,
+    .growth-hub-dots {
+        display: flex;
+    }
+
+    .growth-hub-track {
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        scroll-behavior: smooth;
+        -webkit-overflow-scrolling: touch;
+        padding: 4px 2px 10px;
+        gap: 12px;
+        scrollbar-width: none;
+    }
+
+    .growth-hub-track::-webkit-scrollbar {
+        display: none;
+    }
+
+    .growth-hub-card {
+        flex: 0 0 84%;
+        max-width: 340px;
+        scroll-snap-align: start;
+    }
+
+    .founder-spotlight-body .action-row.founder-actions {
+        justify-content: center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .growth-hub-card,
+    .growth-hub-card::after,
+    .growth-hub-icon,
+    .growth-hub-arrow,
+    .growth-hub-dot,
+    .plan-card {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
 
 
 

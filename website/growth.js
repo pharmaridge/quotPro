@@ -434,7 +434,7 @@
             fInfo.appendChild(el("span", "chip brass", founder.rank || "Founder & CEO"));
             fInfo.appendChild(el("h3", "founder-spotlight-name", founder.name || "Mohammed Hayatudeen Yusuf (mhyusuf)"));
             fInfo.appendChild(el("p", "founder-spotlight-bio", founder.bio || ""));
-            const fActions = el("div", "action-row");
+            const fActions = el("div", "action-row founder-actions");
             const fWa = el("a", "btn btn-sm btn-whatsapp", "Connect with Founder on WhatsApp");
             fWa.href = whatsappHref(content.contact_whatsapp, partnershipInquiryMessage("Direct Founder & Partnership Inquiry"));
             fWa.target = "_blank"; fWa.rel = "noopener noreferrer";
@@ -715,7 +715,7 @@
         } catch (_e) { /* offline default */ }
         if (mySeq !== viewRenderSeq) return;
 
-        const head = el("section", "card");
+        const head = el("section", "card plans-hero-card");
         head.appendChild(el("h1", "", "SiteSabi Plans & Pricing"));
         head.appendChild(el("p", "muted", "Start with 1 Month Free (ALL paid features unlocked). After 30 days or when a limit is hit, your account auto-falls back to Forever Free: DP stays visible (no Edit button) and work sample photos stay stored with a blur overlay until renewed."));
         const receiptBox = el("div", "receipt-flow-banner");
@@ -723,7 +723,7 @@
         receiptBox.appendChild(el("p", "", "1) Tap a plan card to send your account & plan details on WhatsApp → 2) Admin acknowledges & shares payment details; you post your receipt → 3) Admin confirms receipt & activates your plan."));
         head.appendChild(receiptBox);
 
-        const tabs = el("div", "action-row");
+        const tabs = el("div", "action-row plans-tabs-row");
         let roleTab = user && String(user.role || "").toUpperCase() === "SELLER" ? "SELLER" : "ARTISAN_ENGINEER";
         const proTabBtn = el("button", "btn btn-sm", "Artisans & Engineers");
         const shopTabBtn = el("button", "btn btn-sm", "Material Shop Owners");
@@ -809,7 +809,7 @@
         [["Plan Name", nameIn], ["Price (NGN)", priceIn], ["Duration (days)", daysIn], ["Sample Image Slots", slotsIn], ["Max Quotes (-1 = Unlimited)", quotesIn]].forEach(([l, i]) => {
             const lbl = el("label", "field-label", l); lbl.appendChild(i); card.appendChild(lbl);
         });
-        const chkLbl = el("label", "field-label"); chkLbl.appendChild(editDpChk); chkLbl.appendChild(document.createTextNode(" Allow Edit Display Picture")); card.appendChild(chkLbl);
+        const chkLbl = el("label", "field-label checkbox-label"); chkLbl.appendChild(editDpChk); chkLbl.appendChild(document.createTextNode(" Allow Edit Display Picture")); card.appendChild(chkLbl);
         const bLbl = el("label", "field-label", "Card Benefits (one per line)"); bLbl.appendChild(benefitsTa); card.appendChild(bLbl);
 
         const row = el("div", "action-row");
@@ -886,23 +886,29 @@
         } catch (_e) { /* offline default */ }
         if (mySeq !== viewRenderSeq) return;
 
-        const head = el("section", "card");
+        const head = el("section", "card advert-hero-card");
         head.appendChild(el("h1", "", "Advert Subscriptions & Targeting"));
         head.appendChild(el("p", "muted", "Choose your audience take (Unregistered Guests, Clients/Market, Artisans & Engineers, Shop Owners, or All Users), narrow by State, LGA, Market/Plaza, and Vertical — then book directly on WhatsApp."));
 
-        let selectedTake = "ALL";
-        const stateIn = el("input", "input"); stateIn.placeholder = "Target State (e.g. Lagos, FCT)";
-        const lgaIn = el("input", "input"); lgaIn.placeholder = "Target LGA (optional)";
-        const marketIn = el("input", "input"); marketIn.placeholder = "Target Market / Plaza (optional)";
-        const vertIn = el("input", "input"); vertIn.value = "ALL"; vertIn.placeholder = "Target Vertical (e.g. ALL, ELECTRICAL)";
+        const targetPanel = el("div", "advert-target-panel");
+        const targetHead = el("div", "advert-target-head");
+        targetHead.appendChild(el("strong", "", "Target Campaign Scope"));
+        targetHead.appendChild(el("span", "", "Your selections automatically fill into your WhatsApp booking message."));
+        targetPanel.appendChild(targetHead);
 
-        const targetRow = el("div", "filter-grid cols-2");
+        let selectedTake = "ALL";
+        const stateIn = el("input", "input"); stateIn.placeholder = "e.g. Lagos, FCT Abuja, Kano";
+        const lgaIn = el("input", "input"); lgaIn.placeholder = "e.g. Ikeja, Municipal (optional)";
+        const marketIn = el("input", "input"); marketIn.placeholder = "e.g. Dei-Dei, Alaba (optional)";
+        const vertIn = el("input", "input"); vertIn.value = "ALL"; vertIn.placeholder = "e.g. ALL, ELECTRICAL, TILING";
+
+        const targetRow = el("div", "filter-grid cols-2 advert-target-grid");
         [["State", stateIn], ["LGA", lgaIn], ["Market / Plaza", marketIn], ["Vertical", vertIn]].forEach(([l, i]) => {
             const lbl = el("label", "field-label", l); lbl.appendChild(i); targetRow.appendChild(lbl);
         });
-        head.appendChild(targetRow);
+        targetPanel.appendChild(targetRow);
 
-        const chipsRow = el("div", "take-chips");
+        const chipsRow = el("div", "take-chips advert-takes-row");
         const takes = [["ALL", "All Takes"], ["UNREGISTERED", "Guests"], ["CLIENT", "Clients / Market"], ["ARTISAN", "Artisans & Eng."], ["SELLER", "Shop Owners"]];
         const takeBtns = {};
         takes.forEach(([k, label]) => {
@@ -922,7 +928,8 @@
             }, true));
             chipsRow.appendChild(addPkgBtn);
         }
-        head.appendChild(chipsRow);
+        targetPanel.appendChild(chipsRow);
+        head.appendChild(targetPanel);
         container.appendChild(head);
 
         const grid = el("div", "growth-cards-grid");

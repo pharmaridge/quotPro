@@ -5,8 +5,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -273,47 +276,67 @@ fun PublicMarketplaceHomeScreen(
                         }
                     }
 
-                    // Quick Navigation: About Us, Plans & Pricing, Advertise With Us
+                    // Growth Hub Carousel: Plans & Pricing, Advertise, About SiteSabi
                     StaggeredEntrance(index = 5) {
-                        Row(
+                        val growthListState = rememberLazyListState()
+                        val growthFling = rememberSnapFlingBehavior(lazyListState = growthListState)
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = onOpenPlans,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("home_open_plans_btn")
+                            Text(
+                                text = "EXPLORE SITESABI",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 2.dp)
+                            )
+                            LazyRow(
+                                state = growthListState,
+                                flingBehavior = growthFling,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(horizontal = 2.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Filled.WorkspacePremium, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Plans", maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = onOpenAdverts,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("home_open_adverts_btn")
-                            ) {
-                                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Advertise", maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = onOpenAboutUs,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("home_open_about_btn")
-                            ) {
-                                Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("About", maxLines = 1)
+                                item {
+                                    GrowthHubCard(
+                                        badge = "30-Day Free Trial",
+                                        title = "Plans & Pricing",
+                                        subtitle = "All Pro features unlocked free for 1 month, then Forever Free.",
+                                        meta = "From ₦0 • Flexible Tiers",
+                                        icon = Icons.Filled.WorkspacePremium,
+                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                                        testTag = "home_open_plans_btn",
+                                        onClick = onOpenPlans
+                                    )
+                                }
+                                item {
+                                    GrowthHubCard(
+                                        badge = "Targeted Reach",
+                                        title = "Advertise",
+                                        subtitle = "Reach guests, clients, pros & shops by State, LGA & Plaza.",
+                                        meta = "State • LGA • Vertical",
+                                        icon = Icons.Filled.Campaign,
+                                        accentColor = MaterialTheme.colorScheme.tertiary,
+                                        badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                                        testTag = "home_open_adverts_btn",
+                                        onClick = onOpenAdverts
+                                    )
+                                }
+                                item {
+                                    GrowthHubCard(
+                                        badge = "Founder & Vision",
+                                        title = "About SiteSabi",
+                                        subtitle = "Meet founder mhyusuf, our mission, values & partner pitch.",
+                                        meta = "36 States + FCT",
+                                        icon = Icons.Filled.Info,
+                                        accentColor = MaterialTheme.colorScheme.secondary,
+                                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                        testTag = "home_open_about_btn",
+                                        onClick = onOpenAboutUs
+                                    )
+                                }
                             }
                         }
                     }
@@ -491,3 +514,107 @@ private fun PortalLaunchCard(
         }
     }
 }
+
+@Composable
+private fun GrowthHubCard(
+    badge: String,
+    title: String,
+    subtitle: String,
+    meta: String,
+    icon: ImageVector,
+    accentColor: Color,
+    badgeContainer: Color,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.34f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier
+            .width(248.dp)
+            .pressScale(interactionSource)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick
+            )
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = badgeContainer,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = badgeContainer.copy(alpha = 0.72f)
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
+            )
+            HorizontalDivider(color = accentColor.copy(alpha = 0.16f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Open $title",
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+

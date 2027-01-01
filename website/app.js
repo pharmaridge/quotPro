@@ -2611,20 +2611,7 @@
         quickStrip.appendChild(quickBtn);
         els.viewRoot.appendChild(quickStrip);
 
-        const growthStrip = el("div", "landing-quick-strip growth-quick-strip");
-        const plansBtn = el("button", "btn btn-sm btn-primary", "Plans & Pricing");
-        plansBtn.type = "button";
-        plansBtn.addEventListener("click", () => navigate({ view: "plans" }));
-        const advertsBtn = el("button", "btn btn-sm", "Advertise");
-        advertsBtn.type = "button";
-        advertsBtn.addEventListener("click", () => navigate({ view: "adverts" }));
-        const aboutBtn = el("button", "btn btn-sm", "About SiteSabi");
-        aboutBtn.type = "button";
-        aboutBtn.addEventListener("click", () => navigate({ view: "about" }));
-        growthStrip.appendChild(plansBtn);
-        growthStrip.appendChild(advertsBtn);
-        growthStrip.appendChild(aboutBtn);
-        els.viewRoot.appendChild(growthStrip);
+        els.viewRoot.appendChild(buildGrowthHubCarousel());
 
         const homeDeals = buildFlashDealsStrip();
         if (homeDeals) els.viewRoot.appendChild(homeDeals);
@@ -2635,6 +2622,137 @@
         if (!session) {
             els.viewRoot.appendChild(buildContactAdminCard());
         }
+    }
+
+    function buildGrowthHubCarousel() {
+        const section = el("section", "growth-hub-section");
+        section.setAttribute("aria-label", "Plans, Advertising, and About SiteSabi");
+
+        const head = el("div", "growth-hub-head");
+        const heading = el("div", "growth-hub-heading");
+        heading.appendChild(el("span", "growth-hub-kicker", "Explore SiteSabi"));
+        heading.appendChild(el("h2", "growth-hub-title", "Grow Your Construction Business"));
+        head.appendChild(heading);
+
+        const controls = el("div", "growth-hub-controls");
+        const prevBtn = el("button", "growth-nav-btn", "‹");
+        prevBtn.type = "button";
+        prevBtn.setAttribute("aria-label", "Previous card");
+        const nextBtn = el("button", "growth-nav-btn", "›");
+        nextBtn.type = "button";
+        nextBtn.setAttribute("aria-label", "Next card");
+        controls.appendChild(prevBtn);
+        controls.appendChild(nextBtn);
+        head.appendChild(controls);
+        section.appendChild(head);
+
+        const track = el("div", "growth-hub-track");
+        const cardsMeta = [
+            {
+                tone: "tone-emerald",
+                icon: "star",
+                badge: "1-Month Free Trial",
+                title: "Plans & Pricing",
+                desc: "Unlock all Pro quoting, DP edit & portfolio features free for 30 days, then stay live on Forever Free.",
+                meta: "From ₦0 • Flexible Tiers",
+                cta: "Explore Plans",
+                onClick: () => navigate({ view: "plans" })
+            },
+            {
+                tone: "tone-brass",
+                icon: "tag",
+                badge: "Targeted Reach",
+                title: "Advertise",
+                desc: "Promote your brand to guests, clients, artisans, or shop owners by State, LGA, Market/Plaza & Vertical.",
+                meta: "State • LGA • Plaza",
+                cta: "View Ad Packages",
+                onClick: () => navigate({ view: "adverts" })
+            },
+            {
+                tone: "tone-dual",
+                icon: "shield",
+                badge: "Founder & Vision",
+                title: "About SiteSabi",
+                desc: "Meet founder mhyusuf, discover our mission, core values, roadmap & partnership opportunity.",
+                meta: "36 States + FCT Ready",
+                cta: "Read Our Story",
+                onClick: () => navigate({ view: "about" })
+            }
+        ];
+
+        const dotsWrap = el("div", "growth-hub-dots");
+        const dots = [];
+        const cardEls = [];
+
+        function setActiveDot(idx) {
+            dots.forEach((d, i) => d.classList.toggle("is-active", i === idx));
+        }
+
+        function scrollToCard(idx) {
+            const bounded = (idx + cardEls.length) % cardEls.length;
+            const target = cardEls[bounded];
+            if (!target) return;
+            track.scrollTo({ left: target.offsetLeft - 2, behavior: "smooth" });
+            setActiveDot(bounded);
+        }
+
+        cardsMeta.forEach((item, idx) => {
+            const card = el("article", "growth-hub-card " + item.tone + " stagger-in");
+            card.style.setProperty("--i", String(idx + 1));
+
+            const top = el("div", "growth-hub-card-top");
+            const iconBox = el("div", "growth-hub-icon");
+            iconBox.appendChild(makeIcon(item.icon, 20) || document.createTextNode("•"));
+            top.appendChild(iconBox);
+            top.appendChild(el("span", "growth-hub-badge", item.badge));
+            card.appendChild(top);
+
+            card.appendChild(el("h3", "", item.title));
+            card.appendChild(el("p", "", item.desc));
+
+            const foot = el("div", "growth-hub-foot");
+            foot.appendChild(el("span", "", item.meta));
+            const arrow = el("span", "growth-hub-arrow");
+            arrow.appendChild(document.createTextNode(item.cta + " "));
+            arrow.appendChild(makeIcon("arrow_right", 15) || document.createTextNode("→"));
+            foot.appendChild(arrow);
+            card.appendChild(foot);
+
+            makeInteractive(card, item.onClick, item.title);
+            track.appendChild(card);
+            cardEls.push(card);
+
+            const dot = el("button", "growth-hub-dot" + (idx === 0 ? " is-active" : ""));
+            dot.type = "button";
+            dot.setAttribute("aria-label", "Show " + item.title + " card");
+            dot.addEventListener("click", () => scrollToCard(idx));
+            dotsWrap.appendChild(dot);
+            dots.push(dot);
+        });
+
+        let activeIndex = 0;
+        let scrollTick = null;
+        track.addEventListener("scroll", () => {
+            if (scrollTick) window.cancelAnimationFrame(scrollTick);
+            scrollTick = window.requestAnimationFrame(() => {
+                let nearest = 0;
+                let bestDist = Infinity;
+                const sl = track.scrollLeft;
+                cardEls.forEach((c, i) => {
+                    const dist = Math.abs(c.offsetLeft - sl);
+                    if (dist < bestDist) { bestDist = dist; nearest = i; }
+                });
+                activeIndex = nearest;
+                setActiveDot(nearest);
+            });
+        }, { passive: true });
+
+        prevBtn.addEventListener("click", () => scrollToCard(activeIndex - 1));
+        nextBtn.addEventListener("click", () => scrollToCard(activeIndex + 1));
+
+        section.appendChild(track);
+        section.appendChild(dotsWrap);
+        return section;
     }
 
     function buildPhoneMockupScreen(badge, title, accentClass, rows, footerText) {
