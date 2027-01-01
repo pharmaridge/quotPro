@@ -970,7 +970,9 @@
                     { key: "users", label: "Accounts (" + total + ")" },
                     { key: "create", label: "+ Create User" },
                     { key: "adverts", label: "Adverts (" + state.adminAdverts.length + ")" },
-                    { key: "owner", label: "Owner & Rates" }
+                    { key: "owner", label: "Owner & Rates" },
+                    { key: "profile", label: "My Profile" },
+                    { key: "security", label: "Password" }
                 ],
                 state.adminTab,
                 (key) => {
@@ -1002,6 +1004,14 @@
         }
         if (state.adminTab === "owner") {
             renderAdminOwnerSettings(container, ctx, session);
+            return;
+        }
+        if (state.adminTab === "profile") {
+            renderProfileEditor(container, ctx, session, false);
+            return;
+        }
+        if (state.adminTab === "security") {
+            renderPasswordForm(container, ctx, session);
             return;
         }
 
@@ -2541,6 +2551,32 @@
     // ------------------------------------------------------------------
     function renderProfileEditor(container, ctx, session, isSeller) {
         const u = session.user;
+        const gApi = window.SITESABI_GROWTH;
+        const effTier = gApi && typeof gApi.effectivePlanTier === "function" ? gApi.effectivePlanTier(u) : String(u.plan_tier || "FREE").toUpperCase();
+        const inTrial = gApi && typeof gApi.isIn30DayTrial === "function" ? gApi.isIn30DayTrial(u) : false;
+        const isFreemium = gApi && typeof gApi.isAutoFallbackFreemium === "function" ? gApi.isAutoFallbackFreemium(u) : effTier === "FREE";
+        const sampleSlots = gApi && typeof gApi.defaultSampleSlots === "function" ? gApi.defaultSampleSlots(u) : 0;
+
+        // Live Account & Plan Status Strip (matches Android ProfileSettingsScreen)
+        const statusCard = el("div", "portal-plan-strip");
+        const sLeft = el("div", "portal-plan-strip-copy");
+        sLeft.appendChild(el("span", "chip " + (effTier === "FREE" ? "neutral" : "brass"), inTrial ? "1-MONTH FREE TRIAL (PAID UNLOCKED)" : effTier + " PLAN"));
+        sLeft.appendChild(el(
+            "p",
+            "panel-sub",
+            isFreemium
+                ? "Freemium active: Display Picture is view-only and uploaded samples stay blurred until you renew."
+                : "Edit DP unlocked • Up to " + sampleSlots + " unblurred work/catalog sample slots synced across Android & Web."
+        ));
+        statusCard.appendChild(sLeft);
+        if (String(u.role || "").toUpperCase() !== "ADMIN") {
+            const upgBtn = el("button", "btn btn-sm btn-primary", isFreemium ? "Upgrade / Renew Plan" : "View Plans");
+            upgBtn.type = "button";
+            upgBtn.addEventListener("click", () => { if (ctx.navigate) ctx.navigate({ view: "plans" }); });
+            statusCard.appendChild(upgBtn);
+        }
+        container.appendChild(statusCard);
+
         const card = el("div", "portal-panel");
         card.appendChild(el("h2", "panel-title", isSeller ? "Shop Profile & GPS Pin" : "Business Profile & GPS Pin"));
         if (u.location_updated_at) {
@@ -2686,27 +2722,45 @@
                 const nextLogo = logoField ? logoField.getValue() : (fallbackLogoIn ? fallbackLogoIn.value.trim() : String(u.logo_url || ""));
                 const nextWa = waIn.value.trim();
                 let updated = Array.isArray(rows) ? rows[0] : null;
+                if (updated) {
+                    session = saveSession(updated, updated.session_token || session.sessionToken);
+                    if (typeof ctx.onAuthChanged === "function") ctx.onAuthChanged(session);
+                }
+                const partialWarnings = [];
                 if (canEditDpNow && nextLogo !== String(u.logo_url || "")) {
-                    await ctx.callRpc("update_my_logo", {
-                        p_user_id: session.user.id,
-                        p_session_token: session.sessionToken,
-                        p_logo_url: nextLogo
-                    });
-                    if (updated) updated.logo_url = nextLogo;
+                    try {
+                        await ctx.callRpc("update_my_logo", {
+                            p_user_id: session.user.id,
+                            p_session_token: session.sessionToken,
+                            p_logo_url: nextLogo
+                        });
+                        if (updated) updated.logo_url = nextLogo;
+                    } catch (logoErr) {
+                        partialWarnings.push("Logo: " + (logoErr.message || "could not update"));
+                    }
                 }
                 if (nextWa !== String(u.whatsapp_number || "")) {
-                    await ctx.callRpc("update_my_whatsapp_number", {
-                        p_user_id: session.user.id,
-                        p_session_token: session.sessionToken,
-                        p_whatsapp_number: nextWa
-                    });
-                    if (updated) updated.whatsapp_number = nextWa;
+                    try {
+                        await ctx.callRpc("update_my_whatsapp_number", {
+                            p_user_id: session.user.id,
+                            p_session_token: session.sessionToken,
+                            p_whatsapp_number: nextWa
+                        });
+                        if (updated) updated.whatsapp_number = nextWa;
+                    } catch (waErr) {
+                        partialWarnings.push("WhatsApp: " + (waErr.message || "could not update"));
+                    }
                 }
                 if (updated) {
                     const nextSession = saveSession(updated, updated.session_token || session.sessionToken);
                     if (typeof ctx.onAuthChanged === "function") ctx.onAuthChanged(nextSession);
                 }
-                fb.show("Profile, WhatsApp, logo & location updated.", false);
+                fb.show(
+                    partialWarnings.length
+                        ? "Business info saved, with note — " + partialWarnings.join(" • ")
+                        : "Profile, WhatsApp, logo & GPS location saved live across Android & Web.",
+                    partialWarnings.length > 0
+                );
                 if (typeof ctx.refreshDirectory === "function") ctx.refreshDirectory();
             } catch (err) {
                 fb.show(err.message || "Could not update profile.", true);

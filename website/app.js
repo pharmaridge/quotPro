@@ -2610,9 +2610,212 @@
         const homeDeals = buildFlashDealsStrip();
         if (homeDeals) els.viewRoot.appendChild(homeDeals);
 
+        // Premium product website showcase sections below the core 3-card app flow
+        els.viewRoot.appendChild(buildWebsiteShowcaseSections(session));
+
         if (!session) {
             els.viewRoot.appendChild(buildContactAdminCard());
         }
+    }
+
+    function buildPhoneMockupScreen(badge, title, accentClass, rows, footerText) {
+        const frame = el("div", "ws-phone-frame " + (accentClass || ""));
+        const notch = el("div", "ws-phone-notch");
+        frame.appendChild(notch);
+        const screen = el("div", "ws-phone-screen");
+        const top = el("div", "ws-screen-top");
+        top.appendChild(el("span", "ws-screen-badge", badge));
+        top.appendChild(el("strong", "ws-screen-title", title));
+        screen.appendChild(top);
+        const list = el("div", "ws-screen-rows");
+        rows.forEach(([label, meta, pill, pillCls]) => {
+            const r = el("div", "ws-screen-row");
+            const left = el("div", "ws-screen-row-copy");
+            left.appendChild(el("strong", "", label));
+            left.appendChild(el("span", "", meta));
+            r.appendChild(left);
+            r.appendChild(el("span", "ws-screen-pill " + (pillCls || ""), pill));
+            list.appendChild(r);
+        });
+        screen.appendChild(list);
+        screen.appendChild(el("div", "ws-screen-foot", footerText));
+        frame.appendChild(screen);
+        return frame;
+    }
+
+    function buildWebsiteShowcaseSections(session) {
+        const wrap = el("div", "ws-showcase-wrap");
+
+        // 1. Key Platform Stats Strip
+        const statsStrip = el("section", "ws-stats-strip");
+        [
+            ["25+", "Trade Verticals"],
+            ["3", "Quote Modes"],
+            ["36 + FCT", "States Covered"],
+            ["30 Days", "Free Full Trial"]
+        ].forEach(([val, lbl]) => {
+            const box = el("div", "ws-stat-box");
+            box.appendChild(el("strong", "", val));
+            box.appendChild(el("span", "", lbl));
+            statsStrip.appendChild(box);
+        });
+        wrap.appendChild(statsStrip);
+
+        // 2. App Advantages Bento Grid
+        const advHead = el("div", "ws-section-head");
+        advHead.appendChild(el("span", "about-kicker", "WHY SITESABI"));
+        advHead.appendChild(el("h2", "ws-section-title", "Everything You Need to Build Smarter & Faster"));
+        advHead.appendChild(el("p", "ws-section-sub", "Built specifically for Nigeria's construction ecosystem — connecting clients, skilled artisans, site engineers, and building-material depots in one fast, transparent platform."));
+        wrap.appendChild(advHead);
+
+        const advGrid = el("div", "ws-advantages-grid");
+        [
+            ["SS", "Verified Service Space", "Browse Artisans & Site Engineers by trade vertical dropdown, nearest GPS distance, star ratings & work samples — no account required."],
+            ["₦", "Live Materials Market", "Compare Dangote cement, iron rods, tiles, cables, plumbing & roofing prices across State, LGA & plaza before stepping out."],
+            ["BOQ", "3-Mode Instant Quotes", "Generate itemized Full Supply & Work, Labor Only, or Materials Only quotations on Android with branded PDF export."],
+            ["WA", "Direct WhatsApp & Call", "Every listing opens a contextual WhatsApp message (ask for catalog or sample photos) straight to the owner — zero spam."],
+            ["OFF", "Offline-First Speed", "Works smoothly on building sites with weak network using local Room sync and lightweight zero-egress R2 photo delivery."],
+            ["★", "Trusted 1-Per-Device Ratings", "Every visitor or member gets strictly 1 rating per provider, shop, or material to protect honest craftsmanship."]
+        ].forEach(([glyph, title, desc]) => {
+            const card = el("article", "ws-adv-card");
+            card.appendChild(el("div", "ws-adv-glyph", glyph));
+            card.appendChild(el("h3", "", title));
+            card.appendChild(el("p", "", desc));
+            advGrid.appendChild(card);
+        });
+        wrap.appendChild(advGrid);
+
+        // 3. Interactive-Style App Screenshots Showcase (100% Nigerian Naira ₦!)
+        const shotHead = el("div", "ws-section-head");
+        shotHead.appendChild(el("span", "about-kicker gold", "INSIDE THE PLATFORM"));
+        shotHead.appendChild(el("h2", "ws-section-title", "See SiteSabi in Action"));
+        shotHead.appendChild(el("p", "ws-section-sub", "Clean, fast workflows across Android & Web PWA — built with real Nigerian trade categories and live Naira pricing."));
+        wrap.appendChild(shotHead);
+
+        const shotsGrid = el("div", "ws-shots-grid");
+        shotsGrid.appendChild(buildPhoneMockupScreen(
+            "SERVICE SPACE",
+            "Nearest Verified Pros",
+            "tone-emerald",
+            [
+                ["Electrical Engineer", "Wuse II, Abuja • 1.2 km", "4.9 ★", "pill-gold"],
+                ["POP & Ceiling Pro", "Lekki Phase 1 • 2.8 km", "4.8 ★", "pill-emerald"],
+                ["Solar & Inverter Tech", "Nassarawa, Kano • 3.4 km", "5.0 ★", "pill-gold"]
+            ],
+            "Tap to inspect samples or message on WhatsApp"
+        ));
+        shotsGrid.appendChild(buildPhoneMockupScreen(
+            "MATERIALS MARKET",
+            "Live Naira Prices",
+            "tone-gold",
+            [
+                ["Dangote Cement 50kg", "42.5R • In stock", "₦9,500", "pill-emerald"],
+                ["12mm Iron Rod (12m)", "BS 4449 • Wholesale", "₦11,800", "pill-emerald"],
+                ["Porcelain Tile 60×60", "Carton • Flash Deal", "₦14,200", "pill-gold"]
+            ],
+            "Sort by cheapest, highest rated or nearest GPS"
+        ));
+        shotsGrid.appendChild(buildPhoneMockupScreen(
+            "ANDROID BOQ STUDIO",
+            "Instant Stage Quotation",
+            "tone-slate",
+            [
+                ["Full Supply & Work", "Materials + Labor BOQ", "Active", "pill-emerald"],
+                ["Labor Only Mode", "Client supplies items", "₦0 Mat.", "pill-gold"],
+                ["Materials Only Mode", "Shop supply list", "₦2.48M", "pill-emerald"]
+            ],
+            "Export clean A4 PDF with your business logo"
+        ));
+        wrap.appendChild(shotsGrid);
+
+        // 4. Built For Every Role
+        const rolesHead = el("div", "ws-section-head");
+        rolesHead.appendChild(el("span", "about-kicker", "FOR EVERY STAKEHOLDER"));
+        rolesHead.appendChild(el("h2", "ws-section-title", "One Network, Three Growing Communities"));
+        wrap.appendChild(rolesHead);
+
+        const rolesGrid = el("div", "ws-roles-grid");
+        const roleDefs = [
+            {
+                badge: "ARTISANS & ENGINEERS",
+                title: "Win More Contracts Professionally",
+                perks: ["Public PWA profile + Verified Pro badge", "Edit Display Picture & upload work samples", "Unlimited BOQ quotes & PDF export on Pro", "Lease out your own site tools & equipment"],
+                cta: "Explore Service Space",
+                onClick: () => navigate({ view: "service-verticals", vertical: "", providerId: "" })
+            },
+            {
+                badge: "BUILDING-MATERIAL SHOPS",
+                title: "Put Your Depot on Every Phone",
+                perks: ["Forever Free map pin & live price updates", "Bulk CSV import & Flash Deal promos on Featured", "Upload shop catalog photos (R2 zero-egress)", "Pinned higher in local State & LGA searches"],
+                cta: "Open Materials Market",
+                onClick: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" })
+            },
+            {
+                badge: "CLIENTS & HOMEOWNERS",
+                title: "Build With Confidence & Clear Prices",
+                perks: ["Compare live cement, steel & finish prices", "Find vetted pros nearest to your site GPS", "Review real ratings before paying a kobo", "Message directly on WhatsApp or phone call"],
+                cta: "View Plans & Pricing",
+                onClick: () => navigate({ view: "plans" })
+            }
+        ];
+        roleDefs.forEach((rd) => {
+            const rc = el("article", "ws-role-card");
+            rc.appendChild(el("span", "chip brass", rd.badge));
+            rc.appendChild(el("h3", "", rd.title));
+            const ul = el("ul", "ws-perk-list");
+            rd.perks.forEach((p) => ul.appendChild(el("li", "", p)));
+            rc.appendChild(ul);
+            const btn = el("button", "btn btn-sm btn-primary", rd.cta);
+            btn.type = "button";
+            btn.addEventListener("click", rd.onClick);
+            rc.appendChild(btn);
+            rolesGrid.appendChild(rc);
+        });
+        wrap.appendChild(rolesGrid);
+
+        // 5. How It Works (3 Steps)
+        const stepsGrid = el("div", "ws-steps-grid");
+        [
+            ["01", "Browse & Pin", "Choose Service Space or Materials Market and filter by vertical, State, LGA, plaza or GPS coordinate."],
+            ["02", "Quote or Connect", "Send a pre-filled WhatsApp message for samples/catalogs, or build an instant Full / Labor / Materials-Only BOQ quote."],
+            ["03", "Build & Rate", "Deliver great work, renew your plan easily via WhatsApp receipt confirmation, and collect verified ratings."]
+        ].forEach(([num, title, desc]) => {
+            const sc = el("div", "ws-step-card");
+            sc.appendChild(el("span", "ws-step-num", num));
+            sc.appendChild(el("h4", "", title));
+            sc.appendChild(el("p", "", desc));
+            stepsGrid.appendChild(sc);
+        });
+        wrap.appendChild(stepsGrid);
+
+        // 6. Executive Growth / Trial CTA Banner
+        const cta = el("section", "ws-final-cta");
+        cta.appendChild(el("span", "about-eyebrow-pill", "START WITH 1 MONTH FREE"));
+        cta.appendChild(el("h2", "", "All Paid Features Unlocked for 30 Days — Zero Risk"));
+        cta.appendChild(el("p", "", "After your first month, accounts smoothly stay on Forever Free with zero data loss — your profile and display picture stay live while you renew anytime via WhatsApp."));
+        const ctaActions = el("div", "action-row about-hero-actions");
+        const pBtn = el("button", "btn btn-gold-solid", "Explore Plans & Pricing");
+        pBtn.type = "button";
+        pBtn.addEventListener("click", () => navigate({ view: "plans" }));
+        const abBtn = el("button", "btn btn-hero-outline", "About SiteSabi & Founder");
+        abBtn.type = "button";
+        abBtn.addEventListener("click", () => navigate({ view: "about" }));
+        const adBtn = el("button", "btn btn-hero-outline", "Advertise on SiteSabi");
+        adBtn.type = "button";
+        adBtn.addEventListener("click", () => navigate({ view: "adverts" }));
+        if (!session) {
+            const signBtn = el("button", "btn btn-hero-outline", "Sign In to Portal");
+            signBtn.type = "button";
+            signBtn.addEventListener("click", () => navigate({ view: "login" }));
+            ctaActions.appendChild(signBtn);
+        }
+        ctaActions.appendChild(pBtn);
+        ctaActions.appendChild(abBtn);
+        ctaActions.appendChild(adBtn);
+        cta.appendChild(ctaActions);
+        wrap.appendChild(cta);
+
+        return wrap;
     }
 
     // ------------------------------------------------------------------

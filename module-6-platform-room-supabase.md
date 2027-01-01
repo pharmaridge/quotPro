@@ -133,5 +133,14 @@
 - Added safe non-secret diagnostic logging (`SET`/`EMPTY`, key format) to `website/build-config.mjs` and unit test `supabaseClientKeyRules_acceptsPublishableAndBlocksSecretKeys` in `SiteSabiGrowthLogicTest.kt`.
 - Verified: 0 secret leaks, 0 missing Bearer guards, 0 XSS sinks, SQL 16t/59 RPCs ↔ KT 57 ↔ Web 54 (0 missing), all JS syntax & Worker key tests passed.
 
+### Change Register — 2027-01-01 (Executive About Us, Website Showcase Sections, Web Profile Parity, Android Polish & Full Audit)
+- Upgraded **About Us** on Web (`website/growth.js`) to a 9-section investor-ready layout (hero + brand panel, floating metrics strip, Mission/Vision accent cards, Founder Spotlight for Mohammed Hayatudeen Yusuf / mhyusuf with verified badge & WA button, leadership team ranks, executive story, previously-unrendered **Core Values** grid, numbered roadmap, trust architecture, investor/partner CTA). Exposed all 4 JSON fields (`metrics_json`, `core_values_json`, `goals_json`, `team_json`) inside `openAboutEditor()`.
+- Expanded **Website Home** (`website/app.js`) below the original top flow (Hero → Adverts → 3 Portal Cards → Quick/Growth strips → Flash Deals) with zero-`innerHTML` showcase sections: Stats strip, 6-card Advantages grid, 3 Nigerian-Naira (`₦`, 0 `$`) phone-frame UI mockups, 3 role value cards, 3-step flow, and 1-Month Free Trial → Forever Free CTA banner.
+- Closed **Logged-in Web Business Profile Parity** (`website/portal.js`): added `My Profile` and `Password` tabs to `renderAdminDashboard()`, added live Account & Plan Status Strip (`portal-plan-strip`) inside `renderProfileEditor()`, and made profile saves resilient to partial logo/WhatsApp updates.
+- Appended complete responsive emerald (`#0C5939`) & warm amber-gold (`#E5A93C`) CSS rules to `website/styles.css` (690/690 balanced braces, 0 missing selectors) and bumped `website/sw.js` `CACHE_NAME` to **`sitesabi-pwa-v7`**.
+- Polished Android screens while preserving original flow & `testTag`s: added compact **"Why SiteSabi"** highlights card (`home_why_sitesabi_card`) on `PublicMarketplaceHomeScreen.kt` and added direct **"Connect with Founder"** WhatsApp button (`about_founder_whatsapp_btn`) + numbered elevated Core Values cards on `AboutUsScreen.kt`.
+- Re-ran full verification: `compile_applet` **BUILD SUCCEEDED**, **122/122** pure-JVM unit tests passed across all 9 suites, all 8 JS files passed `node --check`, `node website/build-config.mjs --dist` emitted clean static bundle (`[]` `.env` files in `dist/`), SQL 16 tables / 59 RPCs ↔ KT 57 ↔ Web 54 (0 missing), 0 executable XSS sinks, 0 secret leaks, 0 banned manifest perms, 0 TODO/FIXMEs, 0 missing `AGENT PROTOCOL` headers.
+
+
 
 

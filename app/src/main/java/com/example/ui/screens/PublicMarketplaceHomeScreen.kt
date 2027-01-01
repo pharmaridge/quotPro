@@ -317,8 +317,92 @@ fun PublicMarketplaceHomeScreen(
                             }
                         }
                     }
+
+                    // Compact "Why SiteSabi" advantages strip below the original home flow
+                    StaggeredEntrance(index = 6) {
+                        GlassSurface(
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_why_sitesabi_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Why SiteSabi",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    HomeHighlightTile(
+                                        title = "25+ Verticals",
+                                        detail = "GPS-sorted artisans & pros",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    HomeHighlightTile(
+                                        title = "Live Market ₦",
+                                        detail = "Real shop prices near you",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    HomeHighlightTile(
+                                        title = "3-Mode BOQ",
+                                        detail = "Supply, labor or materials",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    HomeHighlightTile(
+                                        title = "1-Mo Free Trial",
+                                        detail = "All features, zero lock-in",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeHighlightTile(
+    title: String,
+    detail: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
+            )
         }
     }
 }

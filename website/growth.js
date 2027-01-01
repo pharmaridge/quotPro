@@ -366,103 +366,228 @@
             }
         } catch (_e) { /* offline default */ }
 
-        const hero = el("section", "about-hero");
-        hero.appendChild(el("span", "step-pill", "ABOUT " + String(content.company_name).toUpperCase()));
-        hero.appendChild(el("h1", "about-hero-title", content.hero_title));
-        hero.appendChild(el("p", "about-hero-sub", content.hero_subtitle));
-        const ctaRow = el("div", "action-row");
-        const waBtn = el("a", "btn btn-whatsapp", "Partner via WhatsApp (" + content.contact_whatsapp + ")");
+        const shell = el("div", "about-exec-shell");
+
+        // 1. Executive Hero Banner
+        const hero = el("section", "about-exec-hero stagger-in");
+        const heroInner = el("div", "about-exec-hero-inner");
+        const heroLeft = el("div", "about-exec-hero-copy");
+        heroLeft.appendChild(el("span", "about-eyebrow-pill", "ABOUT " + String(content.company_name).toUpperCase() + "  •  " + String(content.headquarters || "Nigeria").toUpperCase()));
+        heroLeft.appendChild(el("h1", "about-exec-title", content.hero_title));
+        heroLeft.appendChild(el("p", "about-exec-sub", content.hero_subtitle));
+        const ctaRow = el("div", "action-row about-hero-actions");
+        const waBtn = el("a", "btn btn-gold-solid", "Partner via WhatsApp");
         waBtn.href = whatsappHref(content.contact_whatsapp, partnershipInquiryMessage("Partnership / Investment"));
         waBtn.target = "_blank"; waBtn.rel = "noopener noreferrer";
-        const callBtn = el("a", "btn", "Call " + content.contact_phone);
+        const callBtn = el("a", "btn btn-hero-outline", "Call " + content.contact_phone);
         callBtn.href = callHref(content.contact_phone);
         ctaRow.appendChild(waBtn);
         ctaRow.appendChild(callBtn);
         if (isAdmin) {
-            const editBtn = el("button", "btn btn-primary", "Edit About Page");
+            const editBtn = el("button", "btn btn-hero-outline", "Edit About Page");
             editBtn.type = "button";
             editBtn.addEventListener("click", () => openAboutEditor(container, ctx, content));
             ctaRow.appendChild(editBtn);
         }
-        hero.appendChild(ctaRow);
-        container.appendChild(hero);
+        heroLeft.appendChild(ctaRow);
+        heroInner.appendChild(heroLeft);
 
-        const metricsRow = el("div", "about-metrics-grid");
-        content.metrics.forEach((m) => {
-            const mc = el("div", "about-metric-card");
-            mc.appendChild(el("strong", "", m.value || ""));
-            mc.appendChild(el("span", "", m.label || ""));
-            metricsRow.appendChild(mc);
-        });
-        container.appendChild(metricsRow);
+        // Right-side brand badge frame
+        const heroMark = el("div", "about-exec-brand-panel");
+        const logoImg = document.createElement("img");
+        logoImg.src = "./icons/icon-192.png";
+        logoImg.alt = content.company_name + " Brand Emblem";
+        logoImg.className = "about-hero-logo";
+        heroMark.appendChild(logoImg);
+        heroMark.appendChild(el("strong", "", content.company_name));
+        heroMark.appendChild(el("span", "", "Nigeria's Construction Trust Engine"));
+        heroInner.appendChild(heroMark);
+        hero.appendChild(heroInner);
+        shell.appendChild(hero);
 
-        const mvGrid = el("div", "about-two-col");
-        const missionCard = el("article", "card");
-        missionCard.appendChild(el("h3", "", "Our Mission"));
+        // 2. Floating Key Metrics Strip
+        if (content.metrics.length) {
+            const metricsRow = el("div", "about-metrics-exec");
+            content.metrics.forEach((m) => {
+                const mc = el("div", "about-metric-exec-card");
+                mc.appendChild(el("strong", "about-metric-val", m.value || ""));
+                mc.appendChild(el("span", "about-metric-lbl", m.label || ""));
+                metricsRow.appendChild(mc);
+            });
+            shell.appendChild(metricsRow);
+        }
+
+        // 3. Mission & Vision Split
+        const mvGrid = el("div", "about-two-col about-mv-grid");
+        const missionCard = el("article", "about-glass-card about-accent-emerald");
+        missionCard.appendChild(el("span", "about-kicker", "OUR MISSION"));
+        missionCard.appendChild(el("h3", "", "Transparency From Foundation to Finish"));
         missionCard.appendChild(el("p", "", content.mission));
-        const visionCard = el("article", "card");
-        visionCard.appendChild(el("h3", "", "Our Vision"));
+        const visionCard = el("article", "about-glass-card about-accent-gold");
+        visionCard.appendChild(el("span", "about-kicker gold", "OUR VISION"));
+        visionCard.appendChild(el("h3", "", "Africa's Trusted Building Infrastructure"));
         visionCard.appendChild(el("p", "", content.vision));
         mvGrid.appendChild(missionCard);
         mvGrid.appendChild(visionCard);
-        container.appendChild(mvGrid);
+        shell.appendChild(mvGrid);
 
-        const storyCard = el("article", "card");
-        storyCard.appendChild(el("h3", "", "Our Story"));
-        storyCard.appendChild(el("p", "", content.story));
-        container.appendChild(storyCard);
+        // 4. Founder Spotlight & Leadership Ranks
+        const founder = content.team.find((m) => m.is_founder) || content.team[0];
+        const otherMembers = content.team.filter((m) => m !== founder);
 
-        const teamHeader = el("h2", "section-title", "Leadership & Team Ranks");
-        container.appendChild(teamHeader);
-        const teamGrid = el("div", "about-team-grid");
-        content.team.forEach((member) => {
-            const card = el("article", "card founder-card" + (member.is_founder ? " is-founder" : ""));
-            const imgSrc = safeImageUrl(member.photo_url || (member.is_founder ? "founder_mhyusuf" : ""));
+        if (founder) {
+            const spotHead = el("div", "ws-section-head");
+            spotHead.appendChild(el("span", "about-kicker", "LEADERSHIP & FOUNDER"));
+            spotHead.appendChild(el("h2", "ws-section-title", "Built by Builders, Engineered for Scale"));
+            shell.appendChild(spotHead);
+
+            const fCard = el("article", "founder-spotlight-card");
+            const imgSrc = safeImageUrl(founder.photo_url || "founder_mhyusuf");
+            const photoWrap = el("div", "founder-photo-frame");
             if (imgSrc) {
                 const img = document.createElement("img");
                 img.src = imgSrc;
-                img.alt = member.name || "Team Member";
-                img.className = "founder-avatar";
+                img.alt = founder.name || "Founder";
+                img.className = "founder-spotlight-img";
                 img.loading = "lazy";
-                card.appendChild(img);
+                photoWrap.appendChild(img);
             }
-            const info = el("div", "founder-info");
-            info.appendChild(el("span", "chip brass", member.rank || "Team Member"));
-            info.appendChild(el("h3", "", member.name || ""));
-            info.appendChild(el("p", "", member.bio || ""));
-            card.appendChild(info);
-            teamGrid.appendChild(card);
-        });
-        container.appendChild(teamGrid);
+            photoWrap.appendChild(el("span", "founder-verified-tag", "Verified Founder"));
+            fCard.appendChild(photoWrap);
 
-        const goalsCard = el("article", "card");
-        goalsCard.appendChild(el("h3", "", "Strategic Goals"));
-        const goalsGrid = el("div", "about-two-col");
-        content.goals.forEach((g) => {
-            const item = el("div", "about-goal-item");
-            item.appendChild(el("strong", "", g.title || ""));
-            item.appendChild(el("p", "", g.detail || ""));
-            goalsGrid.appendChild(item);
-        });
-        goalsCard.appendChild(goalsGrid);
-        container.appendChild(goalsCard);
+            const fInfo = el("div", "founder-spotlight-body");
+            fInfo.appendChild(el("span", "chip brass", founder.rank || "Founder & CEO"));
+            fInfo.appendChild(el("h3", "founder-spotlight-name", founder.name || "Mohammed Hayatudeen Yusuf (mhyusuf)"));
+            fInfo.appendChild(el("p", "founder-spotlight-bio", founder.bio || ""));
+            const fActions = el("div", "action-row");
+            const fWa = el("a", "btn btn-sm btn-whatsapp", "Connect with Founder on WhatsApp");
+            fWa.href = whatsappHref(content.contact_whatsapp, partnershipInquiryMessage("Direct Founder & Partnership Inquiry"));
+            fWa.target = "_blank"; fWa.rel = "noopener noreferrer";
+            const fPlans = el("button", "btn btn-sm", "View Plans & Pricing");
+            fPlans.type = "button";
+            fPlans.addEventListener("click", () => { if (ctx.navigate) ctx.navigate({ view: "plans" }); });
+            fActions.appendChild(fWa);
+            fActions.appendChild(fPlans);
+            fInfo.appendChild(fActions);
+            fCard.appendChild(fInfo);
+            shell.appendChild(fCard);
+        }
 
-        const investCard = el("article", "card about-investor-card");
-        investCard.appendChild(el("span", "chip", "WHY PARTNER OR INVEST"));
-        investCard.appendChild(el("h3", "", "Built for Scale, Trust & Recurring Revenue"));
+        if (otherMembers.length) {
+            const teamGrid = el("div", "about-team-grid");
+            otherMembers.forEach((member) => {
+                const card = el("article", "about-glass-card team-rank-card");
+                const imgSrc = safeImageUrl(member.photo_url || "");
+                if (imgSrc) {
+                    const img = document.createElement("img");
+                    img.src = imgSrc;
+                    img.alt = member.name || "Team Member";
+                    img.className = "founder-avatar";
+                    img.loading = "lazy";
+                    card.appendChild(img);
+                } else {
+                    const initials = String(member.name || "TM").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase();
+                    card.appendChild(el("div", "team-initials-avatar", initials));
+                }
+                const info = el("div", "founder-info");
+                info.appendChild(el("span", "chip brass", member.rank || "Leadership"));
+                info.appendChild(el("h3", "", member.name || ""));
+                info.appendChild(el("p", "", member.bio || ""));
+                card.appendChild(info);
+                teamGrid.appendChild(card);
+            });
+            shell.appendChild(teamGrid);
+        }
+
+        // 5. Executive Story
+        const storyCard = el("article", "about-glass-card about-story-panel");
+        storyCard.appendChild(el("span", "about-kicker", "OUR STORY & MARKET REALITY"));
+        storyCard.appendChild(el("h3", "", "Why Nigeria Needs SiteSabi Now"));
+        storyCard.appendChild(el("p", "about-story-lead", content.story));
+        shell.appendChild(storyCard);
+
+        // 6. Core Values Grid (closes previously unrendered core_values parity gap!)
+        if (content.core_values.length) {
+            const cvHead = el("div", "ws-section-head");
+            cvHead.appendChild(el("span", "about-kicker gold", "WHAT GUIDES US"));
+            cvHead.appendChild(el("h2", "ws-section-title", "Our Core Values"));
+            shell.appendChild(cvHead);
+
+            const cvGrid = el("div", "about-values-grid");
+            content.core_values.forEach((v, idx) => {
+                const vc = el("article", "about-value-card");
+                vc.appendChild(el("span", "about-value-index", "0" + (idx + 1)));
+                vc.appendChild(el("h4", "", v.title || ""));
+                vc.appendChild(el("p", "", v.detail || ""));
+                cvGrid.appendChild(vc);
+            });
+            shell.appendChild(cvGrid);
+        }
+
+        // 7. Strategic Goals & Roadmap
+        if (content.goals.length) {
+            const goalsCard = el("article", "about-glass-card");
+            goalsCard.appendChild(el("span", "about-kicker", "GROWTH ROADMAP"));
+            goalsCard.appendChild(el("h3", "", "Strategic Goals & Milestones"));
+            const goalsGrid = el("div", "about-roadmap-grid");
+            content.goals.forEach((g, idx) => {
+                const item = el("div", "about-roadmap-item");
+                item.appendChild(el("div", "roadmap-step-badge", "0" + (idx + 1)));
+                const body = el("div", "");
+                body.appendChild(el("strong", "", g.title || ""));
+                body.appendChild(el("p", "", g.detail || ""));
+                item.appendChild(body);
+                goalsGrid.appendChild(item);
+            });
+            goalsCard.appendChild(goalsGrid);
+            shell.appendChild(goalsCard);
+        }
+
+        // 8. Platform Architecture & Trust Strip
+        const trustGrid = el("div", "about-trust-grid");
+        [
+            ["Offline-First Android", "Room v24 keeps quotes, clients & rates working with zero signal on any building site."],
+            ["Zero-Egress Media", "Cloudflare R2 serves shop, tool, sample & team photos fast at minimal cost."],
+            ["Direct WhatsApp Flow", "Clients message providers directly for samples or catalogs — zero spammy intermediaries."],
+            ["1-Rating-Per-Device", "Server-verified integrity prevents fake reviews and protects honest builders."]
+        ].forEach(([t, d]) => {
+            const tc = el("div", "about-trust-card");
+            tc.appendChild(el("strong", "", t));
+            tc.appendChild(el("p", "", d));
+            trustGrid.appendChild(tc);
+        });
+        shell.appendChild(trustGrid);
+
+        // 9. Investor & Partner CTA Card
+        const investCard = el("article", "about-investor-exec-card");
+        investCard.appendChild(el("span", "about-eyebrow-pill", "FOR INVESTORS, DISTRIBUTORS & PARTNERS"));
+        investCard.appendChild(el("h2", "", "Partner in Nigeria's Most Practical Construction Network"));
         investCard.appendChild(el("p", "", content.investor_pitch));
-        investCard.appendChild(el("p", "muted", content.headquarters + " • " + content.contact_email));
-        const invBtn = el("a", "btn btn-whatsapp", "Request Investor Deck on WhatsApp");
-        invBtn.href = whatsappHref(content.contact_whatsapp, partnershipInquiryMessage("Investor Pitch Deck & Partnership"));
+        investCard.appendChild(el("p", "about-hq-meta", content.headquarters + "  •  " + content.contact_email + "  •  WhatsApp: " + content.contact_whatsapp + "  •  Call: " + content.contact_phone));
+        const invActions = el("div", "action-row about-hero-actions");
+        const invBtn = el("a", "btn btn-gold-solid", "Request Investor Deck on WhatsApp");
+        invBtn.href = whatsappHref(content.contact_whatsapp, partnershipInquiryMessage("Investor Pitch Deck & Strategic Partnership"));
         invBtn.target = "_blank"; invBtn.rel = "noopener noreferrer";
-        investCard.appendChild(invBtn);
-        container.appendChild(investCard);
+        const advBtn = el("button", "btn btn-hero-outline", "Advertise With Us");
+        advBtn.type = "button";
+        advBtn.addEventListener("click", () => { if (ctx.navigate) ctx.navigate({ view: "adverts" }); });
+        const homeBtn = el("button", "btn btn-hero-outline", "Back to Marketplace");
+        homeBtn.type = "button";
+        homeBtn.addEventListener("click", () => { if (ctx.navigate) ctx.navigate({ view: "home" }); });
+        invActions.appendChild(invBtn);
+        invActions.appendChild(advBtn);
+        invActions.appendChild(homeBtn);
+        investCard.appendChild(invActions);
+        shell.appendChild(investCard);
+
+        container.appendChild(shell);
     }
 
     function openAboutEditor(container, ctx, current) {
         const modal = el("div", "modal-backdrop");
         const card = el("div", "modal-card");
-        card.appendChild(el("h2", "modal-title", "Edit About Us Page (Admin)"));
+        card.appendChild(el("h2", "modal-title", "Edit About Us Page (Full Admin CMS)"));
+        card.appendChild(el("p", "card-subtitle", "Every headline, founder bio, team rank, metric, core value, strategic goal & investor pitch updates live across Android & Web."));
         const fields = {};
         const defs = [
             ["company_name", "Company Name", "text"],
@@ -488,13 +613,21 @@
             fields[key] = input;
         });
 
-        const teamLbl = el("label", "field-label", "Team Ranks JSON (name, rank, bio, photo_url, is_founder)");
-        const teamTa = document.createElement("textarea");
-        teamTa.className = "input";
-        teamTa.rows = 6;
-        teamTa.value = JSON.stringify(current.team || [], null, 2);
-        teamLbl.appendChild(teamTa);
-        card.appendChild(teamLbl);
+        const makeJsonField = (label, data, rows) => {
+            const lbl = el("label", "field-label", label);
+            const ta = document.createElement("textarea");
+            ta.className = "input";
+            ta.rows = rows || 4;
+            ta.value = JSON.stringify(data || [], null, 2);
+            lbl.appendChild(ta);
+            card.appendChild(lbl);
+            return ta;
+        };
+
+        const metricsTa = makeJsonField("Key Metrics JSON ([{ value, label }])", current.metrics, 4);
+        const valuesTa = makeJsonField("Core Values JSON ([{ title, detail }])", current.core_values, 5);
+        const goalsTa = makeJsonField("Strategic Goals JSON ([{ title, detail }])", current.goals, 5);
+        const teamTa = makeJsonField("Team Ranks JSON ([{ name, rank, bio, photo_url, is_founder }])", current.team, 6);
 
         const row = el("div", "action-row");
         const cancel = el("button", "btn", "Cancel");
@@ -503,8 +636,14 @@
         const save = el("button", "btn btn-primary", "Save Changes");
         save.type = "button";
         save.addEventListener("click", async () => {
-            let teamParsed = current.team;
-            try { teamParsed = JSON.parse(teamTa.value); } catch (_e) { /* keep prev */ }
+            const safeParse = (ta, fallback) => {
+                try {
+                    const p = JSON.parse(ta.value);
+                    return Array.isArray(p) ? p : fallback;
+                } catch (_e) {
+                    return fallback;
+                }
+            };
             const session = ctx.getSession ? ctx.getSession() : null;
             try {
                 await ctx.callRpc("admin_update_about_page_content", {
@@ -521,10 +660,10 @@
                     p_contact_phone: fields.contact_phone.value.trim(),
                     p_contact_email: fields.contact_email.value.trim(),
                     p_headquarters: fields.headquarters.value.trim(),
-                    p_goals_json: JSON.stringify(current.goals || []),
-                    p_core_values_json: JSON.stringify(current.core_values || []),
-                    p_metrics_json: JSON.stringify(current.metrics || []),
-                    p_team_json: JSON.stringify(teamParsed)
+                    p_goals_json: JSON.stringify(safeParse(goalsTa, current.goals || [])),
+                    p_core_values_json: JSON.stringify(safeParse(valuesTa, current.core_values || [])),
+                    p_metrics_json: JSON.stringify(safeParse(metricsTa, current.metrics || [])),
+                    p_team_json: JSON.stringify(safeParse(teamTa, current.team || []))
                 });
                 modal.remove();
                 renderAboutView(container, ctx);
