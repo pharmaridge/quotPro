@@ -11,9 +11,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,19 +24,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -230,40 +233,87 @@ data class HeroCarouselSlide(
     val drawableRes: Int,
     val badge: String,
     val headline: String,
-    val caption: String
+    val caption: String,
+    val metaTag: String = "GPS Nearest • 25 Trades • Verified Reviews",
+    val ctaLabel: String = "Explore",
+    val scrimTint: Color = Color(0xFF06261C),
+    val routeKey: String = "SERVICE_SPACE"
 )
 
 private val DEFAULT_HERO_SLIDES = listOf(
     HeroCarouselSlide(
         drawableRes = R.drawable.hero_service_space,
         badge = "SERVICE SPACE",
-        headline = "Choose where to start",
-        caption = "Find verified Artisans & Site Engineers near your coordinates."
+        headline = "Hire verified pros near you",
+        caption = "Find Artisans & Site Engineers by trade vertical or nearest GPS.",
+        metaTag = "GPS Nearest • 25 Trades • Verified Reviews",
+        ctaLabel = "Open Service Space",
+        scrimTint = Color(0xFF06261C),
+        routeKey = "SERVICE_SPACE"
     ),
     HeroCarouselSlide(
         drawableRes = R.drawable.hero_materials_market,
         badge = "MATERIALS MARKET",
         headline = "Compare live shop prices",
-        caption = "Filter shops by State, LGA, plaza or nearest GPS coordinate."
+        caption = "Filter shops by State, LGA, plaza or nearest GPS coordinate.",
+        metaTag = "Live Naira Prices • Bulk & Retail Shops",
+        ctaLabel = "Open Materials Market",
+        scrimTint = Color(0xFF281B04),
+        routeKey = "MATERIALS_MARKET"
     ),
     HeroCarouselSlide(
         drawableRes = R.drawable.hero_site_tools,
-        badge = "VERIFIED PRO WORKSPACE",
+        badge = "PEER-TO-PEER TOOL LEASING",
+        headline = "Lease or buy site tools nearby",
+        caption = "Rent drills, generators, scaffolds & survey gear from nearby pros.",
+        metaTag = "Artisans & Engineers • Lease or Sale",
+        ctaLabel = "Browse Tool Leasing",
+        scrimTint = Color(0xFF072E32),
+        routeKey = "TOOL_LEASING"
+    ),
+    HeroCarouselSlide(
+        drawableRes = R.drawable.hero_materials_market,
+        badge = "TARGETED ADVERTS",
+        headline = "Reach buyers where you sell",
+        caption = "Promote your business by State, LGA, Market/Plaza & Vertical.",
+        metaTag = "State • LGA • Plaza • Vertical",
+        ctaLabel = "Explore Ad Packages",
+        scrimTint = Color(0xFF241A04),
+        routeKey = "TARGETED_ADVERTS"
+    ),
+    HeroCarouselSlide(
+        drawableRes = R.drawable.hero_service_space,
+        badge = "PLANS & 30-DAY FREE TRIAL",
         headline = "Quote faster. Build smarter.",
-        caption = "25 trade verticals, branded PDFs, flash deals & WhatsApp direct."
+        caption = "All Pro quoting, DP edit & unblurred samples free for 30 days.",
+        metaTag = "From ₦0 • 3-Mode BOQ Quotes",
+        ctaLabel = "View Plans & Pricing",
+        scrimTint = Color(0xFF06261C),
+        routeKey = "PLANS_PRICING"
+    ),
+    HeroCarouselSlide(
+        drawableRes = R.drawable.hero_site_tools,
+        badge = "ABOUT SITESABI",
+        headline = "Built for Nigeria's builders",
+        caption = "Meet founder mhyusuf, our mission, values & partner vision.",
+        metaTag = "36 States + FCT Ready • Direct Commerce",
+        ctaLabel = "Read About SiteSabi",
+        scrimTint = Color(0xFF102019),
+        routeKey = "ABOUT_SITESABI"
     )
 )
 
 /**
- * Premium glassmorphic hero carousel card for the SiteSabi public landing screen.
- * Auto-advances every 4.8 seconds, pauses during user swipe, and renders crisp dark scrims
- * for strong headline legibility.
+ * Interactive glassmorphic hero carousel card for the SiteSabi public landing screen.
+ * Auto-advances every 4.8 seconds, pauses during user swipe, omits duplicate top-bar logo branding,
+ * and opens the destination matching the displayed slide when tapped or via its Open CTA button.
  */
 @Composable
 fun SiteSabiHeroCarousel(
     modifier: Modifier = Modifier,
     slides: List<HeroCarouselSlide> = DEFAULT_HERO_SLIDES,
-    cardHeight: Dp = 248.dp
+    cardHeight: Dp = 296.dp,
+    onSlideClick: (HeroCarouselSlide) -> Unit = {}
 ) {
     val pagerState = rememberPagerState(pageCount = { slides.size })
     val isPreview = LocalInspectionMode.current
@@ -282,6 +332,7 @@ fun SiteSabiHeroCarousel(
     }
 
     val shape = RoundedCornerShape(24.dp)
+    val currentSlide = slides[pagerState.currentPage]
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -292,11 +343,17 @@ fun SiteSabiHeroCarousel(
                 brush = Brush.linearGradient(
                     listOf(
                         Color.White.copy(alpha = 0.42f),
-                        Color(0xFFF59E0B).copy(alpha = 0.35f),
+                        Color(0xFFE5A93C).copy(alpha = 0.40f),
                         Color(0xFF0B3D2E).copy(alpha = 0.55f)
                     )
                 ),
                 shape = shape
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(),
+                onClickLabel = currentSlide.ctaLabel,
+                onClick = { onSlideClick(currentSlide) }
             )
     ) {
         HorizontalPager(
@@ -314,16 +371,15 @@ fun SiteSabiHeroCarousel(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                // Multi-stop emerald-to-dark scrim for crisp text legibility
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0xFF06261C).copy(alpha = 0.48f),
-                                    Color(0xFF06261C).copy(alpha = 0.32f),
-                                    Color(0xFF051C14).copy(alpha = 0.90f)
+                                    slide.scrimTint.copy(alpha = 0.46f),
+                                    slide.scrimTint.copy(alpha = 0.30f),
+                                    slide.scrimTint.copy(alpha = 0.92f)
                                 )
                             )
                         )
@@ -334,7 +390,7 @@ fun SiteSabiHeroCarousel(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color(0xFF051E16).copy(alpha = 0.72f),
+                                    slide.scrimTint.copy(alpha = 0.78f),
                                     Color.Transparent
                                 )
                             )
@@ -343,7 +399,7 @@ fun SiteSabiHeroCarousel(
             }
         }
 
-        // Top glass brand bar: SiteSabi logo + live badge
+        // Top bar: live slide category pill + tabular slide index (no duplicate SiteSabi logo/name)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -352,39 +408,10 @@ fun SiteSabiHeroCarousel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF05241A).copy(alpha = 0.62f))
-                    .border(
-                        BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                        RoundedCornerShape(999.dp)
-                    )
-                    .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.sitesabi_logo),
-                    contentDescription = "SiteSabi logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                )
-                Text(
-                    text = "SiteSabi",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
-                )
-            }
-
-            val currentSlide = slides[pagerState.currentPage]
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFFF59E0B).copy(alpha = 0.92f))
+                    .background(Color(0xFFE5A93C).copy(alpha = 0.95f))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Text(
@@ -394,37 +421,89 @@ fun SiteSabiHeroCarousel(
                     color = Color(0xFF1F1600)
                 )
             }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF05241A).copy(alpha = 0.62f))
+                    .border(
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "%02d / %02d".format(pagerState.currentPage + 1, slides.size),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
+            }
         }
 
-        // Bottom frosted glass copy panel + animated pager dots
-        val active = slides[pagerState.currentPage]
+        // Bottom frosted glass copy panel + explicit Open CTA pill + animated pager dots
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomStart)
                 .padding(14.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF06251B).copy(alpha = 0.66f))
+                .background(Color(0xFF06251B).copy(alpha = 0.70f))
                 .border(
                     BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                     RoundedCornerShape(18.dp)
                 )
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
-                text = active.headline,
-                style = MaterialTheme.typography.headlineSmall,
+                text = currentSlide.headline,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
-                color = Color.White
+                color = Color.White,
+                maxLines = 1
             )
             Text(
-                text = active.caption,
+                text = currentSlide.caption,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.90f),
                 maxLines = 2
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xFFE5A93C),
+                border = BorderStroke(1.dp, Color(0xFFF9D98B).copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(),
+                        onClick = { onSlideClick(currentSlide) }
+                    )
+                    .testTag("home_hero_cta_btn")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = currentSlide.ctaLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF1F1600)
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = Color(0xFF1F1600),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -432,33 +511,35 @@ fun SiteSabiHeroCarousel(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.LocationOn,
                         contentDescription = null,
-                        tint = Color(0xFFFBBF24),
-                        modifier = Modifier.size(14.dp)
+                        tint = Color(0xFFF9D98B),
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "GPS Nearest • 25 Trades • Verified Reviews",
+                        text = currentSlide.metaTag,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = Color.White.copy(alpha = 0.86f),
+                        maxLines = 1
                     )
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     slides.indices.forEach { idx ->
                         val selected = pagerState.currentPage == idx
                         val dotWidth by animateDpAsState(
-                            targetValue = if (selected) 20.dp else 7.dp,
+                            targetValue = if (selected) 18.dp else 6.dp,
                             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                             label = "heroDotWidth"
                         )
                         val dotColor by animateColorAsState(
-                            targetValue = if (selected) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.45f),
+                            targetValue = if (selected) Color(0xFFF9D98B) else Color.White.copy(alpha = 0.45f),
                             animationSpec = tween(250),
                             label = "heroDotColor"
                         )

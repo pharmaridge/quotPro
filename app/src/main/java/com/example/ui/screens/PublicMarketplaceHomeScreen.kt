@@ -100,7 +100,18 @@ fun PublicMarketplaceHomeScreen(
                 ) {
                     StaggeredEntrance(index = 0) {
                         SiteSabiHeroCarousel(
-                            modifier = Modifier.testTag("home_hero_carousel")
+                            modifier = Modifier.testTag("home_hero_carousel"),
+                            onSlideClick = { slide ->
+                                when (slide.routeKey) {
+                                    "SERVICE_SPACE" -> onOpenServicesMarket()
+                                    "MATERIALS_MARKET" -> onOpenMaterialsMarket()
+                                    "TOOL_LEASING" -> onOpenToolsMarket()
+                                    "TARGETED_ADVERTS" -> onOpenAdverts()
+                                    "PLANS_PRICING" -> onOpenPlans()
+                                    "ABOUT_SITESABI" -> onOpenAboutUs()
+                                    else -> onOpenServicesMarket()
+                                }
+                            }
                         )
                     }
 

@@ -3352,13 +3352,25 @@ body {
     border: 1px solid rgba(255, 255, 255, 0.32);
     background: #084732;
     margin-bottom: 14px;
+    cursor: pointer;
     animation: heroReveal 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.hero-carousel:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 26px 54px rgba(6, 38, 28, 0.3);
+}
+
+.hero-carousel:focus-visible {
+    outline: 3px solid var(--brass);
+    outline-offset: 3px;
 }
 
 .hero-slides {
     position: relative;
     width: 100%;
-    min-height: 268px;
+    min-height: 292px;
 }
 
 .hero-slide {
@@ -3388,9 +3400,28 @@ body {
     position: absolute;
     inset: 0;
     background:
-        linear-gradient(90deg, rgba(4, 29, 21, 0.84) 0%, rgba(4, 29, 21, 0.42) 56%, rgba(4, 29, 21, 0.22) 100%),
-        linear-gradient(180deg, rgba(4, 29, 21, 0.40) 0%, rgba(4, 29, 21, 0.24) 40%, rgba(4, 24, 17, 0.88) 100%);
+        linear-gradient(90deg, rgba(4, 29, 21, 0.86) 0%, rgba(4, 29, 21, 0.44) 56%, rgba(4, 29, 21, 0.24) 100%),
+        linear-gradient(180deg, rgba(4, 29, 21, 0.42) 0%, rgba(4, 29, 21, 0.24) 40%, rgba(4, 24, 17, 0.90) 100%);
     pointer-events: none;
+}
+
+.hero-slide.tone-teal .hero-scrim {
+    background:
+        linear-gradient(90deg, rgba(7, 46, 50, 0.88) 0%, rgba(11, 81, 84, 0.48) 56%, rgba(7, 46, 50, 0.24) 100%),
+        linear-gradient(180deg, rgba(7, 46, 50, 0.42) 0%, rgba(7, 46, 50, 0.24) 40%, rgba(5, 34, 37, 0.92) 100%);
+}
+
+.hero-slide.tone-brass .hero-scrim,
+.hero-slide.tone-amber .hero-scrim {
+    background:
+        linear-gradient(90deg, rgba(36, 26, 4, 0.88) 0%, rgba(62, 42, 6, 0.46) 56%, rgba(12, 42, 30, 0.24) 100%),
+        linear-gradient(180deg, rgba(24, 18, 4, 0.42) 0%, rgba(24, 18, 4, 0.22) 40%, rgba(16, 12, 2, 0.92) 100%);
+}
+
+.hero-slide.tone-slate .hero-scrim {
+    background:
+        linear-gradient(90deg, rgba(16, 32, 25, 0.90) 0%, rgba(12, 56, 39, 0.50) 56%, rgba(16, 32, 25, 0.28) 100%),
+        linear-gradient(180deg, rgba(16, 32, 25, 0.44) 0%, rgba(16, 32, 25, 0.24) 40%, rgba(9, 20, 15, 0.94) 100%);
 }
 
 .hero-top-bar {
@@ -3405,33 +3436,26 @@ body {
     z-index: 3;
 }
 
-.hero-brand-pill {
+.hero-counter-pill {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 12px 4px 4px;
+    padding: 5px 11px;
     border-radius: 999px;
     background: rgba(5, 36, 26, 0.62);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    color: rgba(255, 255, 255, 0.94);
+    font-size: 0.72rem;
     font-weight: 800;
-    font-size: 0.82rem;
-    letter-spacing: 0.02em;
-}
-
-.hero-brand-pill img {
-    width: 26px;
-    height: 26px;
-    border-radius: 999px;
-    object-fit: cover;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
 }
 
 .hero-badge-pill {
     padding: 5px 11px;
     border-radius: 999px;
-    background: rgba(245, 158, 11, 0.94);
+    background: rgba(229, 169, 60, 0.96);
     color: #1f1600;
     font-size: 0.68rem;
     font-weight: 900;
@@ -3447,19 +3471,19 @@ body {
     z-index: 3;
     padding: 14px 16px;
     border-radius: 18px;
-    background: rgba(6, 37, 27, 0.64);
+    background: rgba(6, 37, 27, 0.68);
     backdrop-filter: blur(16px) saturate(145%);
     -webkit-backdrop-filter: blur(16px) saturate(145%);
     border: 1px solid rgba(255, 255, 255, 0.22);
     color: #ffffff;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
 }
 
 .hero-glass-overlay h1 {
     margin: 0;
-    font-size: clamp(1.3rem, 3.8vw, 1.9rem);
+    font-size: clamp(1.26rem, 3.6vw, 1.86rem);
     font-weight: 900;
     line-height: 1.15;
     color: #ffffff;
@@ -3467,10 +3491,45 @@ body {
 
 .hero-glass-overlay p {
     margin: 0;
-    font-size: 0.88rem;
+    font-size: 0.87rem;
     line-height: 1.38;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.92);
     max-width: 620px;
+}
+
+.hero-cta-row {
+    display: flex;
+    align-items: center;
+    margin-top: 4px;
+}
+
+.hero-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(249, 217, 139, 0.55);
+    background: var(--brass);
+    color: #1f1600;
+    font-size: 0.84rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(10, 28, 20, 0.28);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease;
+}
+
+.hero-cta-btn:hover,
+.hero-cta-btn:focus-visible {
+    background: #f0b954;
+    transform: translateX(2px);
+    outline: none;
+}
+
+.hero-carousel:hover .hero-cta-btn {
+    background: #f0b954;
 }
 
 .hero-controls-row {
@@ -3478,14 +3537,14 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-top: 6px;
+    margin-top: 4px;
     flex-wrap: wrap;
 }
 
 .hero-meta-tag {
     font-size: 0.72rem;
     font-weight: 600;
-    color: rgba(251, 191, 36, 0.95);
+    color: rgba(249, 217, 139, 0.96);
 }
 
 .hero-nav-group {
@@ -3495,23 +3554,25 @@ body {
 }
 
 .hero-arrow-btn {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    background: rgba(255, 255, 255, 0.16);
     color: #fff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: 0.96rem;
     transition: background 180ms ease, transform 180ms ease;
 }
 
-.hero-arrow-btn:hover {
-    background: rgba(255, 255, 255, 0.28);
+.hero-arrow-btn:hover,
+.hero-arrow-btn:focus-visible {
+    background: rgba(255, 255, 255, 0.32);
     transform: scale(1.06);
+    outline: none;
 }
 
 .hero-dots {
@@ -3533,7 +3594,7 @@ body {
 
 .hero-dot.active {
     width: 24px;
-    background: #fbbf24;
+    background: #f9d98b;
 }
 
 /* Manual Coordinate Input Drawer inside Location Bar */
@@ -3588,7 +3649,7 @@ body {
 @media (min-width: 760px) {
     .hero-carousel,
     .hero-slides {
-        min-height: 312px;
+        min-height: 328px;
     }
     .hero-glass-overlay {
         max-width: 660px;
@@ -3598,6 +3659,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
     .hero-carousel,
+    .hero-cta-btn,
+    .hero-arrow-btn,
     .stagger-in,
     .hero-slide,
     .portal-card,

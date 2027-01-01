@@ -40,7 +40,7 @@ Mandatory. This protocol governs every task on the **SiteSabi** Android codebase
 
 SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
 - **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
-- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v11`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v12`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
 - **Hybrid Free-Tier Backend Architecture**:
   - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
   - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.

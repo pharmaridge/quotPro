@@ -2397,31 +2397,78 @@
                 img: "./assets/hero-service-space.jpg",
                 alt: "Site engineer and artisan reviewing digital blueprints on site",
                 badge: "SERVICE SPACE",
-                title: "Choose where to start",
-                desc: "Find verified Artisans & Site Engineers by vertical dropdown or nearest GPS coordinates."
+                tone: "tone-emerald",
+                title: "Hire verified pros near you",
+                desc: "Find Artisans & Site Engineers by trade vertical dropdown or nearest GPS coordinates.",
+                meta: "GPS Nearest • 25 Trades • Verified Reviews",
+                cta: "Open Service Space",
+                onOpen: () => navigate({ view: "service-verticals", vertical: "", providerId: "" })
             },
             {
                 img: "./assets/hero-materials-market.jpg",
                 alt: "Organized modern building materials showroom and warehouse",
                 badge: "MATERIALS MARKET",
+                tone: "tone-brass",
                 title: "Compare live shop prices",
-                desc: "Filter building material shops by State, LGA, plaza or nearest GPS coordinate."
+                desc: "Filter building material shops by State, LGA, plaza or nearest GPS coordinate.",
+                meta: "Live Naira Prices • Bulk & Retail Shops",
+                cta: "Open Materials Market",
+                onOpen: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" })
             },
             {
                 img: "./assets/hero-site-tools.jpg",
-                alt: "Precision architectural and engineering tools on a dark emerald desk",
-                badge: "VERIFIED PRO WORKSPACE",
+                alt: "Precision architectural and engineering tools arranged for site work",
+                badge: "PEER-TO-PEER TOOL LEASING",
+                tone: "tone-teal",
+                title: "Lease or buy site tools nearby",
+                desc: "Rent drills, generators, scaffolds & survey gear directly from fellow artisans & engineers.",
+                meta: "Artisans & Engineers • Lease or Sale",
+                cta: "Browse Tool Leasing",
+                onOpen: () => openToolMarketModal()
+            },
+            {
+                img: "./assets/hero-materials-market.jpg",
+                alt: "Building material depot promoted with targeted local reach",
+                badge: "TARGETED ADVERTS",
+                tone: "tone-amber",
+                title: "Reach buyers where you sell",
+                desc: "Promote your business by State, LGA, Market/Plaza, vertical & audience tier.",
+                meta: "State • LGA • Plaza • Vertical",
+                cta: "Explore Ad Packages",
+                onOpen: () => navigate({ view: "adverts" })
+            },
+            {
+                img: "./assets/hero-service-space.jpg",
+                alt: "Construction team planning budgets with digital BOQ tools",
+                badge: "PLANS & 30-DAY FREE TRIAL",
+                tone: "tone-emerald",
                 title: "Quote faster. Build smarter.",
-                desc: "25 trade verticals, branded PDFs, flash deals & direct WhatsApp or call contact."
+                desc: "Unlock all Pro quoting, DP edit & unblurred portfolio slots free for 30 days, then Forever Free.",
+                meta: "From ₦0 • 3-Mode BOQ Quotes",
+                cta: "View Plans & Pricing",
+                onOpen: () => navigate({ view: "plans" })
+            },
+            {
+                img: "./assets/hero-site-tools.jpg",
+                alt: "SiteSabi mission and architectural platform highlights",
+                badge: "ABOUT SITESABI",
+                tone: "tone-slate",
+                title: "Built for Nigeria's builders",
+                desc: "Meet founder mhyusuf, discover our vision, core values & partnership opportunity.",
+                meta: "36 States + FCT Ready • Direct Commerce",
+                cta: "Read About SiteSabi",
+                onOpen: () => navigate({ view: "about" })
             }
         ];
 
-        const wrap = el("section", "hero-carousel");
-        wrap.setAttribute("aria-label", "SiteSabi highlights");
+        const wrap = el("section", "hero-carousel " + slides[0].tone);
+        wrap.setAttribute("role", "button");
+        wrap.tabIndex = 0;
+        wrap.setAttribute("aria-label", slides[0].badge + " — " + slides[0].cta);
         const stage = el("div", "hero-slides");
 
         const slideNodes = slides.map((s, idx) => {
-            const node = el("div", "hero-slide" + (idx === 0 ? " active" : ""));
+            const node = el("div", "hero-slide " + s.tone + (idx === 0 ? " active" : ""));
             const img = document.createElement("img");
             img.src = s.img;
             img.alt = s.alt;
@@ -2434,15 +2481,10 @@
         wrap.appendChild(stage);
 
         const topBar = el("div", "hero-top-bar");
-        const brandPill = el("span", "hero-brand-pill");
-        const logoImg = document.createElement("img");
-        logoImg.src = "./icons/icon-192.png";
-        logoImg.alt = "SiteSabi Logo";
-        brandPill.appendChild(logoImg);
-        brandPill.appendChild(el("span", "", "SiteSabi"));
-        topBar.appendChild(brandPill);
         const badgeEl = el("span", "hero-badge-pill", slides[0].badge);
+        const counterEl = el("span", "hero-counter-pill", "01 / " + String(slides.length).padStart(2, "0"));
         topBar.appendChild(badgeEl);
+        topBar.appendChild(counterEl);
         wrap.appendChild(topBar);
 
         const overlay = el("div", "hero-glass-overlay");
@@ -2451,8 +2493,18 @@
         overlay.appendChild(titleEl);
         overlay.appendChild(descEl);
 
+        const ctaRow = el("div", "hero-cta-row");
+        const ctaBtn = el("button", "hero-cta-btn");
+        ctaBtn.type = "button";
+        const ctaText = el("span", "", slides[0].cta);
+        ctaBtn.appendChild(ctaText);
+        ctaBtn.appendChild(makeIcon("arrow_right", 15) || document.createTextNode("→"));
+        ctaRow.appendChild(ctaBtn);
+        overlay.appendChild(ctaRow);
+
         const controls = el("div", "hero-controls-row");
-        controls.appendChild(el("span", "hero-meta-tag", "GPS Nearest • 25 Trades • Verified Reviews"));
+        const metaEl = el("span", "hero-meta-tag", slides[0].meta);
+        controls.appendChild(metaEl);
 
         const navGroup = el("div", "hero-nav-group");
         const prevBtn = el("button", "hero-arrow-btn", "‹");
@@ -2479,21 +2531,64 @@
         let current = 0;
         function showSlide(nextIdx) {
             current = (nextIdx + slides.length) % slides.length;
+            const active = slides[current];
+            wrap.className = "hero-carousel " + active.tone;
+            wrap.setAttribute("aria-label", active.badge + " — " + active.cta);
             slideNodes.forEach((n, i) => n.classList.toggle("active", i === current));
             dotBtns.forEach((d, i) => d.classList.toggle("active", i === current));
-            badgeEl.textContent = slides[current].badge;
-            titleEl.textContent = slides[current].title;
-            descEl.textContent = slides[current].desc;
+            badgeEl.textContent = active.badge;
+            counterEl.textContent = String(current + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+            titleEl.textContent = active.title;
+            descEl.textContent = active.desc;
+            metaEl.textContent = active.meta;
+            ctaText.textContent = active.cta;
         }
 
-        prevBtn.addEventListener("click", () => showSlide(current - 1));
-        nextBtn.addEventListener("click", () => showSlide(current + 1));
-        dotBtns.forEach((d, i) => d.addEventListener("click", () => showSlide(i)));
+        function openActiveSlide() {
+            const active = slides[current];
+            if (active && typeof active.onOpen === "function") active.onOpen();
+        }
+
+        wrap.addEventListener("click", (e) => {
+            if (e.target && e.target.closest && e.target.closest(".hero-nav-group, .hero-cta-btn")) return;
+            openActiveSlide();
+        });
+        wrap.addEventListener("keydown", (e) => {
+            if (e.target !== wrap) return;
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openActiveSlide();
+            } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                showSlide(current - 1);
+            } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                showSlide(current + 1);
+            }
+        });
+        ctaBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openActiveSlide();
+        });
+        prevBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            showSlide(current - 1);
+        });
+        nextBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            showSlide(current + 1);
+        });
+        dotBtns.forEach((d, i) => d.addEventListener("click", (e) => {
+            e.stopPropagation();
+            showSlide(i);
+        }));
 
         if (heroCarouselTimer) clearInterval(heroCarouselTimer);
         let paused = false;
         wrap.addEventListener("mouseenter", () => { paused = true; });
         wrap.addEventListener("mouseleave", () => { paused = false; });
+        wrap.addEventListener("focusin", () => { paused = true; });
+        wrap.addEventListener("focusout", () => { paused = false; });
         const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (!reduceMotion) {
             heroCarouselTimer = setInterval(() => {

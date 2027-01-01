@@ -177,4 +177,18 @@
   - Fixed **3** stale `"60-day trial"` strings in `MediaUploadComponents.kt:168`, `ToolMarketScreen.kt:461`, and `QuoteDetailScreen.kt:1283` to **`"30-day free trial"`** (`0` hits repo-wide).
 - Final verification: `compile_applet` **Build succeeded**; **122/122** JVM tests passed (**9/9** suites, **0** failures, **0** skipped); `node --check` passed on all 10 JS files; `website/dist/` emitted **26 files** (**1801.9 KB**, **0** `.env` leaks); `SW_APP_SHELL=22/22` in `dist/`, `BUILD_RUNTIME_FILES=16/16`, `ASSET_REFS=10` (`BROKEN=[]`, `UNREF=[]`); Room **v24** (`23` migrations, gaps `[]`); **`ALL_RED_BLUE_WORKER_PROBES_PASSED=OK`** (including `sb_secret_` & `javascript:` red-team blocking); `XSS_EVAL_SINKS=[]`; `TODO_FIXME_HACK_XXX=0`; `BANNED_PERMS=[]`; `CF_TOKEN_LEAK=[]`; `BACKUP_EXCL_SESSION=True`, `DER_EXCL_SESSION=True`; `APP_NAME_SITESABI=True`.
 
+### Change Register — 2027-01-01 (Interactive 6-Slide Hero Carousel, Duplicate Logo Removed, Direct Open CTAs & Full Audit)
+- Removed the duplicate **SiteSabi logo + name pill** from the top bar of the Home hero carousel on **both** Web (`website/app.js` / `website/styles.css`, `.hero-brand-pill` removed) and Android (`GlassMotionComponents.kt`, `sitesabi_logo` pill removed); replaced the opposite slot with a clean tabular slide counter (`01 / 06` – `06 / 06`).
+- Expanded both hero carousels from 3 → **6 slides** with slide-specific scrim tints:
+  1. **Service Space** → opens `service-verticals` / `onOpenServicesMarket()`
+  2. **Materials Market** → opens `market-categories` / `onOpenMaterialsMarket()`
+  3. **Peer-to-Peer Tool Leasing** → opens `openToolMarketModal()` / `onOpenToolsMarket()`
+  4. **Targeted Adverts** → opens `adverts` / `onOpenAdverts()`
+  5. **Plans & 30-Day Free Trial** → opens `plans` / `onOpenPlans()`
+  6. **About SiteSabi** → opens `about` / `onOpenAboutUs()`
+- Made each carousel card clickable and added a high-contrast brass **Open / Explore CTA button** (Web `.hero-cta-btn` min-height `44px`, arrows/dots call `stopPropagation()`, keyboard `Enter`/`Space`/`ArrowLeft`/`ArrowRight` supported; Android `home_hero_cta_btn` min-height `48.dp`, `cardHeight = 296.dp`, wired via `onSlideClick` in `PublicMarketplaceHomeScreen.kt`).
+- Bumped `website/sw.js` `CACHE_NAME` to **`sitesabi-pwa-v12`** (synced `/agent.md`).
+- Full §12 audit passed: `compile_applet` **Build succeeded**; **122/122** JVM tests passed (**9/9** suites, **0** failures, **0** skipped); all 10 JS files passed `node --check`; `website/dist/` emitted **26 files** (**1808.2 KB**, **0** `.env` leaks); `SW_APP_SHELL=22/22`, `BUILD_RUNTIME_FILES=16/16`, `ASSET_REFS=10` (`BROKEN=[]`, `UNREF=[]`); `WEB_BRAND_PILL_REMOVED=True`, `KT_LOGO_REMOVED=True`, `WEB_SLIDES=6`, `KT_SLIDES=6`, `KT_UNWIRED_ROUTES=[]`, `HERO_CLASSES_MISSING=[]`; `CSS_BRACES=839/839`; `SQL_RPCS=59`, `WEB_RPC_MISMATCHES=[]`, `GROWTH_JS_RPC_MISMATCHES=[]`; Room **v24** (`23` migrations, `GAPS=[]`); **`ALL_RED_BLUE_WORKER_PROBES_PASSED=OK`**; `XSS=[]`, `ALERTS={}`, `EMPTY_ONCLICK=[]`, `TODOS=0`, `DRIFT_60DAY=0`, `BANNED_PERMS=[]`; all 5 new hero contrast pairs pass WCAG AA (`8.59:1`–`16.49:1`).
+
+
 
