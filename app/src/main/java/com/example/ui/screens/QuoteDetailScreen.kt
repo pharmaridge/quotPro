@@ -1280,7 +1280,7 @@ fun QuoteDetailScreen(
     if (showPdfUpgradePrompt) {
         com.example.ui.components.PlanUpgradePromptDialog(
             title = "Upgrade to Pro for Branded PDFs",
-            message = "Your 60-day trial has ended. Free accounts include up to 2 active quotes per month. Upgrade to Pro for unlimited quotes, custom logo & branded PDF export, price-change alerts, priority search placement, and peer-to-peer tool leasing.",
+            message = "Your 30-day free trial has ended. Free accounts include up to 2 active quotes per month. Upgrade to Pro for unlimited quotes, custom logo & branded PDF export, price-change alerts, priority search placement, and peer-to-peer tool leasing.",
             onDismiss = { showPdfUpgradePrompt = false }
         )
     }

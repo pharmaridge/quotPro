@@ -192,10 +192,26 @@ fun AdvertSubscriptionsScreen(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    AssistChip(onClick = {}, label = { Text("Audience: ${pkg.targetAudience}") })
-                                    AssistChip(onClick = {}, label = { Text("Tier: ${pkg.adTier}") })
-                                    AssistChip(onClick = {}, label = { Text("Vertical: ${pkg.targetVertical}") })
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(
+                                        "Audience: ${pkg.targetAudience}",
+                                        "Tier: ${pkg.adTier}",
+                                        "Vertical: ${pkg.targetVertical}"
+                                    ).forEach { labelText ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                                        ) {
+                                            Text(
+                                                text = labelText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
                                 }
                                 benefits.forEach { b ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {

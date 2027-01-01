@@ -257,6 +257,27 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    session == null && publicScreen == "TOOLS" -> {
+                        val publicToolUiState by toolMarketViewModel.uiState.collectAsStateWithLifecycle()
+                        ToolMarketScreen(
+                            session = null,
+                            uiState = publicToolUiState,
+                            activeAdverts = activeAdverts,
+                            onRefreshMarket = { type, category, state, lga, availableOnly, search ->
+                                toolMarketViewModel.refreshMarketplace(
+                                    typeFilter = type,
+                                    categoryFilter = category,
+                                    stateFilter = state,
+                                    lgaFilter = lga,
+                                    availableOnly = availableOnly,
+                                    searchQuery = search
+                                )
+                            },
+                            onClearMessages = toolMarketViewModel::clearMessages,
+                            onBack = { publicScreen = "HOME" }
+                        )
+                    }
+
                     session == null -> {
                         LaunchedEffect(Unit) {
                             authViewModel.refreshSubscriptionSettings()
@@ -270,7 +291,8 @@ class MainActivity : ComponentActivity() {
                             onOpenLogin = { publicScreen = "LOGIN" },
                             onOpenAboutUs = { publicScreen = "ABOUT" },
                             onOpenPlans = { publicScreen = "PLANS" },
-                            onOpenAdverts = { publicScreen = "ADVERTS" }
+                            onOpenAdverts = { publicScreen = "ADVERTS" },
+                            onOpenToolsMarket = { publicScreen = "TOOLS" }
                         )
                     }
 

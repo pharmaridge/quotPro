@@ -165,7 +165,7 @@ fun RemoteThumbnail(
 /**
  * Zero-permission Android Photo Picker (`PickVisualMedia`) + Cloudflare R2 authenticated Worker upload
  * (10 GB free, zero egress fees) for shops, sellers, artisans, engineers, products, tools & flash deals.
- * Locked behind an active paid subscription (or 60-day trial for Artisans/Engineers).
+ * Locked behind an active paid subscription (or 30-day free trial for Artisans/Engineers).
  */
 @Composable
 fun R2ImageField(

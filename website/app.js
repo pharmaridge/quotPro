@@ -2593,23 +2593,7 @@
 
         els.viewRoot.appendChild(grid);
 
-        const quickStrip = el("div", "landing-quick-strip");
-        const statusText = session
-            ? "Signed in as " + (session.user.full_name || session.user.business_name || "Member")
-            : (data.raterName ? "Guest Rating Name: " + data.raterName : "Rate providers & shops with no account.");
-        quickStrip.appendChild(el("span", "", statusText));
-        const toolsBtn = el("button", "btn btn-sm", "Browse Tools");
-        toolsBtn.type = "button";
-        toolsBtn.addEventListener("click", () => openToolMarketModal());
-        const quickBtn = el("button", "btn btn-sm", session ? "Manage" : "Set Name");
-        quickBtn.type = "button";
-        quickBtn.addEventListener("click", () => {
-            if (session) navigate({ view: "portal" });
-            else openRatingProfileModal();
-        });
-        quickStrip.appendChild(toolsBtn);
-        quickStrip.appendChild(quickBtn);
-        els.viewRoot.appendChild(quickStrip);
+        els.viewRoot.appendChild(buildIdentityPassCard(session));
 
         els.viewRoot.appendChild(buildGrowthHubCarousel());
 
@@ -2624,14 +2608,60 @@
         }
     }
 
+    function buildIdentityPassCard(session) {
+        const card = el("div", "identity-pass-card stagger-in" + (session ? " is-member" : (data.raterName ? " is-named" : "")));
+        card.style.setProperty("--i", "2");
+
+        const displayName = session
+            ? (session.user.full_name || session.user.business_name || "SiteSabi Member")
+            : (data.raterName || "");
+        const initials = displayName
+            ? displayName.split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase()
+            : "";
+
+        const avatar = el("div", "identity-pass-avatar");
+        if (initials) {
+            avatar.textContent = initials;
+        } else {
+            avatar.appendChild(makeIcon("user", 20) || document.createTextNode("ID"));
+        }
+        card.appendChild(avatar);
+
+        const body = el("div", "identity-pass-body");
+        const kickerRow = el("div", "identity-pass-kicker-row");
+        kickerRow.appendChild(el("span", "identity-pass-kicker", session ? "VERIFIED MEMBER PASS" : "GUEST REVIEWER PASS"));
+        kickerRow.appendChild(el("span", "identity-pass-pill", session ? window.QR_PORTAL.roleLabel(session.user.role) : (data.raterName ? "Ready to Rate" : "No Sign-Up Needed")));
+        body.appendChild(kickerRow);
+
+        body.appendChild(el("strong", "identity-pass-name", session
+            ? displayName
+            : (data.raterName ? data.raterName : "Set your display name to rate")));
+        body.appendChild(el("p", "identity-pass-sub", session
+            ? (session.user.business_name ? session.user.business_name + " • " : "") + "Manage your listings, quotes & public profile."
+            : (data.raterName
+                ? "Your name appears on fair 1-per-device reviews for artisans & shops."
+                : "Rate artisans, engineers & material shops fairly — one review per device.")));
+        card.appendChild(body);
+
+        const actionBtn = el("button", "btn btn-sm " + (session ? "btn-primary" : (data.raterName ? "btn-outline" : "btn-brass")) + " identity-pass-btn",
+            session ? "Open Portal" : (data.raterName ? "Edit Name" : "Set Name"));
+        actionBtn.type = "button";
+        actionBtn.addEventListener("click", () => {
+            if (session) navigate({ view: "portal" });
+            else openRatingProfileModal();
+        });
+        card.appendChild(actionBtn);
+        return card;
+    }
+
     function buildGrowthHubCarousel() {
         const section = el("section", "growth-hub-section");
-        section.setAttribute("aria-label", "Plans, Advertising, and About SiteSabi");
+        section.setAttribute("aria-label", "Tools for Lease, Plans, Advertising, and About SiteSabi");
 
         const head = el("div", "growth-hub-head");
         const heading = el("div", "growth-hub-heading");
         heading.appendChild(el("span", "growth-hub-kicker", "Explore SiteSabi"));
-        heading.appendChild(el("h2", "growth-hub-title", "Grow Your Construction Business"));
+        heading.appendChild(el("h2", "growth-hub-title", "Tools, Plans & Platform"));
         head.appendChild(heading);
 
         const controls = el("div", "growth-hub-controls");
@@ -2648,6 +2678,16 @@
 
         const track = el("div", "growth-hub-track");
         const cardsMeta = [
+            {
+                tone: "tone-teal",
+                icon: "box",
+                badge: "Artisans & Eng.",
+                title: "Tools for Lease",
+                desc: "Rent or buy drills, generators, scaffolds & survey gear directly from fellow pros nearby.",
+                meta: "Peer-to-Peer • Lease / Sale",
+                cta: "Browse Tools",
+                onClick: () => openToolMarketModal()
+            },
             {
                 tone: "tone-emerald",
                 icon: "star",

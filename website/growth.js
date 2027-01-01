@@ -19,6 +19,29 @@
     let cachedAboutContent = null;
     let viewRenderSeq = 0;
 
+    function showGrowthToast(message, isError) {
+        const existing = document.querySelector(".growth-toast");
+        if (existing) existing.remove();
+        const toast = el("div", "growth-toast" + (isError ? " is-error" : " is-success"), String(message || ""));
+        toast.setAttribute("role", isError ? "alert" : "status");
+        toast.setAttribute("aria-live", "polite");
+        document.body.appendChild(toast);
+        window.requestAnimationFrame(() => toast.classList.add("is-visible"));
+        window.setTimeout(() => {
+            toast.classList.remove("is-visible");
+            window.setTimeout(() => toast.remove(), 260);
+        }, 3800);
+    }
+
+    function parseBenefitsList(row) {
+        if (!row) return [];
+        if (Array.isArray(row.benefits)) return row.benefits;
+        if (row.benefits_text && String(row.benefits_text).trim()) {
+            return String(row.benefits_text).split("\n").map((s) => s.trim()).filter(Boolean);
+        }
+        return parseJsonArray(row.benefits_json);
+    }
+
     function el(tag, cls, text) {
         const node = document.createElement(tag);
         if (cls) node.className = cls;
@@ -573,15 +596,18 @@
             if (r && r.company_name) {
                 const fresh = {
                     company_name: r.company_name,
-                    hero_title: r.hero_title || initial.hero_title,
-                    hero_subtitle: r.hero_subtitle || initial.hero_subtitle,
+                    hero_title: r.hero_headline || r.hero_title || initial.hero_title,
+                    hero_subtitle: r.hero_subheadline || r.hero_subtitle || initial.hero_subtitle,
                     mission: r.mission || initial.mission,
                     vision: r.vision || initial.vision,
-                    story: r.story || initial.story,
+                    story: r.executive_story || r.story || initial.story,
+                    market_opportunity: r.market_opportunity || "",
                     investor_pitch: r.investor_pitch || initial.investor_pitch,
-                    contact_whatsapp: r.contact_whatsapp || OFFICIAL_WA,
-                    contact_phone: r.contact_phone || OFFICIAL_CALL,
-                    contact_email: r.contact_email || initial.contact_email,
+                    partner_cta_headline: r.partner_cta_headline || "Partner in Nigeria's Most Practical Construction Network",
+                    partner_cta_body: r.partner_cta_body || "",
+                    contact_whatsapp: r.official_whatsapp || r.contact_whatsapp || OFFICIAL_WA,
+                    contact_phone: r.official_phone || r.contact_phone || OFFICIAL_CALL,
+                    contact_email: r.official_email || r.contact_email || initial.contact_email,
                     headquarters: r.headquarters || initial.headquarters,
                     metrics: parseJsonArray(r.metrics_json).length ? parseJsonArray(r.metrics_json) : initial.metrics,
                     goals: parseJsonArray(r.goals_json).length ? parseJsonArray(r.goals_json) : initial.goals,
@@ -657,34 +683,38 @@
             };
             const session = ctx.getSession ? ctx.getSession() : null;
             if (!session || !session.user || !session.sessionToken) {
-                window.alert("Please sign in as Admin to save About Us changes.");
+                showGrowthToast("Please sign in as Admin to save About Us changes.", true);
                 return;
             }
             try {
                 await ctx.callRpc("admin_update_about_page_content", {
-                    p_user_id: session.user.id,
+                    p_admin_id: session.user.id,
                     p_session_token: session.sessionToken,
                     p_company_name: fields.company_name.value.trim(),
-                    p_hero_title: fields.hero_title.value.trim(),
-                    p_hero_subtitle: fields.hero_subtitle.value.trim(),
+                    p_hero_headline: fields.hero_title.value.trim(),
+                    p_hero_subheadline: fields.hero_subtitle.value.trim(),
                     p_mission: fields.mission.value.trim(),
                     p_vision: fields.vision.value.trim(),
-                    p_story: fields.story.value.trim(),
-                    p_investor_pitch: fields.investor_pitch.value.trim(),
-                    p_contact_whatsapp: fields.contact_whatsapp.value.trim(),
-                    p_contact_phone: fields.contact_phone.value.trim(),
-                    p_contact_email: fields.contact_email.value.trim(),
-                    p_headquarters: fields.headquarters.value.trim(),
+                    p_executive_story: fields.story.value.trim(),
+                    p_market_opportunity: String(current.market_opportunity || fields.investor_pitch.value.trim()),
                     p_goals_json: JSON.stringify(safeParse(goalsTa, current.goals || [])),
                     p_core_values_json: JSON.stringify(safeParse(valuesTa, current.core_values || [])),
                     p_metrics_json: JSON.stringify(safeParse(metricsTa, current.metrics || [])),
-                    p_team_json: JSON.stringify(safeParse(teamTa, current.team || []))
+                    p_team_json: JSON.stringify(safeParse(teamTa, current.team || [])),
+                    p_investor_pitch: fields.investor_pitch.value.trim(),
+                    p_partner_cta_headline: String(current.partner_cta_headline || "Partner in Nigeria's Most Practical Construction Network"),
+                    p_partner_cta_body: String(current.partner_cta_body || fields.investor_pitch.value.trim()),
+                    p_official_whatsapp: fields.contact_whatsapp.value.trim(),
+                    p_official_phone: fields.contact_phone.value.trim(),
+                    p_official_email: fields.contact_email.value.trim(),
+                    p_headquarters: fields.headquarters.value.trim()
                 });
                 cachedAboutContent = null;
                 modal.remove();
+                showGrowthToast("About Us page saved and synced live.", false);
                 renderAboutView(container, ctx);
             } catch (err) {
-                window.alert("Save failed: " + (err && err.message ? err.message : err));
+                showGrowthToast("Save failed: " + (err && err.message ? err.message : err), true);
             }
         });
         row.appendChild(cancel);
@@ -710,7 +740,7 @@
             const rows = await ctx.callRpc("list_subscription_plans", { p_include_inactive: isAdmin });
             if (mySeq !== viewRenderSeq) return;
             if (Array.isArray(rows) && rows.length) {
-                plans = rows.map((r) => ({ ...r, benefits: parseJsonArray(r.benefits_json) }));
+                plans = rows.map((r) => ({ ...r, benefits: parseBenefitsList(r) }));
             }
         } catch (_e) { /* offline default */ }
         if (mySeq !== viewRenderSeq) return;
@@ -816,10 +846,14 @@
         const cancel = el("button", "btn", "Cancel"); cancel.type = "button"; cancel.addEventListener("click", () => modal.remove());
         const save = el("button", "btn btn-primary", "Save Plan"); save.type = "button";
         save.addEventListener("click", async () => {
-            const session = ctx.getSession();
+            const session = ctx.getSession ? ctx.getSession() : null;
+            if (!session || !session.user || !session.sessionToken) {
+                showGrowthToast("Please sign in as Admin to save plans.", true);
+                return;
+            }
             try {
                 await ctx.callRpc("admin_upsert_subscription_plan", {
-                    p_user_id: session.user.id, p_session_token: session.sessionToken,
+                    p_admin_id: session.user.id, p_session_token: session.sessionToken,
                     p_plan_uid: plan.plan_uid, p_role_group: plan.role_group, p_plan_tier: plan.plan_tier,
                     p_plan_name: nameIn.value.trim(), p_tagline: plan.tagline || "",
                     p_price_ngn: Number(priceIn.value) || 0, p_duration_days: Number(daysIn.value) || 30,
@@ -829,13 +863,16 @@
                     p_can_price_alerts: Boolean(plan.can_price_alerts), p_can_list_tools: Boolean(plan.can_list_tools),
                     p_search_priority_boost: Number(plan.search_priority_boost) || 0,
                     p_verified_badge: Boolean(plan.verified_badge), p_custom_pdf_logo: Boolean(plan.custom_pdf_logo),
-                    p_benefits_json: JSON.stringify(benefitsTa.value.split("\n").map((s) => s.trim()).filter(Boolean)),
+                    p_benefits_text: benefitsTa.value.split("\n").map((s) => s.trim()).filter(Boolean).join("\n"),
+                    p_is_trial_plan: Boolean(plan.is_trial_plan),
+                    p_is_default_free: Boolean(plan.is_default_free),
                     p_sort_order: Number(plan.sort_order) || 10, p_is_active: true
                 });
                 modal.remove();
+                showGrowthToast("Subscription plan saved.", false);
                 renderPlansView(container, ctx);
             } catch (err) {
-                window.alert("Save failed: " + (err && err.message ? err.message : err));
+                showGrowthToast("Save failed: " + (err && err.message ? err.message : err), true);
             }
         });
         row.appendChild(cancel);
@@ -843,16 +880,21 @@
             const del = el("button", "btn btn-sm", "Delete");
             del.type = "button";
             del.addEventListener("click", async () => {
-                const session = ctx.getSession();
+                const session = ctx.getSession ? ctx.getSession() : null;
+                if (!session || !session.user || !session.sessionToken) {
+                    showGrowthToast("Please sign in as Admin to delete plans.", true);
+                    return;
+                }
                 try {
                     await ctx.callRpc("admin_delete_subscription_plan", {
-                        p_user_id: session.user.id, p_session_token: session.sessionToken,
+                        p_admin_id: session.user.id, p_session_token: session.sessionToken,
                         p_plan_uid: plan.plan_uid
                     });
                     modal.remove();
+                    showGrowthToast("Subscription plan deleted.", false);
                     renderPlansView(container, ctx);
                 } catch (err) {
-                    window.alert("Delete failed: " + (err && err.message ? err.message : err));
+                    showGrowthToast("Delete failed: " + (err && err.message ? err.message : err), true);
                 }
             });
             row.appendChild(del);
@@ -881,7 +923,12 @@
             const rows = await ctx.callRpc("list_advert_packages", { p_include_inactive: isAdmin });
             if (mySeq !== viewRenderSeq) return;
             if (Array.isArray(rows) && rows.length) {
-                packages = rows.map((r) => ({ ...r, benefits: parseJsonArray(r.benefits_json) }));
+                packages = rows.map((r) => ({
+                    ...r,
+                    scope_level: r.scope_type || r.scope_level || "STATE",
+                    tagline: r.description || r.tagline || "",
+                    benefits: parseBenefitsList(r)
+                }));
             }
         } catch (_e) { /* offline default */ }
         if (mySeq !== viewRenderSeq) return;
@@ -1001,22 +1048,30 @@
         const cancel = el("button", "btn", "Cancel"); cancel.type = "button"; cancel.addEventListener("click", () => modal.remove());
         const save = el("button", "btn btn-primary", "Save Package"); save.type = "button";
         save.addEventListener("click", async () => {
-            const session = ctx.getSession();
+            const session = ctx.getSession ? ctx.getSession() : null;
+            if (!session || !session.user || !session.sessionToken) {
+                showGrowthToast("Please sign in as Admin to save advert packages.", true);
+                return;
+            }
             try {
                 await ctx.callRpc("admin_upsert_advert_package", {
-                    p_user_id: session.user.id, p_session_token: session.sessionToken,
+                    p_admin_id: session.user.id, p_session_token: session.sessionToken,
                     p_package_uid: pkg.package_uid, p_package_name: nameIn.value.trim(),
-                    p_tagline: tagIn.value.trim(), p_target_audience: audienceIn.value.trim().toUpperCase() || "ALL",
-                    p_scope_level: scopeIn.value.trim().toUpperCase() || "STATE",
+                    p_ad_tier: String(pkg.ad_tier || "TARGETED_LOCAL").toUpperCase(),
+                    p_target_audience: audienceIn.value.trim().toUpperCase() || "ALL",
+                    p_scope_type: scopeIn.value.trim().toUpperCase() || "STATE",
                     p_target_vertical: vertIn.value.trim().toUpperCase() || "ALL",
+                    p_description: tagIn.value.trim(),
                     p_price_ngn: Number(priceIn.value) || 0, p_duration_days: Number(daysIn.value) || 30,
-                    p_benefits_json: JSON.stringify(benTa.value.split("\n").map((s) => s.trim()).filter(Boolean)),
+                    p_max_slots: Number(pkg.max_slots) || 1,
+                    p_benefits_text: benTa.value.split("\n").map((s) => s.trim()).filter(Boolean).join("\n"),
                     p_sort_order: Number(pkg.sort_order) || 10, p_is_active: true
                 });
                 modal.remove();
+                showGrowthToast("Advert package saved.", false);
                 renderAdvertsView(container, ctx);
             } catch (err) {
-                window.alert("Save failed: " + (err && err.message ? err.message : err));
+                showGrowthToast("Save failed: " + (err && err.message ? err.message : err), true);
             }
         });
         row.appendChild(cancel);
@@ -1024,16 +1079,21 @@
             const del = el("button", "btn btn-sm", "Delete");
             del.type = "button";
             del.addEventListener("click", async () => {
-                const session = ctx.getSession();
+                const session = ctx.getSession ? ctx.getSession() : null;
+                if (!session || !session.user || !session.sessionToken) {
+                    showGrowthToast("Please sign in as Admin to delete advert packages.", true);
+                    return;
+                }
                 try {
                     await ctx.callRpc("admin_delete_advert_package", {
-                        p_user_id: session.user.id, p_session_token: session.sessionToken,
+                        p_admin_id: session.user.id, p_session_token: session.sessionToken,
                         p_package_uid: pkg.package_uid
                     });
                     modal.remove();
+                    showGrowthToast("Advert package deleted.", false);
                     renderAdvertsView(container, ctx);
                 } catch (err) {
-                    window.alert("Delete failed: " + (err && err.message ? err.message : err));
+                    showGrowthToast("Delete failed: " + (err && err.message ? err.message : err), true);
                 }
             });
             row.appendChild(del);
@@ -1098,7 +1158,7 @@
                             });
                             loadSamples();
                         } catch (err) {
-                            window.alert("Could not remove sample: " + (err && err.message ? err.message : err));
+                            showGrowthToast("Could not remove sample: " + (err && err.message ? err.message : err), true);
                         }
                     });
                     tile.appendChild(delBtn);
@@ -1123,13 +1183,14 @@
                 try {
                     await ctx.callRpc("add_portfolio_sample", {
                         p_user_id: session.user.id, p_session_token: session.sessionToken,
-                        p_sample_uid: "smp-" + Date.now(), p_title: titleIn.value.trim() || "Work Sample",
-                        p_image_url: url, p_category: "", p_caption: ""
+                        p_title: titleIn.value.trim() || "Work Sample",
+                        p_image_url: url, p_category: "WORK_SAMPLE", p_caption: ""
                     });
                     titleIn.value = "";
+                    showGrowthToast("Work sample saved.", false);
                     loadSamples();
                 } catch (err) {
-                    window.alert(err && err.message ? err.message : "Upload failed");
+                    showGrowthToast(err && err.message ? err.message : "Upload failed", true);
                 }
             });
             wrap.appendChild(addBtn);

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Phone
@@ -65,7 +66,8 @@ fun PublicMarketplaceHomeScreen(
     onOpenLogin: () -> Unit,
     onOpenAboutUs: () -> Unit = {},
     onOpenPlans: () -> Unit = {},
-    onOpenAdverts: () -> Unit = {}
+    onOpenAdverts: () -> Unit = {},
+    onOpenToolsMarket: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val waNumber = paymentConfig.ownerWhatsAppNumber.trim()
@@ -285,7 +287,7 @@ fun PublicMarketplaceHomeScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "EXPLORE SITESABI",
+                                text = "TOOLS, PLANS & PLATFORM",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -298,6 +300,19 @@ fun PublicMarketplaceHomeScreen(
                                 contentPadding = PaddingValues(horizontal = 2.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
+                                item {
+                                    GrowthHubCard(
+                                        badge = "Artisans & Eng.",
+                                        title = "Tools for Lease",
+                                        subtitle = "Rent or buy drills, generators, scaffolds & survey gear from nearby pros.",
+                                        meta = "Lease / Sale • Peer Market",
+                                        icon = Icons.Filled.Handyman,
+                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                        testTag = "home_open_tools_btn",
+                                        onClick = onOpenToolsMarket
+                                    )
+                                }
                                 item {
                                     GrowthHubCard(
                                         badge = "30-Day Free Trial",

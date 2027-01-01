@@ -5216,8 +5216,14 @@ textarea.input {
 
 .growth-hub-track {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
+}
+
+@media (max-width: 1120px) and (min-width: 901px) {
+    .growth-hub-track {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .growth-hub-card {
@@ -5446,11 +5452,272 @@ textarea.input {
     .growth-hub-icon,
     .growth-hub-arrow,
     .growth-hub-dot,
-    .plan-card {
+    .plan-card,
+    .identity-pass-card,
+    .growth-toast {
         transition: none !important;
         animation: none !important;
     }
 }
+
+/* Engraved Reviewer / Member Site Pass Card */
+.identity-pass-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    margin: 16px 0 8px;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 96% 14%, rgba(229, 169, 60, 0.16), transparent 42%),
+        linear-gradient(135deg, #fffdf9 0%, #f4f7f4 100%);
+    border: 1px solid rgba(12, 89, 57, 0.22);
+    box-shadow: 0 10px 26px rgba(10, 38, 26, 0.06);
+    overflow: hidden;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.identity-pass-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: linear-gradient(180deg, var(--brass) 0%, #c8871c 100%);
+}
+
+.identity-pass-card.is-member {
+    background:
+        radial-gradient(circle at 96% 14%, rgba(229, 169, 60, 0.2), transparent 44%),
+        linear-gradient(135deg, #0b4e33 0%, #0f6844 100%);
+    border-color: rgba(229, 169, 60, 0.42);
+    box-shadow: 0 14px 32px rgba(12, 89, 57, 0.22);
+}
+
+.identity-pass-card.is-member::before {
+    background: linear-gradient(180deg, #f9d98b 0%, var(--brass) 100%);
+}
+
+.identity-pass-card.is-named::before {
+    background: linear-gradient(180deg, var(--emerald) 0%, var(--brass) 100%);
+}
+
+.identity-pass-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(10, 38, 26, 0.1);
+}
+
+.identity-pass-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    font-weight: 800;
+    font-size: 0.96rem;
+    letter-spacing: 0.04em;
+    background: rgba(229, 169, 60, 0.2);
+    color: #5c3b00;
+    border: 1.5px solid rgba(212, 146, 34, 0.42);
+}
+
+.identity-pass-card.is-named .identity-pass-avatar {
+    background: rgba(12, 89, 57, 0.12);
+    color: var(--emerald-deep);
+    border-color: rgba(12, 89, 57, 0.28);
+}
+
+.identity-pass-card.is-member .identity-pass-avatar {
+    background: rgba(255, 255, 255, 0.16);
+    color: #f9d98b;
+    border-color: rgba(249, 217, 139, 0.5);
+}
+
+.identity-pass-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.identity-pass-kicker-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.identity-pass-kicker {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #7c5106;
+}
+
+.identity-pass-card.is-named .identity-pass-kicker {
+    color: var(--emerald-deep);
+}
+
+.identity-pass-card.is-member .identity-pass-kicker {
+    color: #f9d98b;
+}
+
+.identity-pass-pill {
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(12, 89, 57, 0.1);
+    color: var(--emerald-deep);
+    border: 1px solid rgba(12, 89, 57, 0.16);
+}
+
+.identity-pass-card.is-member .identity-pass-pill {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.24);
+}
+
+.identity-pass-name {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1.25;
+}
+
+.identity-pass-card.is-member .identity-pass-name {
+    color: #ffffff;
+}
+
+.identity-pass-sub {
+    margin: 0;
+    font-size: 0.83rem;
+    line-height: 1.42;
+    color: var(--muted);
+}
+
+.identity-pass-card.is-member .identity-pass-sub {
+    color: rgba(255, 255, 255, 0.86);
+}
+
+.identity-pass-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.identity-pass-card.is-member .identity-pass-btn {
+    background: var(--brass);
+    border-color: var(--brass);
+    color: #1f1600;
+}
+
+.identity-pass-card.is-member .identity-pass-btn:hover {
+    background: #f0b954;
+    border-color: #f0b954;
+}
+
+@media (max-width: 680px) {
+    .identity-pass-card {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        padding: 15px 16px;
+        gap: 12px;
+    }
+
+    .identity-pass-body {
+        flex: 1 1 calc(100% - 64px);
+    }
+
+    .identity-pass-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* Growth Hub Tools-for-Lease Teal Accent */
+.growth-hub-card.tone-teal::before {
+    background: linear-gradient(90deg, #0d666a 0%, #249398 100%);
+}
+
+.growth-hub-card.tone-teal:hover,
+.growth-hub-card.tone-teal:focus-visible {
+    border-color: rgba(13, 102, 106, 0.45);
+}
+
+.growth-hub-card.tone-teal .growth-hub-icon {
+    background: rgba(13, 102, 106, 0.11);
+    color: #0b5154;
+    border-color: rgba(13, 102, 106, 0.22);
+}
+
+.growth-hub-card.tone-teal .growth-hub-badge {
+    background: rgba(13, 102, 106, 0.1);
+    color: #0b5154;
+}
+
+.growth-hub-card.tone-teal .growth-hub-foot {
+    color: #0b5154;
+}
+
+/* Non-blocking Growth Toast Notification */
+.growth-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(22px, env(safe-area-inset-bottom, 0px) + 18px);
+    transform: translate(-50%, 18px);
+    z-index: 120;
+    max-width: min(92vw, 440px);
+    padding: 12px 18px;
+    border-radius: 14px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    line-height: 1.38;
+    color: #ffffff;
+    background: var(--emerald-deep);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 18px 36px rgba(10, 32, 22, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    text-align: center;
+}
+
+.growth-toast.is-visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.growth-toast.is-success {
+    background: var(--emerald);
+    border-color: rgba(249, 217, 139, 0.35);
+}
+
+.growth-toast.is-error {
+    background: #a6371c;
+    border-color: rgba(255, 210, 198, 0.35);
+}
+
+@media (max-width: 900px) {
+    .growth-toast {
+        bottom: max(84px, env(safe-area-inset-bottom, 0px) + 74px);
+    }
+}
+
+/* WhatsApp Action Button Hover & Focus Polish */
+.btn-whatsapp:hover,
+.btn-whatsapp:focus-visible {
+    background: #146c43;
+    border-color: #146c43;
+    color: #fff;
+    box-shadow: 0 8px 18px rgba(20, 108, 67, 0.24);
+}
+
 
 
 

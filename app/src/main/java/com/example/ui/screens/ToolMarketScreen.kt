@@ -3,6 +3,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Delete
@@ -51,20 +53,23 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ToolMarketScreen(
-    session: UserSession,
-    myTools: List<ToolListingEntity>,
+    session: UserSession?,
+    myTools: List<ToolListingEntity> = emptyList(),
     uiState: ToolMarketUiState,
     activeAdverts: List<AdvertSubscriptionEntity> = emptyList(),
     onRefreshMarket: (type: String, category: String, state: String, lga: String, availableOnly: Boolean, search: String) -> Unit,
-    onSyncMyTools: () -> Unit,
-    onSaveTool: (ToolListingDraft, onSuccess: () -> Unit) -> Unit,
-    onToggleAvailability: (ToolListingEntity, Boolean) -> Unit,
-    onDeleteTool: (ToolListingEntity) -> Unit,
-    onClearMessages: () -> Unit
+    onSyncMyTools: () -> Unit = {},
+    onSaveTool: (ToolListingDraft, onSuccess: () -> Unit) -> Unit = { _, _ -> },
+    onToggleAvailability: (ToolListingEntity, Boolean) -> Unit = { _, _ -> },
+    onDeleteTool: (ToolListingEntity) -> Unit = {},
+    onClearMessages: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
+    if (onBack != null) BackHandler { onBack() }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Peer Market, 1 = My Tools
+    val effectiveTab = if (session == null) 0 else activeTab
     var searchText by rememberSaveable { mutableStateOf(uiState.searchQuery) }
     var categoryFilter by rememberSaveable { mutableStateOf(uiState.categoryFilter) }
     var stateFilter by rememberSaveable { mutableStateOf(uiState.stateFilter) }
@@ -78,8 +83,8 @@ fun ToolMarketScreen(
     var showUpgradePrompt by remember { mutableStateOf(false) }
     var editingTool by remember { mutableStateOf<ToolListingEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<ToolListingEntity?>(null) }
-    val canListTools = remember(session.role, session.planTier, session.subscriptionStartEpoch) {
-        com.example.domain.model.SiteSabiPlanEntitlements.canListToolsForLease(
+    val canListTools = remember(session?.role, session?.planTier, session?.subscriptionStartEpoch) {
+        session != null && com.example.domain.model.SiteSabiPlanEntitlements.canListToolsForLease(
             role = session.role,
             planTier = session.planTier,
             subscriptionStartEpoch = session.subscriptionStartEpoch,
@@ -107,11 +112,18 @@ fun ToolMarketScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("tools_back_button")) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
                 title = {
                     Column {
                         Text("Tools Exchange", fontWeight = FontWeight.Bold)
                         Text(
-                            text = "Peer-to-peer tool lease & sale",
+                            text = "Tools for lease & sale by Artisans & Engineers",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -120,7 +132,7 @@ fun ToolMarketScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            if (activeTab == 0) onRefreshMarket(typeFilter, categoryFilter, stateFilter, lgaFilter, availableOnly, searchText)
+                            if (effectiveTab == 0) onRefreshMarket(typeFilter, categoryFilter, stateFilter, lgaFilter, availableOnly, searchText)
                             else onSyncMyTools()
                         },
                         modifier = Modifier.testTag("tools_refresh_button")
@@ -131,19 +143,21 @@ fun ToolMarketScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (canListTools) {
-                        editingTool = null
-                        showEditor = true
-                    } else {
-                        showUpgradePrompt = true
-                    }
-                },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(if (canListTools) "List Tool" else "List Tool (Pro)") },
-                modifier = Modifier.testTag("fab_add_tool")
-            )
+            if (session != null) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (canListTools) {
+                            editingTool = null
+                            showEditor = true
+                        } else {
+                            showUpgradePrompt = true
+                        }
+                    },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(if (canListTools) "List Tool" else "List Tool (Pro)") },
+                    modifier = Modifier.testTag("fab_add_tool")
+                )
+            }
         }
     ) { padding ->
         Column(
@@ -154,22 +168,24 @@ fun ToolMarketScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            PrimaryTabRow(selectedTabIndex = activeTab) {
-                Tab(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    text = { Text("Peer Market (${uiState.marketItems.size})") },
-                    modifier = Modifier.testTag("tools_tab_market")
-                )
-                Tab(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    text = { Text("My Tools (${myTools.size})") },
-                    modifier = Modifier.testTag("tools_tab_mine")
-                )
+            if (session != null) {
+                PrimaryTabRow(selectedTabIndex = effectiveTab) {
+                    Tab(
+                        selected = effectiveTab == 0,
+                        onClick = { activeTab = 0 },
+                        text = { Text("Peer Market (${uiState.marketItems.size})") },
+                        modifier = Modifier.testTag("tools_tab_market")
+                    )
+                    Tab(
+                        selected = effectiveTab == 1,
+                        onClick = { activeTab = 1 },
+                        text = { Text("My Tools (${myTools.size})") },
+                        modifier = Modifier.testTag("tools_tab_mine")
+                    )
+                }
             }
 
-            if (activeTab == 0) {
+            if (effectiveTab == 0) {
                 OutlinedTextField(
                     value = searchText,
                     onValueChange = { searchText = it },
@@ -374,7 +390,7 @@ fun ToolMarketScreen(
                         items(uiState.marketItems, key = { it.listingUid }) { item ->
                             PublicToolCard(
                                 item = item,
-                                isMine = item.ownerUserId == session.userId,
+                                isMine = session != null && item.ownerUserId == session.userId,
                                 formatMoney = ngn::format,
                                 onCall = {
                                     val phone = item.effectivePhone
@@ -423,9 +439,10 @@ fun ToolMarketScreen(
         }
     }
 
-    if (showEditor) {
+    val activeSession = session
+    if (showEditor && activeSession != null) {
         ToolListingEditorDialog(
-            session = session,
+            session = activeSession,
             existing = editingTool,
             isSaving = uiState.isSaving,
             onDismiss = { showEditor = false },
@@ -441,7 +458,7 @@ fun ToolMarketScreen(
     if (showUpgradePrompt) {
         com.example.ui.components.PlanUpgradePromptDialog(
             title = "Upgrade to Pro to List Tools",
-            message = "Your 60-day trial has ended. You can still browse and rent tools from other artisans for free. Upgrade to Pro to list your own tools and materials for lease or sale, unlock unlimited quotes, custom logo/PDF export, price-change alerts, and priority search placement.",
+            message = "Your 30-day free trial has ended. You can still browse and rent tools from other artisans for free. Upgrade to Pro to list your own tools and materials for lease or sale, unlock unlimited quotes, custom logo/PDF export, price-change alerts, and priority search placement.",
             onDismiss = { showUpgradePrompt = false }
         )
     }

@@ -40,7 +40,7 @@ Mandatory. This protocol governs every task on the **SiteSabi** Android codebase
 
 SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
 - **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
-- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v10`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v11`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
 - **Hybrid Free-Tier Backend Architecture**:
   - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
   - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.
@@ -347,3 +347,24 @@ SiteSabi MUST look unmistakably like a **purpose-built Nigerian construction, su
    - Every showcase preview, BOQ mockup, price, and marketing figure MUST use **Nigerian Naira (`₦`)** and authentic Nigerian states, LGAs, markets, and trades (never `$` dollar placeholders).
 4. **Accessibility & Touch Ergonomics**:
    - Maintain `48.dp` minimum touch targets on Android and `>= 44px` interactive controls on Web, crisp high-contrast ink on limestone/emerald surfaces, and smooth spring/staggered motion under 450ms.
+
+---
+
+## 12. Proactive Self-Upgrading Audit & Continuous Improvement Protocol
+
+Every audit cycle MUST go beyond repeating previously run checks. Before finishing any Standard/High-risk task or full audit, agents MUST proactively look for **new, uncovered failure classes**, merge them into the standing audit suite, fix every real gap found, and upgrade `/agent.md` when a durable protocol improvement is discovered — **without removing any previous §0–§11 protocol** and without waiting to be asked.
+
+### Mandatory Merged Audit Matrix (Run Together)
+1. **Asset, SW Cache & Runtime Parity**: Verify every `website/sw.js` `APP_SHELL` file exists in `website/dist/`, every `build-config.mjs` `RUNTIME_FILES` source exists, zero broken `./assets/` or `./icons/` references exist in HTML/CSS/JS, and zero orphaned image assets clutter `website/assets/`.
+2. **RPC Parameter-Name & Column-Name Parity**: Never check RPC *function names* alone. Extract every `p_*` key sent by Web `callRpc(...)` and Kotlin `@Json(name = "p_*")` DTOs and verify every key exists in the matching `supabase/schema.sql` function signature (preventing silent PostgREST `PGRST202` errors), AND verify read views consume canonical SQL column names (`hero_headline`, `benefits_text`, `scope_type`, `description`, `official_whatsapp`, etc.).
+3. **Room Migration Continuity Chain**: Parse every `Migration(a, b)` in `AppDatabase.kt` and assert an unbroken step-by-step chain from `3→4` through `(v-1)→v` with zero gaps.
+4. **Cross-Platform Business-Rule Drift**: Confirm identical single-source constants across Android, Web, SQL, and Workers (`TRIAL_DAYS = 30`, `07043979846` WhatsApp, `07019923947` Call, 3 quote modes `FULL_SUPPLY_AND_WORK` / `LABOR_ONLY` / `MATERIALS_ONLY`, brand emerald `#0C5939` & brass `#E5A93C`, and legacy wire tokens `SERVICE_PLACE` / `MATERIALS_PLACE`).
+5. **Accessibility, WCAG Contrast & Dead-Control Check**: Verify WCAG AA contrast (`>= 4.5:1`) on primary palette combinations, flag any empty `onClick = {}` interactive chip/button stubs in Compose, confirm `testTag` / `contentDescription` / `aria-label` presence, and prefer non-blocking inline toasts over `window.alert(...)` on Web.
+6. **Direct CSS Usage & Hygiene Check**: Verify balanced CSS braces, **0** undefined or ancestor-only utility classes across `website/*.js` (`.action-row`, `.input`, `.field-label`, `.btn-outline`, etc.), **0** `TODO`/`FIXME`/`HACK`/`XXX` markers, **0** `.env` files inside `website/dist/`, and **0** leaked secrets or tokens.
+
+### Continuous Self-Upgrade Rule
+- Whenever a task exposes a bug or blind spot that existing checks missed (e.g., RPC parameter mismatches, unstyled missing utility classes, empty `onClick = {}` chips, or unreferenced assets), the agent MUST:
+  1. Fix the root cause cleanly across all affected platforms (Web + Android + SQL/Workers where applicable).
+  2. Add that new check permanently to §12 (and the mapped `module-*.md` file).
+  3. Record the finding, root cause, and verification result in the module Change Register before reporting.
+
