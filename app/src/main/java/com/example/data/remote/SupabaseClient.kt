@@ -13,14 +13,25 @@ import java.util.concurrent.TimeUnit
 
 object SupabaseClient {
 
-    private val rawUrl: String get() = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
-    private val rawKey: String get() = BuildConfig.SUPABASE_ANON_KEY.trim()
+    private val rawUrl: String
+        get() = BuildConfig.SUPABASE_URL.trim().trim('"', '\'').trimEnd('/')
+
+    private val rawKey: String
+        get() = BuildConfig.SUPABASE_ANON_KEY.trim().trim('"', '\'')
+
+    /** True only for legacy 3-part JWT anon keys (`eyJ...`). Modern `sb_publishable_...` keys are non-JWTs and belong exclusively in the `apikey` header. */
+    internal fun isLegacyJwtKey(key: String): Boolean = key.split('.').size == 3
+
+    /** Reject secret/service keys so client APKs can never accidentally ship privileged credentials. */
+    internal fun isForbiddenSecretKey(key: String): Boolean =
+        key.startsWith("sb_secret_", ignoreCase = true)
 
     fun isConfigured(): Boolean {
-        return rawUrl.startsWith("https://") &&
-            !rawUrl.contains("YOUR_PROJECT_REF") &&
-            rawKey.isNotEmpty() &&
-            !rawKey.contains("YOUR_SUPABASE_ANON_KEY")
+        return rawUrl.startsWith("https://", ignoreCase = true) &&
+            !rawUrl.contains("YOUR_PROJECT_REF", ignoreCase = true) &&
+            rawKey.length > 20 &&
+            !rawKey.contains("YOUR_SUPABASE_ANON_KEY", ignoreCase = true) &&
+            !isForbiddenSecretKey(rawKey)
     }
 
     private val moshi: Moshi by lazy {
@@ -33,13 +44,16 @@ object SupabaseClient {
         if (!isConfigured()) return@lazy null
 
         val authInterceptor = Interceptor { chain ->
-            val request = chain.request().newBuilder()
-                .addHeader("apikey", rawKey)
-                .addHeader("Authorization", "Bearer $rawKey")
+            val key = rawKey
+            val builder = chain.request().newBuilder()
+                .addHeader("apikey", key)
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
-                .build()
-            chain.proceed(request)
+            // Per Supabase docs: send Authorization: Bearer ONLY for legacy JWT keys, never for sb_publishable_ keys.
+            if (isLegacyJwtKey(key)) {
+                builder.addHeader("Authorization", "Bearer $key")
+            }
+            chain.proceed(builder.build())
         }
 
         val logging = HttpLoggingInterceptor().apply {

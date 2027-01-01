@@ -33,8 +33,9 @@ function isPlaceholder(val) {
         upper.includes("YOUR_R2_");
 }
 
-function isServiceRoleJwt(key) {
+function isForbiddenServerKey(key) {
     if (!key) return false;
+    if (String(key).trim().toLowerCase().startsWith("sb_secret_")) return true;
     const parts = key.split(".");
     if (parts.length !== 3) return false;
     try {
@@ -99,8 +100,8 @@ function mergeConfig(env, fallbackCfg) {
         "CF_PAGES_SUPABASE_ANON_KEY"
     ]) || (isPlaceholder(String(fb.SUPABASE_ANON_KEY || "")) ? "" : String(fb.SUPABASE_ANON_KEY || "").trim());
 
-    // Security guard: NEVER serve a Supabase service_role JWT to browsers.
-    const safeAnonKey = isServiceRoleJwt(rawAnonKey) ? "" : rawAnonKey;
+    // Security guard: NEVER serve a Supabase service_role JWT or sb_secret_ key to browsers.
+    const safeAnonKey = isForbiddenServerKey(rawAnonKey) ? "" : rawAnonKey;
 
     return {
         SITE_URL: cleanPublicValue(env, ["SITE_URL", "PUBLIC_SITE_URL", "VITE_SITE_URL", "CF_PAGES_URL"])

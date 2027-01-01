@@ -47,6 +47,12 @@ function pickEnv(names) {
 
 function assertNotServiceRoleKey(key) {
     if (!key) return;
+    if (String(key).trim().toLowerCase().startsWith("sb_secret_")) {
+        throw new Error(
+            "Refusing to build: SUPABASE_ANON_KEY contains an sb_secret_ key. " +
+            "Use the public anon/publishable key only."
+        );
+    }
     const parts = key.split(".");
     if (parts.length !== 3) return;
     try {
@@ -251,11 +257,19 @@ if (!supabaseUrl && !supabaseAnonKey && fs.existsSync(outFile)) {
 
 if (!preservedExisting) {
     fs.writeFileSync(outFile, banner, "utf8");
+    const keyKind = !supabaseAnonKey
+        ? "EMPTY"
+        : supabaseAnonKey.toLowerCase().startsWith("sb_publishable_")
+            ? "SET (sb_publishable)"
+            : supabaseAnonKey.split(".").length === 3
+                ? "SET (legacy JWT)"
+                : "SET (custom)";
     console.log(
-        supabaseUrl && supabaseAnonKey
-            ? "[build-config] Generated config.js from deployment environment variables."
-            : "[build-config] Warning: SUPABASE_URL or SUPABASE_ANON_KEY not found in env; generated blank config.js."
+        `[build-config] SUPABASE_URL=${supabaseUrl ? "SET" : "EMPTY"} | SUPABASE_ANON_KEY=${keyKind} | SITE_URL=${siteUrl}`
     );
+    if (!supabaseUrl || !supabaseAnonKey) {
+        console.log("[build-config] Warning: SUPABASE_URL or SUPABASE_ANON_KEY not found in build env; generated blank config.js.");
+    }
 }
 
 if (emitDist) {

@@ -873,6 +873,7 @@
         if (!url.startsWith("https://") || key.length <= 20) return false;
         const uUp = url.toUpperCase();
         const kUp = key.toUpperCase();
+        if (kUp.startsWith("SB_SECRET_")) return false;
         return !uUp.includes("YOUR_PROJECT_REF") && !kUp.includes("YOUR_SUPABASE_ANON_KEY");
     }
 
@@ -883,13 +884,17 @@
     async function callRpc(fnName, payload) {
         const endpoint = apiBaseUrl() + "/rest/v1/rpc/" + encodeURIComponent(fnName);
         const key = String(cfg.SUPABASE_ANON_KEY || "").trim();
+        const headers = {
+            "Content-Type": "application/json",
+            "apikey": key
+        };
+        // Per Supabase docs: only pass Authorization: Bearer for legacy 3-part JWT keys, never for sb_publishable_ keys.
+        if (key.split(".").length === 3) {
+            headers["Authorization"] = "Bearer " + key;
+        }
         const res = await fetch(endpoint, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "apikey": key,
-                "Authorization": "Bearer " + key
-            },
+            headers,
             body: JSON.stringify(payload || {})
         });
         if (!res.ok) {

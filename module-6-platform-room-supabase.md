@@ -127,4 +127,11 @@
 - Replaced power-sign branding with the unique, market-friendly **SiteSabi architectural `S`-ribbon** emblem on exact sampled emerald **`#0C5939`**: `res/drawable/sitesabi_logo.png`, `ic_launcher_background.xml` (`#FF0C5939`), all 5 mipmap densities (`ic_launcher.png` + circular RGBA `ic_launcher_round.png`), Web PWA icons, composed 1200×630 `website/assets/og-image.png`, `manifest.webmanifest`, `index.html`, `sw.js` (`sitesabi-pwa-v6`), `/agent.md`, and `docs/FIRST_TIME_SETUP.md`.
 - Re-ran full audit: 16 SQL tables, 59 SQL RPCs, 57 Kotlin RPCs, 54 Web RPCs, 0 missing Kotlin/Web RPCs in SQL, 0 Web RPCs missing in Kotlin, Room v24 (17 tables, 23 migrations), 0 banned permissions, 0 XSS sinks, 0 `TODO`/`FIXME`, 0 missing `.env.example` keys, 0 missing `AGENT PROTOCOL` headers.
 
+### Change Register — 2027-01-01 (Cloudflare Worker `quotaridge` Name Alignment & Supabase `sb_publishable_` Compatibility)
+- Aligned `website/wrangler.jsonc` `"name": "quotaridge"` to match the live Cloudflare deployment (`quotaridge.pharmaridge.workers.dev`), keeping `"main": "./worker.js"`, `"binding": "ASSETS"`, and `"run_worker_first": ["/config.js"]` so Cloudflare upgrades it from static-assets-only to Worker+Assets (enabling runtime Variables & Secrets).
+- Fixed Supabase modern `sb_publishable_` key handling across all 4 clients (`SupabaseClient.kt`, `website/app.js`, `cloudflare-r2-worker/worker.js`, `cloudflare-turso-worker/worker.js`): always sends `apikey`, sends `Authorization: Bearer` **only** for legacy 3-part JWT keys (`eyJ...`), and rejects `sb_secret_` / `service_role` keys across `SupabaseClient.kt`, `website/app.js`, `website/worker.js`, and `website/build-config.mjs`.
+- Added safe non-secret diagnostic logging (`SET`/`EMPTY`, key format) to `website/build-config.mjs` and unit test `supabaseClientKeyRules_acceptsPublishableAndBlocksSecretKeys` in `SiteSabiGrowthLogicTest.kt`.
+- Verified: 0 secret leaks, 0 missing Bearer guards, 0 XSS sinks, SQL 16t/59 RPCs ↔ KT 57 ↔ Web 54 (0 missing), all JS syntax & Worker key tests passed.
+
+
 

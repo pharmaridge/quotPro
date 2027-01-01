@@ -116,13 +116,16 @@ async function verifySupabaseSession(env, userId, sessionToken) {
     if (!userId || !sessionToken) {
         return { ok: false, reason: "Sign in required." };
     }
+    const rpcHeaders = {
+        "apikey": supaKey,
+        "Content-Type": "application/json"
+    };
+    if (supaKey.split(".").length === 3) {
+        rpcHeaders["Authorization"] = `Bearer ${supaKey}`;
+    }
     const resp = await fetch(`${supaUrl}/rest/v1/rpc/refresh_my_profile`, {
         method: "POST",
-        headers: {
-            "apikey": supaKey,
-            "Authorization": `Bearer ${supaKey}`,
-            "Content-Type": "application/json"
-        },
+        headers: rpcHeaders,
         body: JSON.stringify({ p_user_id: userId, p_session_token: sessionToken })
     });
     if (!resp.ok) {

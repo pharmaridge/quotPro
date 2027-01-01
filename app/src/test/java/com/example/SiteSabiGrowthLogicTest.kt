@@ -151,4 +151,12 @@ class SiteSabiGrowthLogicTest {
         val url = WhatsAppFlowHelper.buildWhatsAppUrl("07043979846", "Hello SiteSabi")
         assertTrue(url.startsWith("https://wa.me/2347043979846?text="))
     }
+
+    @Test
+    fun supabaseClientKeyRules_acceptsPublishableAndBlocksSecretKeys() {
+        assertFalse(com.example.data.remote.SupabaseClient.isLegacyJwtKey("sb_publishable_exampleKey_1234567890"))
+        assertTrue(com.example.data.remote.SupabaseClient.isLegacyJwtKey("eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig"))
+        assertTrue(com.example.data.remote.SupabaseClient.isForbiddenSecretKey("sb_secret_do_not_expose"))
+        assertFalse(com.example.data.remote.SupabaseClient.isForbiddenSecretKey("sb_publishable_exampleKey_1234567890"))
+    }
 }
