@@ -2114,6 +2114,9 @@
             case "market-categories":
                 navigate({ view: "home", category: CAT_ALL, sellerId: "" });
                 break;
+            case "about":
+            case "plans":
+            case "adverts":
             case "login":
             case "portal":
             default:
@@ -2149,6 +2152,7 @@
         const validViews = new Set([
             "home", "service-verticals", "service-providers", "provider-detail",
             "market-states", "market-markets", "market-categories", "market-shops", "shop-inventory",
+            "about", "plans", "adverts",
             "login", "portal"
         ]);
         const v = params.get("view") || "home";
@@ -2222,6 +2226,15 @@
             crumbs.push({ label: "Materials Market", action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }) });
             crumbs.push({ label: categoryDisplayLabel(route.category), action: () => navigate({ view: "market-shops", sellerId: "" }) });
             crumbs.push({ label: seller ? (seller.business_name || seller.full_name) : "Shop Inventory" });
+        } else if (route.view === "about") {
+            stepLabel = "About SiteSabi";
+            crumbs.push({ label: "About Us" });
+        } else if (route.view === "plans") {
+            stepLabel = "Plans & Pricing";
+            crumbs.push({ label: "Plans & Pricing" });
+        } else if (route.view === "adverts") {
+            stepLabel = "Advertise With Us";
+            crumbs.push({ label: "Adverts & Targeting" });
         } else if (route.view === "login") {
             stepLabel = "Account Sign In";
             crumbs.push({ label: "Sign In" });
@@ -4608,6 +4621,7 @@
         return {
             isConfigured,
             callRpc,
+            getSession: () => (window.QR_PORTAL && typeof window.QR_PORTAL.getSession === "function" ? window.QR_PORTAL.getSession() : null),
             getDeviceId: () => data.deviceId || getOrCreateDeviceId(),
             toWhatsAppHref,
             toTelHref,
@@ -4768,14 +4782,44 @@
         }
     }
 
-    function render() {
+    function updateDocumentTitle() {
+        const titles = {
+            home: "SiteSabi — Nigerian Construction Artisans, Engineers & Building Materials Market",
+            about: "About SiteSabi — Mission, Founder & Investor Vision",
+            plans: "Plans & Pricing — 1-Month Free Trial | SiteSabi",
+            adverts: "Advertise With Us — Targeted State, LGA & Vertical Ads | SiteSabi",
+            "service-verticals": "Service Space — Verified Artisans & Engineers | SiteSabi",
+            "service-providers": "Browse Service Providers | SiteSabi",
+            "provider-detail": "Provider Profile | SiteSabi",
+            "market-categories": "Materials Market — Live Nigerian Building Material Prices | SiteSabi",
+            "market-shops": "Material Shops | SiteSabi",
+            "shop-inventory": "Shop Inventory | SiteSabi",
+            login: "Sign In — SiteSabi Portal",
+            portal: "Account Portal — SiteSabi"
+        };
+        document.title = titles[route.view] || titles.home;
+    }
+
+    function updateHeaderActiveStates() {
+        if (els.headerAboutBtn) {
+            const onAbout = route.view === "about";
+            els.headerAboutBtn.classList.toggle("is-active", onAbout);
+            if (onAbout) els.headerAboutBtn.setAttribute("aria-current", "page");
+            else els.headerAboutBtn.removeAttribute("aria-current");
+        }
+    }
+
+    function performRender() {
         destroyActiveMaps();
         renderNavChrome();
         updateAuthUi();
+        updateHeaderActiveStates();
         updateMobileBottomNav();
+        updateDocumentTitle();
         clearNode(els.viewRoot);
 
-        if (data.loading && route.view !== "home" && route.view !== "service-verticals" && route.view !== "market-categories" && route.view !== "login" && route.view !== "portal") {
+        const nonBlockingViews = new Set(["home", "service-verticals", "market-categories", "about", "plans", "adverts", "login", "portal"]);
+        if (data.loading && !nonBlockingViews.has(route.view)) {
             els.viewRoot.appendChild(el("div", "loading-card", "Loading directory listings…"));
             return;
         }
@@ -4812,6 +4856,19 @@
             case "home":
             default: renderHome(); break;
         }
+    }
+
+    function render() {
+        const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!prefersReduced && typeof document.startViewTransition === "function") {
+            try {
+                document.startViewTransition(() => performRender());
+                return;
+            } catch (_e) {
+                // fallback to instant render
+            }
+        }
+        performRender();
     }
 
     function wireEvents() {

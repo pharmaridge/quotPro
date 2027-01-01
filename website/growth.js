@@ -16,6 +16,8 @@
     const OFFICIAL_CALL = "07019923947";
     const TRIAL_DAYS = 30;
     const TRIAL_MS = TRIAL_DAYS * 86400000;
+    let cachedAboutContent = null;
+    let viewRenderSeq = 0;
 
     function el(tag, cls, text) {
         const node = document.createElement(tag);
@@ -337,35 +339,8 @@
     // ------------------------------------------------------------------
     // ABOUT US VIEW + ADMIN EDITOR
     // ------------------------------------------------------------------
-    async function renderAboutView(container, ctx) {
+    function paintAboutView(container, ctx, content, isAdmin) {
         clearNode(container);
-        const session = ctx.getSession ? ctx.getSession() : null;
-        const isAdmin = Boolean(session && String(session.user.role || "").toUpperCase() === "ADMIN");
-        let content = defaultAbout();
-        try {
-            const rows = await ctx.callRpc("get_about_page_content", {});
-            const r = Array.isArray(rows) ? rows[0] : rows;
-            if (r && r.company_name) {
-                content = {
-                    company_name: r.company_name,
-                    hero_title: r.hero_title || content.hero_title,
-                    hero_subtitle: r.hero_subtitle || content.hero_subtitle,
-                    mission: r.mission || content.mission,
-                    vision: r.vision || content.vision,
-                    story: r.story || content.story,
-                    investor_pitch: r.investor_pitch || content.investor_pitch,
-                    contact_whatsapp: r.contact_whatsapp || OFFICIAL_WA,
-                    contact_phone: r.contact_phone || OFFICIAL_CALL,
-                    contact_email: r.contact_email || content.contact_email,
-                    headquarters: r.headquarters || content.headquarters,
-                    metrics: parseJsonArray(r.metrics_json).length ? parseJsonArray(r.metrics_json) : content.metrics,
-                    goals: parseJsonArray(r.goals_json).length ? parseJsonArray(r.goals_json) : content.goals,
-                    core_values: parseJsonArray(r.core_values_json).length ? parseJsonArray(r.core_values_json) : content.core_values,
-                    team: parseJsonArray(r.team_json).length ? parseJsonArray(r.team_json) : content.team
-                };
-            }
-        } catch (_e) { /* offline default */ }
-
         const shell = el("div", "about-exec-shell");
 
         // 1. Executive Hero Banner
@@ -583,6 +558,42 @@
         container.appendChild(shell);
     }
 
+    async function renderAboutView(container, ctx) {
+        const mySeq = ++viewRenderSeq;
+        const session = ctx.getSession ? ctx.getSession() : null;
+        const isAdmin = Boolean(session && session.user && String(session.user.role || "").toUpperCase() === "ADMIN");
+        const initial = cachedAboutContent || defaultAbout();
+        paintAboutView(container, ctx, initial, isAdmin);
+
+        if (!ctx || typeof ctx.callRpc !== "function") return;
+        try {
+            const rows = await ctx.callRpc("get_about_page_content", {});
+            if (mySeq !== viewRenderSeq) return; // User navigated away; do not overwrite!
+            const r = Array.isArray(rows) ? rows[0] : rows;
+            if (r && r.company_name) {
+                const fresh = {
+                    company_name: r.company_name,
+                    hero_title: r.hero_title || initial.hero_title,
+                    hero_subtitle: r.hero_subtitle || initial.hero_subtitle,
+                    mission: r.mission || initial.mission,
+                    vision: r.vision || initial.vision,
+                    story: r.story || initial.story,
+                    investor_pitch: r.investor_pitch || initial.investor_pitch,
+                    contact_whatsapp: r.contact_whatsapp || OFFICIAL_WA,
+                    contact_phone: r.contact_phone || OFFICIAL_CALL,
+                    contact_email: r.contact_email || initial.contact_email,
+                    headquarters: r.headquarters || initial.headquarters,
+                    metrics: parseJsonArray(r.metrics_json).length ? parseJsonArray(r.metrics_json) : initial.metrics,
+                    goals: parseJsonArray(r.goals_json).length ? parseJsonArray(r.goals_json) : initial.goals,
+                    core_values: parseJsonArray(r.core_values_json).length ? parseJsonArray(r.core_values_json) : initial.core_values,
+                    team: parseJsonArray(r.team_json).length ? parseJsonArray(r.team_json) : initial.team
+                };
+                cachedAboutContent = fresh;
+                paintAboutView(container, ctx, fresh, isAdmin);
+            }
+        } catch (_e) { /* keep instant default/cached render */ }
+    }
+
     function openAboutEditor(container, ctx, current) {
         const modal = el("div", "modal-backdrop");
         const card = el("div", "modal-card");
@@ -645,6 +656,10 @@
                 }
             };
             const session = ctx.getSession ? ctx.getSession() : null;
+            if (!session || !session.user || !session.sessionToken) {
+                window.alert("Please sign in as Admin to save About Us changes.");
+                return;
+            }
             try {
                 await ctx.callRpc("admin_update_about_page_content", {
                     p_user_id: session.user.id,
@@ -665,6 +680,7 @@
                     p_metrics_json: JSON.stringify(safeParse(metricsTa, current.metrics || [])),
                     p_team_json: JSON.stringify(safeParse(teamTa, current.team || []))
                 });
+                cachedAboutContent = null;
                 modal.remove();
                 renderAboutView(container, ctx);
             } catch (err) {
@@ -682,6 +698,7 @@
     // SUBSCRIPTION PLANS VIEW + ADMIN CRUD
     // ------------------------------------------------------------------
     async function renderPlansView(container, ctx) {
+        const mySeq = ++viewRenderSeq;
         clearNode(container);
         const session = ctx.getSession ? ctx.getSession() : null;
         const user = session ? session.user : null;
@@ -691,10 +708,12 @@
         let plans = defaultPlans();
         try {
             const rows = await ctx.callRpc("list_subscription_plans", { p_include_inactive: isAdmin });
+            if (mySeq !== viewRenderSeq) return;
             if (Array.isArray(rows) && rows.length) {
                 plans = rows.map((r) => ({ ...r, benefits: parseJsonArray(r.benefits_json) }));
             }
         } catch (_e) { /* offline default */ }
+        if (mySeq !== viewRenderSeq) return;
 
         const head = el("section", "card");
         head.appendChild(el("h1", "", "SiteSabi Plans & Pricing"));
@@ -850,6 +869,7 @@
     // ADVERT SUBSCRIPTIONS VIEW (MULTI-TAKE + STATE/LGA/MARKET/VERTICAL + ADMIN CRUD)
     // ------------------------------------------------------------------
     async function renderAdvertsView(container, ctx) {
+        const mySeq = ++viewRenderSeq;
         clearNode(container);
         const session = ctx.getSession ? ctx.getSession() : null;
         const user = session ? session.user : null;
@@ -859,10 +879,12 @@
         let packages = defaultAdvertPackages();
         try {
             const rows = await ctx.callRpc("list_advert_packages", { p_include_inactive: isAdmin });
+            if (mySeq !== viewRenderSeq) return;
             if (Array.isArray(rows) && rows.length) {
                 packages = rows.map((r) => ({ ...r, benefits: parseJsonArray(r.benefits_json) }));
             }
         } catch (_e) { /* offline default */ }
+        if (mySeq !== viewRenderSeq) return;
 
         const head = el("section", "card");
         head.appendChild(el("h1", "", "Advert Subscriptions & Targeting"));

@@ -4727,10 +4727,17 @@ body {
 }
 
 .header-chip-btn.about-nav-btn:hover,
-.header-chip-btn.about-nav-btn:focus-visible {
-    background: rgba(229, 169, 60, 0.3);
-    border-color: var(--brass);
-    color: #ffffff;
+.header-chip-btn.about-nav-btn:focus-visible,
+.header-chip-btn.about-nav-btn.is-active {
+    background: #e5a93c;
+    border-color: #f9d98b;
+    color: #102019;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ws-adv-card,
