@@ -98,59 +98,115 @@ function buildDistBundle() {
     console.log("[build-config] Emitted clean static bundle in website/dist/.");
 }
 
-const supabaseUrl = pickEnv([
-    "SUPABASE_URL",
-    "NEXT_PUBLIC_SUPABASE_URL",
-    "VITE_SUPABASE_URL",
-    "PUBLIC_SUPABASE_URL",
-    "NUXT_PUBLIC_SUPABASE_URL",
-    "REACT_APP_SUPABASE_URL",
-    "CF_PAGES_SUPABASE_URL"
-]);
+function isPlaceholder(val) {
+    if (!val) return true;
+    const upper = String(val).trim().toUpperCase();
+    return upper.includes("YOUR_PROJECT_REF") ||
+        upper.includes("YOUR_SUPABASE_ANON_KEY") ||
+        upper.includes("YOUR_TURSO_") ||
+        upper.includes("YOUR_CLOUDINARY_") ||
+        upper.includes("YOUR_R2_");
+}
 
-const supabaseAnonKey = pickEnv([
-    "SUPABASE_ANON_KEY",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-    "VITE_SUPABASE_ANON_KEY",
-    "PUBLIC_SUPABASE_ANON_KEY",
-    "NUXT_PUBLIC_SUPABASE_ANON_KEY",
-    "REACT_APP_SUPABASE_ANON_KEY",
-    "CF_PAGES_SUPABASE_ANON_KEY"
-]);
+function loadDotEnvIfPresent(filePath) {
+    if (!fs.existsSync(filePath)) return;
+    const raw = fs.readFileSync(filePath, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const eqIdx = trimmed.indexOf("=");
+        if (eqIdx <= 0) continue;
+        const key = trimmed.slice(0, eqIdx).trim();
+        if (!key || (process.env[key] && String(process.env[key]).trim() !== "")) continue;
+        let value = trimmed.slice(eqIdx + 1).trim();
+        if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("'") && value.endsWith("'"))) {
+            value = value.slice(1, -1);
+        }
+        if (value && !isPlaceholder(value)) {
+            process.env[key] = value;
+        }
+    }
+}
+
+// Automatically load local .env files (website/.env.local, website/.env, repo .env) without overriding CI/host env vars.
+loadDotEnvIfPresent(path.join(__dirname, ".env.local"));
+loadDotEnvIfPresent(path.join(__dirname, ".env"));
+loadDotEnvIfPresent(path.join(__dirname, "..", ".env"));
+
+const supabaseUrl = (() => {
+    const v = pickEnv([
+        "SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "VITE_SUPABASE_URL",
+        "PUBLIC_SUPABASE_URL",
+        "NUXT_PUBLIC_SUPABASE_URL",
+        "REACT_APP_SUPABASE_URL",
+        "CF_PAGES_SUPABASE_URL"
+    ]);
+    return isPlaceholder(v) ? "" : v;
+})();
+
+const supabaseAnonKey = (() => {
+    const v = pickEnv([
+        "SUPABASE_ANON_KEY",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+        "VITE_SUPABASE_ANON_KEY",
+        "PUBLIC_SUPABASE_ANON_KEY",
+        "NUXT_PUBLIC_SUPABASE_ANON_KEY",
+        "REACT_APP_SUPABASE_ANON_KEY",
+        "CF_PAGES_SUPABASE_ANON_KEY"
+    ]);
+    return isPlaceholder(v) ? "" : v;
+})();
 
 assertNotServiceRoleKey(supabaseAnonKey);
 
-const r2UploadEndpoint = pickEnv([
-    "R2_UPLOAD_ENDPOINT",
-    "NEXT_PUBLIC_R2_UPLOAD_ENDPOINT",
-    "VITE_R2_UPLOAD_ENDPOINT",
-    "PUBLIC_R2_UPLOAD_ENDPOINT"
-]);
-const r2PublicBaseUrl = pickEnv([
-    "R2_PUBLIC_BASE_URL",
-    "NEXT_PUBLIC_R2_PUBLIC_BASE_URL",
-    "VITE_R2_PUBLIC_BASE_URL",
-    "PUBLIC_R2_PUBLIC_BASE_URL"
-]);
+const r2UploadEndpoint = (() => {
+    const v = pickEnv([
+        "R2_UPLOAD_ENDPOINT",
+        "NEXT_PUBLIC_R2_UPLOAD_ENDPOINT",
+        "VITE_R2_UPLOAD_ENDPOINT",
+        "PUBLIC_R2_UPLOAD_ENDPOINT"
+    ]);
+    return isPlaceholder(v) ? "" : v;
+})();
+const r2PublicBaseUrl = (() => {
+    const v = pickEnv([
+        "R2_PUBLIC_BASE_URL",
+        "NEXT_PUBLIC_R2_PUBLIC_BASE_URL",
+        "VITE_R2_PUBLIC_BASE_URL",
+        "PUBLIC_R2_PUBLIC_BASE_URL"
+    ]);
+    return isPlaceholder(v) ? "" : v;
+})();
 
-const cloudinaryCloudName = pickEnv([
-    "CLOUDINARY_CLOUD_NAME",
-    "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
-    "VITE_CLOUDINARY_CLOUD_NAME",
-    "PUBLIC_CLOUDINARY_CLOUD_NAME"
-]);
-const cloudinaryUploadPreset = pickEnv([
-    "CLOUDINARY_UPLOAD_PRESET",
-    "NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET",
-    "VITE_CLOUDINARY_UPLOAD_PRESET",
-    "PUBLIC_CLOUDINARY_UPLOAD_PRESET"
-]);
-const tursoApiEndpoint = pickEnv([
-    "TURSO_API_ENDPOINT",
-    "NEXT_PUBLIC_TURSO_API_ENDPOINT",
-    "VITE_TURSO_API_ENDPOINT",
-    "PUBLIC_TURSO_API_ENDPOINT"
-]);
+const cloudinaryCloudName = (() => {
+    const v = pickEnv([
+        "CLOUDINARY_CLOUD_NAME",
+        "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME",
+        "VITE_CLOUDINARY_CLOUD_NAME",
+        "PUBLIC_CLOUDINARY_CLOUD_NAME"
+    ]);
+    return isPlaceholder(v) ? "" : v;
+})();
+const cloudinaryUploadPreset = (() => {
+    const v = pickEnv([
+        "CLOUDINARY_UPLOAD_PRESET",
+        "NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET",
+        "VITE_CLOUDINARY_UPLOAD_PRESET",
+        "PUBLIC_CLOUDINARY_UPLOAD_PRESET"
+    ]);
+    return isPlaceholder(v) ? "" : v;
+})();
+const tursoApiEndpoint = (() => {
+    const v = pickEnv([
+        "TURSO_API_ENDPOINT",
+        "NEXT_PUBLIC_TURSO_API_ENDPOINT",
+        "VITE_TURSO_API_ENDPOINT",
+        "PUBLIC_TURSO_API_ENDPOINT"
+    ]);
+    return isPlaceholder(v) ? "" : v;
+})();
 
 const defaultCallPrefix = pickEnv(["DEFAULT_COUNTRY_CALL_PREFIX"]) || "+234";
 const appNote = pickEnv(["APP_DOWNLOAD_NOTE"]) || "Powered by SiteSabi";

@@ -870,7 +870,10 @@
     function isConfigured() {
         const url = String(cfg.SUPABASE_URL || "").trim();
         const key = String(cfg.SUPABASE_ANON_KEY || "").trim();
-        return url.startsWith("https://") && key.length > 20;
+        if (!url.startsWith("https://") || key.length <= 20) return false;
+        const uUp = url.toUpperCase();
+        const kUp = key.toUpperCase();
+        return !uUp.includes("YOUR_PROJECT_REF") && !kUp.includes("YOUR_SUPABASE_ANON_KEY");
     }
 
     function apiBaseUrl() {

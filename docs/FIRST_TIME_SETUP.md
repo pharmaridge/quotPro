@@ -29,20 +29,22 @@ Complete these steps once when launching **SiteSabi** (`com.aistudio.naijaquote.
 1. Deploy your Turso edge database & gateway worker (`turso/`) for materials & ratings read offload.
 2. Save the public worker URL as `TURSO_API_ENDPOINT`.
 
-## 6. Web PWA Deploy & SEO (Cloudflare Pages / Workers Static Assets)
-1. Set environment variables in Cloudflare dashboard (mirroring `website/.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SITE_URL`, `ADMIN_WHATSAPP=07043979846`, `ADMIN_PHONE=07019923947`, plus optional `R2_*`, `CLOUDINARY_*`, `TURSO_API_ENDPOINT`.
-2. Build command: **`node website/build-config.mjs --dist`** (or `npm run build` inside `website/`).
-3. Publish directory: **`website/dist`**.
-4. Verify live SEO files:
+## 6. Web PWA Deploy & SEO (Cloudflare Workers Static Assets / Pages)
+1. **Why `/config.js` works everywhere now**: `website/worker.js` is wired in `website/wrangler.jsonc` (`"main": "./worker.js"`, `"run_worker_first": ["/config.js"]`). Setting `SUPABASE_URL` and `SUPABASE_ANON_KEY` in **Worker → Settings → Variables and Secrets** injects them live into `/config.js` even if they were **not** set as Build Variables!
+2. Set variables in Cloudflare Dashboard (`Settings → Variables and Secrets` AND optionally `Builds → Variables`), mirroring `website/.env.example`: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SITE_URL`, `ADMIN_WHATSAPP=07043979846`, `ADMIN_PHONE=07019923947`, plus optional `R2_UPLOAD_ENDPOINT`, `R2_PUBLIC_BASE_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_UPLOAD_PRESET`, `TURSO_API_ENDPOINT`.
+3. Build command: **`node website/build-config.mjs --dist`** (or `npm run build` inside `website/` — now also auto-loads local `.env` / `.env.local` if present).
+4. Publish directory: **`website/dist`**.
+5. Verify live endpoint after deploy: open `https://<your-worker-url>/config.js` and confirm `SUPABASE_URL` and `SUPABASE_ANON_KEY` are populated (NOT empty `""`).
+6. Verify live SEO files:
    - `https://<your-domain>/robots.txt`
    - `https://<your-domain>/sitemap.xml`
    - `https://<your-domain>/assets/og-image.png`
    - `https://<your-domain>/manifest.webmanifest`
-5. Submit `https://<your-domain>/sitemap.xml` in **Google Search Console** and update canonical URLs in `website/index.html`, `robots.txt`, and `sitemap.xml` if your live domain differs from `https://sitesabi.com`.
+7. Submit `https://<your-domain>/sitemap.xml` in **Google Search Console** and update canonical URLs in `website/index.html`, `robots.txt`, and `sitemap.xml` if your live domain differs from `https://sitesabi.com`.
 
 ## 7. Google Play Store Release Checklist
 - **Secrets Panel**: Add `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and optional `R2_*`, `CLOUDINARY_*`, `TURSO_API_ENDPOINT` in AI Studio **Secrets** (never commit `.env` or use `local.properties`).
 - **Signing**: Configure `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD` in CI for release AAB builds (never modify `debug.keystore` or `signingConfigs`).
-- **App Identity**: `app_name = SiteSabi` (≤ 30 chars, clean), `applicationId = com.aistudio.naijaquote.qtzmwp`, custom adaptive power-sign (`1` in `0`) launcher icon on `#0A452F`.
+- **App Identity**: `app_name = SiteSabi` (≤ 30 chars, clean), `applicationId = com.aistudio.naijaquote.qtzmwp`, custom adaptive architectural `S`-ribbon launcher icon on `#0C5939`.
 - **Policy Verified**: Zero broad storage/media permissions, foreground location only, zero 3P ad SDKs, `quoteridge_session` excluded from Auto Backup & Device Transfer.
 - **Full Guides**: See `docs/SiteSabi_Cloudflare_Deployment_Guide.pdf` and `docs/SiteSabi_PlayStore_Deployment_Guide.pdf`.

@@ -40,7 +40,7 @@ Mandatory. This protocol governs every task on the **SiteSabi** Android codebase
 
 SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
 - **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
-- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v4`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist`.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v6`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
 - **Hybrid Free-Tier Backend Architecture**:
   - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
   - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.
@@ -48,7 +48,7 @@ SiteSabi is a Nigerian construction, artisan, site engineering, and building-mat
   - **Cloudinary Free (`website/cloudinary.js`)**: Unsigned advert banner uploads ONLY.
 - **Official Brand & Contacts**:
   - **App Name**: `SiteSabi` (≤ 30 chars, Play Store compliant)
-  - **Logo Emblem Concept**: Premium **power sign (`1` inside an open `0` ring)** — brushed metallic gold `0` ring (`#D4A63B`) + crisp beveled ivory white `1` bar (`#FFFFFF`) on solid deep emerald (`#0A452F`). Zero text inside the emblem so it scales crisply from 48dp to 512px.
+  - **Logo Emblem Concept**: Unique market-friendly **SiteSabi architectural `S`-ribbon** — interlocking crisp white pitched home roofline & foundation framing a warm amber-gold (`#E5A93C`) `S` ribbon on solid deep emerald (`#0C5939`). Zero power sign, zero text inside the emblem so it scales crisply from 24px favicon to 512px Play Store icon.
   - **Official WhatsApp**: `07043979846` | **Official Call**: `07019923947`
   - **Founder**: **Mohammed Hayatudeen Yusuf (mhyusuf)** (`founder_mhyusuf.jpg`)
 
@@ -106,7 +106,7 @@ SiteSabi is a Nigerian construction, artisan, site engineering, and building-mat
   - `data/repository/QuotationRepository.kt` — transactional Room persistence + server quota consumption + offline delta buffer sync.
   - `/supabase/schema.sql` — authoritative PostgreSQL schema (16 tables, 59 RPCs, Sections 1–24).
   - `/cloudflare-r2-worker/worker.js` — authenticated R2 media upload worker (`logos`, `products`, `tools`, `samples`, `team`).
-  - `/website/` — PWA (`index.html`, `styles.css`, `app.js`, `portal.js`, `growth.js`, `r2-media.js`, `cloudinary.js`, `turso-client.js`, `locations.js`, `icons.js`, `sw.js`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `_headers`, `build-config.mjs`, `wrangler.jsonc`).
+  - `/website/` — PWA (`index.html`, `styles.css`, `app.js`, `portal.js`, `growth.js`, `r2-media.js`, `cloudinary.js`, `turso-client.js`, `locations.js`, `icons.js`, `sw.js`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `_headers`, `build-config.mjs`, `worker.js`, `wrangler.jsonc`).
   - `/docs/` — Cloudflare & Play Store deployment PDFs + first-time setup guide.
   - `/scripts/` — marketing flyer generator & team setup scripts.
 
@@ -178,7 +178,7 @@ Before writing the final `<I>...</I/>` output, confirm:
 1. All mapped existing files AND any newly created files carry the `// AGENT PROTOCOL:` (or language-appropriate) top-of-file directive and are consistent with `module-*.md`.
 2. `./gradlew` / `compile_applet` succeeded and unit tests ran after the final edit.
 3. For Web/Worker edits: `node --check` passed on every modified `.js` file, zero executable `innerHTML` / `outerHTML` / `document.write` sinks exist, and `node website/build-config.mjs --dist` emitted all runtime files (incl. `growth.js`, `robots.txt`, `sitemap.xml`).
-4. For Android Play Store / Policy edits: zero prohibited permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `ACCESS_BACKGROUND_LOCATION`), zero 3P ad SDKs, `app_name` ≤ 30 chars, custom adaptive power-sign (`1` in `0`) icon configured with sampled `#0A452F` background, and backup rules exclude `quoteridge_session`.
+4. For Android Play Store / Policy edits: zero prohibited permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `ACCESS_BACKGROUND_LOCATION`), zero 3P ad SDKs, `app_name` ≤ 30 chars, custom adaptive **SiteSabi** architectural `S`-ribbon icon configured with sampled `#0C5939` background, and backup rules exclude `quoteridge_session`.
 5. All `Protected Fixes` remained intact and no secrets/passwords/tokens were printed or hardcoded.
 
 ---
