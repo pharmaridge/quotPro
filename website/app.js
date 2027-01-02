@@ -2795,7 +2795,16 @@
         lTitleWrap.appendChild(el("span", "wb-zone-kicker", "SITE COMMAND LAUNCHPAD"));
         lTitleWrap.appendChild(el("h2", "wb-zone-title", "Start From Your Workday"));
         launchpadHeader.appendChild(lTitleWrap);
-        launchpadHeader.appendChild(
+        const lActions = el("div", "wb-zone-actions");
+        const cmdBtn = el("button", "wb-cmd-trigger");
+        cmdBtn.type = "button";
+        cmdBtn.setAttribute("aria-label", "Open quick jump command palette");
+        cmdBtn.appendChild(makeIcon("search", 16) || document.createTextNode("⌕"));
+        cmdBtn.appendChild(el("span", "wb-cmd-trigger-text", "Search trades, shops, tools…"));
+        cmdBtn.appendChild(el("kbd", "wb-cmd-kbd", "⌘K"));
+        cmdBtn.addEventListener("click", () => openCommandPalette());
+        lActions.appendChild(cmdBtn);
+        lActions.appendChild(
             el(
                 "span",
                 "wb-zone-stat",
@@ -2804,6 +2813,7 @@
                     : "36 states + FCT ready"
             )
         );
+        launchpadHeader.appendChild(lActions);
         els.viewRoot.appendChild(launchpadHeader);
 
         const launchpad = el("section", "site-launchpad");
@@ -5463,8 +5473,27 @@
             });
         }
         document.addEventListener("keydown", (e) => {
+            const keyLower = (e.key || "").toLowerCase();
+            if ((e.metaKey || e.ctrlKey) && keyLower === "k") {
+                e.preventDefault();
+                if (cmdPaletteState.open) closeCommandPalette();
+                else openCommandPalette();
+                return;
+            }
+            if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !cmdPaletteState.open) {
+                const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+                const editable = Boolean(e.target && e.target.isContentEditable);
+                const otherModalOpen = (els.ratingModal && !els.ratingModal.hidden) || (els.detailModal && !els.detailModal.hidden);
+                if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !editable && !otherModalOpen) {
+                    e.preventDefault();
+                    openCommandPalette();
+                    return;
+                }
+            }
             if (e.key !== "Escape") return;
-            if (els.ratingModal && !els.ratingModal.hidden) {
+            if (cmdPaletteState.open) {
+                closeCommandPalette();
+            } else if (els.ratingModal && !els.ratingModal.hidden) {
                 closeRatingModal();
             } else if (!els.detailModal.hidden) {
                 closeModal();
@@ -5538,6 +5567,345 @@
         ];
 
         Promise.allSettled(startupTasks).then(finishBootHydration, finishBootHydration);
+    }
+
+    // =========================================================================
+    // QUICK JUMP COMMAND PALETTE (Ctrl+K / Cmd+K / /)
+    // Inspired by shadcn-ui/ui <Command />, twentyhq/twenty & calcom/cal.com.
+    // Built exclusively with safe DOM APIs (zero innerHTML).
+    // =========================================================================
+    const cmdPaletteState = {
+        open: false,
+        activeIndex: 0,
+        items: [],
+        backdrop: null,
+        input: null,
+        list: null,
+        countBadge: null,
+        lastFocus: null
+    };
+
+    function buildCommandPaletteEntries() {
+        const signedIn = window.QR_PORTAL && window.QR_PORTAL.isLoggedIn();
+        const entries = [
+            {
+                id: "ws-services",
+                group: "WORKSPACES & ACTIONS",
+                title: "Service Space",
+                subtitle: "Verified artisans & site engineers by GPS & ratings",
+                badge: "Directory",
+                keywords: "artisan engineer hire pro electrical plumbing solar pop masonry",
+                action: () => navigate({ view: "service-verticals", vertical: "", providerId: "" })
+            },
+            {
+                id: "ws-materials",
+                group: "WORKSPACES & ACTIONS",
+                title: "Materials Market",
+                subtitle: "Compare live shop prices by State, LGA & plaza",
+                badge: "Live Prices",
+                keywords: "shop cement rod price market plaza buy materials",
+                action: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" })
+            },
+            {
+                id: "ws-tools",
+                group: "WORKSPACES & ACTIONS",
+                title: "Tools for Lease & Sale",
+                subtitle: "Peer-to-peer drills, generators, scaffolds & survey gear",
+                badge: "Exchange",
+                keywords: "rent lease hire tool generator drill scaffold equipment",
+                action: () => openToolMarketModal()
+            },
+            {
+                id: "ws-plans",
+                group: "WORKSPACES & ACTIONS",
+                title: "Plans & Pricing",
+                subtitle: "1-month free Pro trial, then Forever Free",
+                badge: "From ₦0",
+                keywords: "pricing subscription plan trial free pro upgrade",
+                action: () => navigate({ view: "plans" })
+            },
+            {
+                id: "ws-adverts",
+                group: "WORKSPACES & ACTIONS",
+                title: "Advertise With SiteSabi",
+                subtitle: "Target guests, clients, pros & shops by State & LGA",
+                badge: "Adverts",
+                keywords: "ads advert sponsor banner promote campaign reach",
+                action: () => navigate({ view: "adverts" })
+            },
+            {
+                id: "ws-about",
+                group: "WORKSPACES & ACTIONS",
+                title: "About SiteSabi",
+                subtitle: "Founder mhyusuf, mission & Nigeria-wide coverage",
+                badge: "Vision",
+                keywords: "about founder mhyusuf mission investor vision sitesabi",
+                action: () => navigate({ view: "about" })
+            },
+            {
+                id: "ws-account",
+                group: "WORKSPACES & ACTIONS",
+                title: signedIn ? "Open Account Portal" : "Sign In / Portal",
+                subtitle: signedIn ? "Manage listings, quotations & price lists" : "Admin, Seller, Artisan & Engineer workspace",
+                badge: signedIn ? "Portal" : "Account",
+                keywords: "login sign in account portal seller quote price list",
+                action: () => navigate({ view: signedIn ? "portal" : "login" })
+            },
+            {
+                id: "ws-rate-name",
+                group: "WORKSPACES & ACTIONS",
+                title: "Set Guest Rating Name",
+                subtitle: "Manage your display name & device ID for reviews",
+                badge: "Guest ID",
+                keywords: "rate name guest review rating profile device id",
+                action: () => openRatingProfileModal()
+            }
+        ];
+
+        (ref.TRADE_VERTICALS || []).forEach((t) => {
+            entries.push({
+                id: "tr-" + t.key,
+                group: "TRADE VERTICALS (" + ref.TRADE_VERTICALS.length + ")",
+                title: t.label,
+                subtitle: "Browse " + t.label + " pros & site engineers",
+                badge: "Trade",
+                keywords: t.key + " " + t.label + " service artisan engineer",
+                action: () => navigate({ view: "service-providers", vertical: t.key, providerId: "" })
+            });
+        });
+
+        (ref.PRODUCT_CATEGORIES || []).forEach((cat) => {
+            entries.push({
+                id: "cat-" + cat,
+                group: "MATERIAL CATEGORIES (" + ref.PRODUCT_CATEGORIES.length + ")",
+                title: cat,
+                subtitle: "Compare shops stocking " + cat,
+                badge: "Category",
+                keywords: cat + " materials shop price buy",
+                action: () => navigate({ view: "market-shops", category: cat, sellerId: "" })
+            });
+        });
+
+        (data.pros || []).slice(0, 60).forEach((p) => {
+            const label = p.business_name || p.full_name || "Service Provider";
+            const loc = [p.lga, p.state].filter(Boolean).join(", ");
+            entries.push({
+                id: "pro-" + p.id,
+                group: "LIVE PROS & ENGINEERS",
+                title: label,
+                subtitle: loc || "Verified Service Space provider",
+                badge: p.role === "SITE_ENGINEER" ? "Engineer" : "Artisan",
+                keywords: [label, p.full_name, p.state, p.lga, p.market_or_plaza, p.primary_trade].filter(Boolean).join(" "),
+                action: () => navigate({ view: "provider-detail", providerId: String(p.id) })
+            });
+        });
+
+        (data.sellers || []).slice(0, 60).forEach((s) => {
+            const label = s.business_name || s.full_name || "Material Shop";
+            const loc = [s.market_or_plaza, s.lga, s.state].filter(Boolean).join(" • ");
+            entries.push({
+                id: "shop-" + s.id,
+                group: "LIVE MATERIAL SHOPS",
+                title: label,
+                subtitle: loc || "Verified Materials Market shop",
+                badge: (Number(s.product_count) > 0 ? Number(s.product_count) + " items" : "Shop"),
+                keywords: [label, s.full_name, s.state, s.lga, s.market_or_plaza].filter(Boolean).join(" "),
+                action: () => navigate({ view: "shop-inventory", sellerId: String(s.id) })
+            });
+        });
+
+        return entries;
+    }
+
+    function ensureCommandPaletteDom() {
+        if (cmdPaletteState.backdrop) return;
+        const backdrop = el("div", "cmd-backdrop");
+        backdrop.id = "commandPalette";
+        backdrop.setAttribute("role", "dialog");
+        backdrop.setAttribute("aria-modal", "true");
+        backdrop.setAttribute("aria-label", "Quick jump command palette");
+        backdrop.hidden = true;
+
+        const dialog = el("div", "cmd-dialog");
+
+        const head = el("div", "cmd-head");
+        const iconSpan = el("span", "cmd-search-icon");
+        iconSpan.appendChild(makeIcon("search", 18) || document.createTextNode("⌕"));
+        head.appendChild(iconSpan);
+
+        const input = document.createElement("input");
+        input.type = "search";
+        input.className = "cmd-search-input";
+        input.placeholder = "Jump to trades, material categories, tools, or shops…";
+        input.setAttribute("aria-label", "Search SiteSabi quick jump");
+        input.setAttribute("autocomplete", "off");
+        head.appendChild(input);
+
+        const countBadge = el("span", "cmd-count-badge", "0");
+        head.appendChild(countBadge);
+
+        const escBtn = el("button", "cmd-esc-btn", "ESC");
+        escBtn.type = "button";
+        escBtn.setAttribute("aria-label", "Close quick jump");
+        escBtn.addEventListener("click", closeCommandPalette);
+        head.appendChild(escBtn);
+
+        dialog.appendChild(head);
+
+        const list = el("div", "cmd-list");
+        list.setAttribute("role", "listbox");
+        list.setAttribute("aria-label", "Quick jump results");
+        dialog.appendChild(list);
+
+        const foot = el("div", "cmd-foot");
+        const hints = el("div", "cmd-foot-hints");
+        hints.appendChild(el("span", "cmd-foot-hint", "↑↓ Navigate"));
+        hints.appendChild(el("span", "cmd-foot-hint", "↵ Open"));
+        hints.appendChild(el("span", "cmd-foot-hint", "ESC Close"));
+        foot.appendChild(hints);
+        foot.appendChild(el("span", "cmd-foot-mode", navigator.onLine ? "Live + Offline Ready" : "Offline Cache Ready"));
+        dialog.appendChild(foot);
+
+        backdrop.appendChild(dialog);
+        backdrop.addEventListener("click", (ev) => {
+            if (ev.target === backdrop) closeCommandPalette();
+        });
+
+        input.addEventListener("input", () => {
+            cmdPaletteState.activeIndex = 0;
+            renderCommandPaletteList(input.value);
+        });
+
+        input.addEventListener("keydown", (ev) => {
+            const total = cmdPaletteState.items.length;
+            if (ev.key === "ArrowDown") {
+                ev.preventDefault();
+                if (total > 0) {
+                    cmdPaletteState.activeIndex = (cmdPaletteState.activeIndex + 1) % total;
+                    updateCommandPaletteActiveItem();
+                }
+            } else if (ev.key === "ArrowUp") {
+                ev.preventDefault();
+                if (total > 0) {
+                    cmdPaletteState.activeIndex = (cmdPaletteState.activeIndex - 1 + total) % total;
+                    updateCommandPaletteActiveItem();
+                }
+            } else if (ev.key === "Enter") {
+                ev.preventDefault();
+                const active = cmdPaletteState.items[cmdPaletteState.activeIndex];
+                if (active && typeof active.action === "function") {
+                    closeCommandPalette();
+                    active.action();
+                }
+            }
+        });
+
+        document.body.appendChild(backdrop);
+        cmdPaletteState.backdrop = backdrop;
+        cmdPaletteState.input = input;
+        cmdPaletteState.list = list;
+        cmdPaletteState.countBadge = countBadge;
+    }
+
+    function updateCommandPaletteActiveItem() {
+        if (!cmdPaletteState.list) return;
+        const rows = cmdPaletteState.list.querySelectorAll(".cmd-item");
+        rows.forEach((row, idx) => {
+            const isActive = idx === cmdPaletteState.activeIndex;
+            row.classList.toggle("is-active", isActive);
+            row.setAttribute("aria-selected", isActive ? "true" : "false");
+            if (isActive && typeof row.scrollIntoView === "function") {
+                row.scrollIntoView({ block: "nearest" });
+            }
+        });
+    }
+
+    function renderCommandPaletteList(rawQuery) {
+        if (!cmdPaletteState.list) return;
+        clearNode(cmdPaletteState.list);
+        const needle = String(rawQuery || "").trim().toLowerCase();
+        const all = buildCommandPaletteEntries();
+        const filtered = needle
+            ? all.filter((item) =>
+                (item.title || "").toLowerCase().includes(needle) ||
+                (item.subtitle || "").toLowerCase().includes(needle) ||
+                (item.badge || "").toLowerCase().includes(needle) ||
+                (item.keywords || "").toLowerCase().includes(needle)
+            )
+            : all.filter((item) => item.group !== "LIVE PROS & ENGINEERS" && item.group !== "LIVE MATERIAL SHOPS").slice(0, 26);
+
+        cmdPaletteState.items = filtered;
+        if (cmdPaletteState.activeIndex >= filtered.length) cmdPaletteState.activeIndex = 0;
+        if (cmdPaletteState.countBadge) {
+            cmdPaletteState.countBadge.textContent = filtered.length + (filtered.length === 1 ? " match" : " matches");
+        }
+
+        if (filtered.length === 0) {
+            const empty = el("div", "cmd-empty");
+            empty.appendChild(el("strong", "", "No quick-jump matches for \"" + String(rawQuery || "").trim() + "\""));
+            empty.appendChild(el("p", "", "Try \"cement\", \"electrical\", \"tools\", \"plans\", or a State name."));
+            cmdPaletteState.list.appendChild(empty);
+            return;
+        }
+
+        const groups = new Map();
+        filtered.forEach((item) => {
+            if (!groups.has(item.group)) groups.set(item.group, []);
+            groups.get(item.group).push(item);
+        });
+
+        let runningIdx = 0;
+        groups.forEach((groupItems, groupLabel) => {
+            cmdPaletteState.list.appendChild(el("div", "cmd-group-label", groupLabel));
+            groupItems.forEach((item) => {
+                const idx = runningIdx++;
+                const row = el("button", "cmd-item" + (idx === cmdPaletteState.activeIndex ? " is-active" : ""));
+                row.type = "button";
+                row.setAttribute("role", "option");
+                row.setAttribute("aria-selected", idx === cmdPaletteState.activeIndex ? "true" : "false");
+
+                const copy = el("span", "cmd-item-copy");
+                copy.appendChild(el("span", "cmd-item-title", item.title));
+                copy.appendChild(el("span", "cmd-item-sub", item.subtitle));
+                row.appendChild(copy);
+
+                row.appendChild(el("span", "cmd-item-badge", item.badge));
+                row.addEventListener("mouseenter", () => {
+                    cmdPaletteState.activeIndex = idx;
+                    updateCommandPaletteActiveItem();
+                });
+                row.addEventListener("click", () => {
+                    closeCommandPalette();
+                    item.action();
+                });
+                cmdPaletteState.list.appendChild(row);
+            });
+        });
+    }
+
+    function openCommandPalette() {
+        ensureCommandPaletteDom();
+        cmdPaletteState.lastFocus = document.activeElement;
+        cmdPaletteState.open = true;
+        cmdPaletteState.activeIndex = 0;
+        cmdPaletteState.backdrop.hidden = false;
+        cmdPaletteState.input.value = "";
+        renderCommandPaletteList("");
+        document.body.classList.add("cmd-open");
+        window.requestAnimationFrame(() => {
+            if (cmdPaletteState.input) cmdPaletteState.input.focus();
+        });
+    }
+
+    function closeCommandPalette() {
+        if (!cmdPaletteState.backdrop) return;
+        cmdPaletteState.open = false;
+        cmdPaletteState.backdrop.hidden = true;
+        document.body.classList.remove("cmd-open");
+        if (cmdPaletteState.lastFocus && typeof cmdPaletteState.lastFocus.focus === "function") {
+            cmdPaletteState.lastFocus.focus();
+        }
+        cmdPaletteState.lastFocus = null;
     }
 
     init();

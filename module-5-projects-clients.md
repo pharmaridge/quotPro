@@ -2,6 +2,8 @@
 
 ## 1. Scope & Ownership
 - **UI**:
+  - `app/src/main/java/com/example/ui/screens/PublicMarketplaceHomeScreen.kt`
+  - `app/src/main/java/com/example/ui/components/QuickCommandSheet.kt`
   - `app/src/main/java/com/example/ui/screens/DashboardScreen.kt`
   - `app/src/main/java/com/example/ui/screens/MergeQuotationsScreen.kt`
   - `app/src/main/java/com/example/ui/screens/ProjectAndClientDialogs.kt`
@@ -35,6 +37,7 @@
 | 2026-12-16 | Added 3rd home card (`merge_quotations_card` — "Merge Quotations") directly under Draft Quotation, routing to `MergeQuotationsScreen` with sorted/filtered saved quotes, circular numeric order badges (`1`, `2`, `3`...), Move Up/Down controls, live Consolidated Final Bill summary bar, and master PDF preview/print/save/share; updated Dashboard hero badge & `subscription_low_banner` to reflect `effectiveQuotesUsed` & `quoteLimitPeriod` | `DashboardScreen.kt`, `MergeQuotationsScreen.kt`, `QuoteViewModel.kt`, `MainActivity.kt` | Provide streamlined 1-tap multi-quote ordering and consolidated master final billing directly from the home landing page | Worked |
 | 2026-12-16 | Surfaced `CustomerProfileEntity.createdAt` & `updatedAt` timestamps on client directory cards in `ProjectAndClientDialogs.kt` | `ProjectAndClientDialogs.kt` | Complete end-to-end schema-to-UI column parity across `customer_profiles` | Worked |
 | 2026-12-19 | Surfaced `ProjectEntity.createdAt` & `updatedAt` timestamps on project cards and added `Modifier.minimumInteractiveComponentSize()` to the clickable project status cycle badge | `DashboardScreen.kt` | Complete schema-to-UI display parity for `projects` and meet M3 48dp minimum touch target | Worked |
+| 2027-01-02 | Added offline-first `QuickCommandSheet.kt` modal (`home_quick_command_btn`) and airy spacing (`20.dp` / `16.dp`, `maxWidth = 600.dp`) to `PublicMarketplaceHomeScreen.kt` synthesized from top-starred GitHub READMEs (`shadcn-ui/ui` `<Command />`, `android/nowinandroid`, `calcom/cal.com`, `dubinc/dub`, `twentyhq/twenty`, `chrisbanes/tivi`) | `QuickCommandSheet.kt`, `PublicMarketplaceHomeScreen.kt`, `AGENTS.md`, `module-5-projects-clients.md` | Progressive-disclosure zero-friction workspace & 25-trade jump flow while keeping all navigation contracts, Room v24, and existing `testTag`s intact | Worked |
 
 ## 4. Protected Fixes
 - **Page Clamping Pagination**: `DashboardScreen` and `AdminUsersScreen` keep pagination controls interactive and clamp stale page numbers when filtered counts shrink.

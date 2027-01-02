@@ -40,7 +40,7 @@ Mandatory. This protocol governs every task on the **SiteSabi** Android codebase
 
 SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
 - **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
-- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v16`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v17`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
 - **Hybrid Free-Tier Backend Architecture**:
   - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
   - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.
@@ -93,8 +93,8 @@ SiteSabi is a Nigerian construction, artisan, site engineering, and building-mat
   - `ui/components/BlurredMediaComponents.kt` — `BlurredSampleImage` (API 31+ `Modifier.blur(18.dp)` + frosted scrim fallback API 24–30) & `PortfolioSamplesManagerSection`.
   - `ui/screens/AdminUsersScreen.kt`, `AdminDashboardCards.kt`, `AdminUserDialogs.kt`, `ProfileSettingsScreen.kt`, `SubscriptionPlansScreen.kt`, `AdvertSubscriptionsScreen.kt`, `AboutUsScreen.kt`.
 
-- **M5 (`PublicMarketplaceHomeScreen.kt`, `DirectoryAndRatingsScreen.kt`, `DashboardScreen.kt`, `ProjectAndClientDialogs.kt`, `ProjectDao.kt`, `CustomerProfileDao.kt`, `Pagination.kt`)**:
-  - `ui/screens/PublicMarketplaceHomeScreen.kt` — glassmorphic hero carousel (no humans in hero art), 3 portal cards (`Service Space`, `Materials Market`, `Log In`), quick links (`Plans`, `Advertise`, `About`), Flash Deals, adverts, WhatsApp/Call Admin.
+- **M5 (`PublicMarketplaceHomeScreen.kt`, `QuickCommandSheet.kt`, `DirectoryAndRatingsScreen.kt`, `DashboardScreen.kt`, `ProjectAndClientDialogs.kt`, `ProjectDao.kt`, `CustomerProfileDao.kt`, `Pagination.kt`)**:
+  - `ui/screens/PublicMarketplaceHomeScreen.kt` + `ui/components/QuickCommandSheet.kt` — glassmorphic hero carousel (no humans in hero art), airy OSS spacing, progressive-disclosure offline-first `QuickCommandSheet` (`home_quick_command_btn`), 3 portal cards (`Service Space`, `Materials Market`, `Log In`), quick links (`Plans`, `Advertise`, `About`), Flash Deals, adverts, WhatsApp/Call Admin.
   - `ui/screens/DirectoryAndRatingsScreen.kt` — Service Space (vertical dropdown + State/LGA/Market + nearest GPS sort) & Materials Market (categories + State/LGA/Market + nearest GPS sort), public portfolio samples modal/preview, contextual WA buttons (`Samples WA`, `Catalog WA`), star ratings.
   - `ui/screens/DashboardScreen.kt`, `ProjectAndClientDialogs.kt`, `data/local/ProjectDao.kt`, `CustomerProfileDao.kt`, `util/Pagination.kt`.
 

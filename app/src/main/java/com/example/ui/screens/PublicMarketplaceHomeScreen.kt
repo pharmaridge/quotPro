@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -46,6 +47,7 @@ import com.example.data.local.SubscriptionPaymentConfig
 import com.example.ui.components.AdvertBannerStrip
 import com.example.ui.components.AmbientGlassBackdrop
 import com.example.ui.components.GlassSurface
+import com.example.ui.components.QuickCommandSheet
 import com.example.ui.components.SiteSabiHeroCarousel
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.formatWhatsAppDigits
@@ -77,6 +79,7 @@ fun PublicMarketplaceHomeScreen(
         .ifBlank { paymentConfig.ownerWhatsAppNumber.trim() }
         .ifBlank { com.example.domain.model.SiteSabiPlanEntitlements.DEFAULT_ADMIN_PHONE }
     val waDigits = formatWhatsAppDigits(waNumber)
+    var showQuickCommand by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -94,9 +97,9 @@ fun PublicMarketplaceHomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 580.dp)
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .widthIn(max = 600.dp)
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     StaggeredEntrance(index = 0) {
                         SiteSabiHeroCarousel(
@@ -113,6 +116,59 @@ fun PublicMarketplaceHomeScreen(
                                 }
                             }
                         )
+                    }
+
+                    // Progressive-disclosure Quick Jump trigger (shadcn-ui/ui <Command /> + twentyhq/twenty pattern)
+                    val quickInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .pressScale(quickInteraction)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(
+                                interactionSource = quickInteraction,
+                                indication = ripple(),
+                                onClick = { showQuickCommand = true }
+                            )
+                            .testTag("home_quick_command_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = "Quick jump search",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Search trades, shops, tools…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                            ) {
+                                Text(
+                                    text = "Quick Jump",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
 
                     AdvertBannerStrip(
@@ -421,6 +477,19 @@ fun PublicMarketplaceHomeScreen(
                 }
             }
         }
+    }
+
+    if (showQuickCommand) {
+        QuickCommandSheet(
+            onDismiss = { showQuickCommand = false },
+            onOpenServicesMarket = onOpenServicesMarket,
+            onOpenMaterialsMarket = onOpenMaterialsMarket,
+            onOpenToolsMarket = onOpenToolsMarket,
+            onOpenPlans = onOpenPlans,
+            onOpenAdverts = onOpenAdverts,
+            onOpenAboutUs = onOpenAboutUs,
+            onOpenLogin = onOpenLogin
+        )
     }
 }
 

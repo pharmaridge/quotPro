@@ -80,6 +80,7 @@
     <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+    <a href="#mainContent" class="skip-link">Skip to main content</a>
     <header class="site-header">
         <div class="container header-inner">
             <div class="brand-row">
@@ -106,7 +107,7 @@
         </div>
     </header>
 
-    <main class="container main-content">
+    <main id="mainContent" class="container main-content" tabindex="-1">
         <div id="setupBanner" class="notice-banner compact-banner" hidden>
             <strong>Supabase not connected.</strong>
             Add <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> in Cloudflare Worker <strong>Settings → Variables and Secrets</strong> (or Build Variables / Vercel / Netlify env vars) and redeploy, or fill <code>config.js</code> locally.
