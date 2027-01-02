@@ -252,10 +252,11 @@ fun OwnerPaymentAndRatesCard(
                                         }
                                         FilledTonalButton(
                                             onClick = {
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:${config.ownerContactPhone.trim()}"))
-                                                    )
+                                                val safeTel = com.example.util.SafeGuards.buildSafeTelUri(config.ownerContactPhone)
+                                                if (safeTel != null) {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeTel)))
+                                                    }
                                                 }
                                             },
                                             contentPadding = PaddingValues(horizontal = 12.dp),
@@ -313,12 +314,10 @@ fun OwnerPaymentAndRatesCard(
                                         }
                                         Button(
                                             onClick = {
-                                                val waDigits = formatWhatsAppDigits(config.ownerWhatsAppNumber)
-                                                if (waDigits.isNotBlank()) {
+                                                val safeUrl = com.example.util.SafeGuards.buildSafeWhatsAppUrl(config.ownerWhatsAppNumber)
+                                                if (safeUrl != null) {
                                                     runCatching {
-                                                        context.startActivity(
-                                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$waDigits"))
-                                                        )
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
                                                     }
                                                 }
                                             },

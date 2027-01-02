@@ -608,11 +608,28 @@
         });
     }
 
+    let lastRatingModalFocus = null;
+    let lastDetailModalFocus = null;
+
+    function focusModalClose(btn) {
+        if (!btn || typeof btn.focus !== "function") return;
+        if (typeof window.requestAnimationFrame === "function") {
+            window.requestAnimationFrame(() => btn.focus());
+        } else {
+            btn.focus();
+        }
+    }
+
     function closeRatingModal() {
         if (els.ratingModal) els.ratingModal.hidden = true;
+        if (lastRatingModalFocus && typeof lastRatingModalFocus.focus === "function") {
+            lastRatingModalFocus.focus();
+        }
+        lastRatingModalFocus = null;
     }
 
     function openRatingProfileModal() {
+        lastRatingModalFocus = document.activeElement;
         const deviceId = data.deviceId || getOrCreateDeviceId();
         els.ratingModalTitle.textContent = "Guest Rating Profile";
         els.ratingModalSubtitle.textContent = "Rate artisans, engineers, shops & materials without creating an account.";
@@ -663,6 +680,7 @@
 
         els.ratingModalBody.appendChild(sec);
         els.ratingModal.hidden = false;
+        focusModalClose(els.closeRatingModalBtn);
     }
 
     function ratedTargetKey(targetType, targetId) {
@@ -1000,7 +1018,9 @@
             }
         });
 
+        lastRatingModalFocus = document.activeElement;
         els.ratingModal.hidden = false;
+        focusModalClose(els.closeRatingModalBtn);
         loadMyExistingRating();
         refreshReviews();
     }
@@ -2019,7 +2039,9 @@
                 ? buildSkeletonLoader("tools", 3, "Loading peer tool listings…")
                 : el("div", "loading-card", "Connect Supabase to browse peer tool listings.")
         );
+        lastDetailModalFocus = document.activeElement;
         modal.hidden = false;
+        focusModalClose(els.closeModalBtn);
         if (!isConfigured()) return;
         try {
             const rows = await callRpc("public_browse_tool_listings", {
@@ -5095,19 +5117,27 @@
         actionsSec.appendChild(btnRow);
         els.modalBody.appendChild(actionsSec);
 
+        lastDetailModalFocus = document.activeElement;
         els.detailModal.hidden = false;
+        focusModalClose(els.closeModalBtn);
     }
 
     function closeModal() {
         els.detailModal.hidden = true;
+        if (lastDetailModalFocus && typeof lastDetailModalFocus.focus === "function") {
+            lastDetailModalFocus.focus();
+        }
+        lastDetailModalFocus = null;
     }
 
     function openSimpleModal(title, subtitle, builderFn) {
+        lastDetailModalFocus = document.activeElement;
         els.modalTitle.textContent = String(title || "");
         els.modalSubtitle.textContent = String(subtitle || "");
         clearNode(els.modalBody);
         if (typeof builderFn === "function") builderFn(els.modalBody, closeModal);
         els.detailModal.hidden = false;
+        focusModalClose(els.closeModalBtn);
     }
 
     function updateAuthUi(session) {
@@ -5493,9 +5523,19 @@
                     return;
                 }
             }
-            if (e.key === "Tab" && cmdPaletteState.open && window.SITESABI_SAFE && typeof window.SITESABI_SAFE.trapFocus === "function") {
-                window.SITESABI_SAFE.trapFocus(cmdPaletteState.backdrop, e);
-                return;
+            if (e.key === "Tab" && window.SITESABI_SAFE && typeof window.SITESABI_SAFE.trapFocus === "function") {
+                if (cmdPaletteState.open) {
+                    window.SITESABI_SAFE.trapFocus(cmdPaletteState.backdrop, e);
+                    return;
+                }
+                if (els.ratingModal && !els.ratingModal.hidden) {
+                    window.SITESABI_SAFE.trapFocus(els.ratingModal, e);
+                    return;
+                }
+                if (els.detailModal && !els.detailModal.hidden) {
+                    window.SITESABI_SAFE.trapFocus(els.detailModal, e);
+                    return;
+                }
             }
             if (e.key !== "Escape") return;
             if (cmdPaletteState.open) {

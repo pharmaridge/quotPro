@@ -46,7 +46,10 @@ object WhatsAppFlowHelper {
     }
 
     fun openWhatsApp(context: Context, rawPhone: String?, message: String) {
-        val url = buildWhatsAppUrl(rawPhone, message)
+        val url = SafeGuards.validateSafeWebUrl(buildWhatsAppUrl(rawPhone, message)) ?: run {
+            Toast.makeText(context, "Could not open WhatsApp link safely.", Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -58,13 +61,13 @@ object WhatsAppFlowHelper {
     }
 
     fun openDialer(context: Context, rawPhone: String?) {
-        val clean = rawPhone?.trim().orEmpty()
-        if (clean.isEmpty()) {
+        val safeTel = SafeGuards.buildSafeTelUri(rawPhone)
+        if (safeTel == null) {
             Toast.makeText(context, "Phone number is not available.", Toast.LENGTH_SHORT).show()
             return
         }
         try {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse(safeTel)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)

@@ -99,6 +99,34 @@ fun GlassSurface(
 }
 
 /**
+ * Pure zero-dependency layout spacing & motion tokens synthesized from:
+ *  - material-components/material-components-android (Emphasized/Standard easing, 4dp/8dp grid)
+ *  - emilkowalski/vaul & sonner (interruptible spring settles, crisp micro-feedback)
+ *  - tailwindlabs/tailwindcss (GPU-only transform/opacity compositing)
+ */
+object SiteSabiMotion {
+    const val DURATION_MICRO_MS = 140
+    const val DURATION_STANDARD_MS = 240
+    const val DURATION_SPATIAL_MS = 380
+
+    val EmphasizedDecelerate = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    val StandardEasing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    val SpatialSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    val SPACE_1 = 4.dp
+    val SPACE_2 = 8.dp
+    val SPACE_3 = 12.dp
+    val SPACE_4 = 16.dp
+    val SPACE_5 = 20.dp
+    val SPACE_6 = 24.dp
+    val SPACE_8 = 32.dp
+}
+
+/**
  * Smooth staggered fade + gentle slide-up entrance animation for cards and sections.
  */
 @Composable
@@ -116,7 +144,10 @@ fun StaggeredEntrance(
             delay((index.coerceIn(0, 8) * 55L))
             alpha.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                animationSpec = tween(
+                    durationMillis = SiteSabiMotion.DURATION_SPATIAL_MS,
+                    easing = SiteSabiMotion.EmphasizedDecelerate
+                )
             )
         }
     }
@@ -125,10 +156,7 @@ fun StaggeredEntrance(
             delay((index.coerceIn(0, 8) * 55L))
             offsetY.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+                animationSpec = SiteSabiMotion.SpatialSpring
             )
         }
     }

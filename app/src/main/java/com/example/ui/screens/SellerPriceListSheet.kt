@@ -617,14 +617,14 @@ fun SellerPriceListDialog(
                                                 return@Button
                                             }
                                             val text = SellerPriceListCalculator.buildShareText(draft, session)
-                                            val digits = formatWhatsAppDigits(draft.customerPhone)
-                                            val uri = if (digits.isNotBlank()) {
-                                                Uri.parse("https://wa.me/$digits?text=${Uri.encode(text)}")
+                                            val rawUrl = com.example.util.WhatsAppFlowHelper.buildWhatsAppUrl(draft.customerPhone, text)
+                                            val safeUrl = com.example.util.SafeGuards.validateSafeWebUrl(rawUrl)
+                                            if (safeUrl != null) {
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
+                                                    .onFailure { feedbackBanner = "WhatsApp is not installed on this device." }
                                             } else {
-                                                Uri.parse("https://wa.me/?text=${Uri.encode(text)}")
+                                                feedbackBanner = "Could not build a safe WhatsApp link."
                                             }
-                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                                                .onFailure { feedbackBanner = "WhatsApp is not installed on this device." }
                                         },
                                         modifier = Modifier
                                             .weight(1f)

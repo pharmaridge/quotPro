@@ -19,6 +19,15 @@
 
 *Supplementary reference context*: `donnemartin/system-design-primer` (~380k★ — caching/edge read-offload alignment with Turso/R2/SW) and `google/eng-practices` (~23k★ — small, verifiable, health-improving changes).
 
+### 1B. Layout Spacing & Pure Zero-Dependency Animation Repositories
+
+| # | Repository | What Works | Why It Works | How SiteSabi Translates It (Zero 3rd-Party Deps) |
+|---|---|---|---|---|
+| 1 | **`material-components/material-components-android`** | Semantic motion curves (`Emphasized`, `Standard`), spatial vs. effects springs, 4dp/8dp spacing baseline | Predictable travel rhythm reduces cognitive load and makes screen hierarchy feel calm & intentional | `SiteSabiMotion` tokens in `GlassMotionComponents.kt` (`SpatialSpring`, `EmphasizedDecelerate`, `DURATION_MICRO_MS`/`STANDARD_MS`/`SPATIAL_MS`, `SPACE_1`–`SPACE_8`) + CSS `--ease-emphasized`, `--dur-*`, `--space-1`–`--space-8` |
+| 2 | **`emilkowalski/sonner` & `emilkowalski/vaul`** | Interruptible GPU transitions, tactile press scale (`0.982`), origin-aware lift (`translateY(10px) scale(0.985)`) | Rigid long keyframes feel sluggish and lock users out; interruptible transitions track intent immediately | Snappy press feedback (`active` scale), short `120–240ms` dialog/card settles, zero blocking enter animations |
+| 3 | **`radix-ui/primitives`** | State-attribute driven enter/exit hooks (`:not([hidden])`, `aria-selected`, `aria-expanded`) paired with focus trap & restore | Visual state, keyboard focus, and screen-reader state never drift apart | `#detailModal`, `#ratingModal`, Command Palette, and `SITESABI_SAFE.confirmDialog` all pair `[hidden]` animations with `trapFocus(...)` & focus restoration |
+| 4 | **`tailwindlabs/tailwindcss` & `animate-css/animate.css`** | GPU-only animations (`transform`, `opacity` only), 4/8px spacing tokens, global `prefers-reduced-motion` neutralization | Avoids main-thread layout thrashing (`width`/`height`/`top`/`left`) for smooth 60fps on budget Android phones | Strictly compositor-only CSS transitions + `@media (prefers-reduced-motion: reduce)` flattening durations to `0.01ms` |
+
 ---
 
 ## 2. Hard Preservation Rules (Applies to Every Stage)
@@ -42,10 +51,10 @@
   - Replace the last native `window.confirm(...)` in `website/portal.js:2257` with accessible pure-DOM `SITESABI_SAFE.confirmDialog(...)` (`role="alertdialog"`, focus trap, `Escape` cancel, focus restore, `≥44px` buttons).
   - Add `SITESABI_SAFE.trapFocus(...)` on `Tab` / `Shift+Tab` inside the Command Palette and sanitize palette search text via `SITESABI_SAFE.sanitizeText`.
 
-### Stage 2 — Full Modal Focus Trap & URI Sweep *(Next)*
-- [ ] Extend `SITESABI_SAFE.trapFocus(...)` to `#detailModal` and `#ratingModal` in `website/app.js` plus product/tool editors in `website/portal.js`.
-- [ ] Route remaining dynamic `href` / `window.open` calls across `website/app.js`, `website/growth.js`, `website/price-list.js`, and `website/portal.js` through `SITESABI_SAFE.safeUrl(...)`.
-- [ ] Audit `SellerPriceListSheet.kt` and `QuoteDetailScreen.kt` external `Intent.ACTION_VIEW` calls to route through `SafeGuards`.
+### Stage 2 — Full Modal Focus Trap, URI Sweep & Pure Motion/Spacing Tokens *(Current Turn — IMPLEMENTED)*
+- [x] Extend `SITESABI_SAFE.trapFocus(...)` and focus restoration to `#detailModal` and `#ratingModal` in `website/app.js` alongside the Command Palette & `confirmDialog`.
+- [x] Guard remaining dynamic `window.open` / `advert.targetUrl` / `wa.me` / `tel:` / OpenStreetMap host launches across `website/growth.js`, `AdvertBannerComponents.kt`, `PlanFeatureComponents.kt`, `SubscriptionGovernanceComponents.kt`, `WhatsAppFlowHelper.kt`, and `LocationMapComponents.kt` (exact `URI.host` allowlist).
+- [x] Codify pure zero-dependency **`SiteSabiMotion`** tokens (`GlassMotionComponents.kt`) and CSS motion/4-8px spacing tokens + global `prefers-reduced-motion` rule (`website/styles.css`, **`sitesabi-pwa-v19`**).
 
 ### Stage 3 — Operational Error Taxonomy & Schema Input Bounds *(Planned)*
 - [ ] Standardize operational vs. programmer error messages across Kotlin repositories (`AuthRepository`, `SellerRepository`, `ToolListingRepository`) using `SafeGuards.friendlyOperationalError(...)`.

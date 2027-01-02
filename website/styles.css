@@ -7506,4 +7506,71 @@ body.cmd-open {
     }
 }
 
+/* =====================================================================
+ * STAGE 2: PURE ZERO-DEPENDENCY LAYOUT SPACING & GPU-ONLY MOTION TOKENS
+ * Synthesized from:
+ *  - material-components-android (Emphasized/Standard easing, 4/8px grid)
+ *  - emilkowalski/sonner & vaul (interruptible GPU transitions, press scale)
+ *  - tailwindlabs/tailwindcss & animate.css (compositor-only + reduced motion)
+ * ===================================================================== */
+:root {
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --dur-micro: 140ms;
+    --dur-std: 220ms;
+    --dur-spatial: 340ms;
+    --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.btn:active:not(:disabled),
+.wb-cmd-trigger:active,
+.header-chip-btn:active,
+.mbn-item:active {
+    transform: scale(0.982);
+}
+
+.btn,
+.header-chip-btn,
+.wb-cmd-trigger,
+.workbench-card,
+.mbn-item {
+    transition-timing-function: var(--ease-emphasized);
+}
+
+.modal-backdrop:not([hidden]) {
+    animation-duration: var(--dur-micro);
+    animation-timing-function: var(--ease-standard);
+}
+
+.modal-backdrop:not([hidden]) .modal-card {
+    animation-duration: var(--dur-std);
+    animation-timing-function: var(--ease-emphasized);
+}
+
+.cmd-item:focus-visible,
+.btn:focus-visible,
+.header-chip-btn:focus-visible,
+.sg-confirm-btn:focus-visible {
+    outline: 2px solid var(--emerald);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+
 

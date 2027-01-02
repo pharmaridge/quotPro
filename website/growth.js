@@ -1005,11 +1005,14 @@
                 wa.href = "#";
                 wa.addEventListener("click", (e) => {
                     e.preventDefault();
-                    const href = whatsappHref(waNum, advertPackageMessage(p, {
+                    const rawHref = whatsappHref(waNum, advertPackageMessage(p, {
                         state: stateIn.value.trim(), lga: lgaIn.value.trim(),
                         market: marketIn.value.trim(), vertical: vertIn.value.trim() || "ALL"
                     }, user));
-                    window.open(href, "_blank", "noopener,noreferrer");
+                    const safeHref = window.SITESABI_SAFE && typeof window.SITESABI_SAFE.safeUrl === "function"
+                        ? window.SITESABI_SAFE.safeUrl(rawHref, { allowRelative: false })
+                        : rawHref;
+                    if (safeHref) window.open(safeHref, "_blank", "noopener,noreferrer");
                 });
                 actions.appendChild(wa);
                 if (isAdmin) {

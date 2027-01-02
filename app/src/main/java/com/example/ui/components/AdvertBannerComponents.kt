@@ -223,11 +223,14 @@ fun AdvertBannerCard(
                             val normWa = if (waDigits.startsWith("0") && waDigits.length == 11) "234${waDigits.drop(1)}" else waDigits
                             OutlinedButton(
                                 onClick = {
-                                    runCatching {
-                                        val msg = Uri.encode("Hello ${advert.advertiserBusinessName.ifBlank { advert.title }}, I saw your advert on SiteSabi.")
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$normWa?text=$msg"))
-                                        )
+                                    val safeUrl = com.example.util.SafeGuards.buildSafeWhatsAppUrl(
+                                        waDigits,
+                                        "Hello ${advert.advertiserBusinessName.ifBlank { advert.title }}, I saw your advert on SiteSabi."
+                                    )
+                                    if (safeUrl != null) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -243,10 +246,11 @@ fun AdvertBannerCard(
                         if (hasPhone) {
                             OutlinedButton(
                                 onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$callNum"))
-                                        )
+                                    val safeTel = com.example.util.SafeGuards.buildSafeTelUri(callNum)
+                                    if (safeTel != null) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeTel)))
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -262,10 +266,11 @@ fun AdvertBannerCard(
                         if (hasTarget && !(hasWa && hasPhone)) {
                             OutlinedButton(
                                 onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(advert.targetUrl.trim()))
-                                        )
+                                    val safeUrl = com.example.util.SafeGuards.validateSafeWebUrl(advert.targetUrl)
+                                    if (safeUrl != null) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -282,10 +287,11 @@ fun AdvertBannerCard(
                     if (hasTarget && hasWa && hasPhone) {
                         OutlinedButton(
                             onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(advert.targetUrl.trim()))
-                                    )
+                                val safeUrl = com.example.util.SafeGuards.validateSafeWebUrl(advert.targetUrl)
+                                if (safeUrl != null) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                    }
                                 }
                             },
                             modifier = Modifier

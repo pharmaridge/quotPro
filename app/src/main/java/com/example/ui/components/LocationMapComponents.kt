@@ -794,8 +794,10 @@ fun OpenStreetMapPickerDialog(
                                         request: WebResourceRequest?
                                     ): Boolean {
                                         val url = request?.url?.toString().orEmpty()
-                                        if (url.startsWith("https://www.openstreetmap.org")) {
-                                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                        val safeUrl = com.example.util.SafeGuards.validateSafeWebUrl(url)
+                                        val host = safeUrl?.let { runCatching { java.net.URI(it).host?.lowercase() }.getOrNull() }.orEmpty()
+                                        if (safeUrl != null && (host == "www.openstreetmap.org" || host == "openstreetmap.org")) {
+                                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
                                             return true
                                         }
                                         return true

@@ -256,11 +256,14 @@ fun FlashDealsStrip(
                                         val normWa = if (waDigits.startsWith("0") && waDigits.length == 11) "234${waDigits.drop(1)}" else waDigits
                                         OutlinedButton(
                                             onClick = {
-                                                runCatching {
-                                                    val msg = Uri.encode("Hello ${deal.sellerBusinessName.orEmpty()}, I saw your Flash Deal \"${deal.title}\" on SiteSabi.")
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$normWa?text=$msg"))
-                                                    )
+                                                val safeUrl = com.example.util.SafeGuards.buildSafeWhatsAppUrl(
+                                                    waDigits,
+                                                    "Hello ${deal.sellerBusinessName.orEmpty()}, I saw your Flash Deal \"${deal.title}\" on SiteSabi."
+                                                )
+                                                if (safeUrl != null) {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                                    }
                                                 }
                                             },
                                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
@@ -273,10 +276,11 @@ fun FlashDealsStrip(
                                     if (callNum.isNotEmpty()) {
                                         OutlinedButton(
                                             onClick = {
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:$callNum"))
-                                                    )
+                                                val safeTel = com.example.util.SafeGuards.buildSafeTelUri(callNum)
+                                                if (safeTel != null) {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeTel)))
+                                                    }
                                                 }
                                             },
                                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
