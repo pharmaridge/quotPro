@@ -395,16 +395,18 @@ fun ToolMarketScreen(
                                 isMine = session != null && item.ownerUserId == session.userId,
                                 formatMoney = ngn::format,
                                 onCall = {
-                                    val phone = item.effectivePhone
-                                    if (phone.isNotBlank()) {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+                                    val safeTel = com.example.util.SafeGuards.buildSafeTelUri(item.effectivePhone)
+                                    if (safeTel != null) {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeTel))) }
                                     }
                                 },
                                 onWhatsApp = {
-                                    val digits = formatWhatsAppDigits(item.effectiveWhatsapp)
-                                    if (digits.isNotBlank()) {
-                                        val msg = Uri.encode("Hello ${item.ownerDisplayName}, I saw your tool '${item.toolName}' on SiteSabi Tools Exchange. Is it available?")
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$msg"))) }
+                                    val safeUrl = com.example.util.SafeGuards.buildSafeWhatsAppUrl(
+                                        item.effectiveWhatsapp,
+                                        "Hello ${item.ownerDisplayName}, I saw your tool '${item.toolName}' on SiteSabi Tools Exchange. Is it available?"
+                                    )
+                                    if (safeUrl != null) {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
                                     }
                                 }
                             )

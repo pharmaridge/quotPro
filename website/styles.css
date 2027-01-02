@@ -7428,3 +7428,82 @@ body.cmd-open {
     }
 }
 
+/* =====================================================================
+ * ACCESSIBLE IN-APP CONFIRMATION ALERTDIALOG (window.SITESABI_SAFE)
+ * Replaces native window.confirm() per w3c/aria-practices & primer/design
+ * ===================================================================== */
+.sg-confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(12, 27, 20, 0.48);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.sg-confirm-card {
+    width: min(440px, 100%);
+    padding: 24px;
+    border-radius: 20px;
+    background: #fdfcf9;
+    border: 1px solid rgba(16, 36, 27, 0.14);
+    box-shadow: 0 24px 56px rgba(10, 31, 22, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    animation: cmdEnter 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sg-confirm-title {
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1.25;
+}
+
+.sg-confirm-message {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: #465850;
+}
+
+.sg-confirm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+}
+
+.sg-confirm-btn {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 12px;
+    font-weight: 700;
+}
+
+.sg-confirm-danger {
+    color: #9e1f1f;
+    border-color: rgba(158, 31, 31, 0.35);
+    background: #fff5f5;
+}
+
+.sg-confirm-danger:hover {
+    background: #ffe3e3;
+    border-color: #9e1f1f;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sg-confirm-card {
+        animation: none;
+    }
+}
+
+

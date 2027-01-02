@@ -40,7 +40,7 @@ Mandatory. This protocol governs every task on the **SiteSabi** Android codebase
 
 SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
 - **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
-- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v17`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v18`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
 - **Hybrid Free-Tier Backend Architecture**:
   - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
   - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.
@@ -106,7 +106,8 @@ SiteSabi is a Nigerian construction, artisan, site engineering, and building-mat
   - `data/repository/QuotationRepository.kt` — transactional Room persistence + server quota consumption + offline delta buffer sync.
   - `/supabase/schema.sql` — authoritative PostgreSQL schema (16 tables, 59 RPCs, Sections 1–24).
   - `/cloudflare-r2-worker/worker.js` — authenticated R2 media upload worker (`logos`, `products`, `tools`, `samples`, `team`).
-  - `/website/` — PWA (`index.html`, `styles.css`, `app.js`, `portal.js`, `growth.js`, `r2-media.js`, `cloudinary.js`, `turso-client.js`, `locations.js`, `icons.js`, `sw.js`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `_headers`, `build-config.mjs`, `worker.js`, `wrangler.jsonc`).
+  - `/website/` — PWA (`index.html`, `styles.css`, `safe-guards.js`, `app.js`, `portal.js`, `growth.js`, `r2-media.js`, `cloudinary.js`, `turso-client.js`, `locations.js`, `icons.js`, `sw.js`, `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `_headers`, `build-config.mjs`, `worker.js`, `wrangler.jsonc`).
+  - `/DESIGN_STANDARDS.md` — staged zero-dependency security, UI/UX & engineering blueprint mapped from 7 top GitHub repos (`OWASP/CheatSheetSeries`, `OWASP/owasp-mastg`, `OWASP/ASVS`, `w3c/aria-practices`, `primer/design`, `goldbergyoni/nodebestpractices`, `android/architecture-samples`); Android helper `util/SafeGuards.kt` + `SafeGuardsTest.kt`.
   - `/docs/` — Cloudflare & Play Store deployment PDFs + first-time setup guide.
   - `/scripts/` — marketing flyer generator & team setup scripts.
 

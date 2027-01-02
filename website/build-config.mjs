@@ -30,6 +30,7 @@ const RUNTIME_FILES = [
     "portal.js",
     "app.js",
     "config.js",
+    "safe-guards.js",
     "manifest.webmanifest",
     "robots.txt",
     "sitemap.xml",

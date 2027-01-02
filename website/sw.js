@@ -1,9 +1,10 @@
 // AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
-const CACHE_NAME = "sitesabi-pwa-v17";
+const CACHE_NAME = "sitesabi-pwa-v18";
 const APP_SHELL = [
     "./",
     "./index.html",
     "./styles.css",
+    "./safe-guards.js",
     "./locations.js",
     "./icons.js",
     "./cloudinary.js",

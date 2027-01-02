@@ -850,9 +850,10 @@ fun DirectoryAndRatingsScreen(
                                     myShopRating = myShopRating,
                                     onCall = {
                                         val phone = product.businessPhone.ifBlank { product.contactNumbers.split(",").firstOrNull()?.trim().orEmpty() }
-                                        if (phone.isNotBlank()) {
+                                        val safeTel = com.example.util.SafeGuards.buildSafeTelUri(phone)
+                                        if (safeTel != null) {
                                             runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeTel)))
                                             }
                                         }
                                     },
@@ -941,10 +942,10 @@ fun DirectoryAndRatingsScreen(
                                     isSelf = session != null && provider.id == session.userId,
                                     myRating = myRating,
                                     onCall = {
-                                        val phone = provider.primaryPhone
-                                        if (phone.isNotBlank()) {
+                                        val safeTel = com.example.util.SafeGuards.buildSafeTelUri(provider.primaryPhone)
+                                        if (safeTel != null) {
                                             runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeTel)))
                                             }
                                         }
                                     },
@@ -973,10 +974,14 @@ fun DirectoryAndRatingsScreen(
                                     onOpenMap = {
                                         val lat = provider.latitude
                                         val lng = provider.longitude
-                                        if (lat != null && lng != null) {
-                                            val mapUri = Uri.parse("https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=16/$lat/$lng")
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
+                                        if (lat != null && lng != null && lat.isFinite() && lng.isFinite()) {
+                                            val safeUrl = com.example.util.SafeGuards.validateSafeWebUrl(
+                                                "https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=16/$lat/$lng"
+                                            )
+                                            if (safeUrl != null) {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                                }
                                             }
                                         }
                                     },

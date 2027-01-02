@@ -301,9 +301,14 @@ fun PublicMarketplaceHomeScreen(
                                         if (waDigits.isNotBlank()) {
                                             Button(
                                                 onClick = {
-                                                    val text = Uri.encode("Hello SiteSabi Admin, I would like to open an account (Seller / Artisan / Engineer).")
-                                                    runCatching {
-                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$waDigits?text=$text")))
+                                                    val safeUrl = com.example.util.SafeGuards.buildSafeWhatsAppUrl(
+                                                        waNumber,
+                                                        "Hello SiteSabi Admin, I would like to open an account (Seller / Artisan / Engineer)."
+                                                    )
+                                                    if (safeUrl != null) {
+                                                        runCatching {
+                                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                                        }
                                                     }
                                                 },
                                                 modifier = Modifier
@@ -319,8 +324,11 @@ fun PublicMarketplaceHomeScreen(
                                         if (callNumber.isNotBlank()) {
                                             OutlinedButton(
                                                 onClick = {
-                                                    runCatching {
-                                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$callNumber")))
+                                                    val safeTel = com.example.util.SafeGuards.buildSafeTelUri(callNumber)
+                                                    if (safeTel != null) {
+                                                        runCatching {
+                                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeTel)))
+                                                        }
                                                     }
                                                 },
                                                 modifier = Modifier

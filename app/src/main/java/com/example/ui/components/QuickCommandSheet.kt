@@ -55,11 +55,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.TradeType
+import com.example.util.SafeGuards
 
 @Immutable
 private data class QuickCommandEntry(
@@ -277,7 +283,8 @@ fun QuickCommandSheet(
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 ) {
                     Text(
                         text = "${filteredEntries.size} items",
@@ -291,7 +298,7 @@ fun QuickCommandSheet(
 
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = { query = SafeGuards.sanitizePlainText(it, maxLength = 80) },
                 placeholder = { Text("Search cement, electrical, tools, plans…") },
                 leadingIcon = {
                     Icon(
@@ -313,6 +320,7 @@ fun QuickCommandSheet(
                         }
                     }
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(

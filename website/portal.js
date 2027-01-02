@@ -2254,7 +2254,16 @@
             const delBtn = el("button", "btn btn-sm btn-danger-outline", "Delete");
             delBtn.type = "button";
             delBtn.addEventListener("click", async () => {
-                if (!window.confirm("Delete \"" + p.name + "\" from your shop?")) return;
+                const confirmed = window.SITESABI_SAFE && typeof window.SITESABI_SAFE.confirmDialog === "function"
+                    ? await window.SITESABI_SAFE.confirmDialog({
+                        title: "Remove Product",
+                        message: "Delete \"" + p.name + "\" from your shop? This cannot be undone.",
+                        confirmLabel: "Delete",
+                        cancelLabel: "Keep Item",
+                        danger: true
+                    })
+                    : false;
+                if (!confirmed) return;
                 delBtn.disabled = true;
                 try {
                     await ctx.callRpc("delete_my_seller_product", {

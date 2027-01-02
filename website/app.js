@@ -2066,7 +2066,10 @@
             els.modalBody.appendChild(list);
         } catch (err) {
             clearNode(els.modalBody);
-            els.modalBody.appendChild(el("div", "empty-card", (err && err.message) || "Could not load tools."));
+            const msg = window.SITESABI_SAFE && typeof window.SITESABI_SAFE.friendlyError === "function"
+                ? window.SITESABI_SAFE.friendlyError(err, "Could not load tools.")
+                : ((err && err.message) || "Could not load tools.");
+            els.modalBody.appendChild(el("div", "empty-card", msg));
         }
     }
 
@@ -5490,6 +5493,10 @@
                     return;
                 }
             }
+            if (e.key === "Tab" && cmdPaletteState.open && window.SITESABI_SAFE && typeof window.SITESABI_SAFE.trapFocus === "function") {
+                window.SITESABI_SAFE.trapFocus(cmdPaletteState.backdrop, e);
+                return;
+            }
             if (e.key !== "Escape") return;
             if (cmdPaletteState.open) {
                 closeCommandPalette();
@@ -5772,8 +5779,12 @@
         });
 
         input.addEventListener("input", () => {
+            const safeVal = window.SITESABI_SAFE && typeof window.SITESABI_SAFE.sanitizeText === "function"
+                ? window.SITESABI_SAFE.sanitizeText(input.value, 80)
+                : input.value;
+            if (safeVal !== input.value) input.value = safeVal;
             cmdPaletteState.activeIndex = 0;
-            renderCommandPaletteList(input.value);
+            renderCommandPaletteList(safeVal);
         });
 
         input.addEventListener("keydown", (ev) => {

@@ -45,11 +45,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import com.example.domain.model.QuoteDraftingMode
 import com.example.domain.model.TradeType
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TradeAccentColor
 import com.example.ui.components.tradeIconFor
+import com.example.util.SafeGuards
 
 enum class TradeCategoryGroup(val label: String) {
     ALL("All"),
@@ -127,7 +133,7 @@ fun GuidedDraftWizardSection(
                     }
                     OutlinedTextField(
                         value = tradeQuery,
-                        onValueChange = { tradeQuery = it },
+                        onValueChange = { tradeQuery = SafeGuards.sanitizePlainText(it, maxLength = 80) },
                         placeholder = { Text("Search trade (e.g. Architecture, Site Engineer, Painting)...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = if (tradeQuery.isNotEmpty()) {
@@ -140,6 +146,7 @@ fun GuidedDraftWizardSection(
                                 }
                             }
                         } else null,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -170,6 +177,16 @@ fun GuidedDraftWizardSection(
                             trade.subtitle.contains(q, ignoreCase = true)
                         matchesGroup && matchesQuery
                     }
+                }
+
+                if (tradeQuery.isNotBlank() || selectedGroup != TradeCategoryGroup.ALL) {
+                    Text(
+                        text = if (filteredTrades.size == 1) "1 matching vertical" else "${filteredTrades.size} matching verticals",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
                 }
 
                 if (filteredTrades.isEmpty()) {
