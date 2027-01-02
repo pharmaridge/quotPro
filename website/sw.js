@@ -1,5 +1,5 @@
-// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
-const CACHE_NAME = "sitesabi-pwa-v14";
+// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
+const CACHE_NAME = "sitesabi-pwa-v15";
 const APP_SHELL = [
     "./",
     "./index.html",

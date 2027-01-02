@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 (function () {
     "use strict";
 
@@ -127,6 +127,9 @@
     };
 
     let deferredInstallPrompt = null;
+    let bootHydrating = false;
+    let bootSafetyTimer = null;
+    let pendingSoftReveal = false;
 
     function getOrCreateDeviceId() {
         try {
@@ -234,6 +237,75 @@
         return wrap;
     }
     window.SITESABI_SKELETON = buildSkeletonLoader;
+
+    function buildBootStageSkeleton() {
+        const stage = el("div", "boot-stage-shell");
+        stage.setAttribute("role", "status");
+        stage.setAttribute("aria-busy", "true");
+        stage.setAttribute("aria-label", "Loading SiteSabi directory");
+
+        const status = el("div", "skel-status-line boot-status-line");
+        status.appendChild(el("span", "skel-status-dot"));
+        status.appendChild(document.createTextNode("Preparing live marketplace, trades, and prices…"));
+        stage.appendChild(status);
+
+        // Hero aperture reservation (16:9 / 3:1 desktop capped)
+        const hero = el("div", "skel-card boot-hero-skel");
+        hero.appendChild(el("div", "skel-block skel-chip"));
+        hero.appendChild(el("div", "skel-block boot-hero-title"));
+        hero.appendChild(el("div", "skel-block boot-hero-sub"));
+        hero.appendChild(el("div", "skel-block boot-hero-cta"));
+        stage.appendChild(hero);
+
+        // Golden ratio 1.618 : 1 launchpad reservation
+        const launch = el("div", "boot-launchpad-skel");
+        const primary = el("div", "skel-card boot-primary-skel");
+        primary.appendChild(el("div", "skel-row-head"));
+        primary.firstChild.appendChild(el("div", "skel-block skel-avatar"));
+        const pCopy = el("div", "skel-copy");
+        pCopy.appendChild(el("div", "skel-block skel-line-sm"));
+        pCopy.appendChild(el("div", "skel-block skel-line-lg"));
+        primary.firstChild.appendChild(pCopy);
+        const pChips = el("div", "skel-chips");
+        pChips.appendChild(el("div", "skel-block skel-chip"));
+        pChips.appendChild(el("div", "skel-block skel-chip"));
+        pChips.appendChild(el("div", "skel-block skel-chip"));
+        primary.appendChild(pChips);
+        primary.appendChild(el("div", "skel-block skel-btn"));
+
+        const rail = el("div", "boot-rail-skel");
+        for (let i = 0; i < 2; i++) {
+            const tile = el("div", "skel-card boot-rail-tile");
+            const rHead = el("div", "skel-row-head");
+            rHead.appendChild(el("div", "skel-block skel-avatar"));
+            const rCopy = el("div", "skel-copy");
+            rCopy.appendChild(el("div", "skel-block skel-line-lg"));
+            rCopy.appendChild(el("div", "skel-block skel-line-md"));
+            rHead.appendChild(rCopy);
+            tile.appendChild(rHead);
+            rail.appendChild(tile);
+        }
+        launch.appendChild(primary);
+        launch.appendChild(rail);
+        stage.appendChild(launch);
+
+        // Paired strip reservation
+        const strip = el("div", "boot-strip-skel");
+        for (let i = 0; i < 2; i++) {
+            const card = el("div", "skel-card boot-strip-tile");
+            const sHead = el("div", "skel-row-head");
+            sHead.appendChild(el("div", "skel-block skel-avatar"));
+            const sCopy = el("div", "skel-copy");
+            sCopy.appendChild(el("div", "skel-block skel-line-md"));
+            sCopy.appendChild(el("div", "skel-block skel-line-sm"));
+            sHead.appendChild(sCopy);
+            card.appendChild(sHead);
+            strip.appendChild(card);
+        }
+        stage.appendChild(strip);
+
+        return stage;
+    }
 
     function formatRatingNumber(avg) {
         const num = Number(avg);
@@ -1858,7 +1930,8 @@
         }
     }
 
-    async function loadActiveAdverts() {
+    async function loadActiveAdverts(opts) {
+        const silent = Boolean(opts && opts.silent);
         if (!isConfigured()) {
             data.adverts = [];
             return;
@@ -1885,12 +1958,13 @@
         } catch (_err) {
             data.adverts = [];
         }
-        if (["home", "service-verticals", "market-categories"].includes(route.view)) {
+        if (!silent && !bootHydrating && ["home", "service-verticals", "market-categories"].includes(route.view)) {
             render();
         }
     }
 
-    async function loadFlashDeals() {
+    async function loadFlashDeals(opts) {
+        const silent = Boolean(opts && opts.silent);
         if (!isConfigured()) {
             data.flashDeals = [];
             return;
@@ -1905,7 +1979,7 @@
         } catch (_err) {
             data.flashDeals = [];
         }
-        if (["home", "market-categories"].includes(route.view)) {
+        if (!silent && !bootHydrating && ["home", "market-categories"].includes(route.view)) {
             render();
         }
     }
@@ -1996,21 +2070,24 @@
         }
     }
 
-    async function loadAllProviders() {
+    async function loadAllProviders(opts) {
+        const silent = Boolean(opts && opts.silent);
         if (!isConfigured()) {
             data.loaded = true;
             data.error = "";
             data.providers = [];
             data.pros = [];
             data.sellers = [];
-            updateConnectionPill();
-            render();
+            if (!silent && !bootHydrating) {
+                updateConnectionPill();
+                render();
+            }
             return;
         }
         data.loading = true;
         data.error = "";
         els.errorBanner.hidden = true;
-        updateConnectionPill();
+        if (!silent && !bootHydrating) updateConnectionPill();
         try {
             const rows = await callRpc("public_directory_providers", {
                 p_role: null,
@@ -2031,12 +2108,15 @@
             els.errorBanner.hidden = false;
         } finally {
             data.loading = false;
-            updateConnectionPill();
-            render();
+            if (!silent && !bootHydrating) {
+                updateConnectionPill();
+                render();
+            }
         }
     }
 
-    async function loadDirectoryLocations() {
+    async function loadDirectoryLocations(opts) {
+        const silent = Boolean(opts && opts.silent);
         if (!isConfigured()) {
             data.directoryLocations = [];
             return;
@@ -2047,25 +2127,26 @@
                 p_lga: null
             });
             data.directoryLocations = Array.isArray(rows) ? rows : [];
-            if (route.view === "home") render();
+            if (!silent && !bootHydrating && route.view === "home") render();
         } catch (_err) {
             // Non-blocking enrichment; fall back gracefully to loaded provider list
         }
     }
 
-    async function loadShopInventory(sellerId) {
+    async function loadShopInventory(sellerId, opts) {
+        const silent = Boolean(opts && opts.silent);
         if (!sellerId) return;
         data.inventorySellerId = sellerId;
         data.inventoryError = "";
         if (!isConfigured()) {
             data.inventoryProducts = [];
             data.inventoryLoading = false;
-            if (route.view === "shop-inventory") render();
+            if (!silent && !bootHydrating && route.view === "shop-inventory") render();
             return;
         }
         data.inventoryLoading = true;
         data.inventoryProducts = [];
-        if (route.view === "shop-inventory") render();
+        if (!silent && !bootHydrating && route.view === "shop-inventory") render();
         try {
             let rows = null;
             const sortBy = String(filters.invSort || "BEST").toUpperCase();
@@ -2142,7 +2223,7 @@
         } finally {
             if (data.inventorySellerId === sellerId) {
                 data.inventoryLoading = false;
-                if (route.view === "shop-inventory") render();
+                if (!silent && !bootHydrating && route.view === "shop-inventory") render();
             }
         }
     }
@@ -2444,10 +2525,11 @@
         return card;
     }
 
-    async function loadAdminContact() {
+    async function loadAdminContact(opts) {
+        const silent = Boolean(opts && opts.silent);
         if (!isConfigured()) {
             data.adminContact.loaded = true;
-            updateFooterAdminContact();
+            if (!silent && !bootHydrating) updateFooterAdminContact();
             return;
         }
         try {
@@ -2465,8 +2547,10 @@
         } catch (_err) {
             data.adminContact.loaded = true;
         }
-        updateFooterAdminContact();
-        if (route.view === "home") render();
+        if (!silent && !bootHydrating) {
+            updateFooterAdminContact();
+            if (route.view === "home") render();
+        }
     }
 
     let heroCarouselTimer = null;
@@ -5242,6 +5326,14 @@
         updateDocumentTitle();
         clearNode(els.viewRoot);
 
+        if (bootHydrating && isConfigured()) {
+            els.viewRoot.classList.remove("ui-reveal-ready");
+            els.viewRoot.setAttribute("aria-busy", "true");
+            els.viewRoot.appendChild(buildBootStageSkeleton());
+            return;
+        }
+        els.viewRoot.removeAttribute("aria-busy");
+
         const nonBlockingViews = new Set(["home", "service-verticals", "market-categories", "about", "plans", "adverts", "login", "portal"]);
         if (data.loading && !nonBlockingViews.has(route.view)) {
             els.viewRoot.appendChild(buildSkeletonLoader("directory", 4, "Loading live directory listings…"));
@@ -5280,11 +5372,23 @@
             case "home":
             default: renderHome(); break;
         }
+
+        if (pendingSoftReveal) {
+            pendingSoftReveal = false;
+            els.viewRoot.classList.remove("ui-reveal-ready");
+            if (typeof window.requestAnimationFrame === "function") {
+                window.requestAnimationFrame(() => {
+                    els.viewRoot.classList.add("ui-reveal-ready");
+                });
+            } else {
+                els.viewRoot.classList.add("ui-reveal-ready");
+            }
+        }
     }
 
     function render() {
         const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (!prefersReduced && typeof document.startViewTransition === "function") {
+        if (!bootHydrating && !pendingSoftReveal && !prefersReduced && typeof document.startViewTransition === "function") {
             try {
                 document.startViewTransition(() => performRender());
                 return;
@@ -5332,10 +5436,19 @@
         }
         els.backBtn.addEventListener("click", goBack);
         els.refreshBtn.addEventListener("click", async () => {
-            await Promise.all([loadAllProviders(), loadActiveAdverts()]);
+            const refreshTasks = [
+                loadAllProviders({ silent: true }),
+                loadActiveAdverts({ silent: true }),
+                loadFlashDeals({ silent: true }),
+                loadDirectoryLocations({ silent: true })
+            ];
             if (route.view === "shop-inventory" && route.sellerId) {
-                await loadShopInventory(route.sellerId);
+                refreshTasks.push(loadShopInventory(route.sellerId, { silent: true }));
             }
+            await Promise.allSettled(refreshTasks);
+            updateConnectionPill();
+            pendingSoftReveal = true;
+            render();
         });
         els.closeModalBtn.addEventListener("click", closeModal);
         els.detailModal.addEventListener("click", (e) => {
@@ -5378,17 +5491,53 @@
         readUrlState();
         wireEvents();
         setupPwa();
+
+        if (!isConfigured()) {
+            bootHydrating = false;
+            data.loaded = true;
+            updateConnectionPill();
+            pendingSoftReveal = true;
+            render();
+            return;
+        }
+
+        // Zero-twitch coordinated async hydration: hold calm blueprint stage until all startup RPCs settle
+        bootHydrating = true;
         render();
-        syncDeviceRaterProfile();
-        loadAdminContact();
-        loadActiveAdverts();
-        loadFlashDeals();
-        loadDirectoryLocations();
-        loadAllProviders().then(() => {
-            if (route.view === "shop-inventory" && route.sellerId) {
-                loadShopInventory(route.sellerId);
+
+        let bootFinished = false;
+        const finishBootHydration = () => {
+            if (bootFinished) return;
+            bootFinished = true;
+            if (bootSafetyTimer) {
+                window.clearTimeout(bootSafetyTimer);
+                bootSafetyTimer = null;
             }
-        });
+            bootHydrating = false;
+            updateRatingProfilePill();
+            updateFooterAdminContact();
+            updateConnectionPill();
+            pendingSoftReveal = true;
+            render();
+        };
+
+        bootSafetyTimer = window.setTimeout(finishBootHydration, 4500);
+
+        const startupTasks = [
+            syncDeviceRaterProfile(),
+            loadAdminContact({ silent: true }),
+            loadActiveAdverts({ silent: true }),
+            loadFlashDeals({ silent: true }),
+            loadDirectoryLocations({ silent: true }),
+            loadAllProviders({ silent: true }).then(() => {
+                if (route.view === "shop-inventory" && route.sellerId) {
+                    return loadShopInventory(route.sellerId, { silent: true });
+                }
+                return undefined;
+            })
+        ];
+
+        Promise.allSettled(startupTasks).then(finishBootHydration, finishBootHydration);
     }
 
     init();

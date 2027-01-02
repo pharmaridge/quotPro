@@ -1,4 +1,4 @@
--- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+-- AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 -- SiteSabi Turso DB (libSQL / SQLite) Schema
 -- Stores high-read, high-write Marketplace Data:
 --   1. seller_products (Materials Place live inventory & pricing)

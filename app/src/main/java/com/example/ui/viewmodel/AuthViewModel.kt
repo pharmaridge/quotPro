@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.viewmodel
 
 import android.os.SystemClock

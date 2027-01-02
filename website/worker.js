@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * SiteSabi Cloudflare Worker Entry Point (Static Assets + Runtime Config Injection).
  *
@@ -75,7 +75,7 @@ function cleanPublicUrl(env, names, fallback) {
 function buildConfigScript(configObj) {
     const json = JSON.stringify(configObj, null, 4);
     return [
-        "// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.",
+        "// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.",
         "// Served dynamically by SiteSabi Cloudflare Worker (runtime env merged with build-time config).",
         "// Only public Supabase anon, Turso gateway, Cloudinary unsigned & Cloudflare R2 Worker endpoints belong here.",
         `window.SITESABI_CONFIG = ${json};`,

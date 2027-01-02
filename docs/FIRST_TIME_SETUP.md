@@ -1,4 +1,4 @@
-<!-- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. -->
+<!-- AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification. -->
 # SiteSabi — First-Time Production Setup Checklist
 
 Complete these steps once when launching **SiteSabi** (`com.aistudio.naijaquote.qtzmwp`) on Supabase, Cloudflare, Turso, Cloudinary, and Google Play Store.

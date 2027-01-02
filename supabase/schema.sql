@@ -1,4 +1,4 @@
--- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+-- AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 -- ============================================================================
 -- SiteSabi Supabase Schema (USER ACCOUNTS, DEVICES & QUOTA ENFORCEMENT)
 -- Hybrid DB note: Materials (seller_products), ratings (directory_ratings), and

@@ -1,4 +1,4 @@
-# AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+# AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 """
 Generates the hand-held A5 (148mm x 210mm = 420 x 595 pt) two-face (Front & Back)
 SiteSabi marketing flyer directly into /public/SiteSabi_Marketing_Flyer.pdf

@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * Free-tier Cloudflare R2 media upload & delivery helper for SiteSabi Web PWA
  * (10 GB free storage, zero egress fees). Used strictly for shop logos, sellers,

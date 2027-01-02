@@ -1,4 +1,4 @@
-<!-- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. -->
+<!-- AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification. -->
 # SiteSabi Turso DB Gateway Worker
 
 Zero-secret-leak Cloudflare Worker bridging Android & Web PWA clients to **Turso DB (libSQL)** for **Materials (`seller_products`)**, **Ratings (`directory_ratings`)**, and **Price-Change Events (`material_price_change_events`)**.

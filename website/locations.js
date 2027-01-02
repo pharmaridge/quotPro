@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * Shared Nigeria State -> LGA reference data, market/plaza suggestions,
  * trade verticals, and seller product categories.

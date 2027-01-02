@@ -1,4 +1,4 @@
-<!-- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. -->
+<!-- AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification. -->
 # SiteSabi Turso DB Schema
 
 Stores **Materials Place (`seller_products`)**, **Directory Ratings (`directory_ratings`)**, and **Price-Change Events (`material_price_change_events`)** on Turso DB (libSQL).

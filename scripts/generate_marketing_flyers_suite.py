@@ -1,4 +1,4 @@
-# AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+# AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 """
 Generates the complete SiteSabi multi-format, multi-size marketing flyer suite:
   - public/SiteSabi_Marketing_Flyer.pdf            (A5 2-sided primary handout)

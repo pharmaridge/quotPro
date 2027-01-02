@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+# AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 set -euo pipefail
 
 # ==============================================================================

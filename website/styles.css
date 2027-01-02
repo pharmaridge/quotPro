@@ -1,4 +1,4 @@
-/* AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. */
+/* AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification. */
 :root {
     --emerald-deep: #083d27;
     --emerald: #0c5939;
@@ -20,10 +20,37 @@
     --radius-sm: 11px;
     --shadow: 0 6px 20px rgba(8, 61, 39, 0.07);
     --shadow-hover: 0 14px 30px rgba(8, 61, 39, 0.14);
+    /* Calibrated Hybrid Proportional Ratio System: Golden (1.618) + Perfect Fourth (1.333) + Major Second (1.125) + Fibonacci Spacing + Concentric Radii */
+    --phi: 1.618;
+    --scale-m2: 1.125;
+    --scale-p4: 1.333;
+    --type-xs: clamp(0.70rem, 0.68rem + 0.12vw, 0.75rem);
+    --type-sm: clamp(0.82rem, 0.79rem + 0.18vw, 0.889rem);
+    --type-base: clamp(0.95rem, 0.92rem + 0.16vw, 1rem);
+    --type-lg: clamp(1.06rem, 1.01rem + 0.25vw, 1.125rem);
+    --type-xl: clamp(1.20rem, 1.12rem + 0.45vw, 1.333rem);
+    --type-2xl: clamp(1.38rem, 1.22rem + 0.78vw, 1.777rem);
+    --type-3xl: clamp(1.62rem, 1.34rem + 1.35vw, 2.369rem);
+    --fib-1: 8px;
+    --fib-2: 13px;
+    --fib-3: 21px;
+    --fib-4: 34px;
+    --fib-5: 55px;
+    --r-outer: 22px;
+    --r-pad: 8px;
+    --r-inner: 14px;
+    --aperture-hero: 16 / 9;
+    --aperture-card: 4 / 3;
+    --aperture-wide: 3 / 2;
+    --shadow-limestone: 0 12px 32px rgba(8, 48, 32, 0.08), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
 }
 
 * {
     box-sizing: border-box;
+}
+
+html {
+    scrollbar-gutter: stable;
 }
 
 html, body {
@@ -3223,7 +3250,10 @@ textarea:focus-visible {
 
 .advert-banner-img {
     width: 100%;
-    height: 150px;
+    aspect-ratio: var(--aperture-hero);
+    height: auto;
+    min-height: 140px;
+    max-height: 220px;
     object-fit: cover;
     display: block;
     background: #eef2ef;
@@ -5788,19 +5818,19 @@ textarea.input {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 12px;
-    margin: 22px 0 12px;
+    gap: var(--fib-2);
+    margin: var(--fib-3) 0 var(--fib-2);
     flex-wrap: wrap;
 }
 
 .wb-zone-copy {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
 }
 
 .wb-zone-kicker {
-    font-size: 0.7rem;
+    font-size: var(--type-xs);
     font-weight: 800;
     letter-spacing: 0.14em;
     color: var(--emerald);
@@ -5808,17 +5838,18 @@ textarea.input {
 
 .wb-zone-title {
     margin: 0;
-    font-size: clamp(1.22rem, 2.2vw, 1.56rem);
+    font-size: var(--type-2xl);
     font-weight: 900;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.024em;
+    line-height: 1.125;
     color: var(--ink);
 }
 
 .wb-zone-stat {
-    font-size: 0.76rem;
+    font-size: var(--type-xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    padding: 5px 11px;
+    padding: 5px var(--fib-2);
     border-radius: 999px;
     background: #e9f2ed;
     color: var(--emerald-deep);
@@ -5827,26 +5858,26 @@ textarea.input {
 
 .site-launchpad {
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr);
+    gap: var(--fib-2);
     align-items: stretch;
 }
 
 .wb-rail {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--fib-2);
 }
 
 .workbench-card {
     position: relative;
-    border-radius: 22px;
-    padding: 20px;
+    border-radius: var(--r-outer);
+    padding: var(--fib-3);
     cursor: pointer;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--fib-2);
     transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
     outline: none;
 }
@@ -5918,7 +5949,7 @@ textarea.input {
 .wb-icon-box {
     width: 54px;
     height: 54px;
-    border-radius: 15px;
+    border-radius: var(--r-inner);
     background: rgba(255, 255, 255, 0.13);
     border: 1px solid rgba(255, 255, 255, 0.22);
     display: flex;
@@ -5979,14 +6010,14 @@ textarea.input {
 .wb-card-copy h2,
 .wb-market h2 {
     margin: 4px 0 6px;
-    font-size: clamp(1.32rem, 2.3vw, 1.7rem);
+    font-size: var(--type-2xl);
     font-weight: 900;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.024em;
     line-height: 1.1;
 }
 
 .wb-market h2 {
-    font-size: clamp(1.18rem, 1.9vw, 1.38rem);
+    font-size: var(--type-xl);
     color: var(--emerald-deep);
 }
 
@@ -6141,9 +6172,9 @@ textarea.input {
  * ===================================================================== */
 .site-access-strip {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    margin-top: 14px;
+    grid-template-columns: minmax(0, 1.125fr) minmax(0, 1fr);
+    gap: var(--fib-2);
+    margin-top: var(--fib-2);
     align-items: stretch;
 }
 
@@ -6155,9 +6186,9 @@ textarea.input {
 .tool-ticket-card {
     display: flex;
     align-items: center;
-    gap: 13px;
-    padding: 15px 16px;
-    border-radius: 18px;
+    gap: var(--fib-2);
+    padding: var(--fib-2) calc(var(--fib-2) + 4px);
+    border-radius: var(--r-outer);
     background:
         repeating-linear-gradient(
             90deg,
@@ -6188,7 +6219,7 @@ textarea.input {
 .tool-ticket-icon {
     width: 44px;
     height: 44px;
-    border-radius: 13px;
+    border-radius: var(--r-inner);
     background: #0f766e;
     color: #ffffff;
     display: flex;
@@ -6897,5 +6928,130 @@ textarea.input {
     .skel-block {
         animation: none;
         background: #eae7df;
+    }
+}
+
+/* =====================================================================
+ * ZERO-TWITCH BOOT HYDRATION STAGE (.boot-*) & SOFT REVEAL
+ * Mirrors hero (16:9), Golden Ratio (1.618:1) launchpad, and paired strip
+ * ===================================================================== */
+@keyframes sitesabiSoftReveal {
+    0% {
+        opacity: 0.01;
+        transform: translate3d(0, 8px, 0);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.view-root.ui-reveal-ready {
+    animation: sitesabiSoftReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.boot-stage-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fib-2);
+    width: 100%;
+    padding: var(--fib-1) 0 var(--fib-3);
+}
+
+.boot-status-line {
+    padding: 0 2px;
+}
+
+.boot-hero-skel {
+    border-radius: calc(var(--r-outer) + 2px);
+    min-height: 292px;
+    justify-content: flex-end;
+    padding: var(--fib-3);
+    gap: var(--fib-2);
+    background:
+        linear-gradient(rgba(12, 89, 57, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(12, 89, 57, 0.04) 1px, transparent 1px),
+        linear-gradient(150deg, #eff4f1 0%, #f7f5ef 100%);
+    background-size: 28px 28px, 28px 28px, auto;
+}
+
+.boot-hero-title {
+    height: 28px;
+    width: min(68%, 420px);
+    border-radius: var(--r-pad);
+}
+
+.boot-hero-sub {
+    height: 14px;
+    width: min(52%, 310px);
+}
+
+.boot-hero-cta {
+    height: 40px;
+    width: 168px;
+    border-radius: 999px;
+}
+
+.boot-launchpad-skel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr);
+    gap: var(--fib-2);
+    align-items: stretch;
+}
+
+.boot-primary-skel {
+    min-height: 292px;
+    border-radius: var(--r-outer);
+    padding: var(--fib-3);
+    justify-content: space-between;
+}
+
+.boot-rail-skel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fib-2);
+}
+
+.boot-rail-tile {
+    flex: 1;
+    min-height: 138px;
+    border-radius: var(--r-outer);
+    padding: var(--fib-3);
+    justify-content: center;
+}
+
+.boot-strip-skel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.125fr) minmax(0, 1fr);
+    gap: var(--fib-2);
+}
+
+.boot-strip-tile {
+    min-height: 92px;
+    border-radius: var(--r-outer);
+    padding: var(--fib-2) var(--fib-3);
+    justify-content: center;
+}
+
+@media (max-width: 900px) {
+    .boot-launchpad-skel,
+    .boot-strip-skel {
+        grid-template-columns: 1fr;
+    }
+
+    .boot-primary-skel {
+        min-height: 204px;
+    }
+
+    .boot-hero-skel {
+        min-height: 248px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .view-root.ui-reveal-ready {
+        animation: none;
+        opacity: 1;
+        transform: none;
     }
 }

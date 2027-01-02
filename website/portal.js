@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENTS.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * SiteSabi Web Account Portal
  * - Sign In page for Admin (Owner), Seller / Shop, Artisan, and Site Engineer
