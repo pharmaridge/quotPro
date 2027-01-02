@@ -98,3 +98,7 @@
 - Added `QuoteExecutionMode.MATERIALS_ONLY` ("Materials Only") alongside `FULL_SUPPLY_AND_WORK` and `LABOR_ONLY`.
 - Updated `QuotationCalculator.convertToMaterialsOnly`, `calculateMaintenance`, `QuoteViewModel`, `QuoteBuilderScreen` (`guided_exec_materials`), `QuotePdfGenerator`, `DashboardScreen`, and `QuotationRepository.parseQuoteClassification`.
 - Covered by `SiteSabiGrowthLogicTest.materialsOnlyConversion_dropsLaborAndSetsLaborFeeZero`.
+
+### Change Register — 2027-01-02 (Simplified Manual Quote Drafting Input Cards)
+- Removed per-row `Stage 1` / `Stage 2` / `Stage 3` / `Services` `FilterChip` `LazyRow` from `ManualDraftRowCard` in `app/src/main/java/com/example/ui/screens/ManualQuoteBuilderSection.kt`, cleaning unused `stageNames` plumbing and `LazyRow` / `manualStageNamesFor` imports.
+- Preserved automatic default stage assignment in `QuoteViewModel` / `QuotationCalculator.calculateManualDraft` and the Step 5 `Stage Schedule` section in `ManualTransportAndTermsCard`, so Room persistence and A4 PDF stage subtotals remain intact with a cleaner, faster manual input flow.

@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,7 +37,6 @@ import com.example.domain.model.TradeType
 import com.example.domain.model.applyManualTotalPrice
 import com.example.domain.model.applyManualUnitPrice
 import com.example.domain.model.manualCardBlueprintsFor
-import com.example.domain.model.manualStageNamesFor
 import com.example.domain.model.normalizeCatalogCategory
 import com.example.domain.model.tradeForCatalogCategory
 import com.example.ui.components.PaymentTermsPresetStrip
@@ -67,9 +65,6 @@ fun ManualQuoteBuilderStepContent(
     var showRatePicker by remember { mutableStateOf(false) }
     var showServicePicker by remember { mutableStateOf(false) }
 
-    val stageNames = remember(state.selectedTrade, state.workCategory) {
-        manualStageNamesFor(state.selectedTrade, state.workCategory)
-    }
     val blueprints = remember(state.selectedTrade, state.executionMode, state.workCategory) {
         manualCardBlueprintsFor(
             tradeType = state.selectedTrade,
@@ -86,7 +81,6 @@ fun ManualQuoteBuilderStepContent(
                 ManualBlueprintCard(
                     blueprint = laborBlueprint,
                     state = state,
-                    stageNames = stageNames,
                     showWorkersField = true,
                     onUpdateState = onUpdateState,
                     onShowRatePicker = { showRatePicker = true },
@@ -104,7 +98,6 @@ fun ManualQuoteBuilderStepContent(
                 ManualBlueprintCard(
                     blueprint = matBlueprint,
                     state = state,
-                    stageNames = stageNames,
                     showWorkersField = false,
                     onUpdateState = onUpdateState,
                     onShowRatePicker = { showRatePicker = true },
@@ -123,7 +116,6 @@ fun ManualQuoteBuilderStepContent(
                 ManualBlueprintCard(
                     blueprint = svcBlueprint,
                     state = state,
-                    stageNames = stageNames,
                     showWorkersField = false,
                     onUpdateState = onUpdateState,
                     onShowRatePicker = { showRatePicker = true },
@@ -141,7 +133,6 @@ fun ManualQuoteBuilderStepContent(
                 ManualBlueprintCard(
                     blueprint = adjBlueprint,
                     state = state,
-                    stageNames = stageNames,
                     showWorkersField = false,
                     onUpdateState = onUpdateState,
                     onShowRatePicker = { showRatePicker = true },
@@ -207,7 +198,6 @@ fun ManualQuoteBuilderStepContent(
 private fun ManualBlueprintCard(
     blueprint: com.example.domain.model.ManualCardBlueprint,
     state: QuoteBuilderState,
-    stageNames: Triple<String, String, String>,
     showWorkersField: Boolean,
     onUpdateState: ((QuoteBuilderState) -> QuoteBuilderState) -> Unit,
     onShowRatePicker: () -> Unit,
@@ -350,7 +340,6 @@ private fun ManualBlueprintCard(
                         ManualDraftRowCard(
                             index = rowIdx,
                             row = row,
-                            stageNames = stageNames,
                             namePlaceholder = blueprint.namePlaceholder,
                             specPlaceholder = blueprint.specPlaceholder,
                             isAdjustmentGroup = blueprint.category == LineItemCategory.DAMAGES_PLUS,
@@ -538,7 +527,6 @@ private fun ManualReviewSummaryCard(
 private fun ManualDraftRowCard(
     index: Int,
     row: ManualDraftRow,
-    stageNames: Triple<String, String, String>,
     namePlaceholder: String,
     specPlaceholder: String,
     isAdjustmentGroup: Boolean,
@@ -713,33 +701,6 @@ private fun ManualDraftRowCard(
                         .weight(1f)
                         .testTag("manual_row_total_${row.id}")
                 )
-            }
-
-            val stageOptions = remember(stageNames) {
-                listOf(
-                    1 to "Stage 1",
-                    2 to "Stage 2",
-                    3 to "Stage 3",
-                    0 to "Services"
-                )
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(stageOptions, key = { it.first }) { (order, chipLabel) ->
-                    val resolvedName = when (order) {
-                        1 -> stageNames.first
-                        2 -> stageNames.second
-                        3 -> stageNames.third
-                        else -> "Optional Site & Engineering Services"
-                    }
-                    FilterChip(
-                        selected = row.stageOrder == order,
-                        onClick = {
-                            onChange { it.copy(stageOrder = order, stageName = resolvedName) }
-                        },
-                        label = { Text(chipLabel) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    )
-                }
             }
         }
     }
