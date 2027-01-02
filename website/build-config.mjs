@@ -26,6 +26,7 @@ const RUNTIME_FILES = [
     "r2-media.js",
     "turso-client.js",
     "growth.js",
+    "price-list.js",
     "portal.js",
     "app.js",
     "config.js",

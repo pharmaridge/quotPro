@@ -1055,4 +1055,19 @@ data class AdminDeleteAdvertPackageRpcRequest(
     @Json(name = "p_package_uid") val packageUid: String
 )
 
+@JsonClass(generateAdapter = true)
+data class PublicDirectoryLocationsRpcRequest(
+    @Json(name = "p_state") val state: String? = null,
+    @Json(name = "p_lga") val lga: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class DirectoryLocationSummaryDto(
+    @Json(name = "state") val state: String? = "",
+    @Json(name = "lga") val lga: String? = "",
+    @Json(name = "market_or_plaza") val marketOrPlaza: String? = "",
+    @Json(name = "provider_count") val providerCount: Int = 0
+)
+
+
 

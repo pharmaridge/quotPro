@@ -293,4 +293,9 @@ interface SupabaseApi {
     suspend fun adminDeleteAdvertPackage(
         @Body request: AdminDeleteAdvertPackageRpcRequest
     ): Response<Boolean>
+
+    @POST("rest/v1/rpc/public_directory_locations")
+    suspend fun publicDirectoryLocations(
+        @Body request: PublicDirectoryLocationsRpcRequest
+    ): Response<List<DirectoryLocationSummaryDto>>
 }

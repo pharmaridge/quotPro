@@ -73,6 +73,7 @@
         inventoryProducts: [],
         adverts: [],
         flashDeals: [],
+        directoryLocations: [],
         deviceId: "",
         raterName: "",
         raterCount: 0,
@@ -1973,6 +1974,23 @@
         }
     }
 
+    async function loadDirectoryLocations() {
+        if (!isConfigured()) {
+            data.directoryLocations = [];
+            return;
+        }
+        try {
+            const rows = await callRpc("public_directory_locations", {
+                p_state: null,
+                p_lga: null
+            });
+            data.directoryLocations = Array.isArray(rows) ? rows : [];
+            if (route.view === "home") render();
+        } catch (_err) {
+            // Non-blocking enrichment; fall back gracefully to loaded provider list
+        }
+    }
+
     async function loadShopInventory(sellerId) {
         if (!sellerId) return;
         data.inventorySellerId = sellerId;
@@ -2609,98 +2627,196 @@
         const homeAds = buildAdvertStrip("HOME_HERO");
         if (homeAds) els.viewRoot.appendChild(homeAds);
 
-        const grid = el("div", "portal-grid");
-
         const activeVerticalCount = ref.TRADE_VERTICALS.filter((t) =>
             data.pros.some((p) => proHasVertical(p, t.key))
         ).length;
-        const activeStateSet = new Set(data.sellers.map((s) => norm(s.state)).filter(Boolean));
+        const activeStateSet = new Set([
+            ...data.sellers.map((s) => norm(s.state)),
+            ...data.directoryLocations.map((loc) => norm(loc.state))
+        ].filter(Boolean));
+        const activePlazaCount = new Set(
+            data.directoryLocations.map((loc) => norm(loc.market_or_plaza)).filter(Boolean)
+        ).size;
         const totalListedProducts = data.sellers.reduce((acc, s) => acc + (Number(s.product_count) || 0), 0);
         const session = window.QR_PORTAL && typeof window.QR_PORTAL.getSession === "function"
             ? window.QR_PORTAL.getSession()
             : null;
+        const isSeller = Boolean(session && session.user && session.user.role === "SELLER");
 
-        // Card 1: Service Space
-        const serviceCard = el("article", "portal-card service stagger-in");
+        // Zone 1: Asymmetric Architectural Workbench Launchpad
+        const launchpadHeader = el("div", "wb-zone-head");
+        const lTitleWrap = el("div", "wb-zone-copy");
+        lTitleWrap.appendChild(el("span", "wb-zone-kicker", "SITE COMMAND LAUNCHPAD"));
+        lTitleWrap.appendChild(el("h2", "wb-zone-title", "Start From Your Workday"));
+        launchpadHeader.appendChild(lTitleWrap);
+        launchpadHeader.appendChild(
+            el(
+                "span",
+                "wb-zone-stat",
+                isConfigured()
+                    ? activeStateSet.size + " states live" + (activePlazaCount > 0 ? " • " + activePlazaCount + " plazas" : "")
+                    : "36 states + FCT ready"
+            )
+        );
+        els.viewRoot.appendChild(launchpadHeader);
+
+        const launchpad = el("section", "site-launchpad");
+        launchpad.setAttribute("aria-label", "Primary SiteSabi Workspaces");
+
+        // Flagship Wide Card: Service Space (Blueprint Drafting Grid)
+        const serviceCard = el("article", "workbench-card wb-service stagger-in");
         serviceCard.style.setProperty("--i", "1");
-        const sIcon = el("div", "portal-icon illus-badge");
-        sIcon.appendChild(makeIllus("service_hero", 52) || document.createTextNode("SS"));
-        serviceCard.appendChild(sIcon);
-        const sBody = el("div", "portal-card-body");
-        sBody.appendChild(el("h2", "", "Service Space"));
-        sBody.appendChild(el("p", "", "Artisans & Site Engineers by vertical dropdown, nearest GPS pin & WhatsApp."));
-        const sMeta = el("div", "portal-meta");
-        sMeta.appendChild(
-            el("span", "chip", isConfigured()
-                ? data.pros.length + " pros • " + activeVerticalCount + " active trades"
-                : ref.TRADE_VERTICALS.length + " trade verticals")
-        );
-        sBody.appendChild(sMeta);
-        serviceCard.appendChild(sBody);
-        const sArrow = el("span", "portal-arrow-badge");
-        sArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
-        serviceCard.appendChild(sArrow);
+        const sTop = el("div", "wb-card-top");
+        const sBadge = el("div", "wb-icon-box");
+        sBadge.appendChild(makeIllus("service_hero", 48) || document.createTextNode("SS"));
+        sTop.appendChild(sBadge);
+        sTop.appendChild(el("span", "wb-live-pill", isConfigured() ? data.pros.length + " pros • " + activeVerticalCount + " trades" : ref.TRADE_VERTICALS.length + " trade verticals"));
+        serviceCard.appendChild(sTop);
+
+        const sCopy = el("div", "wb-card-copy");
+        sCopy.appendChild(el("span", "wb-eyebrow", "FIELD CREWS & ENGINEERS"));
+        sCopy.appendChild(el("h2", "", "Service Space"));
+        sCopy.appendChild(el("p", "", "Hire vetted artisans & site engineers by trade vertical, nearest GPS pin, portfolio photos & direct WhatsApp."));
+        serviceCard.appendChild(sCopy);
+
+        const sQuickRow = el("div", "wb-quick-chips");
+        [
+            ["ELECTRICAL", "Electrical"],
+            ["PLUMBING", "Plumbing"],
+            ["POP", "P.O.P."],
+            ["SOLAR", "Solar"]
+        ].forEach(([key, label]) => {
+            const chip = el("button", "wb-chip wb-chip-dark", label);
+            chip.type = "button";
+            chip.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                navigate({ view: "service-providers", vertical: key, providerId: "" });
+            });
+            sQuickRow.appendChild(chip);
+        });
+        serviceCard.appendChild(sQuickRow);
+
+        const sFoot = el("div", "wb-card-foot");
+        sFoot.appendChild(el("span", "wb-foot-hint", "Filter by State, LGA & Star Rating"));
+        const sCta = el("span", "wb-cta-pill");
+        sCta.appendChild(document.createTextNode("Open Directory "));
+        sCta.appendChild(makeIcon("arrow_right", 15) || document.createTextNode("→"));
+        sFoot.appendChild(sCta);
+        serviceCard.appendChild(sFoot);
         makeInteractive(serviceCard, () => navigate({ view: "service-verticals", vertical: "", providerId: "" }), "Open Service Space");
-        grid.appendChild(serviceCard);
+        launchpad.appendChild(serviceCard);
 
-        // Card 2: Materials Market
-        const marketCard = el("article", "portal-card market stagger-in");
+        // Stacked Right Rail: Materials Yard + Account Keycard
+        const rail = el("div", "wb-rail");
+
+        const marketCard = el("article", "workbench-card wb-market stagger-in");
         marketCard.style.setProperty("--i", "2");
-        const mIcon = el("div", "portal-icon illus-badge");
-        mIcon.appendChild(makeIllus("materials_hero", 52) || document.createTextNode("MM"));
-        marketCard.appendChild(mIcon);
-        const mBody = el("div", "portal-card-body");
-        mBody.appendChild(el("h2", "", "Materials Market"));
-        mBody.appendChild(el("p", "", "Browse product categories & filter shops by State, LGA, plaza or nearest GPS."));
-        const mMeta = el("div", "portal-meta");
-        mMeta.appendChild(
-            el("span", "chip brass", isConfigured()
-                ? data.sellers.length + " shops • " + totalListedProducts + " items • " + activeStateSet.size + " states"
-                : ref.PRODUCT_CATEGORIES.length + " product categories")
-        );
-        mBody.appendChild(mMeta);
-        marketCard.appendChild(mBody);
-        const mArrow = el("span", "portal-arrow-badge");
-        mArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
-        marketCard.appendChild(mArrow);
+        const mTop = el("div", "wb-card-top");
+        const mBadge = el("div", "wb-icon-box wb-icon-warm");
+        mBadge.appendChild(makeIllus("materials_hero", 42) || document.createTextNode("MM"));
+        mTop.appendChild(mBadge);
+        mTop.appendChild(el("span", "wb-live-pill wb-pill-brass", isConfigured() ? data.sellers.length + " shops • " + totalListedProducts + " items" : ref.PRODUCT_CATEGORIES.length + " categories"));
+        marketCard.appendChild(mTop);
+        marketCard.appendChild(el("span", "wb-eyebrow wb-eyebrow-warm", "BUILDING DEPOTS & PRICING"));
+        marketCard.appendChild(el("h2", "", "Materials Market"));
+        marketCard.appendChild(el("p", "", "Compare live Naira prices across plazas, flash deals & wholesale yards before moving a truck."));
+
+        const mQuickRow = el("div", "wb-quick-chips");
+        [
+            ["General Building Materials", "Cement & Base"],
+            ["Iron Bending", "Iron Rods"],
+            ["Tiling", "Tiles"],
+            ["Electrical", "Cables"]
+        ].forEach(([cat, label]) => {
+            const chip = el("button", "wb-chip wb-chip-light", label);
+            chip.type = "button";
+            chip.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                navigate({ view: "market-shops", category: cat, sellerId: "" });
+            });
+            mQuickRow.appendChild(chip);
+        });
+        marketCard.appendChild(mQuickRow);
+
+        const mFoot = el("div", "wb-card-foot");
+        mFoot.appendChild(el("span", "wb-foot-hint wb-hint-warm", "Nearest GPS & Price Sorting"));
+        const mCta = el("span", "wb-cta-link");
+        mCta.appendChild(document.createTextNode("Browse Yards "));
+        mCta.appendChild(makeIcon("arrow_right", 14) || document.createTextNode("→"));
+        mFoot.appendChild(mCta);
+        marketCard.appendChild(mFoot);
         makeInteractive(marketCard, () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" }), "Open Materials Market");
-        grid.appendChild(marketCard);
+        rail.appendChild(marketCard);
 
-        // Card 3: Account Sign In / Role Portal
-        const accountCard = el("article", "portal-card account");
-        const aIcon = el("div", "portal-icon illus-badge");
-        aIcon.appendChild(makeIllus(session ? "account_active_hero" : "account_hero", 52) || document.createTextNode(session ? "✓" : "IN"));
-        accountCard.appendChild(aIcon);
-        const aBody = el("div", "portal-card-body");
-        aBody.appendChild(el("h2", "", session ? window.QR_PORTAL.roleLabel(session.user.role) + " Portal" : "Account Sign In"));
-        aBody.appendChild(el("p", "", session
-            ? "Signed in as " + (session.user.business_name || session.user.full_name || session.user.email)
-            : "Admin, Sellers, Artisans & Engineers log in to manage listings."));
-        const aMeta = el("div", "portal-meta");
-        aMeta.appendChild(el("span", "chip neutral", session ? "Open Dashboard" : "Admin • Seller • Pro"));
-        aBody.appendChild(aMeta);
-        accountCard.appendChild(aBody);
-        const aArrow = el("span", "portal-arrow-badge");
+        const accountCard = el("article", "workbench-card wb-account stagger-in");
+        accountCard.style.setProperty("--i", "3");
+        const aRow = el("div", "wb-account-row");
+        const aIcon = el("div", "wb-icon-box wb-icon-obsidian");
+        aIcon.appendChild(makeIllus(session ? "account_active_hero" : "account_hero", 36) || document.createTextNode(session ? "✓" : "IN"));
+        aRow.appendChild(aIcon);
+        const aCopy = el("div", "wb-account-copy");
+        aCopy.appendChild(el("span", "wb-eyebrow wb-eyebrow-obsidian", session ? "ACTIVE WORKSPACE" : "ADMIN • SELLER • PRO"));
+        aCopy.appendChild(el("h3", "", session ? window.QR_PORTAL.roleLabel(session.user.role) + " Portal" : "Member Sign In"));
+        aCopy.appendChild(el("p", "", session
+            ? (isSeller ? "Price Lists, Discounts, Stock & DP" : (session.user.business_name || session.user.full_name || session.user.email))
+            : "Update stock, build price lists with discounts & manage your profile."));
+        aRow.appendChild(aCopy);
+        const aArrow = el("span", "wb-account-arrow");
         aArrow.appendChild(makeIcon("arrow_right", 16) || document.createTextNode("→"));
-        accountCard.appendChild(aArrow);
+        aRow.appendChild(aArrow);
+        accountCard.appendChild(aRow);
         makeInteractive(accountCard, () => navigate({ view: session ? "portal" : "login" }), session ? "Open Account Dashboard" : "Open Sign In Page");
-        grid.appendChild(accountCard);
+        rail.appendChild(accountCard);
 
-        els.viewRoot.appendChild(grid);
+        launchpad.appendChild(rail);
+        els.viewRoot.appendChild(launchpad);
 
-        els.viewRoot.appendChild(buildIdentityPassCard(session));
+        // Zone 2: Paired Access Pass + Peer-to-Peer Tool Leasing Exchange Strip
+        const accessStrip = el("section", "site-access-strip");
+        accessStrip.setAttribute("aria-label", "Reviewer Pass and Tool Leasing Exchange");
+        accessStrip.appendChild(buildIdentityPassCard(session));
+        accessStrip.appendChild(buildToolsTicketCard());
+        els.viewRoot.appendChild(accessStrip);
 
+        // Zone 3: Growth & Platform Ledger Deck
         els.viewRoot.appendChild(buildGrowthHubCarousel());
 
         const homeDeals = buildFlashDealsStrip();
         if (homeDeals) els.viewRoot.appendChild(homeDeals);
 
-        // Premium product website showcase sections below the core 3-card app flow
+        // Zone 4: Domain-specific workday & platform showcase
         els.viewRoot.appendChild(buildWebsiteShowcaseSections(session));
 
         if (!session) {
             els.viewRoot.appendChild(buildContactAdminCard());
         }
+    }
+
+    function buildToolsTicketCard() {
+        const card = el("article", "tool-ticket-card stagger-in");
+        card.style.setProperty("--i", "3");
+        const iconBox = el("div", "tool-ticket-icon");
+        iconBox.appendChild(makeIcon("box", 20) || document.createTextNode("TL"));
+        card.appendChild(iconBox);
+
+        const body = el("div", "tool-ticket-body");
+        const kickerRow = el("div", "identity-pass-kicker-row");
+        kickerRow.appendChild(el("span", "tool-ticket-kicker", "TOOLS FOR LEASE & SALE"));
+        kickerRow.appendChild(el("span", "tool-ticket-pill", "Peer-to-Peer"));
+        body.appendChild(kickerRow);
+        body.appendChild(el("strong", "tool-ticket-name", "Rent or Buy Site Gear Nearby"));
+        body.appendChild(el("p", "tool-ticket-sub", "Drills, generators, scaffolds & survey gear posted directly by fellow artisans and engineers."));
+        card.appendChild(body);
+
+        const btn = el("button", "btn btn-sm tool-ticket-btn", "Browse Tools");
+        btn.type = "button";
+        btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            openToolMarketModal();
+        });
+        card.appendChild(btn);
+        makeInteractive(card, () => openToolMarketModal(), "Browse Tools for Lease");
+        return card;
     }
 
     function buildIdentityPassCard(session) {
@@ -2750,13 +2866,13 @@
     }
 
     function buildGrowthHubCarousel() {
-        const section = el("section", "growth-hub-section");
-        section.setAttribute("aria-label", "Tools for Lease, Plans, Advertising, and About SiteSabi");
+        const section = el("section", "growth-hub-section growth-hub-ledger");
+        section.setAttribute("aria-label", "Plans, Advertising, and About SiteSabi");
 
         const head = el("div", "growth-hub-head");
         const heading = el("div", "growth-hub-heading");
-        heading.appendChild(el("span", "growth-hub-kicker", "Explore SiteSabi"));
-        heading.appendChild(el("h2", "growth-hub-title", "Tools, Plans & Platform"));
+        heading.appendChild(el("span", "growth-hub-kicker", "Grow & Partner"));
+        heading.appendChild(el("h2", "growth-hub-title", "Plans, Adverts & Our Story"));
         head.appendChild(heading);
 
         const controls = el("div", "growth-hub-controls");
@@ -2771,18 +2887,8 @@
         head.appendChild(controls);
         section.appendChild(head);
 
-        const track = el("div", "growth-hub-track");
+        const track = el("div", "growth-hub-track growth-hub-track-3");
         const cardsMeta = [
-            {
-                tone: "tone-teal",
-                icon: "box",
-                badge: "Artisans & Eng.",
-                title: "Tools for Lease",
-                desc: "Rent or buy drills, generators, scaffolds & survey gear directly from fellow pros nearby.",
-                meta: "Peer-to-Peer • Lease / Sale",
-                cta: "Browse Tools",
-                onClick: () => openToolMarketModal()
-            },
             {
                 tone: "tone-emerald",
                 icon: "star",
@@ -2944,8 +3050,8 @@
         [
             ["SS", "Verified Service Space", "Browse Artisans & Site Engineers by trade vertical dropdown, nearest GPS distance, star ratings & work samples — no account required."],
             ["₦", "Live Materials Market", "Compare Dangote cement, iron rods, tiles, cables, plumbing & roofing prices across State, LGA & plaza before stepping out."],
-            ["BOQ", "3-Mode Instant Quotes", "Generate itemized Full Supply & Work, Labor Only, or Materials Only quotations on Android with branded PDF export."],
-            ["WA", "Direct WhatsApp & Call", "Every listing opens a contextual WhatsApp message (ask for catalog or sample photos) straight to the owner — zero spam."],
+            ["BOQ", "BOQ & Discount Price Lists", "Pros build 3-mode BOQs on Android; shop owners issue itemized Naira price lists with per-item & order discounts, optional 7.5% VAT & PDF export."],
+            ["WA", "Direct WhatsApp & Call", "Every listing or quote opens a contextual WhatsApp message (catalog requests or itemized discount totals) straight to the owner."],
             ["OFF", "Offline-First Speed", "Works smoothly on building sites with weak network using local Room sync and lightweight zero-egress R2 photo delivery."],
             ["★", "Trusted 1-Per-Device Ratings", "Every visitor or member gets strictly 1 rating per provider, shop, or material to protect honest craftsmanship."]
         ].forEach(([glyph, title, desc]) => {
@@ -3018,7 +3124,7 @@
             {
                 badge: "BUILDING-MATERIAL SHOPS",
                 title: "Put Your Depot on Every Phone",
-                perks: ["Forever Free map pin & live price updates", "Bulk CSV import & Flash Deal promos on Featured", "Upload shop catalog photos (R2 zero-egress)", "Pinned higher in local State & LGA searches"],
+                perks: ["Forever Free map pin & live price updates", "Itemized Price Lists with discounts, VAT & A4 PDF", "Bulk CSV import & Flash Deal promos on Featured", "Upload shop catalog photos (R2 zero-egress)"],
                 cta: "Open Materials Market",
                 onClick: () => navigate({ view: "market-categories", category: CAT_ALL, sellerId: "" })
             },
@@ -5212,6 +5318,7 @@
         loadAdminContact();
         loadActiveAdverts();
         loadFlashDeals();
+        loadDirectoryLocations();
         loadAllProviders().then(() => {
             if (route.view === "shop-inventory" && route.sellerId) {
                 loadShopInventory(route.sellerId);

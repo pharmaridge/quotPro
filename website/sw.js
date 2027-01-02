@@ -1,5 +1,5 @@
 // AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
-const CACHE_NAME = "sitesabi-pwa-v12";
+const CACHE_NAME = "sitesabi-pwa-v13";
 const APP_SHELL = [
     "./",
     "./index.html",
@@ -10,6 +10,7 @@ const APP_SHELL = [
     "./r2-media.js",
     "./turso-client.js",
     "./growth.js",
+    "./price-list.js",
     "./portal.js",
     "./app.js",
     "./manifest.webmanifest",

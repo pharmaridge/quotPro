@@ -55,6 +55,22 @@ class DirectoryRatingRepository(
         }
     }
 
+    suspend fun fetchDirectoryLocations(
+        state: String? = null,
+        lga: String? = null
+    ): List<com.example.data.remote.DirectoryLocationSummaryDto> {
+        val api = SupabaseClient.api ?: return emptyList()
+        return runCatching {
+            val response = api.publicDirectoryLocations(
+                com.example.data.remote.PublicDirectoryLocationsRpcRequest(
+                    state = state?.trim()?.takeIf { it.isNotEmpty() },
+                    lga = lga?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            )
+            if (response.isSuccessful) response.body().orEmpty() else emptyList()
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun fetchProviders(
         roleFilter: String = "ALL",
         state: String? = null,

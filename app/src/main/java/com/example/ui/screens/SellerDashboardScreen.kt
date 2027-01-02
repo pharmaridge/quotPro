@@ -88,13 +88,17 @@ fun SellerDashboardScreen(
     onSaveProduct: (SellerProductDraft, () -> Unit) -> Unit,
     onQuickUpdate: (SellerProductEntity, Double, Int, Boolean, Boolean, () -> Unit) -> Unit,
     onToggleAvailability: (SellerProductEntity, Boolean) -> Unit,
-    onDeleteProduct: (SellerProductEntity) -> Unit
+    onDeleteProduct: (SellerProductEntity) -> Unit,
+    savedPriceLists: List<com.example.data.local.QuotationWithDetails> = emptyList(),
+    onSavePriceList: (com.example.domain.calculator.PriceListDraft, (Long) -> Unit) -> Unit = { _, _ -> },
+    onDeletePriceList: (Long) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(SellerProductFilter.ALL) }
     var activeCategoryFilter by remember { mutableStateOf("") }
     var showBulkCsvDialog by remember { mutableStateOf(false) }
     var showFlashDealsDialog by remember { mutableStateOf(false) }
+    var showPriceListDialog by remember { mutableStateOf(false) }
     var upgradePromptMessage by remember { mutableStateOf<String?>(null) }
     val isFeaturedShop = remember(session.role, session.planTier) {
         com.example.domain.model.SiteSabiPlanEntitlements.hasFeaturedShopAccess(session.role, session.planTier)
@@ -192,6 +196,27 @@ fun SellerDashboardScreen(
                 SellerKpiTile("In Stock", stats.availableCount.toString(), Modifier.weight(1f))
                 SellerKpiTile("Out", stats.outOfStockCount.toString(), Modifier.weight(1f))
                 SellerKpiTile("Negotiable", stats.negotiableCount.toString(), Modifier.weight(1f))
+            }
+        }
+
+        // Seller Price List & Discount Quote Studio Launcher
+        item {
+            Button(
+                onClick = { showPriceListDialog = true },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("seller_open_price_list_btn")
+            ) {
+                Icon(Icons.Default.PriceChange, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (savedPriceLists.isEmpty()) "Create Price List / Quote (with Discounts)" else "Price List & Quote Studio (${savedPriceLists.size} saved)",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
@@ -391,6 +416,17 @@ fun SellerDashboardScreen(
             session = session,
             onDismiss = { showFlashDealsDialog = false },
             onChanged = { onSync() }
+        )
+    }
+
+    if (showPriceListDialog) {
+        SellerPriceListDialog(
+            session = session,
+            inventory = products,
+            savedLists = savedPriceLists,
+            onSave = onSavePriceList,
+            onDeleteSaved = onDeletePriceList,
+            onDismiss = { showPriceListDialog = false }
         )
     }
 

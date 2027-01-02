@@ -48,7 +48,32 @@ class QuotationRepository(
 ) {
 
     fun observeQuotationsForUser(userId: String): Flow<List<QuotationWithDetails>> {
-        return dao.observeQuotationsForUser(userId)
+        return dao.observeQuotationsForUser(userId).map { list ->
+            list.filterNot { it.quotation.tradeType == com.example.domain.calculator.SELLER_PRICE_LIST_TRADE_TYPE }
+        }
+    }
+
+    fun observeSellerPriceLists(userId: String): Flow<List<QuotationWithDetails>> {
+        return dao.observeQuotationsForUser(userId).map { list ->
+            list.filter { it.quotation.tradeType == com.example.domain.calculator.SELLER_PRICE_LIST_TRADE_TYPE }
+        }
+    }
+
+    suspend fun saveSellerPriceList(
+        draft: com.example.domain.calculator.PriceListDraft,
+        session: UserSession
+    ): Long {
+        val existingCount = dao.countQuotationsForUser(session.userId)
+        val (entity, items) = com.example.domain.calculator.SellerPriceListCalculator.toRoomRecords(
+            draft = draft,
+            session = session,
+            existingCount = existingCount
+        )
+        return dao.saveFullQuotation(entity, items, emptyList())
+    }
+
+    suspend fun deleteSellerPriceList(localId: Long) {
+        dao.deleteQuotationById(localId)
     }
 
     fun observeQuotationById(quotationId: Long): Flow<QuotationWithDetails?> {

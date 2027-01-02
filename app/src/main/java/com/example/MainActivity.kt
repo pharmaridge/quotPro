@@ -338,7 +338,8 @@ class MainActivity : ComponentActivity() {
                             directoryViewModel = directoryViewModel,
                             toolMarketViewModel = toolMarketViewModel,
                             advertViewModel = advertViewModel,
-                            growthRepository = growthRepo
+                            growthRepository = growthRepo,
+                            quoteRepository = quoteRepo
                         )
                     }
                 }
@@ -371,11 +372,13 @@ private fun AuthenticatedAppShell(
     directoryViewModel: DirectoryViewModel,
     toolMarketViewModel: ToolMarketViewModel,
     advertViewModel: AdvertViewModel,
-    growthRepository: SiteSabiGrowthRepository
+    growthRepository: SiteSabiGrowthRepository,
+    quoteRepository: QuotationRepository
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val shellScope = rememberCoroutineScope()
 
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val quotations by quoteViewModel.quotations.collectAsStateWithLifecycle()
@@ -554,6 +557,8 @@ private fun AuthenticatedAppShell(
                     modifier = Modifier.weight(1f)
                 ) {
                     composable(Routes.SELLER_HOME) {
+                        val sellerPriceLists by quoteRepository.observeSellerPriceLists(session.userId)
+                            .collectAsStateWithLifecycle(initialValue = emptyList())
                         SellerDashboardScreen(
                             session = session,
                             products = sellerProducts,
@@ -583,6 +588,18 @@ private fun AuthenticatedAppShell(
                             },
                             onDeleteProduct = { product ->
                                 sellerViewModel.deleteProduct(session, product)
+                            },
+                            savedPriceLists = sellerPriceLists,
+                            onSavePriceList = { draft, onSaved ->
+                                shellScope.launch {
+                                    val id = quoteRepository.saveSellerPriceList(draft, session)
+                                    onSaved(id)
+                                }
+                            },
+                            onDeletePriceList = { id ->
+                                shellScope.launch {
+                                    quoteRepository.deleteSellerPriceList(id)
+                                }
                             }
                         )
                     }

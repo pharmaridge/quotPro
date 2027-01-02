@@ -2131,6 +2131,7 @@
             buildTabs(
                 [
                     { key: "inventory", label: "Inventory (" + total + ")" },
+                    { key: "pricelists", label: "Price Lists" },
                     { key: "deals", label: "Flash Deals" },
                     { key: "profile", label: "Shop Profile" },
                     { key: "security", label: "Password" }
@@ -2152,6 +2153,14 @@
             state.sellerError = "";
         }
 
+        if (state.sellerTab === "pricelists") {
+            if (window.SITESABI_PRICE_LIST && typeof window.SITESABI_PRICE_LIST.renderSellerPriceListsTab === "function") {
+                window.SITESABI_PRICE_LIST.renderSellerPriceListsTab(container, ctx, session, state.sellerProducts);
+            } else {
+                container.appendChild(el("div", "notice-banner error compact-banner", "Price List Studio failed to load. Please refresh."));
+            }
+            return;
+        }
         if (state.sellerTab === "deals") {
             renderSellerFlashDealsTab(container, ctx, session);
             return;
