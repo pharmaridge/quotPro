@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 (function () {
     "use strict";
 
@@ -179,6 +179,61 @@
         const name = data.raterName || getSavedRaterName();
         els.ratingProfileLabel.textContent = name ? name : "Set Rating Name";
     }
+
+    function buildSkeletonLoader(kind, count, labelText) {
+        const wrap = el("div", "skel-wrap");
+        wrap.setAttribute("role", "status");
+        wrap.setAttribute("aria-busy", "true");
+        wrap.setAttribute("aria-label", labelText || "Loading content");
+
+        if (labelText) {
+            const status = el("div", "skel-status-line");
+            status.appendChild(el("span", "skel-status-dot"));
+            status.appendChild(document.createTextNode(labelText));
+            wrap.appendChild(status);
+        }
+
+        const n = Math.max(1, Number(count) || 3);
+        if (kind === "reviews") {
+            for (let i = 0; i < n; i++) {
+                const r = el("div", "skel-review-row");
+                r.appendChild(el("div", "skel-block skel-line-md"));
+                r.appendChild(el("div", "skel-block skel-line-lg"));
+                wrap.appendChild(r);
+            }
+            return wrap;
+        }
+
+        const list = el("div", kind === "grid" ? "skel-grid" : "skel-wrap");
+        for (let i = 0; i < n; i++) {
+            const card = el("div", "skel-card");
+            const head = el("div", "skel-row-head");
+            head.appendChild(el("div", "skel-block " + (kind === "tools" ? "skel-thumb" : "skel-avatar")));
+            const copy = el("div", "skel-copy");
+            copy.appendChild(el("div", "skel-block skel-line-lg"));
+            copy.appendChild(el("div", "skel-block skel-line-md"));
+            if (kind === "tools") copy.appendChild(el("div", "skel-block skel-line-sm"));
+            head.appendChild(copy);
+            card.appendChild(head);
+
+            if (kind !== "compact") {
+                const chips = el("div", "skel-chips");
+                chips.appendChild(el("div", "skel-block skel-chip"));
+                chips.appendChild(el("div", "skel-block skel-chip"));
+                card.appendChild(chips);
+            }
+            if (kind === "directory" || kind === "grid") {
+                const acts = el("div", "skel-actions");
+                acts.appendChild(el("div", "skel-block skel-btn"));
+                acts.appendChild(el("div", "skel-block skel-btn"));
+                card.appendChild(acts);
+            }
+            list.appendChild(card);
+        }
+        wrap.appendChild(list);
+        return wrap;
+    }
+    window.SITESABI_SKELETON = buildSkeletonLoader;
 
     function formatRatingNumber(avg) {
         const num = Number(avg);
@@ -703,7 +758,11 @@
         const reviewsSec = el("div", "modal-section");
         reviewsSec.appendChild(el("strong", "", "Recent Ratings & Reviews"));
         const reviewsList = el("div", "review-list");
-        reviewsList.appendChild(el("p", "meta-line", isConfigured() ? "Loading reviews…" : "Connect Supabase to load reviews."));
+        if (isConfigured()) {
+            reviewsList.appendChild(buildSkeletonLoader("reviews", 2, "Loading reviews…"));
+        } else {
+            reviewsList.appendChild(el("p", "meta-line", "Connect Supabase to load reviews."));
+        }
         reviewsSec.appendChild(reviewsList);
         els.ratingModalBody.appendChild(reviewsSec);
 
@@ -1881,8 +1940,11 @@
         if (els.modalTitle) els.modalTitle.textContent = "Tool & Equipment Exchange";
         if (els.modalSubtitle) els.modalSubtitle.textContent = "Browse tools for lease or sale from Artisans & Engineers";
         clearNode(els.modalBody);
-        const loading = el("div", "loading-card", isConfigured() ? "Loading tool listings…" : "Connect Supabase to browse peer tool listings.");
-        els.modalBody.appendChild(loading);
+        els.modalBody.appendChild(
+            isConfigured()
+                ? buildSkeletonLoader("tools", 3, "Loading peer tool listings…")
+                : el("div", "loading-card", "Connect Supabase to browse peer tool listings.")
+        );
         modal.hidden = false;
         if (!isConfigured()) return;
         try {
@@ -3792,7 +3854,11 @@
         revHead.appendChild(addRevBtn);
         revPanel.appendChild(revHead);
         const revList = el("div", "review-list");
-        revList.appendChild(el("p", "meta-line", isConfigured() ? "Loading reviews…" : "Connect Supabase to load and post guest device-ID reviews."));
+        if (isConfigured()) {
+            revList.appendChild(buildSkeletonLoader("reviews", 2, "Loading reviews…"));
+        } else {
+            revList.appendChild(el("p", "meta-line", "Connect Supabase to load and post guest device-ID reviews."));
+        }
         revPanel.appendChild(revList);
         els.viewRoot.appendChild(revPanel);
         if (isConfigured() || (window.SITESABI_TURSO && window.SITESABI_TURSO.isConfigured())) {
@@ -4586,8 +4652,7 @@
         }
 
         if (data.inventoryLoading) {
-            const loading = el("div", "loading-card", "Loading live shop inventory…");
-            els.viewRoot.appendChild(loading);
+            els.viewRoot.appendChild(buildSkeletonLoader("grid", 4, "Loading live shop inventory…"));
             return;
         }
 
@@ -5179,7 +5244,7 @@
 
         const nonBlockingViews = new Set(["home", "service-verticals", "market-categories", "about", "plans", "adverts", "login", "portal"]);
         if (data.loading && !nonBlockingViews.has(route.view)) {
-            els.viewRoot.appendChild(el("div", "loading-card", "Loading directory listings…"));
+            els.viewRoot.appendChild(buildSkeletonLoader("directory", 4, "Loading live directory listings…"));
             return;
         }
 

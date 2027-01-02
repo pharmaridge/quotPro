@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.components
 
 import androidx.compose.foundation.horizontalScroll
@@ -187,14 +187,11 @@ fun MarketMaterialPickerDialog(
                 }
 
                 if (uiState.isLoadingProducts) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    DirectoryListSkeleton(
+                        itemCount = 4,
+                        contentDescription = "Loading market materials",
+                        modifier = Modifier.weight(1f)
+                    )
                 } else if (displayedProducts.isEmpty()) {
                     Box(
                         modifier = Modifier

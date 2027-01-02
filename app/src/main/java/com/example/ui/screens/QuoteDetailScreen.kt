@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
 import android.graphics.Bitmap
@@ -52,6 +52,7 @@ import com.example.ui.components.EditLineItemFlexibleDialog
 import com.example.ui.components.PaymentTermsPresetStrip
 import com.example.ui.components.PdfPreviewDialog
 import com.example.ui.components.PdfStyleSelectorStrip
+import com.example.ui.components.QuoteDetailSkeleton
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrassGold
 import com.example.util.Formatters
@@ -228,14 +229,11 @@ fun QuoteDetailScreen(
         contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         if (details == null) {
-            Box(
+            QuoteDetailSkeleton(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
+                    .padding(innerPadding)
+            )
         } else {
             val q = details.quotation
             val tradeTitle = TradeType.entries.find { it.name == q.tradeType }?.title ?: q.tradeType

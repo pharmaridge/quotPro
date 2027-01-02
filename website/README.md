@@ -1,4 +1,4 @@
-<!-- AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification. -->
+<!-- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. -->
 # SiteSabi Market Place — Web App & PWA
 
 A mobile-first, installable Progressive Web App (PWA) backed by **Supabase** (Auth, profiles, subscriptions, adverts, flash deals, tools) + **Turso DB** (materials & ratings via `sitesabi-turso-api` Worker, with automatic Supabase RPC fallback) and **dual free-tier media storage**:

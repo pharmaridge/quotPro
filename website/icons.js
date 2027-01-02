@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * Safe-DOM inline SVG icon & illustration library for SiteSabi Market Place.
  * Strictly uses document.createElementNS (zero innerHTML / string injection).

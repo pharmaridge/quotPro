@@ -1,4 +1,4 @@
-# AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+# AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 """
 Generates printable, copy-paste-ready A4 PDF deployment guides into /docs/:
   1. docs/SiteSabi_Cloudflare_Deployment_Guide.pdf

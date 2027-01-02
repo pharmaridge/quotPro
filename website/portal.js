@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * SiteSabi Web Account Portal
  * - Sign In page for Admin (Owner), Seller / Shop, Artisan, and Site Engineer
@@ -1051,7 +1051,7 @@
         const listWrap = el("div", "compact-card-list");
         container.appendChild(listWrap);
         if (state.adminUsersLoading && state.adminUsers.length === 0) {
-            listWrap.appendChild(el("div", "loading-card", "Loading subscriber accounts…"));
+            listWrap.appendChild(window.SITESABI_SKELETON ? window.SITESABI_SKELETON("compact", 4, "Loading subscriber accounts…") : el("div", "loading-card", "Loading subscriber accounts…"));
         } else {
             renderAdminUserList(listWrap, ctx, session);
         }
@@ -1883,7 +1883,7 @@
 
         const list = el("div", "compact-card-list");
         if (state.adminAdvertsLoading && state.adminAdverts.length === 0) {
-            list.appendChild(el("div", "loading-card", "Loading advert subscriptions…"));
+            list.appendChild(window.SITESABI_SKELETON ? window.SITESABI_SKELETON("compact", 3, "Loading advert subscriptions…") : el("div", "loading-card", "Loading advert subscriptions…"));
             container.appendChild(list);
             return;
         }
@@ -2197,7 +2197,7 @@
         const listWrap = el("div", "compact-card-list");
         container.appendChild(listWrap);
         if (state.sellerLoading && state.sellerProducts.length === 0) {
-            listWrap.appendChild(el("div", "loading-card", "Loading your shop inventory…"));
+            listWrap.appendChild(window.SITESABI_SKELETON ? window.SITESABI_SKELETON("grid", 4, "Loading your shop inventory…") : el("div", "loading-card", "Loading your shop inventory…"));
         } else {
             renderSellerProductList(listWrap, ctx, session);
         }
@@ -2948,7 +2948,9 @@
 
         const list = el("div", "compact-card-list");
         if (state.sellerDeals.length === 0) {
-            list.appendChild(el("div", "empty-card", state.sellerDealsLoading ? "Loading flash deals…" : "No active flash deals yet."));
+            list.appendChild(state.sellerDealsLoading && window.SITESABI_SKELETON
+                ? window.SITESABI_SKELETON("compact", 2, "Loading flash deals…")
+                : el("div", "empty-card", state.sellerDealsLoading ? "Loading flash deals…" : "No active flash deals yet."));
         } else {
             state.sellerDeals.forEach((d) => {
                 const row = el("article", "dir-card compact-row-card");

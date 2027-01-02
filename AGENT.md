@@ -40,7 +40,7 @@ Mandatory. This protocol governs every task on the **SiteSabi** Android codebase
 
 SiteSabi is a Nigerian construction, artisan, site engineering, and building-materials marketplace & quotation platform built in:
 - **Android App**: **Kotlin + Jetpack Compose (Material 3, glassmorphic motion polish)**, **Room (`version = 24`)**, **DataStore (`SessionPreferences`)**, Android native **`PdfDocument` / `PrintManager`**, **Coil**, **Retrofit/Moshi**, and foreground-only GPS location.
-- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v13`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
+- **Web PWA (`website/`)**: Vanilla JS (strictly **zero `innerHTML` / `outerHTML` / `document.write` sinks**), Leaflet maps, Service Worker (`sitesabi-pwa-v14`), SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Cards, JSON-LD), deployable to **Cloudflare Workers / Pages** via `website/build-config.mjs --dist` + runtime env injector `website/worker.js`.
 - **Hybrid Free-Tier Backend Architecture**:
   - **Supabase PostgreSQL (`supabase/schema.sql`)**: Auth, accounts, sessions, devices, subscriptions, dynamic plans, advert packages & targeting, portfolio samples, About Us CMS, flash deals, tool leasing, and `SECURITY DEFINER` RPCs (16 tables, 59 RPCs).
   - **Turso DB (`turso/` + `website/turso-client.js`)**: Optional edge read-offload for materials & ratings.
@@ -135,7 +135,7 @@ Shared database/DTO/auth/worker/build-config changes can cascade across Android,
 - Identify **Primary module** + **Secondary modules** using §1 and §2.
 
 ### Step 2 — Read
-- Read `/agent.md` (if not already read this session) and **read the full `module-*.md`** for the primary module and every secondary module.
+- Read `/AGENT.md` (if not already read this session) and **read the full `module-*.md`** for the primary module and every secondary module.
 - Read the exact source files around every edit target (`view_file` without truncation when possible).
 
 ### Step 3 — Check History
@@ -161,7 +161,7 @@ Check whether previous work on this area was marked `Worked`, `Partial`, or `Fai
 ### Step 7 — Fix Without Regressions
 - Re-read the target file sections before editing.
 - Keep edits scoped cleanly to the task; preserve all `testTag` attributes, Hard Preservation Boundaries (§0.5), and Protected Fixes.
-- **When creating any new file** (Kotlin source, test, SQL script, JS module, Gradle config, or helper script), **ensure the new file immediately carries the top-of-file commented instruction** (§9) directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications.
+- **When creating any new file** (Kotlin source, test, SQL script, JS module, Gradle config, or helper script), **ensure the new file immediately carries the top-of-file commented instruction** (§9) directing agents to read `/AGENT.md` and mapped `module-*.md` knowledge files before making fixes or modifications.
 - Keep Kotlin compiling cleanly, pure-JVM tests passing, and Web JS passing `node --check` + `node website/build-config.mjs --dist`.
 
 ### Step 8 — Document
@@ -298,10 +298,10 @@ The cloud build container runs offline during verification. Robolectric tests ma
 
 ## 9. Top-of-File Agent Directive
 
-Every existing AND **newly created** functional source, schema, build/team script, and test file must carry the Agent Protocol commented instruction at the very top of the file (above `package ...` in Kotlin files, line 1 in SQL/PowerShell/Gradle/HTML/YAML/TOML files, or immediately below `#!/usr/bin/env bash` in shell scripts), directing agents to read `/agent.md` and mapped `module-*.md` knowledge files before making fixes or modifications:
+Every existing AND **newly created** functional source, schema, build/team script, and test file must carry the Agent Protocol commented instruction at the very top of the file (above `package ...` in Kotlin files, line 1 in SQL/PowerShell/Gradle/HTML/YAML/TOML files, or immediately below `#!/usr/bin/env bash` in shell scripts), directing agents to read `/AGENT.md` and mapped `module-*.md` knowledge files before making fixes or modifications:
 
 ```kotlin
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 ```
 
 > **New File Creation Rule:** Whenever creating a new file in this repository, you MUST insert this exact top-of-file commented directive before writing any declarations or code, and register the new file under the appropriate `module-*.md` §1 Scope & Ownership table.
@@ -352,7 +352,7 @@ SiteSabi MUST look unmistakably like a **purpose-built Nigerian construction, su
 
 ## 12. Proactive Self-Upgrading Audit & Continuous Improvement Protocol
 
-Every audit cycle MUST go beyond repeating previously run checks. Before finishing any Standard/High-risk task or full audit, agents MUST proactively look for **new, uncovered failure classes**, merge them into the standing audit suite, fix every real gap found, and upgrade `/agent.md` when a durable protocol improvement is discovered — **without removing any previous §0–§11 protocol** and without waiting to be asked.
+Every audit cycle MUST go beyond repeating previously run checks. Before finishing any Standard/High-risk task or full audit, agents MUST proactively look for **new, uncovered failure classes**, merge them into the standing audit suite, fix every real gap found, and upgrade `/AGENT.md` when a durable protocol improvement is discovered — **without removing any previous §0–§11 protocol** and without waiting to be asked.
 
 ### Mandatory Merged Audit Matrix (Run Together)
 1. **Asset, SW Cache & Runtime Parity**: Verify every `website/sw.js` `APP_SHELL` file exists in `website/dist/`, every `build-config.mjs` `RUNTIME_FILES` source exists, zero broken `./assets/` or `./icons/` references exist in HTML/CSS/JS, and zero orphaned image assets clutter `website/assets/`.

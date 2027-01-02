@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
 import android.Manifest
@@ -63,9 +63,11 @@ import com.example.data.local.PortfolioSampleEntity
 import com.example.data.repository.SiteSabiGrowthRepository
 import com.example.ui.components.AdvertBannerStrip
 import com.example.ui.components.BlurredSampleImage
+import com.example.ui.components.DirectoryListSkeleton
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.PlanTierBadge
 import com.example.ui.components.PlanUpgradePromptDialog
+import com.example.ui.components.PortfolioSamplesSkeleton
 import com.example.ui.components.PriceAlertsDialog
 import com.example.ui.components.RatingBadgeChip
 import com.example.ui.components.RemoteThumbnail
@@ -799,14 +801,11 @@ fun DirectoryAndRatingsScreen(
 
                 val isLoading = if (showingMaterials) uiState.isLoadingProducts else uiState.isLoadingProviders
                 if (isLoading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    DirectoryListSkeleton(
+                        itemCount = 5,
+                        contentDescription = if (showingMaterials) "Loading materials market listings" else "Loading service providers",
+                        modifier = Modifier.weight(1f)
+                    )
                 } else if (showingMaterials) {
                     if (uiState.products.isEmpty()) {
                         DirectoryEmptyState("No materials found yet. Check your connection or try another search.")
@@ -1457,14 +1456,9 @@ private fun PublicProviderSamplesDialog(
             ) {
                 when {
                     isLoading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                        PortfolioSamplesSkeleton(
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                     !errorMessage.isNullOrBlank() -> {
                         Text(

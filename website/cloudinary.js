@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * Free-tier Cloudinary unsigned image upload helper for SiteSabi advert banners ONLY.
  * Shop, seller, artisan, engineer, product, tool & flash-deal images use Cloudflare R2 (`r2-media.js`).

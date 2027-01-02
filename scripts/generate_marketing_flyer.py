@@ -1,4 +1,4 @@
-# AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+# AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 """
 Generates the hand-held A5 (148mm x 210mm = 420 x 595 pt) two-face (Front & Back)
 SiteSabi marketing flyer directly into /public/SiteSabi_Marketing_Flyer.pdf
@@ -17,10 +17,10 @@ MARGIN_X = 20.0
 CONTENT_W = PAGE_W - (2.0 * MARGIN_X)
 
 # SiteSabi Emerald & Brass-Gold palette (RGB 0..1)
-C_EMERALD    = (0.031, 0.278, 0.196)   # #084732 primary deep emerald
-C_EMERALD_DK = (0.020, 0.184, 0.130)   # #052F21 deeper accent
-C_EMERALD_MD = (0.075, 0.365, 0.263)   # #135D43 pill on dark
-C_BRASS      = (0.961, 0.620, 0.043)   # #F59E0B warm amber-gold
+C_EMERALD    = (0.047, 0.349, 0.224)   # #0C5939 primary deep emerald
+C_EMERALD_DK = (0.027, 0.224, 0.141)   # #073924 deeper accent
+C_EMERALD_MD = (0.075, 0.420, 0.275)   # #136B46 pill on dark
+C_BRASS      = (0.898, 0.663, 0.235)   # #E5A93C warm brass-gold
 C_INK        = (0.063, 0.137, 0.110)   # #10231C dark text
 C_SLATE      = (0.243, 0.322, 0.294)   # #3E524B body slate-green
 C_MUTED      = (0.376, 0.459, 0.427)   # #60756D subtle labels
@@ -107,7 +107,7 @@ def load_logo_ps(logo_png: Path, tmp_path: Path) -> tuple[int, int, str]:
             "-resize",
             f"{dim}x{dim}!",
             "-background",
-            "#084732",
+            "#0C5939",
             "-alpha",
             "remove",
             "-alpha",
@@ -401,7 +401,7 @@ def build_front_face(logo_eps: str) -> list[str]:
 
     steps = [
         ("1. SET UP & PIN GPS", "Create your profile with State, LGA, plaza, WhatsApp #, call # & GPS map pin."),
-        ("2. PICK YOUR PLAN", "Start Free (60-day Pro trial or Free Forever shop), upgrade to Pro / Featured Shop."),
+        ("2. PICK YOUR PLAN", "Start Free (30-day free trial or Free Forever shop), upgrade to Pro / Featured Shop."),
         ("3. DRAFT OR LIST ITEMS", "Pros create Auto/Manual BOQs; Sellers update live prices & stock quantities."),
         ("4. FILTER BY NEAREST", "Clients use Vertical dropdown + GPS/Lat-Lng coordinates to find nearest matches."),
         ("5. WHATSAPP OR CALL", "Every listing links straight to WhatsApp & Phone Call - zero middleman delays."),
@@ -465,7 +465,7 @@ def build_back_face(logo_eps: str) -> list[str]:
     c.text(MARGIN_X + 8.0, y + 12.0, "ARTISANS & SITE ENGINEERS", size=5.9, bold=True, color=C_EMERALD)
     c.hline(MARGIN_X + 8.0, MARGIN_X + half_w - 8.0, y + 15.5, color=C_BORDER, line_w=0.5)
     pro_lines = [
-        ("FREE (after 60-day trial):", True, C_INK),
+        ("FREE (after 30-day free trial):", True, C_INK),
         (" - Public profile, ratings & browse prices", False, C_SLATE),
         (" - Up to 2 active quotes / month", False, C_SLATE),
         (" - Browse & rent tools from others", False, C_SLATE),

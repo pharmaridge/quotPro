@@ -1,4 +1,4 @@
-<!-- AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification. -->
+<!-- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. -->
 # SiteSabi Documentation & Marketing Kit
 
 This folder contains printable PDF runbooks you can view offline right after pulling the repository.
@@ -18,7 +18,7 @@ python3 scripts/generate_deployment_docs.py
 
 ## Marketing Flyers Suite (`/public/flyers/`)
 
-All flyers use the **SiteSabi** Emerald (`#084732`) & Brass (`#F59E0B`) identity, human-free architectural imagery, consistent **Service Space** and **Materials Market** naming, all 25 verticals, Free/Pro & Free Forever/Featured Shop plans, Tiered Adverts, and direct WhatsApp/Call CTAs.
+All flyers use the **SiteSabi** Emerald (`#0C5939`) & Brass (`#E5A93C`) identity, human-free architectural imagery, consistent **Service Space**, **Materials Market**, **Peer-to-Peer Tool Leasing**, and **Seller Price Lists & Discount Quote Studio** (optional 7.5% VAT + A4 PDF), all 25 verticals, 30-day free trial → Forever Free / Pro & Free Forever / Featured Shop plans, Tiered Adverts, `sitesabi.com`, and direct WhatsApp/Call CTAs.
 
 | File | Size / Format | Best Use |
 |---|---|---|

@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 /* SiteSabi Growth & Engagement Module (Zero innerHTML sinks — strict createElement/textContent).
  * Provides:
  * - Official contact defaults (WA 07043979846, Call 07019923947)

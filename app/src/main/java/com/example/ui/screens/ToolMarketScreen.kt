@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 package com.example.ui.screens
 
 import android.content.Intent
@@ -45,6 +45,7 @@ import com.example.domain.model.lgasForState
 import com.example.ui.components.AdvertBannerStrip
 import com.example.ui.components.PlanTierBadge
 import com.example.ui.components.RemoteThumbnail
+import com.example.ui.components.ToolMarketSkeleton
 import com.example.ui.components.formatWhatsAppDigits
 import com.example.ui.viewmodel.ToolMarketUiState
 import java.text.NumberFormat
@@ -367,9 +368,10 @@ fun ToolMarketScreen(
                 }
 
                 if (uiState.isLoadingMarket) {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    ToolMarketSkeleton(
+                        itemCount = 4,
+                        modifier = Modifier.weight(1f)
+                    )
                 } else if (uiState.marketItems.isEmpty()) {
                     ToolEmptyCard(
                         title = "No tools listed yet",

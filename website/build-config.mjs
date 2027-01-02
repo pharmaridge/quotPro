@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 /**
  * SiteSabi cross-platform build-time config & static bundle generator.
  * Works on Vercel, Cloudflare Pages, Cloudflare Workers (Static Assets),
@@ -238,7 +238,7 @@ const configObj = {
 
 const json = JSON.stringify(configObj, null, 4);
 const banner = [
-    "// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.",
+    "// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.",
     "// Generated at build time by build-config.mjs from deployment environment variables.",
     "// Only public Supabase anon, Turso gateway, Cloudinary unsigned & Cloudflare R2 Worker endpoints belong here — never expose secrets.",
     `window.SITESABI_CONFIG = ${json};`,

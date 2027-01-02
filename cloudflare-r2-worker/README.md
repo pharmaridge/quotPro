@@ -1,4 +1,4 @@
-<!-- AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification. -->
+<!-- AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. -->
 # SiteSabi Cloudflare R2 Media Worker
 
 Stores **Shop, Seller, Artisan, Engineer, Product, Tool, and Flash Deal** images on Cloudflare R2 (10 GB free, zero egress fees) with **hard server-side subscription enforcement**.

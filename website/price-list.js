@@ -1,4 +1,4 @@
-// AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification.
+// AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification.
 /* SiteSabi Web Seller Price List & Discount Quote Studio.
  * Zero innerHTML / outerHTML / document.write / eval sinks — strict createElement / textContent.
  * Persists drafts per authenticated seller in localStorage, computes live per-item & order-level

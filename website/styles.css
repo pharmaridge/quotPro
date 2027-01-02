@@ -1,4 +1,4 @@
-/* AGENT PROTOCOL: Read /agent.md and mapped module-*.md knowledge files before making any fix or modification. */
+/* AGENT PROTOCOL: Read /AGENT.md and mapped module-*.md knowledge files before making any fix or modification. */
 :root {
     --emerald-deep: #083d27;
     --emerald: #0c5939;
@@ -6749,3 +6749,153 @@ textarea.input {
     }
 }
 
+/* =====================================================================
+ * SITESABI BLUEPRINT SHIMMER LOADING SKELETONS (.skel-*)
+ * ===================================================================== */
+@keyframes sitesabiShimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+.skel-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    padding: 4px 0;
+}
+
+.skel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+}
+
+.skel-card {
+    background:
+        linear-gradient(rgba(12, 89, 57, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(12, 89, 57, 0.03) 1px, transparent 1px),
+        #ffffff;
+    background-size: 20px 20px, 20px 20px, auto;
+    border: 1px solid rgba(12, 89, 57, 0.12);
+    border-radius: 18px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 6px 18px rgba(10, 32, 22, 0.04);
+}
+
+.skel-row-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.skel-copy {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+.skel-chips {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.skel-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.skel-block {
+    background: linear-gradient(
+        105deg,
+        #ece9e0 18%,
+        #dde9e2 38%,
+        #f5ecd2 52%,
+        #ece9e0 74%
+    );
+    background-size: 240% 100%;
+    animation: sitesabiShimmer 1.35s ease-in-out infinite;
+    border-radius: 8px;
+}
+
+.skel-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    flex-shrink: 0;
+}
+
+.skel-thumb {
+    width: 72px;
+    height: 72px;
+    border-radius: 14px;
+    flex-shrink: 0;
+}
+
+.skel-line-lg {
+    height: 15px;
+    width: 70%;
+}
+
+.skel-line-md {
+    height: 11px;
+    width: 48%;
+}
+
+.skel-line-sm {
+    height: 10px;
+    width: 34%;
+}
+
+.skel-chip {
+    height: 22px;
+    width: 74px;
+    border-radius: 999px;
+}
+
+.skel-btn {
+    height: 36px;
+    border-radius: 12px;
+}
+
+.skel-status-line {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--emerald);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 0.02em;
+}
+
+.skel-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--brass);
+    box-shadow: 0 0 0 4px rgba(229, 169, 60, 0.22);
+}
+
+.skel-review-row {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 12px;
+    border-radius: 14px;
+    background: #faf9f5;
+    border: 1px solid rgba(12, 89, 57, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skel-block {
+        animation: none;
+        background: #eae7df;
+    }
+}
